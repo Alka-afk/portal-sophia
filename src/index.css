@@ -1,0 +1,635 @@
+@import "tailwindcss";
+@import "./theme-tokens.css";
+
+/* El modo oscuro se activa con la clase "dark" en <html> (también funciona con las clases dark: de Tailwind) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================================
+ * 1) TOKENS DE DISEÑO
+ * ========================================================================== */
+:root {
+  color-scheme: light;
+  --page-bg: #eef3fa;
+  --ink: #334155;
+
+  /* Liquid glass */
+  --glass-hi: rgba(255, 255, 255, 0.82);
+  --glass-lo: rgba(255, 255, 255, 0.5);
+  --glass-solid: rgba(255, 255, 255, 0.9);
+  --glass-border: rgba(255, 255, 255, 0.9);
+  --glass-edge-hi: rgba(255, 255, 255, 1);
+  --glass-edge-lo: rgba(255, 255, 255, 0.15);
+  --glass-blur: 22px;
+  --glass-saturate: 170%;
+
+  /* Sombras por capas (sutil → profunda) */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px -4px rgba(100, 116, 139, 0.16);
+  --shadow-md: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 22px -6px rgba(100, 116, 139, 0.2), 0 16px 36px -14px rgba(100, 116, 139, 0.16);
+  --shadow-lg: 0 2px 4px rgba(15, 23, 42, 0.04), 0 14px 30px -8px rgba(100, 116, 139, 0.24), 0 32px 64px -20px rgba(100, 116, 139, 0.22);
+  --inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(148, 163, 184, 0.12);
+
+  --accent: #38bdf8;
+  --accent-2: #f472b6;
+  --focus: rgba(56, 189, 248, 0.55);
+  --ring-track: #e0f2fe;
+
+  /* Fondo ambiental */
+  --amb-1: rgba(191, 219, 254, 0.75);
+  --amb-2: rgba(251, 207, 232, 0.65);
+  --amb-3: rgba(254, 240, 138, 0.38);
+  --amb-4: rgba(221, 214, 254, 0.6);
+  --amb-5: rgba(204, 251, 241, 0.5);
+
+  /* Cielo Cinnamoroll */
+  --sky-top: #cdeaff;
+  --sky-mid: #e9f5ff;
+  --sky-bottom: #fff0f6;
+  --cloud: rgba(255, 255, 255, 0.85);
+  --cloud-opacity: 0.7;
+  --brand: #4db6f2;
+  --blush: #ff9ac7;
+  --nav-active-a: rgba(77, 182, 242, 0.22);
+  --nav-active-b: rgba(255, 154, 199, 0.22);
+}
+
+.dark {
+  color-scheme: dark;
+  --page-bg: #0a0f1f;
+  --ink: #dbe4f5;
+
+  --glass-hi: rgba(32, 42, 74, 0.7);
+  --glass-lo: rgba(22, 30, 56, 0.55);
+  --glass-solid: rgba(26, 34, 62, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-edge-hi: rgba(255, 255, 255, 0.32);
+  --glass-edge-lo: rgba(255, 255, 255, 0.03);
+  --glass-blur: 24px;
+  --glass-saturate: 150%;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 14px -4px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 26px -6px rgba(0, 0, 0, 0.55), 0 18px 40px -16px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.4), 0 16px 34px -8px rgba(0, 0, 0, 0.6), 0 34px 70px -22px rgba(0, 0, 0, 0.6);
+  --inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+
+  --accent: #7dd3fc;
+  --accent-2: #f9a8d4;
+  --focus: rgba(125, 211, 252, 0.6);
+  --ring-track: rgba(255, 255, 255, 0.12);
+
+  --amb-1: rgba(56, 100, 200, 0.28);
+  --amb-2: rgba(190, 70, 150, 0.2);
+  --amb-3: rgba(120, 90, 30, 0.1);
+  --amb-4: rgba(100, 70, 200, 0.25);
+  --amb-5: rgba(20, 130, 130, 0.16);
+
+  --sky-top: #0a1130;
+  --sky-mid: #0c1330;
+  --sky-bottom: #1a1238;
+  --cloud: rgba(150, 170, 255, 0.5);
+  --cloud-opacity: 0.1;
+  --brand: #7cc9f7;
+  --blush: #f7a8d0;
+  --nav-active-a: rgba(124, 201, 247, 0.2);
+  --nav-active-b: rgba(247, 168, 208, 0.16);
+}
+
+/* ============================================================================
+ * 2) BASE
+ * ========================================================================== */
+html {
+  background: var(--page-bg);
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+}
+body {
+  background: var(--page-bg);
+  color: var(--ink);
+  font-family: "Nunito", system-ui, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+::selection {
+  background: #fbcfe8;
+  color: #be185d;
+}
+.dark ::selection {
+  background: rgba(244, 114, 182, 0.45);
+  color: #fff;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.font-display {
+  font-family: "Baloo 2", Nunito, sans-serif;
+}
+.material-symbols-outlined {
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  user-select: none;
+}
+.material-symbols-outlined.fill-1,
+.material-symbols-outlined.fill {
+  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
+}
+
+/* Textos oscuros fijos (los "text-slate-700" etc. ya usan tokens; esto cubre el texto heredado) */
+.dark .prose,
+.dark .katex {
+  color: inherit;
+}
+
+/* ============================================================================
+ * 3) CIELO CINNAMOROLL (degradado + brillos + nubes; todo en capas fijas que solo animan transform)
+ * ========================================================================== */
+.ambient-mesh-bg {
+  background-color: var(--page-bg);
+  position: relative;
+  isolation: isolate;
+}
+.ambient-mesh-bg::before {
+  content: "";
+  position: fixed;
+  inset: -12%;
+  z-index: -2;
+  pointer-events: none;
+  background-image: radial-gradient(at 0% 0%, var(--amb-1) 0, transparent 45%), radial-gradient(at 100% 0%, var(--amb-2) 0, transparent 45%),
+    radial-gradient(at 85% 65%, var(--amb-3) 0, transparent 40%), radial-gradient(at 15% 85%, var(--amb-4) 0, transparent 45%),
+    radial-gradient(at 70% 100%, var(--amb-5) 0, transparent 40%), linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 48%, var(--sky-bottom) 100%);
+  animation: ambient-drift 46s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes ambient-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(1.8%, -1.6%, 0) scale(1.04);
+  }
+}
+
+.sky-decor {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.sky-cloud {
+  position: absolute;
+  left: -260px;
+  width: 190px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--cloud);
+  opacity: var(--cloud-opacity);
+  filter: blur(0.5px);
+  animation: cloud-drift linear infinite;
+  will-change: transform;
+}
+.sky-cloud::before,
+.sky-cloud::after {
+  content: "";
+  position: absolute;
+  background: inherit;
+  border-radius: 50%;
+}
+.sky-cloud::before {
+  width: 84px;
+  height: 84px;
+  top: -42px;
+  left: 28px;
+}
+.sky-cloud::after {
+  width: 64px;
+  height: 64px;
+  top: -30px;
+  left: 96px;
+}
+.sky-cloud.c1 { top: 11%; animation-duration: 120s; animation-delay: -30s; }
+.sky-cloud.c2 { top: 36%; animation-duration: 150s; animation-delay: -90s; }
+.sky-cloud.c3 { top: 64%; animation-duration: 180s; animation-delay: -10s; }
+.sky-cloud.c4 { top: 84%; animation-duration: 135s; animation-delay: -60s; }
+@keyframes cloud-drift {
+  from {
+    transform: translateX(0) scale(var(--s, 1));
+  }
+  to {
+    transform: translateX(calc(100vw + 520px)) scale(var(--s, 1));
+  }
+}
+.sky-stars {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background-image: radial-gradient(1.5px 1.5px at 12% 18%, #fff 50%, transparent 52%), radial-gradient(1px 1px at 28% 62%, #fff 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 47% 12%, #cfe3ff 50%, transparent 52%), radial-gradient(1px 1px at 63% 78%, #fff 50%, transparent 52%),
+    radial-gradient(2px 2px at 78% 28%, #ffd6ec 50%, transparent 52%), radial-gradient(1px 1px at 88% 66%, #fff 50%, transparent 52%),
+    radial-gradient(1px 1px at 36% 38%, #fff 50%, transparent 52%), radial-gradient(1.5px 1.5px at 93% 8%, #fff 50%, transparent 52%),
+    radial-gradient(1px 1px at 6% 82%, #cfe3ff 50%, transparent 52%), radial-gradient(1.5px 1.5px at 55% 52%, #fff 50%, transparent 52%);
+  animation: twinkle 5s ease-in-out infinite alternate;
+}
+.dark .sky-stars {
+  opacity: 0.85;
+}
+@keyframes twinkle {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0.95;
+  }
+}
+
+@layer components {
+/* ============================================================================
+ * 4) LIQUID GLASS
+ *    - Reflejo especular en el borde (gradiente enmascarado)
+ *    - Vidrio con desenfoque + saturación
+ *    - Sombras por capas y brillo interior
+ *    - Solo se animan transform/opacity/sombra (nada de "transition: all")
+ * ========================================================================== */
+.liquid-glass,
+.liquid-glass-subtle,
+.liquid-glass-interactive,
+.materia-card {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(145deg, var(--glass-hi), var(--glass-lo));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-md), var(--inner-glow);
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s ease, background-color 0.3s ease;
+}
+.liquid-glass::before,
+.liquid-glass-interactive::before,
+.materia-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(140deg, var(--glass-edge-hi), var(--glass-edge-lo) 38%, var(--glass-edge-lo) 62%, var(--glass-edge-hi));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0.9;
+}
+.liquid-glass {
+  border-radius: 28px;
+}
+.liquid-glass-subtle {
+  border-radius: 20px;
+  box-shadow: var(--shadow-sm), var(--inner-glow);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.liquid-glass-interactive {
+  border-radius: 24px;
+  cursor: pointer;
+}
+/* Reflejo que sigue al cursor (las variables --mx/--my las pone un único listener global) */
+.liquid-glass-interactive::after,
+.materia-card::after,
+.glass-pill-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.7), transparent 62%);
+  transition: opacity 0.25s ease;
+}
+.dark .liquid-glass-interactive::after,
+.dark .materia-card::after,
+.dark .glass-pill-btn::after {
+  background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 0%), rgba(125, 211, 252, 0.22), transparent 62%);
+}
+@media (hover: hover) {
+  .liquid-glass-interactive:hover::after,
+  .materia-card:hover::after,
+  .glass-pill-btn:hover::after {
+    opacity: 1;
+  }
+}
+.glass-pill-btn {
+  position: relative;
+  isolation: isolate;
+}
+
+.liquid-glass-interactive:hover,
+.materia-card:hover {
+  transform: translateY(-4px) scale(1.005);
+  box-shadow: var(--shadow-lg), var(--inner-glow);
+}
+.liquid-glass-interactive:active {
+  transform: translateY(-1px) scale(0.995);
+}
+.materia-card {
+  border-radius: 28px;
+}
+
+.input-soft,
+.liquid-glass-input {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  background: var(--glass-solid);
+  border: 1.5px solid var(--glass-border);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.05), 0 2px 8px rgba(100, 116, 139, 0.08);
+  color: var(--ink);
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+.dark .input-soft,
+.dark .liquid-glass-input {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.input-soft:focus,
+.liquid-glass-input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent), 0 4px 12px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.input-soft::placeholder,
+.liquid-glass-input::placeholder {
+  color: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+.glass-pill-btn {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  background: linear-gradient(135deg, var(--glass-hi), var(--glass-lo));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm), var(--inner-glow);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+}
+.glass-pill-btn:hover {
+  transform: scale(1.04);
+  box-shadow: var(--shadow-md), var(--inner-glow);
+}
+.glass-pill-btn:active {
+  transform: scale(0.97);
+}
+}
+
+/* ============================================================================
+ * 5) ANIMACIONES
+ * ========================================================================== */
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes pulseGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 15px rgba(125, 211, 252, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(244, 114, 182, 0.45);
+  }
+}
+@keyframes typing {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+.float-animation {
+  animation: float 4.5s ease-in-out infinite;
+}
+.typing-dot {
+  animation: typing 1.4s ease-in-out infinite both;
+}
+.typing-dot:first-child {
+  animation-delay: -0.32s;
+}
+.typing-dot:nth-child(2) {
+  animation-delay: -0.16s;
+}
+/* Entrada escalonada de hijos: <div class="stagger"> */
+.stagger > * {
+  animation: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stagger > *:nth-child(1) { animation-delay: 0.02s; }
+.stagger > *:nth-child(2) { animation-delay: 0.07s; }
+.stagger > *:nth-child(3) { animation-delay: 0.12s; }
+.stagger > *:nth-child(4) { animation-delay: 0.17s; }
+.stagger > *:nth-child(5) { animation-delay: 0.22s; }
+.stagger > *:nth-child(6) { animation-delay: 0.27s; }
+.stagger > *:nth-child(n + 7) { animation-delay: 0.32s; }
+
+/* Esqueleto de carga */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--glass-edge-hi) 55%, transparent), transparent);
+  animation: shimmer 1.4s infinite;
+}
+
+/* Tecla (atajos) */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 8px;
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.08);
+}
+
+/* ============================================================================
+ * 6) SCROLL, IMPRESIÓN Y ACCESIBILIDAD
+ * ========================================================================== */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ink) 38%, transparent);
+  background-clip: padding-box;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Impresión (antes tenía un selector mal escrito que Vite avisaba como error) */
+@media print {
+  body {
+    background: #fff !important;
+  }
+  .ambient-mesh-bg::before {
+    display: none;
+  }
+  .no-print,
+  .print\:hidden,
+  button {
+    display: none !important;
+  }
+  .liquid-glass,
+  .materia-card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    page-break-inside: avoid;
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #fff !important;
+  }
+}
+
+/* Pantallas táctiles (tablet): sin saltos de hover, objetivos más grandes y márgenes seguros (notch / barra inferior) */
+@media (hover: none) {
+  .liquid-glass-interactive:hover,
+  .materia-card:hover,
+  .glass-pill-btn:hover {
+    transform: none;
+  }
+}
+@media (pointer: coarse) {
+  .glass-pill-btn {
+    min-height: 40px;
+  }
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Rendimiento: menos desenfoque en pantallas pequeñas y sin blur si el sistema lo pide */
+@media (max-width: 640px) {
+  :root,
+  .dark {
+    --glass-blur: 14px;
+    --glass-saturate: 140%;
+  }
+  .ambient-mesh-bg::before,
+  .sky-cloud {
+    animation: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass,
+  .liquid-glass-subtle,
+  .liquid-glass-interactive,
+  .materia-card,
+  .input-soft,
+  .liquid-glass-input,
+  .glass-pill-btn {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--glass-solid);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-glass,
+  .liquid-glass-subtle,
+  .liquid-glass-interactive,
+  .materia-card {
+    background: var(--glass-solid);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================================
+ * 7) BIBLIOTECA (cabecera, aurora y texto degradado)
+ * ========================================================================== */
+.lib-aurora {
+  position: absolute;
+  inset: -40% -10% auto -10%;
+  height: 160%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 50% at 15% 30%, color-mix(in srgb, var(--brand) 38%, transparent), transparent 70%),
+    radial-gradient(38% 46% at 80% 20%, color-mix(in srgb, var(--blush) 36%, transparent), transparent 70%),
+    radial-gradient(34% 44% at 55% 80%, rgba(167, 139, 250, 0.26), transparent 70%);
+  filter: blur(26px);
+  opacity: 0.75;
+  animation: lib-aurora 16s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes lib-aurora {
+  from { transform: translate3d(-3%, 0, 0) scale(1); }
+  to { transform: translate3d(4%, 4%, 0) scale(1.08); }
+}
+.lib-gradient-text {
+  background: linear-gradient(90deg, var(--brand), var(--blush) 60%, #a78bfa);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lib-text-shift 8s ease-in-out infinite alternate;
+}
+@keyframes lib-text-shift {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-aurora, .lib-gradient-text { animation: none; }
+}

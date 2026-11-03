@@ -1,0 +1,195 @@
+import React, { Suspense, lazy, useEffect, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import { AppProvider, useApp } from "./context/AppContext";
+import { Sidebar } from "./components/Sidebar";
+import { PomodoroMini } from "./components/PomodoroMini";
+import { PomodoroModal } from "./components/PomodoroModal";
+import { InspirationModal } from "./components/InspirationModal";
+import { SurpriseLetterModal } from "./components/SurpriseLetterModal";
+import { Toaster } from "./components/Toaster";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { SkyDecor } from "./components/SkyDecor";
+
+// Cada pestaña se descarga solo cuando se usa (el portal abre mucho más rápido)
+const loaders = {
+  hub: () => import("./components/HubCentral").then((m) => ({ default: m.HubCentral })),
+  horario: () => import("./components/HorarioEscolar").then((m) => ({ default: m.HorarioEscolar })),
+  calculadora: () => import("./components/CalculadoraNotas").then((m) => ({ default: m.CalculadoraNotas })),
+  cinnabot: () => import("./components/AsistenteCinnabot").then((m) => ({ default: m.AsistenteCinnabot })),
+  biblioteca: () => import("./components/BibliotecaMaterial").then((m) => ({ default: m.BibliotecaMaterial })),
+  apuntes: () => import("./components/ApuntesMedicos").then((m) => ({ default: m.ApuntesMedicos })),
+  perfil: () => import("./components/MiPerfil").then((m) => ({ default: m.MiPerfil })),
+};
+const Tabs: Record<string, React.LazyExoticComponent<React.ComponentType<any>>> = Object.fromEntries(
+  Object.entries(loaders).map(([key, load]) => [key, lazy(load)])
+);
+const SecretAdminPanel = lazy(() => import("./components/SecretAdminPanel").then((m) => ({ default: m.SecretAdminPanel })));
+const CommandPalette = lazy(() => import("./components/CommandPalette").then((m) => ({ default: m.CommandPalette })));
+
+const TabSkeleton = () => (
+  <div className="space-y-5" aria-busy="true" aria-label="Cargando">
+    <div className="skeleton h-28 w-full" />
+    <div className="grid gap-5 lg:grid-cols-3">
+      <div className="skeleton h-64 lg:col-span-2" />
+      <div className="skeleton h-64" />
+    </div>
+    <div className="skeleton h-40 w-full" />
+  </div>
+);
+
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+const MainContent = () => {
+  const {
+    activeTab,
+    setActiveTab,
+    setIsPomodoroModalOpen,
+    pomodoroIsRunning,
+    activeSurpriseMessage,
+    isSurpriseModalOpen,
+    setIsSurpriseModalOpen,
+    isSecretAdminOpen,
+    setIsSecretAdminOpen,
+    surpriseMessages,
+    sharePresence,
+  } = useApp();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteMounted, setPaletteMounted] = useState(false);
+  useEffect(() => {
+    if (paletteOpen) setPaletteMounted(true);
+  }, [paletteOpen]);
+
+  // Atajos globales: Ctrl/⌘+K abre la paleta de comandos
+  useEffect(() => {
+    const tabs = ["hub", "horario", "calculadora", "cinnabot", "biblioteca", "apuntes", "perfil"];
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-7]$/.test(e.key)) {
+        e.preventDefault();
+        setActiveTab(tabs[Number(e.key) - 1]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Precarga el resto de pestañas cuando el navegador está libre
+  useEffect(() => {
+    const idle = (window as any).requestIdleCallback || ((fn: () => void) => setTimeout(fn, 1800));
+    const id = idle(() => Object.values(loaders).forEach((load) => load().catch(() => {})));
+    return () => (window as any).cancelIdleCallback?.(id);
+  }, []);
+
+  const Tab = Tabs[activeTab] || Tabs.horario;
+
+  return (
+    <div className="min-h-screen ambient-mesh-bg text-[color:var(--ink)] flex relative overflow-x-hidden font-['Nunito',sans-serif]">
+      <a href="#contenido" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] glass-pill-btn rounded-full px-4 py-2 text-sm font-black">
+        Saltar al contenido
+      </a>
+      <SkyDecor />
+      <Sidebar />
+      <main
+        id="contenido"
+        className={`flex-1 min-w-0 md:ml-[5.5rem] xl:ml-72 min-h-screen pb-28 md:pb-10 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full ${activeTab === "cinnabot" ? "pt-2 sm:pt-3" : "pt-3 sm:pt-4"}`}
+      >
+        {activeTab !== "cinnabot" && (
+          <header className="mb-5 liquid-glass px-4 sm:px-5 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                onDoubleClick={() => setIsSecretAdminOpen(true)}
+                className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-sky-100/90 to-pink-100/90 dark:from-sky-400/20 dark:to-pink-400/20 border border-white/80 dark:border-white/10 flex items-center justify-center text-xl shadow-sm float-animation cursor-default select-none"
+                title="☁️ Portal Sophia"
+              >
+                ☁️
+              </div>
+              <div className="min-w-0">
+                <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[color:var(--accent)] flex items-center gap-1.5 truncate">
+                  <span>Portal Médico</span>
+                  <span className="bg-gradient-to-r from-[#ec4899] to-[#f43f5e] dark:from-[#f9a8d4] dark:to-[#fb7185] bg-clip-text text-transparent font-extrabold">Sophia :)</span>
+                </h1>
+                <span className="text-[11px] font-semibold text-[color:var(--ink)]/55 block truncate">Cinnamoroll Medical Scholar 🌸</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+              {sharePresence && (
+                <button
+                  onClick={() => setActiveTab("perfil")}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-emerald-300/60 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-black text-emerald-700 dark:text-emerald-300"
+                  title="Estás compartiendo tu actividad (dispositivo y pestaña) con Ale. Toca para ir a Mi Perfil y cambiarlo."
+                  aria-label="Actividad compartida con Ale. Abrir Mi Perfil para cambiarlo"
+                >
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                  <span className="hidden md:inline">Actividad compartida</span>
+                </button>
+              )}
+              <button
+                onClick={() => setPaletteOpen(true)}
+                className="hidden sm:flex items-center gap-2 rounded-full glass-pill-btn px-3.5 py-2 text-xs font-bold text-[color:var(--ink)]/60 cursor-pointer"
+                title="Buscar o ejecutar un comando"
+              >
+                <span className="material-symbols-outlined text-base">search</span>
+                <span>Buscar</span>
+                <span className="kbd">{isMac ? "⌘" : "Ctrl"} K</span>
+              </button>
+              <button onClick={() => setPaletteOpen(true)} className="sm:hidden w-9 h-9 rounded-full glass-pill-btn flex items-center justify-center cursor-pointer" aria-label="Buscar">
+                <span className="material-symbols-outlined text-lg text-[color:var(--accent)]">search</span>
+              </button>
+              {activeSurpriseMessage && (
+                <button
+                  onClick={() => setIsSurpriseModalOpen(true)}
+                  className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-pink-400 via-rose-400 to-indigo-400 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-lg shadow-pink-400/30 hover:scale-105 active:scale-95 transition-transform cursor-pointer border border-white/50"
+                  title="¡Tienes una carta especial hoy! 💖"
+                >
+                  <span className="animate-bounce">💌</span>
+                  <span className="hidden sm:inline">Carta Especial</span>
+                </button>
+              )}
+              {pomodoroIsRunning ? (
+                <div onClick={() => setIsPomodoroModalOpen(true)} className="cursor-pointer">
+                  <PomodoroMini compact />
+                </div>
+              ) : (
+                <button
+                  onClick={() => setIsPomodoroModalOpen(true)}
+                  className="w-9 h-9 sm:w-auto sm:px-4 sm:py-2 rounded-full glass-pill-btn text-[color:var(--accent)] text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                  title="Pomodoro Rápido"
+                >
+                  <span className="material-symbols-outlined text-base">timer</span>
+                  <span className="hidden sm:inline">Pomodoro</span>
+                </button>
+              )}
+              <ThemeToggle />
+            </div>
+          </header>
+        )}
+        <ErrorBoundary resetKey={activeTab}>
+          <Suspense fallback={<TabSkeleton />}>
+            <AnimatePresence mode="wait">
+              <Tab key={activeTab} />
+            </AnimatePresence>
+          </Suspense>
+        </ErrorBoundary>
+      </main>
+      <PomodoroModal />
+      <InspirationModal />
+      <Toaster />
+      <SurpriseLetterModal message={activeSurpriseMessage} isOpen={isSurpriseModalOpen} onClose={() => setIsSurpriseModalOpen(false)} />
+      <Suspense fallback={null}>
+        {isSecretAdminOpen && <SecretAdminPanel isOpen={isSecretAdminOpen} onClose={() => setIsSecretAdminOpen(false)} messages={surpriseMessages} />}
+        {(paletteOpen || paletteMounted) && <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />}
+      </Suspense>
+    </div>
+  );
+};
+
+export function App() {
+  return (
+    <AppProvider>
+      <MainContent />
+    </AppProvider>
+  );
+}

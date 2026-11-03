@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+    <link rel="icon" href="/chococat.ico" type="image/x-icon">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Horario Sophia ☁️</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg1:#e6f4ff; --bg2:#f3ecff; --bg3:#fff0f7;
+    --surface:rgba(255,255,255,.72); --surface-solid:#ffffff; --border:rgba(255,255,255,.95);
+    --line:#e3eaf4; --text:#3b4a63; --soft:#8190a8;
+    --blue:#7ec8e3; --blue-d:#3f8db5; --pink:#ffb8d9; --pink-d:#e0558f; --lav:#c9b8e8;
+    --shadow:0 10px 40px rgba(110,140,200,.18);
+    --now:#ff5d8f;
+    --f-display:'Baloo 2',sans-serif; --f-body:'Nunito',sans-serif;
+  }
+  [data-theme="dark"]{
+    --bg1:#0f1728; --bg2:#171532; --bg3:#241530;
+    --surface:rgba(30,38,64,.72); --surface-solid:#1d2542; --border:rgba(255,255,255,.08);
+    --line:#2b3558; --text:#e6ecff; --soft:#8c9bc4;
+    --blue-d:#8fd3ee; --pink-d:#ff8fbd; --shadow:0 10px 40px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:var(--f-body); color:var(--text); min-height:100vh; padding:22px 18px 48px;
+    background:linear-gradient(160deg,var(--bg1),var(--bg2) 55%,var(--bg3)) fixed;
+    transition:background .4s,color .3s; overflow-x:hidden;
+  }
+  /* nubes decorativas */
+  .cloud{position:fixed;z-index:0;border-radius:100px;background:rgba(255,255,255,.55);filter:blur(1px);pointer-events:none;animation:drift 40s linear infinite}
+  [data-theme="dark"] .cloud{background:rgba(160,170,255,.07)}
+  .cloud::before,.cloud::after{content:"";position:absolute;background:inherit;border-radius:50%}
+  .cloud.c1{width:140px;height:42px;top:12%;left:-160px}
+  .cloud.c1::before{width:60px;height:60px;top:-28px;left:22px}.cloud.c1::after{width:46px;height:46px;top:-20px;left:70px}
+  .cloud.c2{width:100px;height:30px;top:48%;left:-120px;animation-duration:55s;animation-delay:-20s}
+  .cloud.c2::before{width:44px;height:44px;top:-20px;left:16px}.cloud.c2::after{width:34px;height:34px;top:-14px;left:50px}
+  @keyframes drift{to{transform:translateX(calc(100vw + 320px))}}
+  .wrap{position:relative;z-index:1;max-width:1240px;margin:0 auto}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand .logo{width:46px;height:46px;border-radius:16px;display:grid;place-items:center;font-size:1.5rem;background:linear-gradient(135deg,var(--blue),var(--lav));box-shadow:0 6px 18px rgba(126,200,227,.45)}
+  h1{font-family:var(--f-display);font-size:1.7rem;line-height:1.05;color:var(--blue-d)}
+  h1 span{color:var(--pink-d)}
+  .sub{font-size:.8rem;color:var(--soft);font-weight:700}
+  .actions{display:flex;gap:8px;align-items:center}
+  .pill,.icon-btn{
+    border:1px solid var(--border);background:var(--surface);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    color:var(--text);border-radius:999px;font:700 .85rem var(--f-body);padding:9px 16px;cursor:pointer;
+    box-shadow:var(--shadow);text-decoration:none;transition:transform .2s;display:inline-flex;align-items:center;gap:6px
+  }
+  .pill:hover,.icon-btn:hover{transform:translateY(-2px)}
+  .icon-btn{width:40px;height:40px;padding:0;justify-content:center;font-size:1.05rem}
+
+  .layout{display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:start}
+  @media(max-width:960px){.layout{grid-template-columns:1fr}}
+  .card{background:var(--surface);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--border);border-radius:26px;padding:20px;box-shadow:var(--shadow)}
+  .layout>*{min-width:0}
+  .stack{display:flex;flex-direction:column;gap:20px}
+  h3{font-family:var(--f-display);font-size:1.05rem;color:var(--blue-d);margin-bottom:12px;display:flex;align-items:center;justify-content:space-between}
+
+  /* reloj + estado */
+  .clock{font-family:var(--f-display);font-size:2.9rem;font-weight:800;text-align:center;letter-spacing:1px;line-height:1;
+    background:linear-gradient(135deg,var(--blue-d),var(--pink-d));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .date-line{text-align:center;font-size:.85rem;color:var(--soft);font-weight:700;margin:6px 0 16px}
+  .status{border-radius:20px;padding:16px;background:var(--surface-solid);border:1px solid var(--line);position:relative;overflow:hidden}
+  .status::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--st-color,var(--blue))}
+  .status .lbl{font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;font-weight:800;color:var(--soft);display:flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--st-color,var(--blue))}
+  .live .dot{animation:pulse 1.6s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,93,143,.6)}100%{box-shadow:0 0 0 10px rgba(255,93,143,0)}}
+  .status .title{font-family:var(--f-display);font-size:1.3rem;font-weight:700;margin:6px 0 2px;color:var(--text)}
+  .status .meta{font-size:.85rem;color:var(--soft);font-weight:600}
+  .bar{height:9px;border-radius:99px;background:var(--line);margin-top:12px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--blue),var(--pink));transition:width 1s linear}
+  .countdown{font-family:var(--f-display);font-weight:700;font-size:.95rem;color:var(--pink-d);margin-top:8px}
+
+  /* timeline hoy */
+  .today-list{display:flex;flex-direction:column;gap:8px}
+  .chip{display:flex;gap:12px;align-items:center;padding:11px 12px;border-radius:16px;background:var(--surface-solid);border:1px solid var(--line);transition:transform .2s}
+  .chip:hover{transform:translateX(3px)}
+  .chip .tm{font-family:var(--f-display);font-weight:700;font-size:.8rem;color:var(--soft);width:44px;line-height:1.15;text-align:center}
+  .chip .bd{flex:1;min-width:0}
+  .chip .bd b{font-family:var(--f-display);font-size:.95rem;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chip .bd span{font-size:.75rem;color:var(--soft);font-weight:600}
+  .chip .sw{width:6px;align-self:stretch;border-radius:6px}
+  .chip.done{opacity:.45}
+  .chip.now{border-color:var(--now);box-shadow:0 0 0 3px rgba(255,93,143,.15)}
+  .empty{text-align:center;color:var(--soft);font-weight:700;padding:18px 0;font-size:.9rem}
+
+  /* tabs */
+  .tabs{display:inline-flex;background:var(--line);border-radius:999px;padding:4px;gap:2px}
+  .tab{border:none;background:transparent;color:var(--soft);font:800 .82rem var(--f-body);padding:8px 16px;border-radius:999px;cursor:pointer;transition:.2s}
+  .tab.active{background:var(--surface-solid);color:var(--blue-d);box-shadow:0 3px 10px rgba(0,0,0,.08)}
+  .head-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  .head-row h2{font-family:var(--f-display);font-size:1.25rem;color:var(--blue-d)}
+  .view{display:none}.view.active{display:block;animation:fade .35s}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* semana */
+  .week-scroll{overflow-x:auto;border-radius:18px;padding-bottom:12px}
+  .week{min-width:720px;display:grid;grid-template-columns:48px repeat(5,1fr);position:relative}
+  .week .corner{height:44px}
+  .week .dh{height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--f-display);font-weight:700;font-size:.85rem;color:var(--soft);border-bottom:1px solid var(--line)}
+  .week .dh small{font-size:.68rem;font-weight:600;opacity:.8}
+  .week .dh.today{color:var(--pink-d)}
+  .hours{position:relative}
+  .hours div{position:absolute;right:8px;font-size:.7rem;font-weight:700;color:var(--soft);transform:translateY(-50%)}
+  .col{position:relative;border-left:1px solid var(--line)}
+  .col.today{background:linear-gradient(180deg,rgba(255,184,217,.14),transparent)}
+  .hline{position:absolute;left:0;right:0;border-top:1px dashed var(--line)}
+  .ev{position:absolute;left:4px;right:4px;border-radius:13px;padding:6px 8px;font-size:.74rem;line-height:1.2;overflow:hidden;color:#33415c;
+    border-left:4px solid rgba(0,0,0,.18);box-shadow:0 3px 10px rgba(80,100,150,.14);cursor:default;transition:transform .2s,box-shadow .2s}
+  [data-theme="dark"] .ev{color:#1b2440}
+  .ev:hover{transform:scale(1.03);z-index:5;box-shadow:0 8px 22px rgba(80,100,150,.3)}
+  .ev b{display:block;font-family:var(--f-display);font-size:.82rem}
+  .ev span{opacity:.75;font-weight:700}
+  .ev.now{outline:2.5px solid var(--now);outline-offset:1px}
+  .nowline{position:absolute;left:48px;right:0;height:0;border-top:2px solid var(--now);z-index:6;pointer-events:none}
+  .nowline::before{content:"";position:absolute;left:-6px;top:-6px;width:10px;height:10px;border-radius:50%;background:var(--now)}
+
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .lg{display:flex;align-items:center;gap:7px;font-size:.76rem;font-weight:700;background:var(--surface-solid);border:1px solid var(--line);padding:5px 11px;border-radius:99px}
+  .lg i{width:10px;height:10px;border-radius:50%}
+
+  /* calendario */
+  .cal-nav{display:flex;gap:6px}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:7px}
+  .dow{text-align:center;font-size:.75rem;font-weight:800;color:var(--soft);padding:4px 0}
+  .day{aspect-ratio:1/.9;border-radius:15px;background:var(--surface-solid);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-weight:800;font-size:.9rem;transition:transform .15s}
+  .day:not(.blank):hover{transform:scale(1.07)}
+  .day.blank{background:transparent;border:none}
+  .day.weekend{color:var(--soft)}
+  .day.today{background:linear-gradient(135deg,var(--blue),var(--lav));color:#fff;border:none;box-shadow:0 6px 16px rgba(126,200,227,.5)}
+  .dots{display:flex;gap:3px;height:5px}
+  .dots i{width:5px;height:5px;border-radius:50%}
+
+  @media(max-width:560px){.clock{font-size:2.4rem}h1{font-size:1.4rem}.pill span.t{display:none}}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  .embedded .actions{display:none}
+  .embedded body{padding-top:8px}
+</style>
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('embedded')}catch(e){document.documentElement.classList.add('embedded')}</script>
+</head>
+<body>
+<div class="cloud c1"></div><div class="cloud c2"></div>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">☁️</div>
+      <div>
+        <h1>Horario <span>Sophia</span></h1>
+        <div class="sub" id="greeting">Hola ✨</div>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="pill" href="/semestre.html">📚 <span class="t">Semestre</span></a>
+      <a class="pill" href="/">🏠 <span class="t">Portal</span></a>
+      <button class="icon-btn" id="themeBtn" title="Cambiar tema" aria-label="Cambiar tema">🌙</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="stack">
+      <div class="card">
+        <div class="clock" id="clock">--:--:--</div>
+        <div class="date-line" id="dateLine">-</div>
+        <div class="status" id="status">
+          <div class="lbl"><span class="dot"></span><span id="stLabel">Estado actual</span></div>
+          <div class="title" id="stTitle">Cargando...</div>
+          <div class="meta" id="stMeta"></div>
+          <div class="bar"><i id="stBar"></i></div>
+          <div class="countdown" id="stCount"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Clases de hoy <span class="sub" id="todayCount"></span></h3>
+        <div class="today-list" id="todayList"></div>
+      </div>
+    </aside>
+
+    <main class="card">
+      <div class="head-row">
+        <h2 id="mainTitle">Mi semana</h2>
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-view="week">Semana</button>
+          <button class="tab" data-view="month">Mes</button>
+        </div>
+      </div>
+
+      <section class="view active" id="view-week">
+        <div class="week-scroll"><div class="week" id="week"></div></div>
+        <div class="legend" id="legend"></div>
+      </section>
+
+      <section class="view" id="view-month">
+        <div class="head-row" style="margin-bottom:10px">
+          <h3 style="margin:0" id="calTitle">Calendario</h3>
+          <div class="cal-nav">
+            <button class="icon-btn" id="prevM" aria-label="Mes anterior">‹</button>
+            <button class="icon-btn" id="nextM" aria-label="Mes siguiente">›</button>
+          </div>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+const DAYS=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+const DOW=['L','M','M','J','V','S','D'];
+const MONTHS=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+let schedule=[
+  {id:'1',subject:'Semiología Práctica',day:1,start:'06:00',end:'08:00',color:'#7ec8e3'},
+  {id:'2',subject:'Farmacología Teoría',day:1,start:'09:00',end:'11:00',color:'#ffb8d9'},
+  {id:'3',subject:'Biología Molecular',day:1,start:'11:00',end:'13:00',color:'#c9b8e8'},
+  {id:'4',subject:'Fisiología Teoría',day:1,start:'13:00',end:'15:00',color:'#b7e8d3'},
+  {id:'5',subject:'Biología Molecular Lab',day:2,start:'07:00',end:'09:00',color:'#c9b8e8'},
+  {id:'6',subject:'Fisiología Teoría 2',day:2,start:'13:00',end:'15:00',color:'#b7e8d3'},
+  {id:'7',subject:'Semiología Práctica',day:3,start:'06:00',end:'08:00',color:'#7ec8e3'},
+  {id:'8',subject:'Farmacología Teoría',day:3,start:'09:00',end:'11:00',color:'#ffb8d9'},
+  {id:'9',subject:'Fisiología Teoría',day:3,start:'13:00',end:'15:00',color:'#b7e8d3'},
+  {id:'10',subject:'Semiología Práctica',day:4,start:'06:00',end:'08:00',color:'#7ec8e3'},
+  {id:'11',subject:'Fisiología Práctica',day:4,start:'14:00',end:'16:00',color:'#ffe7a3'},
+  {id:'12',subject:'Semiología Práctica',day:5,start:'06:00',end:'08:00',color:'#7ec8e3'},
+  {id:'13',subject:'Biología Molecular',day:5,start:'10:00',end:'12:00',color:'#c9b8e8'},
+  {id:'14',subject:'Fisiología Teoría',day:5,start:'13:00',end:'15:00',color:'#b7e8d3'}
+];
+
+const $=id=>document.getElementById(id);
+const toMin=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
+const pad=n=>String(n).padStart(2,'0');
+const fmtDur=m=>{const h=Math.floor(m/60),mm=m%60;return (h?h+' h ':'')+(mm?mm+' min':'')||'0 min'};
+const dayNum=d=>d.getDay()===0?7:d.getDay();
+
+/* ===== tema ===== */
+function setTheme(t){document.documentElement.dataset.theme=t;$('themeBtn').textContent=t==='dark'?'☀️':'🌙';try{localStorage.setItem('sophia_theme',t)}catch(e){}}
+let saved=null;try{saved=localStorage.getItem('sophia_theme')}catch(e){}
+setTheme((saved==='light'||saved==='dark')?saved:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+$('themeBtn').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+
+/* ===== tabs ===== */
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+b.dataset.view));
+  $('mainTitle').textContent=b.dataset.view==='week'?'Mi semana':'Mi mes';
+});
+
+/* ===== semana ===== */
+const H0=6,H1=17,PX=58; // 06:00 → 17:00
+function renderWeek(){
+  const w=$('week');w.innerHTML='';
+  const now=new Date(),today=dayNum(now);
+  const mon=new Date(now);mon.setDate(now.getDate()-(today-1));
+  const corner=document.createElement('div');corner.className='corner';w.appendChild(corner);
+  for(let d=1;d<=5;d++){
+    const dt=new Date(mon);dt.setDate(mon.getDate()+d-1);
+    const h=document.createElement('div');h.className='dh'+(d===today?' today':'');
+    h.innerHTML=DAYS[d-1].slice(0,3)+'<small>'+dt.getDate()+'</small>';w.appendChild(h);
+  }
+  const hrs=document.createElement('div');hrs.className='hours';hrs.style.height=(H1-H0)*PX+'px';
+  for(let h=H0;h<=H1;h++){const e=document.createElement('div');e.style.top=(h-H0)*PX+'px';e.textContent=pad(h)+':00';hrs.appendChild(e)}
+  w.appendChild(hrs);
+  const cm=now.getHours()*60+now.getMinutes();
+  for(let d=1;d<=5;d++){
+    const col=document.createElement('div');col.className='col'+(d===today?' today':'');col.style.height=(H1-H0)*PX+'px';
+    for(let h=H0;h<H1;h++){const l=document.createElement('div');l.className='hline';l.style.top=(h-H0)*PX+'px';col.appendChild(l)}
+    schedule.filter(c=>c.day===d).forEach(c=>{
+      const s=toMin(c.start),e=toMin(c.end);
+      const ev=document.createElement('div');
+      ev.className='ev'+(d===today&&cm>=s&&cm<e?' now':'');
+      ev.style.top=((s-H0*60)/60*PX+2)+'px';ev.style.height=((e-s)/60*PX-4)+'px';
+      ev.style.background=c.color;
+      ev.title=c.subject+' · '+c.start+' - '+c.end;
+      ev.innerHTML='<b>'+c.subject+'</b><span>'+c.start+' – '+c.end+'</span>';
+      col.appendChild(ev);
+    });
+    w.appendChild(col);
+  }
+  if(today<=5&&cm>=H0*60&&cm<=H1*60){
+    const nl=document.createElement('div');nl.className='nowline';nl.id='nowline';
+    nl.style.top=(44+(cm-H0*60)/60*PX)+'px';w.appendChild(nl);
+  }
+  // leyenda
+  const seen=new Map();schedule.forEach(c=>{const k=c.subject.replace(/ (Teoría|Práctica|Lab)( 2)?$/,'');if(!seen.has(k))seen.set(k,c.color)});
+  $('legend').innerHTML=[...seen].map(([n,c])=>'<div class="lg"><i style="background:'+c+'"></i>'+n+'</div>').join('');
+}
+
+/* ===== hoy + estado ===== */
+function renderToday(){
+  const now=new Date(),day=dayNum(now),cm=now.getHours()*60+now.getMinutes();
+  const list=schedule.filter(c=>c.day===day).sort((a,b)=>toMin(a.start)-toMin(b.start));
+  $('todayCount').textContent=list.length?list.length+(list.length>1?' clases':' clase'):'';
+  $('todayList').innerHTML=list.length?list.map(c=>{
+    const s=toMin(c.start),e=toMin(c.end);
+    const cls=cm>=e?'done':(cm>=s?'now':'');
+    return '<div class="chip '+cls+'"><div class="sw" style="background:'+c.color+'"></div><div class="tm">'+c.start+'<br>'+c.end+'</div><div class="bd"><b>'+c.subject+'</b><span>'+fmtDur(e-s)+(cls==='now'?' · en curso':'')+'</span></div></div>';
+  }).join(''):'<div class="empty">Sin clases hoy 🌸<br>¡Día libre!</div>';
+}
+
+function update(){
+  const now=new Date();
+  $('clock').textContent=now.toLocaleTimeString('es-CL',{hour12:false});
+  {const t=now.toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});$('dateLine').textContent=t.charAt(0).toUpperCase()+t.slice(1);}
+  const hr=now.getHours();
+  $('greeting').textContent=(hr<12?'Buenos días':hr<20?'Buenas tardes':'Buenas noches')+', Sophia ✨';
+
+  const day=dayNum(now),cm=now.getHours()*60+now.getMinutes()+now.getSeconds()/60;
+  const todays=schedule.filter(c=>c.day===day).sort((a,b)=>toMin(a.start)-toMin(b.start));
+  let cur=null,nxt=null;
+  for(const c of todays){const s=toMin(c.start),e=toMin(c.end);if(cm>=s&&cm<e)cur=c;else if(cm<s&&!nxt)nxt=c}
+  const st=$('status'),bar=$('stBar');
+  st.classList.toggle('live',!!cur);
+  if(cur){
+    const s=toMin(cur.start),e=toMin(cur.end);
+    st.style.setProperty('--st-color',cur.color==='#ffe7a3'?'#f0b429':'var(--now)');
+    $('stLabel').textContent='En curso ahora';$('stTitle').textContent=cur.subject;
+    $('stMeta').textContent=cur.start+' – '+cur.end;
+    bar.style.width=((cm-s)/(e-s)*100)+'%';
+    $('stCount').textContent='Termina en '+fmtDur(Math.ceil(e-cm));
+  }else if(nxt){
+    const s=toMin(nxt.start);
+    st.style.setProperty('--st-color',nxt.color);
+    $('stLabel').textContent='Próxima clase';$('stTitle').textContent=nxt.subject;
+    $('stMeta').textContent='Empieza a las '+nxt.start;
+    bar.style.width='0%';
+    $('stCount').textContent='Faltan '+fmtDur(Math.ceil(s-cm));
+  }else{
+    st.style.setProperty('--st-color','var(--lav)');
+    $('stLabel').textContent=todays.length?'Jornada terminada':'Día libre';
+    $('stTitle').textContent=todays.length?'Clases finalizadas por hoy':'Sin clases hoy';
+    $('stMeta').textContent='¡Ten un lindo día! ✨';bar.style.width=todays.length?'100%':'0%';$('stCount').textContent='';
+  }
+  const nl=$('nowline');if(nl)nl.style.top=(44+(cm-H0*60)/60*PX)+'px';
+}
+
+/* ===== calendario ===== */
+let view=new Date();view.setDate(1);
+function renderCal(){
+  const now=new Date(),y=view.getFullYear(),m=view.getMonth();
+  $('calTitle').textContent=MONTHS[m]+' '+y;
+  const g=$('calGrid');g.innerHTML='';
+  DOW.forEach(d=>{const h=document.createElement('div');h.className='dow';h.textContent=d;g.appendChild(h)});
+  const first=(new Date(y,m,1).getDay()+6)%7,total=new Date(y,m+1,0).getDate();
+  for(let i=0;i<first;i++){const e=document.createElement('div');e.className='day blank';g.appendChild(e)}
+  for(let d=1;d<=total;d++){
+    const dn=((first+d-1)%7)+1;
+    const isToday=d===now.getDate()&&m===now.getMonth()&&y===now.getFullYear();
+    const el=document.createElement('div');
+    el.className='day'+(isToday?' today':'')+(dn>5?' weekend':'');
+    const cs=schedule.filter(c=>c.day===dn);
+    const colors=[...new Set(cs.map(c=>c.color))].slice(0,4);
+    el.title=cs.length?cs.length+' clases':'Sin clases';
+    el.innerHTML='<span>'+d+'</span><div class="dots">'+(isToday?'':colors.map(c=>'<i style="background:'+c+'"></i>').join(''))+'</div>';
+    g.appendChild(el);
+  }
+}
+$('prevM').onclick=()=>{view.setMonth(view.getMonth()-1);renderCal()};
+$('nextM').onclick=()=>{view.setMonth(view.getMonth()+1);renderCal()};
+
+renderWeek();renderToday();renderCal();update();
+setInterval(update,1000);
+setInterval(()=>{renderToday();renderWeek()},60000);
+</script>
+</body>
+</html>

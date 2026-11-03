@@ -1,0 +1,63 @@
+name: Compilar APK (Android)
+
+# Se ejecuta solo cuando tú lo pides (pestaña Actions → "Compilar APK" → Run workflow)
+# y también cada vez que subes cambios a la rama main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Instalar dependencias de la página
+        run: npm ci
+
+      - name: Instalar Capacitor (empaquetador Android)
+        run: npm install --no-save @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
+
+      - name: Compilar la página
+        run: npm run build:web
+        env:
+          # Se leen de GitHub → Settings → Secrets and variables → Actions (no se guardan en el código)
+          VITE_GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          VITE_API_BASE: ${{ vars.API_BASE }}
+
+      - name: Crear el proyecto Android
+        run: |
+          npx cap add android
+          # Icono de la app (Chococat) y colores
+          cp -r android-resources/res/. android/app/src/main/res/
+          npx cap sync android
+
+      - name: Usar siempre la misma firma (para poder actualizar la app encima de la anterior)
+        run: |
+          mkdir -p ~/.android
+          cp android-resources/debug.keystore ~/.android/debug.keystore
+
+      - name: Compilar APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Subir APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-sophia-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

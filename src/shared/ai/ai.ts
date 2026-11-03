@@ -1,0 +1,404 @@
+/**
+ * Capa de IA con proveedores GRATUITOS y failover automático.
+ *
+ * Orden por defecto: Groq (rápido, sin tarjeta)  →  Gemini (contextos grandes, PDFs, imágenes)  →  OpenRouter (:free).
+ * Cada proveedor puede tener varias keys. Si uno responde 429/5xx/timeout, se pone en "enfriamiento" y se pasa al siguiente.
+ * Se enruta por tamaño: lo pequeño va a Groq; PDFs / documentos grandes van directo a Gemini.
+ */
+
+export type AiPart = { text: string } | { inline: { mime: string; data: string } };
+export interface AiMessage {
+  role: "user" | "assistant";
+  parts: AiPart[];
+}
+export interface AiRequest {
+  system?: string; // prompt completo (Gemini / modelos grandes)
+  systemCompact?: string; // versión corta para Groq (ahorra tokens del límite por minuto)
+  messages: AiMessage[];
+  json?: boolean;
+  tier?: "fast" | "smart";
+  temperature?: number;
+  maxTokens?: number;
+  thinking?: boolean;
+  /** Esfuerzo de razonamiento de los modelos gpt-oss (más bajo = menos tokens gastados). */
+  reasoning?: "low" | "medium" | "high";
+  cacheKey?: string;
+  cacheTtlMs?: number;
+}
+export interface AiResult {
+  text: string;
+  provider: string;
+  model: string;
+  cached?: boolean;
+}
+
+type ProviderId = "groq" | "gemini" | "openrouter";
+interface Slot {
+  id: string;
+  provider: ProviderId;
+  key: string;
+  label: string;
+}
+
+export class AiHttpError extends Error {
+  constructor(public status: number, public body: string, public retryAfterSec?: number) {
+    super(`HTTP ${status}: ${body.slice(0, 300)}`);
+  }
+}
+export class AiUnavailableError extends Error {
+  constructor(message: string, public attempts: string[], public retryAfterSec: number) {
+    super(message);
+  }
+}
+
+/** De dónde se leen las keys: en el servidor es process.env; en el navegador, el almacenamiento local. */
+let envGetter: (k: string) => string = (k) => (typeof process !== "undefined" ? process.env?.[k] : "") || "";
+export function setEnvGetter(fn: (k: string) => string) {
+  envGetter = fn;
+}
+const env = (k: string) => (envGetter(k) || "").trim();
+const list = (k: string) =>
+  env(k)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/* ------------------------------ configuración ------------------------------ */
+const modelList = (envName: string, defaults: string[]) => {
+  const custom = list(envName);
+  return custom.length ? custom : defaults;
+};
+export const config = () => ({
+  order: (env("AI_PROVIDER_ORDER") || "groq,gemini,openrouter")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter((s): s is ProviderId => ["groq", "gemini", "openrouter"].includes(s)),
+  timeoutMs: Number(env("AI_TIMEOUT_MS")) || 45000,
+  groqMaxInputTokens: Number(env("GROQ_MAX_INPUT_TOKENS")) || 5000,
+  // Listas de candidatos por orden de preferencia: si uno fue retirado (404), se prueba el siguiente.
+  // Con una variable de entorno puedes poner uno o varios separados por coma.
+  models: {
+    groq: {
+      fast: modelList("GROQ_MODEL_FAST", ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]),
+      smart: modelList("GROQ_MODEL_SMART", ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "qwen/qwen3.6-27b"]),
+      vision: modelList("GROQ_MODEL_VISION", ["meta-llama/llama-4-scout-17b-16e-instruct"]),
+    },
+    gemini: {
+      fast: modelList("GEMINI_MODEL_FAST", ["gemini-2.5-flash-lite", "gemini-flash-lite-latest"]),
+      smart: modelList("GEMINI_MODEL_SMART", ["gemini-2.5-flash", "gemini-flash-latest"]),
+    },
+    openrouter: {
+      fast: modelList("OPENROUTER_MODEL", ["openrouter/free"]),
+      smart: modelList("OPENROUTER_MODEL", ["openrouter/free"]),
+    },
+  },
+  urls: {
+    groq: env("GROQ_BASE_URL") || "https://api.groq.com/openai/v1",
+    gemini: env("GEMINI_BASE_URL") || "https://generativelanguage.googleapis.com",
+    openrouter: env("OPENROUTER_BASE_URL") || "https://openrouter.ai/api/v1",
+  },
+});
+
+function getSlots(provider: ProviderId): Slot[] {
+  const keys: { key: string; label: string }[] = [];
+  const push = (key: string, label: string) => {
+    if (key && !keys.some((k) => k.key === key)) keys.push({ key, label });
+  };
+  if (provider === "groq") {
+    push(env("GROQ_API_KEY"), "Groq principal");
+    list("GROQ_API_KEYS").forEach((k, i) => push(k, `Groq extra ${i + 1}`));
+  } else if (provider === "gemini") {
+    push(env("GEMINI_API_KEY"), "Gemini principal");
+    push(env("GEMINI_API_KEY_SECONDARY"), "Gemini secundaria");
+    push(env("GEMINI_API_KEY_BACKUP"), "Gemini respaldo");
+    list("GEMINI_API_KEYS").forEach((k, i) => push(k, `Gemini extra ${i + 1}`));
+  } else {
+    push(env("OPENROUTER_API_KEY"), "OpenRouter principal");
+    list("OPENROUTER_API_KEYS").forEach((k, i) => push(k, `OpenRouter extra ${i + 1}`));
+  }
+  return keys.map((k, i) => ({ id: `${provider}#${i}`, provider, key: k.key, label: k.label }));
+}
+
+/* ------------------------------ estado (memoria) ------------------------------ */
+const cooldown = new Map<string, { until: number; reason: string }>();
+const usage = new Map<string, { ok: number; fail: number; last?: string }>();
+const cache = new Map<string, { exp: number; val: AiResult }>();
+const CACHE_MAX = 300;
+
+function isCooling(id: string) {
+  const c = cooldown.get(id);
+  if (!c) return false;
+  if (c.until <= Date.now()) {
+    cooldown.delete(id);
+    return false;
+  }
+  return true;
+}
+const cool = (id: string, ms: number, reason: string) => cooldown.set(id, { until: Date.now() + ms, reason });
+const bump = (provider: string, ok: boolean, note?: string) => {
+  const u = usage.get(provider) || { ok: 0, fail: 0 };
+  if (ok) u.ok++;
+  else u.fail++;
+  if (note) u.last = note;
+  usage.set(provider, u);
+};
+
+export function aiStatus() {
+  const cfg = config();
+  return {
+    order: cfg.order,
+    providers: (["groq", "gemini", "openrouter"] as ProviderId[]).map((p) => {
+      const slots = getSlots(p);
+      return {
+        provider: p,
+        keys: slots.length,
+        configured: slots.length > 0,
+        models: cfg.models[p],
+        cooling: slots
+          .filter((s) => isCooling(s.id))
+          .map((s) => ({ key: s.label, seconds: Math.ceil((cooldown.get(s.id)!.until - Date.now()) / 1000), reason: cooldown.get(s.id)!.reason })),
+        usage: usage.get(p) || { ok: 0, fail: 0 },
+      };
+    }),
+  };
+}
+/** Solo para pruebas. */
+export function _resetAiState() {
+  cooldown.clear();
+  usage.clear();
+  cache.clear();
+}
+
+/* ------------------------------ utilidades ------------------------------ */
+export function estimateTokens(req: AiRequest): number {
+  let chars = (req.system || "").length;
+  for (const m of req.messages)
+    for (const p of m.parts) {
+      if ("text" in p) chars += p.text.length;
+      else chars += 1500; // imagen ≈ costo fijo aproximado
+    }
+  return Math.ceil(chars / 3.6);
+}
+const hasPdf = (r: AiRequest) => r.messages.some((m) => m.parts.some((p) => "inline" in p && p.inline.mime === "application/pdf"));
+const images = (r: AiRequest) => r.messages.flatMap((m) => m.parts.filter((p): p is { inline: { mime: string; data: string } } => "inline" in p && p.inline.mime.startsWith("image/")));
+
+/** Extrae JSON aunque venga con ```json … ``` o texto alrededor. */
+export function parseJsonLoose<T = any>(text: string, fallback: T): T {
+  if (!text) return fallback;
+  const clean = text.replace(/^﻿/, "").trim();
+  try {
+    return JSON.parse(clean);
+  } catch {}
+  const fenced = clean.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced) {
+    try {
+      return JSON.parse(fenced[1].trim());
+    } catch {}
+  }
+  const first = clean.search(/[\[{]/);
+  const last = Math.max(clean.lastIndexOf("}"), clean.lastIndexOf("]"));
+  if (first >= 0 && last > first) {
+    try {
+      return JSON.parse(clean.slice(first, last + 1));
+    } catch {}
+  }
+  return fallback;
+}
+
+async function timedFetch(url: string, init: RequestInit, ms: number) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function ensureOk(res: Response) {
+  if (res.ok) return;
+  const body = await res.text().catch(() => "");
+  const ra = Number(res.headers.get("retry-after"));
+  throw new AiHttpError(res.status, body, Number.isFinite(ra) && ra > 0 ? ra : undefined);
+}
+
+/* ------------------------------ llamadas por proveedor ------------------------------ */
+async function callOpenAICompat(base: string, key: string, model: string, req: AiRequest, system: string | undefined, extraHeaders: Record<string, string> = {}) {
+  const msgs: any[] = [];
+  if (system) msgs.push({ role: "system", content: system });
+  for (const m of req.messages) {
+    const imgs = m.parts.filter((p): p is { inline: { mime: string; data: string } } => "inline" in p && p.inline.mime.startsWith("image/"));
+    const text = m.parts.filter((p): p is { text: string } => "text" in p).map((p) => p.text).join("\n");
+    if (imgs.length && m.role === "user") {
+      msgs.push({
+        role: "user",
+        content: [{ type: "text", text: text || "Analiza la imagen." }, ...imgs.map((i) => ({ type: "image_url", image_url: { url: `data:${i.inline.mime};base64,${i.inline.data}` } }))],
+      });
+    } else {
+      msgs.push({ role: m.role, content: text });
+    }
+  }
+  const reasoning = /gpt-oss/i.test(model);
+  // Los modelos de razonamiento gastan tokens "pensando": se limita el esfuerzo y se deja margen para la respuesta
+  const body: any = { model, messages: msgs, temperature: req.temperature ?? 0.4, max_tokens: (req.maxTokens ?? 2048) + (reasoning ? 1200 : 0) };
+  if (reasoning) body.reasoning_effort = req.reasoning ?? (req.thinking ? "high" : req.tier === "fast" ? "low" : "medium");
+  if (req.json) body.response_format = { type: "json_object" };
+  const send = (b: any) =>
+    timedFetch(
+      `${base}/chat/completions`,
+      { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(b) },
+      config().timeoutMs
+    );
+  let res = await send(body);
+  if (res.status === 400 && body.response_format) {
+    // Algunos modelos no aceptan el modo JSON: se reintenta sin él (el parser tolera el texto)
+    const txt = await res.clone().text().catch(() => "");
+    if (/response_format|json/i.test(txt)) {
+      delete body.response_format;
+      res = await send(body);
+    }
+  }
+  await ensureOk(res);
+  const data: any = await res.json();
+  const text = data?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) throw new AiHttpError(502, "Respuesta vacía del modelo");
+  // Algunos modelos de razonamiento devuelven <think>…</think>
+  return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+}
+
+async function callGemini(base: string, key: string, model: string, req: AiRequest, system: string | undefined) {
+  const contents = req.messages.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: m.parts.map((p) => ("text" in p ? { text: p.text } : { inlineData: { mimeType: p.inline.mime, data: p.inline.data } })),
+  }));
+  const generationConfig: any = { temperature: req.temperature ?? 0.4, maxOutputTokens: req.maxTokens ?? 4096 };
+  if (req.json) generationConfig.responseMimeType = "application/json";
+  if (/2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: req.thinking ? 2048 : 0 };
+  const body: any = { contents, generationConfig };
+  if (system) body.systemInstruction = { parts: [{ text: system }] };
+  const res = await timedFetch(
+    `${base}/v1beta/models/${model}:generateContent`,
+    { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
+    config().timeoutMs
+  );
+  await ensureOk(res);
+  const data: any = await res.json();
+  const parts: any[] = data?.candidates?.[0]?.content?.parts || [];
+  const text = parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
+  if (!text.trim()) {
+    const why = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || "vacía";
+    throw new AiHttpError(502, `Respuesta ${why}`);
+  }
+  return text.trim();
+}
+
+/* ------------------------------ elegibilidad (enrutado por tamaño) ------------------------------ */
+function pickModels(provider: ProviderId, req: AiRequest): string[] | null {
+  const cfg = config();
+  const tier = req.tier || "smart";
+  const imgs = images(req);
+  if (provider === "groq") {
+    if (hasPdf(req)) return null;
+    if (imgs.length) {
+      const bytes = imgs.reduce((n, i) => n + i.inline.data.length * 0.75, 0);
+      if (imgs.length > 5 || bytes > 3_500_000) return null;
+      return cfg.models.groq.vision;
+    }
+    if (estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) return null;
+    return cfg.models.groq[tier];
+  }
+  if (provider === "openrouter") {
+    if (hasPdf(req) || imgs.length) return null;
+    if (estimateTokens(req) > 20000) return null;
+    return cfg.models.openrouter[tier];
+  }
+  return cfg.models.gemini[tier];
+}
+
+/* ------------------------------ generación con failover ------------------------------ */
+export async function generate(req: AiRequest): Promise<AiResult> {
+  if (req.cacheKey) {
+    const hit = cache.get(req.cacheKey);
+    if (hit && hit.exp > Date.now()) return { ...hit.val, cached: true };
+  }
+  const cfg = config();
+  const attempts: string[] = [];
+  let anyConfigured = false;
+  let soonest = 60;
+
+  for (const provider of cfg.order) {
+    const slots = getSlots(provider);
+    if (!slots.length) continue;
+    anyConfigured = true;
+    const candidates = pickModels(provider, req);
+    if (!candidates) {
+      attempts.push(`${provider}: omitido (el pedido no cabe en el plan gratis)`);
+      continue;
+    }
+    for (const slot of slots) {
+      if (isCooling(slot.id)) {
+        const c = cooldown.get(slot.id)!;
+        soonest = Math.min(soonest, Math.max(1, Math.ceil((c.until - Date.now()) / 1000)));
+        attempts.push(`${slot.label}: en pausa (${c.reason})`);
+        continue;
+      }
+      for (const model of candidates) {
+        const mid = `${provider}:${model}`; // un modelo retirado lo está para todas las keys
+        if (isCooling(mid)) {
+          attempts.push(`${model}: no disponible (se omite)`);
+          continue;
+        }
+        const quotaId = `${slot.id}:${model}`;
+        if (isCooling(quotaId)) {
+          const c = cooldown.get(quotaId)!;
+          soonest = Math.min(soonest, Math.max(1, Math.ceil((c.until - Date.now()) / 1000)));
+          attempts.push(`${model}: en pausa (${c.reason})`);
+          continue;
+        }
+        try {
+          let text: string;
+          if (provider === "gemini") text = await callGemini(cfg.urls.gemini, slot.key, model, req, req.system);
+          else if (provider === "groq") text = await callOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system);
+          else text = await callOpenAICompat(cfg.urls.openrouter, slot.key, model, req, req.systemCompact || req.system, { "X-Title": "Portal Medico Sophia" });
+          bump(provider, true);
+          const result: AiResult = { text, provider, model };
+          if (req.cacheKey) {
+            if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
+            cache.set(req.cacheKey, { exp: Date.now() + (req.cacheTtlMs ?? 6 * 3600_000), val: result });
+          }
+          return result;
+        } catch (err: any) {
+          const status = err instanceof AiHttpError ? err.status : 0;
+          const body = err instanceof AiHttpError ? err.body.toLowerCase() : String(err?.message || err).toLowerCase();
+          bump(provider, false, `${status || "red"}`);
+          attempts.push(`${slot.label} (${model}): ${status || "sin respuesta"}`);
+          if (status === 404 || /model_not_found|does not exist|decommissioned|no longer supported/.test(body)) {
+            cool(mid, 6 * 3600_000, "modelo no disponible");
+            console.warn(`⚠️ ${provider}: el modelo "${model}" ya no está disponible; se prueba el siguiente.`);
+            continue; // siguiente modelo candidato
+          }
+          if (status === 429) {
+            const daily = /per day|daily|rpd|tpd|quota|exceeded your current/.test(body);
+            const ms = daily ? 30 * 60_000 : Math.max(5, err.retryAfterSec ?? 60) * 1000;
+            // La cuota es de ESE modelo: se pausa solo él y se prueba el siguiente (cada uno tiene su propia cuota)
+            cool(`${slot.id}:${model}`, ms, daily ? "cuota diaria" : "límite por minuto");
+            soonest = Math.min(soonest, Math.ceil(ms / 1000));
+            continue;
+          } else if (status === 401 || status === 403) {
+            cool(slot.id, 3600_000, "key inválida o sin permiso");
+            console.error(`⚠️ ${slot.label}: key rechazada (${status}). Revísala en el panel del proveedor.`);
+          } else if (status === 413 || status === 400 || /too large|reduce your message|context length|maximum context/.test(body)) {
+            // no cabe / pedido no válido para este modelo: probar el siguiente modelo o proveedor sin penalizar
+            continue;
+          } else {
+            cool(slot.id, 20_000, status >= 500 ? "servicio caído" : "sin respuesta");
+          }
+          break; // la key quedó en pausa o falló: pasar a la siguiente key/proveedor
+        }
+      }
+    }
+  }
+  if (!anyConfigured)
+    throw new AiUnavailableError("No hay ninguna IA configurada. Agrega GROQ_API_KEY y/o GEMINI_API_KEY (ambas tienen plan gratis).", attempts, 0);
+  throw new AiUnavailableError("Las IAs gratuitas están ocupadas o sin cuota por ahora. Intenta de nuevo en un momento.", attempts, soonest);
+}

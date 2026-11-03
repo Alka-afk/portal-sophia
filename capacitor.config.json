@@ -1,0 +1,8 @@
+{
+  "appId": "cl.sophia.portal",
+  "appName": "Portal Sophia",
+  "webDir": "dist",
+  "backgroundColor": "#eef3fa",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}

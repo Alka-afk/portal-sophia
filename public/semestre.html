@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <link rel="icon" href="/chococat.ico" type="image/x-icon">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#cdeaff">
+    <title>Semestre Sophiaa</title>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Baloo+2:wght@600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+    <style>
+        body {
+            background-color: #e0f2fe;
+            background-image: radial-gradient(#ffffff 3px, transparent 3px);
+            background-size: 30px 30px;
+            color: #5a7184;
+            font-family: 'Nunito', sans-serif;
+            margin: 0;
+            padding: 20px;
+            transition: background-color 0.4s ease, color 0.4s ease;
+        }
+
+        .controls-bar {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            z-index: 100;
+        }
+
+        .btn-control {
+            background-color: #ffffff;
+            border: 3px solid #bae6fd;
+            color: #38bdf8;
+            padding: 10px 15px;
+            border-radius: 20px;
+            font-family: 'Nunito', sans-serif;
+            font-weight: 800;
+            font-size: 1em;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(125, 211, 252, 0.3);
+            transition: all 0.3s ease;
+        }
+        .btn-control:hover { transform: scale(1.05); background-color: #f0f9ff; }
+
+        .cinnamon-header { text-align: center; margin-bottom: -15px; }
+        .cinnamon-header img { width: 140px; animation: flotar 3s ease-in-out infinite; }
+        @keyframes flotar {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        h1 {
+            text-align: center;
+            color: #7dd3fc;
+            font-size: 2.8em;
+            font-weight: 900;
+            text-shadow: 3px 3px 0px #ffffff, -2px -2px 0 #ffffff, 2px -2px 0 #ffffff, -2px 2px 0 #ffffff, 2px 2px 0 #ffffff;
+            margin-top: 0;
+            letter-spacing: 1px;
+            transition: all 0.4s ease;
+        }
+
+        .current-profile-badge {
+            text-align: center;
+            margin-bottom: 22px;
+            display: none;
+        }
+        .current-profile-badge span {
+            display: inline-block;
+            background: #fdf2f8;
+            border: 2.5px solid #fbcfe8;
+            border-radius: 50px;
+            padding: 7px 20px;
+            color: #f472b6;
+            font-weight: 800;
+            font-size: 1.05em;
+            box-shadow: 0 4px 10px rgba(244,114,182,0.2);
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 25px;
+            padding-bottom: 30px;
+        }
+
+        .materia-card {
+            background-color: #ffffff;
+            border-radius: 30px;
+            padding: 25px;
+            border: 5px solid #bae6fd;
+            box-shadow: 0 12px 24px rgba(125, 211, 252, 0.4);
+            transition: all 0.4s ease;
+            position: relative;
+        }
+        .materia-card:hover { transform: translateY(-5px); }
+
+        .col-handle { width: 26px; padding: 0 !important; }
+        .drag-handle {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: grab;
+            color: #bae6fd;
+            font-size: 1.2em;
+            letter-spacing: -2px;
+            user-select: none;
+            padding: 4px 2px;
+            border-radius: 8px;
+            transition: color 0.2s ease, background-color 0.2s ease;
+        }
+        .drag-handle:hover { color: #38bdf8; background-color: #f0f9ff; }
+        .drag-handle:active { cursor: grabbing; }
+
+        table tbody tr { transition: background-color 0.2s ease; }
+        table tbody tr.sortable-chosen { background-color: #f0f9ff; }
+        table tbody tr.sortable-drag {
+            background-color: #ffffff;
+            box-shadow: 0 8px 16px rgba(125, 211, 252, 0.5);
+            border-radius: 12px;
+        }
+        table tbody tr.sortable-ghost {
+            opacity: 0.4;
+            background-color: #e0f2fe;
+        }
+
+        body.dark-mode .drag-handle { color: #334155; }
+        body.dark-mode .drag-handle:hover { color: #7dd3fc; background-color: #0f172a; }
+        body.dark-mode table tbody tr.sortable-chosen { background-color: #0f172a; }
+        body.dark-mode table tbody tr.sortable-ghost { background-color: #1e293b; }
+
+        .materia-card h2 {
+            margin-top: 0;
+            color: #38bdf8;
+            text-align: center;
+            font-size: 1.8em;
+            border-bottom: 3px dashed #e0f2fe;
+            padding-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .btn-delete-ramo {
+            background: none;
+            border: 2px solid #fbcfe8;
+            color: #f472b6;
+            border-radius: 50%;
+            width: 28px;
+            height: 28px;
+            font-size: 0.75em;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: all 0.2s ease;
+            font-family: 'Nunito', sans-serif;
+            font-weight: 900;
+        }
+        .btn-delete-ramo:hover {
+            background: #fdf2f8;
+            transform: scale(1.15);
+            box-shadow: 0 3px 8px rgba(244,114,182,0.3);
+        }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 1.05em; }
+        th, td { padding: 10px 5px; text-align: left; vertical-align: middle; }
+        th { color: #7dd3fc; font-weight: 800; border-bottom: 2px solid #e0f2fe; }
+        td { border-bottom: 1px dashed #e0f2fe; }
+
+        th.col-action, td.col-action { width: 24px; text-align: center; padding: 5px 0; }
+        tbody tr .btn-del-eval { opacity: 0; transition: opacity 0.15s ease; }
+        tbody tr:hover .btn-del-eval { opacity: 1; }
+
+        .input-celda {
+            background-color: #f0f9ff;
+            border: 2px solid #bae6fd;
+            color: #0369a1;
+            padding: 8px;
+            border-radius: 12px;
+            width: 35px;
+            text-align: center;
+            font-weight: 800;
+            font-family: 'Nunito', sans-serif;
+            font-size: 1em;
+            transition: all 0.3s ease;
+        }
+        .input-celda:focus {
+            border-color: #fbcfe8;
+            background-color: #fff0f6;
+            outline: none;
+            box-shadow: 0 0 10px rgba(251,207,232,0.8);
+        }
+        .input-celda::-webkit-outer-spin-button,
+        .input-celda::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+        .btn-del-eval {
+            background: none;
+            border: none;
+            color: #f9a8d4;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            font-size: 0.85em;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            font-weight: 900;
+            line-height: 1;
+            flex-shrink: 0;
+            padding: 0;
+        }
+        .btn-del-eval:hover {
+            color: #f472b6;
+            transform: scale(1.25);
+        }
+
+        .totales {
+            margin-top: 20px;
+            background-color: #fdf2f8;
+            padding: 15px;
+            border-radius: 20px;
+            font-size: 1em;
+            font-weight: 800;
+            border: 2px dashed #fbcfe8;
+            color: #f472b6;
+        }
+        .totales div { display: flex; justify-content: space-between; margin-bottom: 8px; }
+        .resaltado { color: #f472b6; font-weight: 900; font-size: 1.1em; }
+        .peso-container { display: flex; align-items: center; gap: 4px; color: #7dd3fc; font-weight: 800; }
+
+        .btn-add-eval {
+            display: block;
+            width: 100%;
+            margin-top: 14px;
+            background: linear-gradient(135deg, #f0f9ff, #e0f2fe);
+            border: 2.5px dashed #7dd3fc;
+            color: #0369a1;
+            padding: 10px;
+            border-radius: 15px;
+            font-family: 'Nunito', sans-serif;
+            font-weight: 800;
+            font-size: 0.95em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .btn-add-eval:hover {
+            background: linear-gradient(135deg, #bae6fd, #7dd3fc);
+            border-style: solid;
+            transform: translateY(-2px);
+        }
+
+        .add-ramo-card {
+            background: linear-gradient(135deg, #f0f9ff, #e0f2fe);
+            border-radius: 30px;
+            padding: 25px;
+            border: 5px dashed #7dd3fc;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            min-height: 180px;
+        }
+        .add-ramo-card:hover {
+            background: linear-gradient(135deg, #bae6fd, #93c5fd);
+            border-style: solid;
+            transform: translateY(-5px);
+            box-shadow: 0 12px 24px rgba(125,211,252,0.4);
+        }
+        .add-ramo-card span:first-child { font-size: 2.5em; }
+        .add-ramo-card span:last-child { color: #0369a1; font-weight: 800; font-size: 1em; }
+
+        .no-profile-msg {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 60px 20px;
+        }
+        .no-profile-msg p:first-child { font-size: 3em; margin-bottom: 10px; }
+        .no-profile-msg p:last-of-type {
+            color: #7dd3fc;
+            font-weight: 800;
+            font-size: 1.3em;
+            margin-bottom: 25px;
+        }
+
+        .btn-pink {
+            background: linear-gradient(135deg, #fbcfe8, #f9a8d4);
+            border: none;
+            color: #be185d;
+            padding: 12px 20px;
+            border-radius: 15px;
+            font-family: 'Nunito', sans-serif;
+            font-weight: 900;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 100%;
+            margin-bottom: 8px;
+        }
+        .btn-pink:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(244,114,182,0.4); }
+
+        .btn-blue {
+            background: linear-gradient(135deg, #bae6fd, #7dd3fc);
+            border: none;
+            color: #0369a1;
+            padding: 12px 20px;
+            border-radius: 15px;
+            font-family: 'Nunito', sans-serif;
+            font-weight: 900;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 100%;
+        }
+        .btn-blue:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(125,211,252,0.4); }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(14, 35, 60, 0.45);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .modal-overlay.visible { opacity: 1; visibility: visible; }
+
+        .modal-content {
+            position: relative;
+            background: #ffffff;
+            border-radius: 30px;
+            border: 5px solid #bae6fd;
+            padding: 35px 30px 30px;
+            max-width: 550px;
+            width: 90%;
+            max-height: 82vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(125, 211, 252, 0.5);
+            transform: scale(0.92) translateY(20px);
+            transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .modal-overlay.visible .modal-content { transform: scale(1) translateY(0); }
+
+        .modal-content h2 {
+            color: #38bdf8;
+            text-align: center;
+            font-size: 1.8em;
+            margin-top: 0;
+            margin-bottom: 22px;
+        }
+
+        .btn-close-modal {
+            position: absolute;
+            top: 14px;
+            right: 18px;
+            background: none;
+            border: none;
+            font-size: 1.4em;
+            cursor: pointer;
+            color: #94a3b8;
+            transition: all 0.2s ease;
+            line-height: 1;
+        }
+        .btn-close-modal:hover { color: #f472b6; transform: scale(1.2) rotate(90deg); }
+
+        .profiles-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .profile-card {
+            background: #f0f9ff;
+            border: 3px solid #bae6fd;
+            border-radius: 22px;
+            padding: 16px 10px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .profile-card:hover {
+            transform: translateY(-4px);
+            border-color: #38bdf8;
+            box-shadow: 0 8px 20px rgba(125,211,252,0.35);
+        }
+        .profile-card.active {
+            border-color: #f472b6;
+            background: #fdf2f8;
+            box-shadow: 0 8px 20px rgba(244,114,182,0.35);
+        }
+        .profile-card .p-emoji { font-size: 2.4em; display: block; margin-bottom: 6px; }
+        .profile-card .p-name { color: #38bdf8; font-weight: 800; font-size: 0.88em; word-break: break-word; }
+        .profile-card.active .p-name { color: #f472b6; }
+        .profile-card .p-active-badge { display: none; font-size: 0.7em; color: #f472b6; margin-top: 4px; }
+        .profile-card.active .p-active-badge { display: block; }
+
+        .empty-profiles {
+            color: #94a3b8;
+            text-align: center;
+            width: 100%;
+            grid-column: 1 / -1;
+            padding: 10px 0;
+        }
+
+        .new-profile-section {
+            background: #f0f9ff;
+            border: 2.5px dashed #bae6fd;
+            border-radius: 22px;
+            padding: 20px;
+            margin-top: 15px;
+            display: none;
+        }
+        .new-profile-section h3 { color: #38bdf8; margin-top: 0; text-align: center; }
+
+        .input-modal {
+            background: #ffffff;
+            border: 2px solid #bae6fd;
+            color: #0369a1;
+            padding: 10px 15px;
+            border-radius: 15px;
+            width: 100%;
+            font-family: 'Nunito', sans-serif;
+            font-weight: 800;
+            font-size: 1em;
+            box-sizing: border-box;
+            margin-bottom: 13px;
+            transition: all 0.3s ease;
+        }
+        .input-modal:focus { border-color: #fbcfe8; outline: none; box-shadow: 0 0 10px rgba(251,207,232,0.8); }
+        .input-modal::placeholder { color: #a5c8e1; font-weight: 600; }
+        .input-modal::-webkit-outer-spin-button,
+        .input-modal::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+        .emoji-label { color: #7dd3fc; font-weight: 800; font-size: 0.9em; margin-bottom: 8px; display: block; }
+        .emoji-picker {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 15px;
+            justify-content: center;
+        }
+        .emoji-btn {
+            font-size: 1.7em;
+            padding: 5px 7px;
+            cursor: pointer;
+            border-radius: 12px;
+            border: 2.5px solid transparent;
+            background: #ffffff;
+            transition: all 0.2s ease;
+            line-height: 1;
+        }
+        .emoji-btn:hover { transform: scale(1.2); border-color: #bae6fd; }
+        .emoji-btn.selected { border-color: #fbcfe8; background: #fdf2f8; transform: scale(1.15); }
+
+        #add-eval-modal .modal-content { max-width: 400px; }
+        #add-ramo-modal .modal-content { max-width: 420px; }
+        .eval-materia-tag {
+            display: inline-block;
+            background: #e0f2fe;
+            border-radius: 50px;
+            padding: 5px 16px;
+            color: #0369a1;
+            font-weight: 800;
+            font-size: 0.95em;
+            margin-bottom: 20px;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: #1e293b;
+            color: #e0f2fe;
+            padding: 12px 25px;
+            border-radius: 50px;
+            font-weight: 800;
+            font-size: 0.95em;
+            z-index: 9999;
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
+        body.dark-mode {
+            background-color: #0f172a;
+            background-image: radial-gradient(#1e293b 3px, transparent 3px);
+            color: #cbd5e1;
+        }
+        body.dark-mode .btn-control { background-color: #1e293b; border-color: #7dd3fc; color: #e0f2fe; }
+        body.dark-mode h1 {
+            color: #bae6fd;
+            text-shadow: 3px 3px 0px #0f172a, -2px -2px 0 #0f172a, 2px -2px 0 #0f172a, -2px 2px 0 #0f172a, 2px 2px 0 #0f172a;
+        }
+        body.dark-mode .current-profile-badge span { background: #1e293b; border-color: #f472b6; }
+        body.dark-mode .materia-card { background-color: #1e293b; border-color: #38bdf8; box-shadow: 0 12px 24px rgba(0,0,0,0.6); }
+        body.dark-mode .materia-card h2 { border-color: #334155; color: #7dd3fc; }
+        body.dark-mode th { border-color: #334155; color: #e0f2fe; }
+        body.dark-mode td { border-color: #334155; }
+        body.dark-mode .input-celda { background-color: #0f172a; border-color: #38bdf8; color: #e0f2fe; }
+        body.dark-mode .input-celda:focus { border-color: #fbcfe8; background-color: #1e293b; box-shadow: 0 0 10px rgba(251,207,232,0.3); }
+        body.dark-mode .totales { background-color: #1e293b; border-color: #f472b6; color: #fbcfe8; }
+        body.dark-mode .resaltado { color: #f472b6; }
+        body.dark-mode .btn-add-eval { background: linear-gradient(135deg, #0f172a, #1e293b); border-color: #38bdf8; color: #7dd3fc; }
+        body.dark-mode .btn-add-eval:hover { background: linear-gradient(135deg, #1e293b, #334155); }
+        body.dark-mode .add-ramo-card { background: linear-gradient(135deg, #0f172a, #1e293b); border-color: #38bdf8; }
+        body.dark-mode .add-ramo-card:hover { background: linear-gradient(135deg, #1e293b, #334155); }
+        body.dark-mode .add-ramo-card span:last-child { color: #7dd3fc; }
+        body.dark-mode .modal-content { background: #1e293b; border-color: #38bdf8; box-shadow: 0 20px 60px rgba(0,0,0,0.7); }
+        body.dark-mode .profile-card { background: #0f172a; border-color: #38bdf8; }
+        body.dark-mode .profile-card .p-name { color: #7dd3fc; }
+        body.dark-mode .profile-card.active { background: #1e0d1a; border-color: #f472b6; }
+        body.dark-mode .new-profile-section { background: #0f172a; border-color: #38bdf8; }
+        body.dark-mode .input-modal { background: #0f172a; border-color: #38bdf8; color: #e0f2fe; }
+        body.dark-mode .input-modal:focus { border-color: #fbcfe8; }
+        body.dark-mode .emoji-btn { background: #1e293b; }
+        body.dark-mode .emoji-btn.selected { background: #2d1225; border-color: #fbcfe8; }
+        body.dark-mode .eval-materia-tag { background: #1e293b; color: #7dd3fc; }
+        body.dark-mode .btn-blue { color: #1e293b; }
+        body.dark-mode .btn-pink { color: #7c0037; }
+        body.dark-mode .btn-del-eval { border-color: #f472b6; color: #f472b6; }
+        body.dark-mode .btn-del-eval:hover { background: #2d1225; }
+        body.dark-mode .btn-delete-ramo { border-color: #f472b6; color: #f472b6; }
+        body.dark-mode .btn-delete-ramo:hover { background: #2d1225; }
+        body.dark-mode .toast { background: #e0f2fe; color: #0f172a; }
+    </style>
+    <style id="v2-liquid-glass">
+        /* ====================== Portal Sophia · diseño v2 (Cinnamoroll + liquid glass) ====================== */
+        :root {
+            --ink: #4b6178; --brand: #3fb0ee; --blush: #ff8fc3;
+            --glass-hi: rgba(255,255,255,.82); --glass-lo: rgba(255,255,255,.5); --glass-solid: rgba(255,255,255,.92);
+            --glass-border: rgba(255,255,255,.9); --edge-hi: rgba(255,255,255,1); --edge-lo: rgba(255,255,255,.15);
+            --shadow-md: 0 1px 2px rgba(15,23,42,.04), 0 8px 22px -6px rgba(100,116,139,.2), 0 16px 36px -14px rgba(100,116,139,.16);
+            --shadow-lg: 0 2px 4px rgba(15,23,42,.04), 0 14px 30px -8px rgba(100,116,139,.24), 0 32px 64px -20px rgba(100,116,139,.22);
+            --inner: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(148,163,184,.12);
+            --sky-top: #cdeaff; --sky-mid: #e9f5ff; --sky-bottom: #fff0f6; --cloud: rgba(255,255,255,.85); --cloud-o: .7;
+        }
+        body.dark-mode {
+            --ink: #dbe4f5; --brand: #7cc9f7; --blush: #f7a8d0;
+            --glass-hi: rgba(32,42,74,.7); --glass-lo: rgba(22,30,56,.55); --glass-solid: rgba(26,34,62,.92);
+            --glass-border: rgba(255,255,255,.1); --edge-hi: rgba(255,255,255,.32); --edge-lo: rgba(255,255,255,.03);
+            --shadow-md: 0 1px 2px rgba(0,0,0,.35), 0 10px 26px -6px rgba(0,0,0,.55), 0 18px 40px -16px rgba(0,0,0,.5);
+            --shadow-lg: 0 2px 4px rgba(0,0,0,.4), 0 16px 34px -8px rgba(0,0,0,.6), 0 34px 70px -22px rgba(0,0,0,.6);
+            --inner: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.35);
+            --sky-top: #0a1130; --sky-mid: #0c1330; --sky-bottom: #1a1238; --cloud: rgba(150,170,255,.5); --cloud-o: .1;
+        }
+        html { color-scheme: light; }
+        body.dark-mode { color-scheme: dark; }
+        body {
+            background: transparent !important; color: var(--ink) !important; font-family: 'Nunito', system-ui, sans-serif;
+            padding: 18px clamp(12px, 3vw, 28px) 40px; min-height: 100vh; position: relative; isolation: isolate;
+        }
+        body::before {
+            content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+            background: radial-gradient(at 0% 0%, rgba(191,219,254,.75) 0, transparent 45%), radial-gradient(at 100% 0%, rgba(251,207,232,.65) 0, transparent 45%),
+                radial-gradient(at 15% 90%, rgba(221,214,254,.6) 0, transparent 45%), linear-gradient(180deg, var(--sky-top), var(--sky-mid) 48%, var(--sky-bottom));
+        }
+        body.dark-mode::before {
+            background: radial-gradient(at 0% 0%, rgba(56,100,200,.28) 0, transparent 45%), radial-gradient(at 100% 0%, rgba(190,70,150,.2) 0, transparent 45%),
+                radial-gradient(at 15% 90%, rgba(100,70,200,.25) 0, transparent 45%), linear-gradient(180deg, var(--sky-top), var(--sky-mid) 48%, var(--sky-bottom));
+        }
+        .sky-decor { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+        .sky-cloud { position: absolute; left: -260px; width: 190px; height: 56px; border-radius: 999px; background: var(--cloud); opacity: var(--cloud-o); animation: cloud-drift linear infinite; will-change: transform; }
+        .sky-cloud::before, .sky-cloud::after { content: ""; position: absolute; background: inherit; border-radius: 50%; }
+        .sky-cloud::before { width: 84px; height: 84px; top: -42px; left: 28px; } .sky-cloud::after { width: 64px; height: 64px; top: -30px; left: 96px; }
+        .sky-cloud.c1 { top: 12%; animation-duration: 120s; animation-delay: -30s; } .sky-cloud.c2 { top: 45%; animation-duration: 150s; animation-delay: -90s; --s: .7; } .sky-cloud.c3 { top: 80%; animation-duration: 170s; animation-delay: -10s; --s: 1.1; }
+        @keyframes cloud-drift { from { transform: translateX(0) scale(var(--s,1)); } to { transform: translateX(calc(100vw + 520px)) scale(var(--s,1)); } }
+        .sky-stars { position: absolute; inset: 0; opacity: 0; background-image: radial-gradient(1.5px 1.5px at 12% 18%, #fff 50%, transparent 52%), radial-gradient(1px 1px at 28% 62%, #fff 50%, transparent 52%), radial-gradient(2px 2px at 78% 28%, #ffd6ec 50%, transparent 52%), radial-gradient(1px 1px at 88% 66%, #fff 50%, transparent 52%), radial-gradient(1.5px 1.5px at 47% 12%, #cfe3ff 50%, transparent 52%), radial-gradient(1px 1px at 63% 78%, #fff 50%, transparent 52%); }
+        body.dark-mode .sky-stars { opacity: .85; }
+
+        /* Encabezado */
+        .cinnamon-header { margin-bottom: -6px; } .cinnamon-header img { width: 104px; filter: drop-shadow(0 8px 14px rgba(244,114,182,.28)); }
+        h1 { font-family: 'Baloo 2', 'Nunito', sans-serif; font-size: clamp(1.9rem, 4.6vw, 2.7rem); text-shadow: none !important; letter-spacing: .5px; margin-bottom: 18px;
+             background: linear-gradient(90deg, var(--brand), var(--blush)); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+        .current-profile-badge span { background: linear-gradient(135deg, var(--glass-hi), var(--glass-lo)); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--glass-border); color: var(--blush); box-shadow: var(--shadow-md), var(--inner); }
+
+        /* Botones de arriba */
+        .controls-bar { position: sticky; top: 8px; justify-content: flex-end; margin: 0 auto 6px; max-width: 1200px; z-index: 100; }
+        .btn-control { background: linear-gradient(135deg, var(--glass-hi), var(--glass-lo)) !important; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--glass-border) !important; color: var(--brand) !important;
+            border-radius: 999px; padding: 9px 16px; min-height: 42px; font-size: .95em; box-shadow: var(--shadow-md), var(--inner) !important; transition: transform .22s cubic-bezier(.34,1.56,.64,1), box-shadow .2s; }
+        .btn-control:hover { transform: scale(1.05); } .btn-control:active { transform: scale(.96); }
+
+        /* Cuadrícula (se adapta a tablet y laptop) */
+        .container { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: clamp(14px, 2vw, 24px); }
+
+        /* Tarjetas de cristal */
+        .materia-card, .add-ramo-card, .modal-content {
+            position: relative; isolation: isolate; background: linear-gradient(145deg, var(--glass-hi), var(--glass-lo)) !important;
+            backdrop-filter: blur(22px) saturate(170%); -webkit-backdrop-filter: blur(22px) saturate(170%);
+            border: 1px solid var(--glass-border) !important; border-radius: 28px; box-shadow: var(--shadow-md), var(--inner) !important;
+            transition: transform .32s cubic-bezier(.34,1.56,.64,1), box-shadow .3s ease; padding: clamp(16px, 2.4vw, 24px);
+        }
+        .materia-card::before, .add-ramo-card::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; padding: 1px; pointer-events: none;
+            background: linear-gradient(140deg, var(--edge-hi), var(--edge-lo) 38%, var(--edge-lo) 62%, var(--edge-hi)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+        @media (hover: hover) { .materia-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg), var(--inner) !important; } }
+        .materia-card h2 { font-family: 'Baloo 2', 'Nunito', sans-serif; font-size: 1.55em; color: var(--brand) !important; border-bottom: 2px dashed color-mix(in srgb, var(--brand) 28%, transparent) !important; }
+        th { color: color-mix(in srgb, var(--ink) 70%, transparent) !important; font-size: .82em; text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent) !important; }
+        td { border-bottom: 1px dashed color-mix(in srgb, var(--ink) 14%, transparent) !important; }
+        tbody tr:hover { background: color-mix(in srgb, var(--brand) 8%, transparent); border-radius: 12px; }
+        td:first-of-type + td, td { color: var(--ink); font-weight: 700; }
+
+        /* Entradas de nota (más grandes: se usan con el dedo en tablet) */
+        .input-celda { width: 46px !important; min-height: 42px; padding: 4px 2px !important; text-align: center; background: var(--glass-solid) !important; border: 1.5px solid color-mix(in srgb, var(--brand) 40%, transparent) !important; color: var(--ink) !important;
+            border-radius: 14px !important; font-size: 1.02em; box-shadow: inset 0 1px 3px rgba(15,23,42,.06); }
+        .input-celda:focus { border-color: var(--blush) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--blush) 30%, transparent) !important; outline: none; }
+        .peso-container { color: color-mix(in srgb, var(--ink) 65%, transparent) !important; }
+
+        .materia-card { min-width: 0; } .materia-card table { table-layout: auto; font-size: 1em; } th, td { padding: 9px 3px; }
+        td .input-celda[id^="peso-"] { width: 48px !important; } .peso-container { gap: 3px; white-space: nowrap; }
+        th.col-action, td.col-action { width: 30px; } .btn-del-eval { width: 28px; height: 28px; }
+        /* Totales y botones */
+        .totales { background: linear-gradient(145deg, color-mix(in srgb, var(--blush) 16%, transparent), color-mix(in srgb, var(--blush) 8%, transparent)) !important; border: 1.5px dashed color-mix(in srgb, var(--blush) 55%, transparent) !important; color: var(--blush) !important; border-radius: 20px; }
+        .resaltado { color: var(--blush) !important; }
+        .btn-add-eval, .add-ramo-card { min-height: 44px; }
+        .btn-add-eval { background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 16%, transparent), color-mix(in srgb, var(--brand) 6%, transparent)) !important; border: 1.5px dashed color-mix(in srgb, var(--brand) 55%, transparent) !important; color: var(--brand) !important; border-radius: 16px; }
+        .btn-add-eval:hover { background: color-mix(in srgb, var(--brand) 22%, transparent) !important; border-style: solid !important; }
+        .add-ramo-card { border: 1.5px dashed color-mix(in srgb, var(--brand) 55%, transparent) !important; }
+        .add-ramo-card span:last-child { color: var(--brand) !important; }
+        @media (hover: hover) { .add-ramo-card:hover { transform: translateY(-4px); } }
+        .btn-blue, .btn-pink { border-radius: 16px; min-height: 46px; box-shadow: 0 6px 16px -6px rgba(63,176,238,.5); }
+        .btn-blue { background: linear-gradient(135deg, #5cc4f7, #8b9bff) !important; color: #fff !important; }
+        .btn-pink { background: linear-gradient(135deg, #ff9ac7, #ff7eb3) !important; color: #fff !important; box-shadow: 0 6px 16px -6px rgba(255,126,179,.55); }
+        .btn-delete-ramo, .btn-del-eval { color: var(--blush) !important; border-color: color-mix(in srgb, var(--blush) 55%, transparent) !important; }
+        tbody tr .btn-del-eval { opacity: .55; } @media (hover: none) { tbody tr .btn-del-eval { opacity: .8; } }
+        .drag-handle { color: color-mix(in srgb, var(--ink) 35%, transparent) !important; }
+
+        /* Ventanas emergentes */
+        .modal-overlay { background: rgba(15,23,42,.35) !important; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+        .modal-content { max-width: min(92vw, 520px); }
+        .modal-content h2, .modal-content h3 { font-family: 'Baloo 2', 'Nunito', sans-serif; color: var(--brand) !important; }
+        .input-modal { background: var(--glass-solid) !important; border: 1.5px solid color-mix(in srgb, var(--brand) 40%, transparent) !important; color: var(--ink) !important; border-radius: 14px; min-height: 44px; }
+        .profile-card, .new-profile-section, .emoji-btn, .eval-materia-tag { background: var(--glass-solid) !important; border-color: var(--glass-border) !important; color: var(--ink) !important; border-radius: 18px; }
+        .profile-card.active { border-color: var(--blush) !important; background: color-mix(in srgb, var(--blush) 14%, transparent) !important; }
+        .toast { background: var(--glass-solid) !important; color: var(--ink) !important; border: 1px solid var(--glass-border); border-radius: 16px; box-shadow: var(--shadow-lg); backdrop-filter: blur(14px); }
+
+        /* Dentro del portal (iframe): sin mascota gigante ni selector de tema propio */
+        html.embedded body { padding-top: 6px; } html.embedded .cinnamon-header { display: none; } html.embedded #btn-theme { display: none; } html.embedded h1 { margin: 2px 0 12px; font-size: clamp(1.5rem, 3.6vw, 2rem); }
+
+        @media (max-width: 560px) { .materia-card { padding: 14px; } th, td { padding: 8px 2px; } .input-celda { width: 42px !important; } td .input-celda[id^="peso-"] { width: 44px !important; } th { font-size: .7em; } }
+        @media (prefers-reduced-motion: reduce) { .sky-cloud { animation: none; } * { transition-duration: .001ms !important; } }
+        @media print { .sky-decor, .controls-bar { display: none; } body::before { display: none; } .materia-card { box-shadow: none !important; backdrop-filter: none; } }
+    </style>
+</head>
+<body>
+    <div class="sky-decor" aria-hidden="true"><div class="sky-stars"></div><i class="sky-cloud c1"></i><i class="sky-cloud c2"></i><i class="sky-cloud c3"></i></div>
+
+    <div class="controls-bar">
+        <button id="btn-profile" class="btn-control">👤 Perfil</button>
+        <button id="btn-theme" class="btn-control">🌙</button>
+    </div>
+
+    <div id="profile-modal" class="modal-overlay">
+        <div class="modal-content">
+            <button class="btn-close-modal" id="btn-close-profile">✕</button>
+            <h2>👥 Perfiles</h2>
+            <div class="profiles-grid" id="profiles-grid"></div>
+            <button class="btn-blue" id="btn-show-new-profile">+ Crear nuevo perfil</button>
+            <div class="new-profile-section" id="new-profile-section">
+                <h3>✨ Nuevo Perfil</h3>
+                <input type="text" class="input-modal" id="profile-name-input" placeholder="Tu nombre...">
+                <span class="emoji-label">Elige un ícono:</span>
+                <div class="emoji-picker" id="emoji-picker"></div>
+                <button class="btn-pink" id="btn-create-profile">Crear perfil 🎀</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="add-eval-modal" class="modal-overlay">
+        <div class="modal-content">
+            <button class="btn-close-modal" id="btn-close-add-eval">✕</button>
+            <h2>➕ Nueva Evaluación</h2>
+            <div style="text-align:center; margin-bottom: 4px;">
+                <span class="eval-materia-tag" id="add-eval-materia-label"></span>
+            </div>
+            <input type="text" class="input-modal" id="new-eval-titulo" placeholder="Nombre de la evaluación...">
+            <input type="number" class="input-modal" id="new-eval-peso" placeholder="Peso (%)" min="0" step="0.1">
+            <button class="btn-pink" id="btn-confirm-add-eval">Agregar evaluación ✨</button>
+        </div>
+    </div>
+
+    <div id="add-ramo-modal" class="modal-overlay">
+        <div class="modal-content">
+            <button class="btn-close-modal" id="btn-close-add-ramo">✕</button>
+            <h2>📚 Nuevo Ramo</h2>
+            <input type="text" class="input-modal" id="new-ramo-nombre" placeholder="Nombre del ramo...">
+            <p style="color:#7dd3fc; font-weight:800; font-size:0.88em; margin: -5px 0 12px 0;">
+                Podrás agregar las evaluaciones después ✨
+            </p>
+            <button class="btn-pink" id="btn-confirm-add-ramo">Crear ramo 🎀</button>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <div class="cinnamon-header">
+        <img src="cinna.gif" alt="Cinnamoroll">
+    </div>
+    <h1>Notas Sophiaa</h1>
+    <div class="current-profile-badge" id="current-profile-badge">
+        <span id="current-profile-text"></span>
+    </div>
+
+    <div class="container" id="materias-container"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
+        import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBPM4LgAAbSrVVBgebGOKyaKxwP40XbYcY",
+            authDomain: "promedio-c6830.firebaseapp.com",
+            projectId: "promedio-c6830",
+            storageBucket: "promedio-c6830.firebasestorage.app",
+            messagingSenderId: "118988658277",
+            appId: "1:118988658277:web:b9fee9d02558673543d88c",
+            measurementId: "G-RDPMGV84KQ"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        let currentProfileId = localStorage.getItem('currentProfileId') || null;
+        let allProfiles = [];
+        let allEvals = [];
+        let allCustomEvals = [];
+        let allHiddenEvals = [];  
+        let allCustomRamos = [];  
+        let allHiddenRamos = [];
+        let allOrdenEvals = [];
+        let addEvalTarget = null;
+        let selectedEmoji = '🌸';
+
+        const EMOJIS = ['🌸','⭐','🌙','🦋','🐱','🐰','🌺','💫','🎀','🌈','🍀','🦄','🐳','🌻','🍓','🎵','🍦','🌷','🐸','🌊'];
+
+        const planDeEstudiosBase = {
+            'Bioquímica': [
+                { titulo: 'parcial 1', pesoPorDefecto: 20 },
+                { titulo: 'parcial 2', pesoPorDefecto: 20 },
+                { titulo: 'parcial 3', pesoPorDefecto: 20 },
+                { titulo: 'parcial 4', pesoPorDefecto: 20 },
+                { titulo: 'quiz 1', pesoPorDefecto: 3 },
+                { titulo: 'quiz 2', pesoPorDefecto: 3 },
+                { titulo: 'quiz 3', pesoPorDefecto: 3 },
+                { titulo: 'quiz 4', pesoPorDefecto: 3 },
+                { titulo: 'quiz 5', pesoPorDefecto: 6 },
+                { titulo: 'seminario', pesoPorDefecto: 8 }
+            ],
+            'Anatomía': [
+                { titulo: 'parcial 1', pesoPorDefecto: 20 },
+                { titulo: 'parcial 2', pesoPorDefecto: 20 },
+                { titulo: 'parcial 3', pesoPorDefecto: 20 },
+                { titulo: 'parcial 4', pesoPorDefecto: 20 },
+                { titulo: 'final', pesoPorDefecto: 10 },
+                { titulo: 'quices', pesoPorDefecto: 5 },
+                { titulo: 'casos', pesoPorDefecto: 5 }
+            ],
+            'Histoembriología': [
+                { titulo: 'parcial 1', pesoPorDefecto: 15 },
+                { titulo: 'parcial 2', pesoPorDefecto: 20 },
+                { titulo: 'parcial 3', pesoPorDefecto: 20 },
+                { titulo: 'final histología', pesoPorDefecto: 20 },
+                { titulo: 'seguimiento histología', pesoPorDefecto: 5 },
+                { titulo: 'parcial 1 embriología', pesoPorDefecto: 5 },
+                { titulo: 'parcial 2 embriología', pesoPorDefecto: 5 },
+                { titulo: 'final embriología', pesoPorDefecto: 5 },
+                { titulo: 'seguimiento embriología', pesoPorDefecto: 5 }
+            ],
+            'Lengua y cultura': [
+                { titulo: 'comentario textual', pesoPorDefecto: 20 },
+                { titulo: 'prueba', pesoPorDefecto: 10 },
+                { titulo: 'párrafos', pesoPorDefecto: 20 },
+                { titulo: 'preescritura trabajo final', pesoPorDefecto: 10 },
+                { titulo: 'ensayo final', pesoPorDefecto: 30 },
+                { titulo: 'prueba lectura', pesoPorDefecto: 10 }
+            ]
+        };
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2500);
+        }
+
+        function getPlanDeEstudios() {
+            if (!currentProfileId) return planDeEstudiosBase;
+
+            const hiddenRamos = allHiddenRamos
+                .filter(h => h.profileId === currentProfileId)
+                .map(h => h.materia);
+
+            const plan = {};
+            Object.keys(planDeEstudiosBase).forEach(materia => {
+                if (!hiddenRamos.includes(materia)) {
+                    plan[materia] = planDeEstudiosBase[materia];
+                }
+            });
+
+            allCustomRamos
+                .filter(r => r.profileId === currentProfileId)
+                .forEach(r => {
+                    plan[r.nombre] = [];
+                });
+
+            return plan;
+        }
+
+        function isEvalHidden(materia, titulo) {
+            return allHiddenEvals.some(
+                h => h.profileId === currentProfileId && h.materia === materia && h.titulo === titulo
+            );
+        }
+
+        function getOrdenEval(materia, titulo) {
+            const registro = allOrdenEvals.find(
+                o => o.profileId === currentProfileId && o.materia === materia && o.titulo === titulo
+            );
+            return registro ? registro.orden : null;
+        }
+
+        const btnTheme = document.getElementById('btn-theme');
+        if (localStorage.getItem('theme') === 'dark') {
+            document.body.classList.add('dark-mode');
+            btnTheme.textContent = '☀️';
+        }
+        btnTheme.addEventListener('click', () => {
+            document.body.classList.toggle('dark-mode');
+            const dark = document.body.classList.contains('dark-mode');
+            localStorage.setItem('theme', dark ? 'dark' : 'light');
+            btnTheme.textContent = dark ? '☀️' : '🌙';
+        });
+
+        function openModal(modal) { modal.classList.add('visible'); }
+        function closeModal(modal) { modal.classList.remove('visible'); }
+
+        const profileModal  = document.getElementById('profile-modal');
+        const addEvalModal  = document.getElementById('add-eval-modal');
+        const addRamoModal  = document.getElementById('add-ramo-modal');
+
+        document.getElementById('btn-profile').addEventListener('click', () => openModal(profileModal));
+        document.getElementById('btn-close-profile').addEventListener('click', () => closeModal(profileModal));
+        document.getElementById('btn-close-add-eval').addEventListener('click', () => closeModal(addEvalModal));
+        document.getElementById('btn-close-add-ramo').addEventListener('click', () => closeModal(addRamoModal));
+
+        profileModal.addEventListener('click', e => { if (e.target === profileModal) closeModal(profileModal); });
+        addEvalModal.addEventListener('click', e => { if (e.target === addEvalModal) closeModal(addEvalModal); });
+        addRamoModal.addEventListener('click', e => { if (e.target === addRamoModal) closeModal(addRamoModal); });
+
+        const emojiPicker = document.getElementById('emoji-picker');
+        EMOJIS.forEach(emoji => {
+            const btn = document.createElement('button');
+            btn.className = 'emoji-btn' + (emoji === selectedEmoji ? ' selected' : '');
+            btn.textContent = emoji;
+            btn.type = 'button';
+            btn.addEventListener('click', () => {
+                selectedEmoji = emoji;
+                document.querySelectorAll('.emoji-btn').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+            });
+            emojiPicker.appendChild(btn);
+        });
+
+        document.getElementById('btn-show-new-profile').addEventListener('click', () => {
+            const sec = document.getElementById('new-profile-section');
+            const isHidden = sec.style.display === 'none' || sec.style.display === '';
+            sec.style.display = isHidden ? 'block' : 'none';
+            document.getElementById('btn-show-new-profile').textContent = isHidden ? '✕ Cancelar' : '+ Crear nuevo perfil';
+        });
+
+        document.getElementById('btn-create-profile').addEventListener('click', async () => {
+            const nombre = document.getElementById('profile-name-input').value.trim();
+            if (!nombre) { document.getElementById('profile-name-input').focus(); return; }
+            try {
+                const newRef = doc(collection(db, 'perfiles'));
+                await setDoc(newRef, { nombre, emoji: selectedEmoji, createdAt: Date.now() });
+                selectProfile(newRef.id);
+                document.getElementById('profile-name-input').value = '';
+                document.getElementById('new-profile-section').style.display = 'none';
+                document.getElementById('btn-show-new-profile').textContent = '+ Crear nuevo perfil';
+                closeModal(profileModal);
+            } catch (err) { console.error('Error al crear perfil:', err); }
+        });
+
+        function selectProfile(profileId) {
+            currentProfileId = profileId;
+            localStorage.setItem('currentProfileId', profileId);
+            updateProfileBadge();
+            renderizarMaterias();
+            renderProfilesGrid();
+        }
+
+        function updateProfileBadge() {
+            const badge = document.getElementById('current-profile-badge');
+            const text  = document.getElementById('current-profile-text');
+            const profile = allProfiles.find(p => p.id === currentProfileId);
+            if (profile) {
+                badge.style.display = 'block';
+                text.textContent = `${profile.emoji} ${profile.nombre}`;
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+
+        function renderProfilesGrid() {
+            const grid = document.getElementById('profiles-grid');
+            grid.innerHTML = '';
+            if (allProfiles.length === 0) {
+                grid.innerHTML = '<p class="empty-profiles">¡Aún no hay perfiles! Crea el primero 👇</p>';
+                return;
+            }
+            allProfiles.forEach(profile => {
+                const card = document.createElement('div');
+                card.className = 'profile-card' + (profile.id === currentProfileId ? ' active' : '');
+                card.innerHTML = `
+                    <span class="p-emoji">${profile.emoji}</span>
+                    <span class="p-name">${profile.nombre}</span>
+                    <span class="p-active-badge">✓ activo</span>
+                `;
+                card.addEventListener('click', () => {
+                    selectProfile(profile.id);
+                    closeModal(profileModal);
+                });
+                grid.appendChild(card);
+            });
+        }
+
+        document.getElementById('btn-confirm-add-eval').addEventListener('click', async () => {
+            if (!addEvalTarget || !currentProfileId) return;
+            const titulo = document.getElementById('new-eval-titulo').value.trim();
+            const peso   = parseFloat(document.getElementById('new-eval-peso').value);
+            if (!titulo || isNaN(peso)) return;
+
+            const safeId = `${currentProfileId}_${addEvalTarget.materia}_${titulo}`
+                .replace(/[\s\/\\'"]/g, '_');
+            try {
+                await setDoc(doc(db, 'custom_evals', safeId), {
+                    profileId: currentProfileId,
+                    materia: addEvalTarget.materia,
+                    titulo,
+                    pesoPorDefecto: peso,
+                    createdAt: Date.now()
+                });
+                document.getElementById('new-eval-titulo').value = '';
+                document.getElementById('new-eval-peso').value   = '';
+                closeModal(addEvalModal);
+                showToast('✨ Evaluación agregada');
+            } catch (err) { console.error('Error:', err); }
+        });
+
+        async function deleteEval(materia, titulo, isCustom) {
+            if (!currentProfileId) return;
+
+            if (isCustom) {
+                const safeId = `${currentProfileId}_${materia}_${titulo}`.replace(/[\s\/\\'"]/g, '_');
+                try {
+                    await deleteDoc(doc(db, 'custom_evals', safeId));
+                    await deleteDoc(doc(db, 'evaluaciones', safeId));
+                    showToast('🗑️ Evaluación eliminada');
+                } catch (err) { console.error('Error al eliminar custom eval:', err); }
+            } else {
+                const hideId = `hide_${currentProfileId}_${materia}_${titulo}`.replace(/[\s\/\\'"]/g, '_');
+                try {
+                    await setDoc(doc(db, 'hidden_evals', hideId), {
+                        profileId: currentProfileId,
+                        materia,
+                        titulo
+                    });
+                    showToast('🗑️ Evaluación eliminada de tu perfil');
+                } catch (err) { console.error('Error al ocultar eval:', err); }
+            }
+        }
+
+        document.getElementById('btn-confirm-add-ramo').addEventListener('click', async () => {
+            if (!currentProfileId) return;
+            const nombre = document.getElementById('new-ramo-nombre').value.trim();
+            if (!nombre) { document.getElementById('new-ramo-nombre').focus(); return; }
+
+            const safeId = `${currentProfileId}_${nombre}`.replace(/[\s\/\\'"]/g, '_');
+            try {
+                await setDoc(doc(db, 'custom_ramos', safeId), {
+                    profileId: currentProfileId,
+                    nombre,
+                    createdAt: Date.now()
+                });
+                document.getElementById('new-ramo-nombre').value = '';
+                closeModal(addRamoModal);
+                showToast('📚 Ramo creado');
+            } catch (err) { console.error('Error al crear ramo:', err); }
+        });
+
+        async function deleteRamo(materia, isCustom) {
+            if (!currentProfileId) return;
+            const confirmMsg = `¿Eliminar "${materia}" y todas sus notas de tu perfil?`;
+            if (!window.confirm(confirmMsg)) return;
+
+            if (isCustom) {
+                const safeId = `${currentProfileId}_${materia}`.replace(/[\s\/\\'"]/g, '_');
+                try {
+                    await deleteDoc(doc(db, 'custom_ramos', safeId));
+                    showToast('🗑️ Ramo eliminado');
+                } catch (err) { console.error('Error al eliminar ramo:', err); }
+            } else {
+                const hideId = `hide_ramo_${currentProfileId}_${materia}`.replace(/[\s\/\\'"]/g, '_');
+                try {
+                    await setDoc(doc(db, 'hidden_ramos', hideId), {
+                        profileId: currentProfileId,
+                        materia
+                    });
+                    showToast('🗑️ Ramo ocultado de tu perfil');
+                } catch (err) { console.error('Error al ocultar ramo:', err); }
+            }
+        }
+
+        function renderizarMaterias() {
+            const container = document.getElementById('materias-container');
+
+            if (!currentProfileId) {
+                container.innerHTML = `
+                    <div class="no-profile-msg">
+                        <p>👤</p>
+                        <p>Selecciona o crea un perfil para ver tus notas</p>
+                        <button class="btn-blue" style="width:auto; padding:12px 30px;"
+                                onclick="document.getElementById('btn-profile').click()">
+                            Ir a Perfiles
+                        </button>
+                    </div>`;
+                return;
+            }
+
+            const myEvals       = allEvals.filter(e => e.profileId === currentProfileId);
+            const myCustomEvals = allCustomEvals.filter(e => e.profileId === currentProfileId);
+            const planDeEstudios = getPlanDeEstudios();
+
+            container.innerHTML = '';
+
+            Object.keys(planDeEstudios).forEach(materia => {
+                const isCustomRamo = allCustomRamos.some(
+                    r => r.profileId === currentProfileId && r.nombre === materia
+                );
+
+                const defaultEvals = planDeEstudios[materia];
+                const extraEvals   = myCustomEvals
+                    .filter(e => e.materia === materia)
+                    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+                    .map(e => ({ titulo: e.titulo, pesoPorDefecto: e.pesoPorDefecto, isCustom: true }));
+
+                const defaultEvalsVisibles = defaultEvals.filter(
+                    ev => !isEvalHidden(materia, ev.titulo)
+                );
+
+                const todasEvaluaciones = [
+                    ...defaultEvalsVisibles.map(e => ({ ...e, isCustom: false })),
+                    ...extraEvals
+                ];
+
+                todasEvaluaciones.forEach((evaluacion, idx) => {
+                    const ordenGuardado = getOrdenEval(materia, evaluacion.titulo);
+                    evaluacion._orden = ordenGuardado !== null ? ordenGuardado : idx;
+                });
+                todasEvaluaciones.sort((a, b) => a._orden - b._orden);
+
+                let htmlFilas = '';
+                let pesoTotalEvaluado  = 0;
+                let notaFinalAcumulada = 0;
+                let pesoTotalMateria   = 0;
+
+                todasEvaluaciones.forEach(evaluacion => {
+                    const notaGuardada = myEvals.find(
+                        n => n.materia === materia && n.titulo === evaluacion.titulo
+                    );
+                    const calificacion = (notaGuardada?.calificacion !== null && notaGuardada?.calificacion !== undefined)
+                        ? notaGuardada.calificacion : '';
+                    const pesoActual = notaGuardada?.peso !== undefined
+                        ? notaGuardada.peso : evaluacion.pesoPorDefecto;
+
+                    pesoTotalMateria += pesoActual;
+                    let pondTexto = '-';
+
+                    if (calificacion !== '') {
+                        const ponderacion = calificacion * (pesoActual / 100);
+                        pesoTotalEvaluado  += pesoActual;
+                        notaFinalAcumulada += ponderacion;
+                        pondTexto = ponderacion.toFixed(3);
+                    }
+
+                    const docId = `${currentProfileId}_${materia}_${evaluacion.titulo}`
+                        .replace(/[\s\/\\'"]/g, '_');
+
+                    htmlFilas += `
+                        <tr data-materia="${materia}" data-titulo="${evaluacion.titulo}">
+                            <td class="col-handle"><span class="drag-handle" title="Arrastrar para reordenar">⠿</span></td>
+                            <td>${evaluacion.titulo}</td>
+                            <td>
+                                <input type="number" class="input-celda"
+                                       id="nota-${docId}"
+                                       data-docid="${docId}" data-materia="${materia}" data-titulo="${evaluacion.titulo}"
+                                       value="${calificacion}" step="0.1" min="0">
+                            </td>
+                            <td>
+                                <div class="peso-container">
+                                    <input type="number" class="input-celda" style="width:45px;"
+                                           id="peso-${docId}"
+                                           data-docid="${docId}" data-materia="${materia}" data-titulo="${evaluacion.titulo}"
+                                           value="${pesoActual}" step="0.1" min="0"> %
+                                </div>
+                            </td>
+                            <td class="resaltado">${pondTexto}</td>
+                            <td class="col-action">
+                                <button class="btn-del-eval"
+                                        data-materia="${materia}"
+                                        data-titulo="${evaluacion.titulo}"
+                                        data-custom="${evaluacion.isCustom}"
+                                        title="Eliminar evaluación">✕</button>
+                            </td>
+                        </tr>`;
+                });
+
+                const promedioAcumulado = pesoTotalEvaluado > 0
+                    ? (notaFinalAcumulada / (pesoTotalEvaluado / 100)) : 0;
+
+                const cardEl = document.createElement('div');
+                cardEl.className = 'materia-card';
+                cardEl.innerHTML = `
+                    <h2>
+                        ${materia}
+                        <button class="btn-delete-ramo"
+                                data-materia="${materia}"
+                                data-custom="${isCustomRamo}"
+                                title="Eliminar ramo de mi perfil">✕</button>
+                    </h2>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th class="col-handle"></th>
+                                <th>Evaluación</th>
+                                <th>Nota</th>
+                                <th>Peso</th>
+                                <th>Pond.</th>
+                                <th class="col-action"></th>
+                            </tr>
+                        </thead>
+                        <tbody>${htmlFilas}</tbody>
+                    </table>
+                    <div class="totales">
+                        <div style="font-size:0.8em; opacity:0.8;">
+                            <span>Total config.</span>
+                            <span style="color:${pesoTotalMateria !== 100 ? '#ff758f' : 'inherit'}">${pesoTotalMateria}%</span>
+                        </div>
+                        <div style="border-bottom:2px dashed #fbcfe8; margin-bottom:8px; padding-bottom:5px;">
+                            <span>EVALUADO</span><span>${pesoTotalEvaluado}%</span>
+                        </div>
+                        <div>
+                            <span>Nota Final Acumulada</span>
+                            <span class="resaltado">${notaFinalAcumulada.toFixed(3)}</span>
+                        </div>
+                        <div style="font-size:1.15em;">
+                            <span>PROMEDIO ACTUAL</span>
+                            <span class="resaltado">${promedioAcumulado.toFixed(2)}</span>
+                        </div>
+                    </div>
+                    <button class="btn-add-eval" data-materia="${materia}">+ Agregar evaluación</button>
+                `;
+
+                container.appendChild(cardEl);
+            });
+
+            const addRamoCard = document.createElement('div');
+            addRamoCard.className = 'add-ramo-card';
+            addRamoCard.innerHTML = `<span>📚</span><span>Agregar nuevo ramo</span>`;
+            addRamoCard.addEventListener('click', () => openModal(addRamoModal));
+            container.appendChild(addRamoCard);
+
+            document.querySelectorAll('.input-celda').forEach(input => {
+                input.addEventListener('change', async e => {
+                    const docId   = e.target.dataset.docid;
+                    const materia = e.target.dataset.materia;
+                    const titulo  = e.target.dataset.titulo;
+                    const inputNota = document.getElementById(`nota-${docId}`);
+                    const inputPeso = document.getElementById(`peso-${docId}`);
+                    const calif = parseFloat(inputNota.value);
+                    const peso  = parseFloat(inputPeso.value);
+                    try {
+                        await setDoc(doc(db, 'evaluaciones', docId), {
+                            profileId:    currentProfileId,
+                            materia,
+                            titulo,
+                            calificacion: isNaN(calif) || inputNota.value === '' ? null : calif,
+                            peso:         isNaN(peso)  || inputPeso.value === '' ? 0    : peso
+                        }, { merge: true });
+                    } catch (err) { console.error('Error al guardar:', err); }
+                });
+            });
+
+            document.querySelectorAll('.btn-add-eval').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    addEvalTarget = { materia: btn.dataset.materia };
+                    document.getElementById('add-eval-materia-label').textContent = btn.dataset.materia;
+                    document.getElementById('new-eval-titulo').value = '';
+                    document.getElementById('new-eval-peso').value   = '';
+                    openModal(addEvalModal);
+                });
+            });
+
+            document.querySelectorAll('.btn-del-eval').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const materia  = btn.dataset.materia;
+                    const titulo   = btn.dataset.titulo;
+                    const isCustom = btn.dataset.custom === 'true';
+                    deleteEval(materia, titulo, isCustom);
+                });
+            });
+
+            document.querySelectorAll('.btn-delete-ramo').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const materia  = btn.dataset.materia;
+                    const isCustom = btn.dataset.custom === 'true';
+                    deleteRamo(materia, isCustom);
+                });
+            });
+
+            document.querySelectorAll('.materia-card table tbody').forEach(tbody => {
+                new Sortable(tbody, {
+                    handle: '.drag-handle',
+                    animation: 200,
+                    ghostClass: 'sortable-ghost',
+                    chosenClass: 'sortable-chosen',
+                    dragClass: 'sortable-drag',
+                    onEnd: async () => {
+                        const filas = Array.from(tbody.querySelectorAll('tr'));
+                        try {
+                            await Promise.all(filas.map((fila, index) => {
+                                const materia = fila.dataset.materia;
+                                const titulo  = fila.dataset.titulo;
+                                const ordenId = `${currentProfileId}_${materia}_${titulo}`
+                                    .replace(/[\s\/\\'"]/g, '_');
+                                return setDoc(doc(db, 'orden_evaluaciones', ordenId), {
+                                    profileId: currentProfileId,
+                                    materia,
+                                    titulo,
+                                    orden: index
+                                }, { merge: true });
+                            }));
+                        } catch (err) { console.error('Error al guardar el orden:', err); }
+                    }
+                });
+            });
+        }
+
+        let profilesReady = false;
+
+        onSnapshot(collection(db, 'perfiles'), snapshot => {
+            allProfiles = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            allProfiles.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            renderProfilesGrid();
+            updateProfileBadge();
+            if (!profilesReady) {
+                profilesReady = true;
+                if (!currentProfileId) openModal(profileModal);
+            }
+        });
+
+        onSnapshot(collection(db, 'evaluaciones'), snapshot => {
+            allEvals = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            renderizarMaterias();
+        });
+
+        onSnapshot(collection(db, 'custom_evals'), snapshot => {
+            allCustomEvals = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            renderizarMaterias();
+        });
+
+        onSnapshot(collection(db, 'hidden_evals'), snapshot => {
+            allHiddenEvals = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            renderizarMaterias();
+        });
+
+        onSnapshot(collection(db, 'custom_ramos'), snapshot => {
+            allCustomRamos = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            renderizarMaterias();
+        });
+
+        onSnapshot(collection(db, 'hidden_ramos'), snapshot => {
+            allHiddenRamos = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            renderizarMaterias();
+        });
+
+        onSnapshot(collection(db, 'orden_evaluaciones'), snapshot => {
+            allOrdenEvals = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            renderizarMaterias();
+        });
+
+        renderizarMaterias();
+    </script>
+    <script>
+        /* Tema compartido con el portal (clave "sophia_theme") + modo "dentro de la app" */
+        (function () {
+            var root = document.documentElement;
+            try { if (window.self !== window.top) root.classList.add('embedded'); } catch (e) { root.classList.add('embedded'); }
+            function isDark() {
+                var c = 'system'; try { c = localStorage.getItem('sophia_theme') || 'system'; } catch (e) {}
+                return c === 'dark' || (c === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+            }
+            function apply() {
+                var dark = isDark();
+                document.body.classList.toggle('dark-mode', dark);
+                var b = document.getElementById('btn-theme'); if (b) b.textContent = dark ? '☀️' : '🌙';
+            }
+            apply();
+            window.addEventListener('storage', function (e) { if (e.key === 'sophia_theme') apply(); });
+            var btn = document.getElementById('btn-theme');
+            if (btn) btn.addEventListener('click', function () {
+                try { localStorage.setItem('sophia_theme', document.body.classList.contains('dark-mode') ? 'light' : 'dark'); } catch (e) {}
+                apply();
+            });
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+/* Pruebas con proveedores SIMULADOS (sin gastar cuota real): failover, enrutado por tamaño, caché y endpoints. */
+import http from "node:http";
+import assert from "node:assert/strict";
+
+const calls: string[] = [];
+let groqMode: "ok" | "429" | "500" = "ok";
+let groq404First = false;
+let groq429Model: string | null = null;
+let lastGroqBody: any = null;
+let geminiMode: "ok" | "429" = "ok";
+
+const mock = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    const url = req.url || "";
+    const json = body ? JSON.parse(body) : {};
+    const reply = (code: number, data: any, headers: any = {}) => { res.writeHead(code, { "Content-Type": "application/json", ...headers }); res.end(JSON.stringify(data)); };
+    if (url.startsWith("/groq/")) {
+      calls.push("groq:" + json.model);
+      lastGroqBody = json;
+      if (groq429Model && json.model === groq429Model) return reply(429, { error: { message: "Rate limit reached for model on tokens per day (TPD)" } });
+      if (groq404First && json.model === "openai/gpt-oss-120b") return reply(404, { error: { message: "The model `openai/gpt-oss-120b` does not exist", code: "model_not_found" } });
+      if (groqMode === "429") return reply(429, { error: { message: "rate limit reached for requests per minute" } }, { "retry-after": "2" });
+      if (groqMode === "500") return reply(500, { error: "boom" });
+      const wantsJson = json.response_format?.type === "json_object";
+      const txt = wantsJson ? '```json\n{"flashcards":[{"id":"1","question":"Q","answer":"A"}],"quiz":[],"questions":[{"id":"1","question":"¿P1?","options":["A) a","B) b"],"correctIndex":0,"explanation":"x"}]}\n```' : "respuesta de groq";
+      return reply(200, { choices: [{ message: { content: txt } }] });
+    }
+    if (url.includes("/v1beta/models/")) {
+      calls.push("gemini:" + url.split("/models/")[1].split(":")[0]);
+      if (geminiMode === "429") return reply(429, { error: { message: "You exceeded your current quota, per day" } });
+      return reply(200, { candidates: [{ content: { parts: [{ text: "respuesta de gemini" }] } }] });
+    }
+    if (url.startsWith("/or/")) { calls.push("openrouter:" + json.model); return reply(200, { choices: [{ message: { content: "respuesta de openrouter" } }] }); }
+    reply(404, {});
+  });
+});
+
+await new Promise<void>((r) => mock.listen(0, r));
+const port = (mock.address() as any).port;
+process.env.GROQ_BASE_URL = `http://localhost:${port}/groq`;
+process.env.GEMINI_BASE_URL = `http://localhost:${port}`;
+process.env.OPENROUTER_BASE_URL = `http://localhost:${port}/or`;
+process.env.GROQ_API_KEY = "g-test";
+process.env.GEMINI_API_KEY = "gem-test";
+process.env.OPENROUTER_API_KEY = "or-test";
+
+const { generate, _resetAiState, parseJsonLoose, aiStatus, AiUnavailableError } = await import("../src/shared/ai/ai.ts");
+const { createApp, buildChatMessages } = await import("../server/app.ts");
+const U = (text: string) => ({ role: "user" as const, parts: [{ text }] });
+let n = 0; const ok = (m: string) => console.log(`  ✅ ${++n}. ${m}`);
+
+// 1 — camino feliz: Groq primero
+_resetAiState(); calls.length = 0;
+let r = await generate({ messages: [U("hola")], tier: "smart" });
+assert.equal(r.provider, "groq"); assert.equal(calls[0], "groq:openai/gpt-oss-120b"); assert.equal(lastGroqBody.reasoning_effort, "medium"); ok("usa Groq primero con el modelo grande (gpt-oss-120b) y razonamiento medio");
+
+// 2 — tier fast usa el modelo chico
+calls.length = 0; r = await generate({ messages: [U("traduce")], tier: "fast" });
+assert.equal(calls[0], "groq:openai/gpt-oss-20b"); assert.equal(lastGroqBody.reasoning_effort, "low"); ok("tareas simples usan el modelo chico (gpt-oss-20b) con razonamiento bajo para gastar menos");
+
+// 3 — 429 en Groq → Gemini, y Groq queda en pausa (no se vuelve a golpear)
+_resetAiState(); calls.length = 0; groqMode = "429";
+r = await generate({ messages: [U("hola")] });
+assert.equal(r.provider, "gemini");
+calls.length = 0; r = await generate({ messages: [U("otra")] });
+assert.deepEqual(calls, ["gemini:gemini-2.5-flash"]); ok("429 en Groq → pasa a Gemini y Groq queda en pausa (no se reintenta)");
+
+// 4 — Groq 500 → Gemini
+_resetAiState(); groqMode = "500"; r = await generate({ messages: [U("hola")] });
+assert.equal(r.provider, "gemini"); ok("error 500 en Groq → Gemini");
+
+// 5 — Gemini 429 (cuota diaria) y Groq caído → OpenRouter
+_resetAiState(); groqMode = "500"; geminiMode = "429"; r = await generate({ messages: [U("hola")] });
+assert.equal(r.provider, "openrouter"); ok("Groq y Gemini caídos → OpenRouter (:free)");
+
+// 6 — todos caídos → error claro con tiempo de espera
+_resetAiState(); delete process.env.OPENROUTER_API_KEY;
+await assert.rejects(() => generate({ messages: [U("hola")] }), (e: any) => e instanceof AiUnavailableError && e.retryAfterSec > 0);
+ok("sin ninguna IA disponible → error amigable con 'reintentar en X s'");
+process.env.OPENROUTER_API_KEY = "or-test"; groqMode = "ok"; geminiMode = "ok";
+
+// 7 — enrutado por tamaño: documento grande NO va a Groq (límite de tokens por minuto) sino a Gemini
+_resetAiState(); calls.length = 0;
+r = await generate({ messages: [U("x".repeat(40000))] });
+assert.equal(r.provider, "gemini"); ok("documento grande (≈11k tokens) va directo a Gemini, sin gastar intentos en Groq");
+
+// 8 — PDF solo Gemini
+_resetAiState(); calls.length = 0;
+r = await generate({ messages: [{ role: "user", parts: [{ inline: { mime: "application/pdf", data: "A".repeat(300) } }, { text: "resume" }] }] });
+assert.equal(r.provider, "gemini"); ok("PDF → Gemini (Groq no lee PDFs)");
+
+// 9 — imagen pequeña → modelo de visión de Groq
+_resetAiState(); calls.length = 0;
+r = await generate({ messages: [{ role: "user", parts: [{ inline: { mime: "image/jpeg", data: "A".repeat(4000) } }, { text: "qué ves" }] }] });
+assert.equal(calls[0], "groq:meta-llama/llama-4-scout-17b-16e-instruct"); ok("imagen pequeña → modelo de visión gratuito de Groq");
+
+// 10 — caché
+_resetAiState(); calls.length = 0;
+await generate({ messages: [U("hola")], cacheKey: "k1" }); const c1 = calls.length;
+const hit = await generate({ messages: [U("hola")], cacheKey: "k1" });
+assert.equal(calls.length, c1); assert.equal(hit.cached, true); ok("misma consulta con caché → 0 llamadas extra (ahorra cuota)");
+
+// 11 — parseJsonLoose
+assert.deepEqual(parseJsonLoose('```json\n{"a":1}\n```', null), { a: 1 });
+assert.deepEqual(parseJsonLoose('Claro! {"a":2} listo', null), { a: 2 });
+assert.deepEqual(parseJsonLoose("basura", { z: 1 }), { z: 1 }); ok("parser de JSON tolera ```json, texto alrededor y basura");
+
+// 12 — historial del chat: recorta, quita bienvenida del asistente, solo el último adjunto va completo
+const hist: any[] = [{ role: "assistant", content: "bienvenida" }];
+for (let i = 0; i < 30; i++) hist.push({ role: i % 2 ? "assistant" : "user", content: "m" + i });
+hist.push({ role: "user", content: "última", imageBase64: "data:image/jpeg;base64," + "A".repeat(500), imageMime: "image/jpeg" });
+const built = buildChatMessages(hist);
+assert.equal(built[0].role, "user"); assert.ok(built.length <= 14);
+assert.ok(built[built.length - 1].parts.some((p: any) => p.inline)); ok("historial recortado a 14, empieza por el usuario y el último adjunto va completo");
+
+// 13 — endpoints HTTP
+_resetAiState();
+const app = createApp(); const srv = app.listen(0); const base = `http://localhost:${(srv.address() as any).port}`;
+const post = (p: string, b: any) => fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then(async (x) => ({ s: x.status, j: await x.json() }));
+let h = await post("/api/gemini/chat", { messages: [{ role: "user", content: "hola" }] });
+assert.equal(h.s, 200); assert.equal(h.j.text, "respuesta de groq");
+h = await post("/api/gemini/chat", {}); assert.equal(h.s, 400);
+h = await post("/api/gemini/flashcards", { topic: "x", count: 999 }); assert.equal(h.s, 200); assert.ok(Array.isArray(h.j.flashcards));
+h = await post("/api/gemini/comprehensive-test", { topic: "x", count: 12 }); assert.equal(h.s, 200); assert.ok(h.j.totalQuestions >= 1);
+h = await post("/api/gemini/enhance-note", { title: "t", content: "c" }); assert.equal(h.s, 200);
+const st = await fetch(base + "/api/ai/status").then((x) => x.json());
+assert.ok(!JSON.stringify(st).includes("g-test")); ok("endpoints responden con el mismo formato que antes; /api/ai/status no expone keys");
+
+// 13b — modelo retirado (404): prueba el siguiente de la lista y recuerda que el primero ya no existe
+_resetAiState(); calls.length = 0; groq404First = true;
+r = await generate({ messages: [U("hola")], tier: "smart" });
+assert.equal(r.provider, "groq"); assert.equal(r.model, "openai/gpt-oss-20b");
+calls.length = 0; await generate({ messages: [U("otra")], tier: "smart" });
+assert.deepEqual(calls, ["groq:openai/gpt-oss-20b"]); groq404First = false; ok("si Groq retira un modelo (404) prueba el siguiente de la lista y no vuelve a intentar el retirado");
+
+// 13c — cuota diaria agotada en el 120B: usa el 20B (otra cuota) y NO salta a Gemini
+_resetAiState(); calls.length = 0; groq429Model = "openai/gpt-oss-120b";
+r = await generate({ messages: [U("hola")], tier: "smart" });
+assert.equal(r.provider, "groq"); assert.equal(r.model, "openai/gpt-oss-20b");
+calls.length = 0; await generate({ messages: [U("otra")], tier: "smart" });
+assert.deepEqual(calls, ["groq:openai/gpt-oss-20b"]); groq429Model = null;
+ok("si se agota la cuota del 120B pasa al 20B (cada modelo tiene su propia cuota) sin gastar Gemini");
+
+// 14 — rate limit por IP
+process.env.AI_RATE_LIMIT = "5"; const app2 = createApp(); const s2 = app2.listen(0);
+let last = 0; for (let i = 0; i < 8; i++) last = (await fetch(`http://localhost:${(s2.address() as any).port}/api/gemini/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "x" }] }) })).status;
+assert.equal(last, 429); ok("límite por IP corta el abuso antes de gastar tu cuota");
+
+console.log(`\n✔ ${n} pruebas OK`);
+srv.close(); s2.close(); mock.close(); process.exit(0);

@@ -1,0 +1,7 @@
+import { handler } from "../netlify/functions/api.ts";
+const ev = (path: string, method = "GET", body?: any) => ({ httpMethod: method, path: "/.netlify/functions/api" + path, headers: { "content-type": "application/json" }, queryStringParameters: {}, body: body ? JSON.stringify(body) : null, isBase64Encoded: false });
+const r1: any = await handler(ev("/api/health") as any, {} as any);
+console.log("health:", r1.statusCode, r1.body);
+const r2: any = await handler(ev("/api/gemini/chat", "POST", { messages: [{ role: "user", content: "hola" }] }) as any, {} as any);
+console.log("chat sin keys:", r2.statusCode, JSON.parse(r2.body).details);
+process.exit(0);

@@ -1,0 +1,392 @@
+/**
+ * Tareas de IA del portal (chat, flashcards, quiz, examen, transcripción, apuntes, PubMed, imágenes).
+ * Es código "puro": se ejecuta igual en el servidor (Express / Netlify Function) y en el navegador.
+ */
+import { generate, parseJsonLoose, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
+import { CINNABOT_SYSTEM_PROMPT, CINNABOT_COMPACT_PROMPT } from "./prompts";
+
+export class TaskError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+/* ------------------------------ utilidades ------------------------------ */
+export const hashText = (s: string) => {
+  let h1 = 5381;
+  let h2 = 52711;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = (h1 * 33) ^ c;
+    h2 = (h2 * 33) ^ c;
+  }
+  return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s.length.toString(36);
+};
+const clamp = (n: unknown, min: number, max: number, def: number) => {
+  const v = Number(n);
+  return Number.isFinite(v) ? Math.min(max, Math.max(min, Math.floor(v))) : def;
+};
+const str = (v: unknown, def = "", max = 4000) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def);
+const dataUrlToInline = (raw: string, fallbackMime = "image/jpeg") => {
+  const m = raw.match(/^data:([a-zA-Z0-9/+.\-_]+)(?:;[^,]*)?;base64,([\s\S]+)$/);
+  return m ? { mime: m[1], data: m[2] } : { mime: fallbackMime, data: raw };
+};
+export function decodeB64Utf8(b64: string): string {
+  if (typeof Buffer !== "undefined") return Buffer.from(b64, "base64").toString("utf-8");
+  const bin = atob(b64);
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+}
+
+/* ------------------------------ mensajes del chat ------------------------------ */
+const HISTORY_LIMIT = 14; // últimos mensajes que se envían (ahorra tokens)
+const OLD_DOC_CHARS = 3000;
+const LAST_DOC_CHARS = 60000;
+
+export function buildChatMessages(raw: any[]): AiMessage[] {
+  const recent = raw.slice(-HISTORY_LIMIT);
+  let lastUser = -1;
+  recent.forEach((m, i) => {
+    if (m?.role !== "assistant") lastUser = i;
+  });
+
+  const out: AiMessage[] = recent.map((m, idx) => {
+    const isLast = idx === lastUser;
+    const parts: AiPart[] = [];
+    let text = typeof m?.content === "string" ? m.content : "";
+    const cap = isLast ? LAST_DOC_CHARS : OLD_DOC_CHARS;
+
+    const file = typeof m?.imageBase64 === "string" ? m.imageBase64.trim() : "";
+    if (file) {
+      if (file.startsWith("data:text/plain")) {
+        const mt = file.match(/data:text\/plain;name=([^;]+);type=([^;]+);base64,([\s\S]+)/);
+        if (mt) {
+          try {
+            const doc = decodeB64Utf8(mt[3]).slice(0, cap);
+            text = `[DOCUMENTO ADJUNTO (${mt[2].toUpperCase()}: "${decodeURIComponent(mt[1])}")]:\n${doc}\n[FIN DEL DOCUMENTO]\n\n${text}`;
+          } catch {}
+        }
+      } else if (!file.includes("placeholder=true") && file.length >= 200) {
+        if (isLast) {
+          const isPdf = file.startsWith("data:application/pdf") || file.includes(";base64,JVBERi0") || m.imageMime === "application/pdf";
+          const inline = dataUrlToInline(file, isPdf ? "application/pdf" : m.imageMime || "image/jpeg");
+          if (isPdf) inline.mime = "application/pdf";
+          if (inline.data.length >= 200) parts.push({ inline });
+        } else {
+          text = `[Archivo adjunto en un mensaje anterior]\n${text}`;
+        }
+      }
+    }
+    if (typeof m?.extractedText === "string" && m.extractedText.trim()) {
+      text = `[DOCUMENTO ADJUNTO (${String(m.fileType || "DOC").toUpperCase()}: "${m.fileName || "documento"}")]:\n${m.extractedText.trim().slice(0, cap)}\n[FIN DEL DOCUMENTO]\n\n${
+        text || "Analiza minuciosamente este documento clínico / guía adjunta."
+      }`;
+    }
+    if (text.trim()) parts.push({ text });
+    else if (!parts.length) parts.push({ text: "Analiza detalladamente este archivo médico adjunto con rigor clínico, paso a paso." });
+    return { role: m?.role === "assistant" ? "assistant" : "user", parts };
+  });
+
+  while (out.length && out[0].role === "assistant") out.shift(); // las APIs exigen empezar por el usuario
+  return out;
+}
+
+const userMsg = (text: string): AiMessage[] => [{ role: "user", parts: [{ text }] }];
+
+/* ============================================================================
+ * TAREAS
+ * ========================================================================== */
+export async function chatTask(body: any) {
+  const { messages, highThinking = false, topic = "Medicina General" } = body || {};
+  if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
+  const topicLine = `\nTema de la sesión actual: ${str(topic, "Medicina General", 120)}`;
+  const r = await generate({
+    system: CINNABOT_SYSTEM_PROMPT + topicLine,
+    systemCompact: CINNABOT_COMPACT_PROMPT + topicLine,
+    messages: buildChatMessages(messages),
+    tier: "smart",
+    thinking: !!highThinking,
+    reasoning: highThinking ? "high" : "low", // el chat normal gasta pocos tokens; el modo profundo sí razona
+    maxTokens: highThinking ? 4096 : 2800,
+    temperature: 0.5,
+  });
+  return { text: r.text || "Lo siento, no pude generar una respuesta médica en este momento.", model: r.model, provider: r.provider };
+}
+
+export async function flashcardsTask(body: any) {
+  const topic = str(body?.topic, "Farmacología y Fisiología", 200);
+  const count = clamp(body?.count, 1, 12, 4);
+  const prompt = `Genera ${count} flashcards de estudio médico de alto rendimiento para el tema "${topic}".
+Responde estrictamente en formato JSON válido con este formato:
+{"flashcards":[{"id":"1","question":"¿Pregunta o concepto clave?","answer":"Respuesta precisa y resumida con perlas clínicas.","mnemonic":"Mnemotecnia útil (opcional o breve)","tag":"Subtema"}]}
+No agregues texto fuera del JSON. Todo en español.`;
+  const r = await generate({ system: CINNABOT_COMPACT_PROMPT, messages: userMsg(prompt), json: true, tier: "smart", maxTokens: 2500, temperature: 0.6 });
+  const data = parseJsonLoose<any>(r.text, { flashcards: [] });
+  return Array.isArray(data) ? { flashcards: data } : data;
+}
+
+export async function quizTask(body: any) {
+  const topic = str(body?.topic, "Casos Clínicos y Fisiopatología", 200);
+  const count = clamp(body?.count, 1, 8, 3);
+  const prompt = `Genera ${count} preguntas de opción múltiple estilo ENARM / USMLE Step 1 para el tema "${topic}".
+Cada pregunta debe incluir un caso clínico corto, 4 opciones (A, B, C, D), el índice de la opción correcta (0, 1, 2 o 3) y una explicación médica clara.
+Responde estrictamente en formato JSON:
+{"quiz":[{"id":"1","vignette":"Paciente de 4 años acude a urgencias pediátricas por...","question":"¿Cuál es el diagnóstico o manejo más indicado?","options":["Opción A","Opción B","Opción C","Opción D"],"correctIndex":1,"explanation":"Explicación del mecanismo correcto y descarte de las otras opciones."}]}
+Todo en español.`;
+  const r = await generate({ system: CINNABOT_COMPACT_PROMPT, messages: userMsg(prompt), json: true, tier: "smart", maxTokens: 3000, temperature: 0.5 });
+  const data = parseJsonLoose<any>(r.text, { quiz: [] });
+  return Array.isArray(data) ? { quiz: data } : data;
+}
+
+export async function comprehensiveTestTask(body: any) {
+  const topic = str(body?.topic, "Medicina General", 200);
+  const total = clamp(body?.count, 1, 30, 10);
+  const sessionContext = str(body?.sessionContext, "", 3000);
+  const previous: string[] = Array.isArray(body?.previousQuestions) ? body.previousQuestions.slice(0, 30).map((q: any) => String(q).slice(0, 200)) : [];
+  const prevPrompt = previous.length ? `\nPREGUNTAS PREVIAS QUE NO DEBES REPETIR (genera casos y subtemas 100% distintos):\n${previous.map((q, i) => `${i + 1}. ${q}`).join("\n")}\n` : "";
+
+  const BATCH = 5;
+  const sizes: number[] = [];
+  for (let left = total; left > 0; left -= BATCH) sizes.push(Math.min(BATCH, left));
+
+  const runBatch = async (n: number, idx: number): Promise<any[]> => {
+    const prompt = `Actúa como profesor examinador médico senior (estilo USMLE / ENARM / Pediatría) para la Dra. Sophia Ruiz.
+Genera ${n} preguntas de opción múltiple de alto rendimiento sobre: "${topic}".${sessionContext ? `\nContexto y temas clave:\n${sessionContext}` : ""}${prevPrompt}
+Reglas: exactamente ${n} preguntas clínicas desafiantes; cada una con "id", "vignette" (paciente: edad, antecedentes, hallazgos), "question", "options" (4: "A) ...", "B) ...", "C) ...", "D) ..."), "correctIndex" (0-3), "explanation" (concisa) y "topic" (subtema). Lote ${idx + 1}: varía los subtemas.
+Responde estrictamente en JSON: {"questions":[{"id":"1","vignette":"...","question":"...","options":["A) ...","B) ...","C) ...","D) ..."],"correctIndex":0,"explanation":"...","topic":"${topic}"}]}
+Todo en español.`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await generate({ messages: userMsg(prompt), json: true, tier: "smart", temperature: 0.3, maxTokens: 3200 });
+        const parsed = parseJsonLoose<any>(r.text, {});
+        const qs = Array.isArray(parsed) ? parsed : parsed.questions;
+        if (Array.isArray(qs) && qs.length) return qs;
+      } catch (err) {
+        if (err instanceof AiUnavailableError && attempt === 1) throw err;
+      }
+    }
+    return [];
+  };
+
+  // concurrencia 2: rápido, pero sin reventar el límite por minuto del plan gratis
+  const results: any[][] = new Array(sizes.length);
+  let next = 0;
+  let unavailable: AiUnavailableError | null = null;
+  await Promise.all(
+    Array.from({ length: Math.min(2, sizes.length) }, async () => {
+      while (next < sizes.length) {
+        const i = next++;
+        try {
+          results[i] = await runBatch(sizes[i], i);
+        } catch (err) {
+          if (err instanceof AiUnavailableError) unavailable = err;
+          results[i] = [];
+        }
+      }
+    })
+  );
+
+  const seen = new Set<string>();
+  const questions = results.flat().filter((q) => {
+    const k = String(q?.question || "").toLowerCase().trim();
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return Array.isArray(q.options) && q.options.length >= 2;
+  });
+  if (!questions.length && unavailable) throw unavailable;
+  questions.forEach((q, i) => (q.id = String(i + 1)));
+  return { title: `Examen de Repaso Clínico: ${topic}`, topic, totalQuestions: questions.length, questions };
+}
+
+export async function transcribeTask(body: any) {
+  const { images, documentsText = [] } = body || {};
+  const subject = str(body?.subject, "Medicina", 80);
+  const title = str(body?.title, "", 120);
+  const hasImages = Array.isArray(images) && images.length > 0;
+  const hasDocs = Array.isArray(documentsText) && documentsText.length > 0;
+  if (!hasImages && !hasDocs) throw new TaskError(400, "Se requiere al menos un archivo (imagen, PDF, DOCX o texto) para transcribir");
+
+  const parts: AiPart[] = [];
+  const textAttachments: string[] = [];
+  if (hasImages)
+    for (const f of images.slice(0, 12)) {
+      if (typeof f !== "string" || !f.trim()) continue;
+      if (f.startsWith("data:text/")) {
+        try {
+          textAttachments.push(decodeB64Utf8(f.replace(/^data:[^,]*,/, "")).slice(0, 40000));
+        } catch {}
+      } else {
+        const isPdf = f.startsWith("data:application/pdf") || f.includes(";base64,JVBERi0");
+        const inline = dataUrlToInline(f);
+        inline.mime = isPdf ? "application/pdf" : inline.mime.startsWith("image/") ? inline.mime : "image/jpeg";
+        parts.push({ inline });
+      }
+    }
+  if (hasDocs)
+    for (const d of documentsText.slice(0, 10))
+      if (d?.text) textAttachments.push(`[DOCUMENTO (${d.type || "DOC"}: "${d.name || "documento"}")]:\n${String(d.text).slice(0, 40000)}\n[FIN DOCUMENTO]`);
+
+  const ctx = textAttachments.length ? `\n\nCONTENIDO DE DOCUMENTOS ADJUNTOS:\n${textAttachments.join("\n\n---\n\n")}\n\n` : "";
+  const instruction = `Actúa como médico especialista y profesor universitario para la Dra. Sophia Ruiz.
+Analiza TODOS los archivos adjuntos (fotos de clase, diapositivas, PDFs, Word, guías, esquemas o notas manuscritas).${ctx}
+REGLAS: 1) Cobertura total: no omitas clasificaciones, valores, rangos normales, criterios, dosis, fórmulas, excepciones ni red flags. 2) Reescritura de alto rendimiento: viñetas concisas, causa-efecto con → ⇒ ⇌, **negritas** en conceptos diana, ↑/↓ para cambios, letras griegas y iones (O₂, Na⁺, Ca²⁺). KaTeX ($...$) solo para ecuaciones complejas.
+ESTRUCTURA (Markdown): # Título · ## 1. Definición y Conceptos Cardinales · ## 2. Mecanismos Fisiopatológicos (paso a paso con →) · ## 3. Semiología, Signos y Criterios Diagnósticos · ## 4. Laboratorio, Valores Normales y Fórmulas · ## 5. 💡 Perlas Clínicas y Banderas Rojas.
+Responde estrictamente en JSON: {"title":"título específico del tema (nunca nombres de archivo)","subject":"${subject}","tags":["${subject}","Resumen High-Yield","Clínica"],"content":"# Título\\n\\n## 1. ...","mnemonicTitle":"...","mnemonicItems":[{"letter":"L","word":"Liberación"}],"comparisonTable":{"headers":["Parámetro","Hallazgo Clave","Significado Clínico"],"rows":[["PaO2","80-100 mmHg","Presión arterial de oxígeno"]]}}`;
+  parts.push({ text: instruction });
+
+  const r = await generate({ system: CINNABOT_COMPACT_PROMPT, messages: [{ role: "user", parts }], json: true, tier: "smart", maxTokens: 6000, temperature: 0.3 });
+  let data = parseJsonLoose<any>(r.text, null);
+  if (!data || typeof data !== "object")
+    data = { title: title || "Apunte Transcrito con IA", subject, tags: [subject, "Fotos de Clase", "Transcripción IA"], content: r.text || "Contenido extraído de las fotos." };
+  if (typeof data.content === "string") data.content = data.content.replace(/\\n/g, "\n");
+  return data;
+}
+
+export async function generateImageTask(body: any) {
+  const prompt = str(body?.prompt, "", 400);
+  const topic = str(body?.topic, "Medicina", 80);
+  if (!prompt) throw new TaskError(400, "prompt is required");
+  let refined = prompt;
+  try {
+    const r = await generate({
+      messages: userMsg(`You are an expert medical illustrator (Netter, Sobotta, Guyton). Write ONE detailed English prompt for a professional medical illustration or physiological diagram.
+Request: "${prompt}". Topic: "${topic}".
+Anatomy: exact landmarks and proportions, realistic textures, clean studio light, neutral grey/white background, atlas standard. Physiology/curve: labeled axes, color-coded lines, clean scientific typography.
+Return ONLY the English prompt, no quotes or explanations.`),
+      tier: "fast",
+      maxTokens: 220,
+      temperature: 0.5,
+      cacheKey: "img:" + hashText(prompt + topic),
+      cacheTtlMs: 24 * 3600_000,
+    });
+    if (r.text.trim().length > 10) refined = r.text.trim().replace(/^["']|["']$/g, "");
+  } catch {}
+  const seed = Math.floor(Math.random() * 999999);
+  return { url: `https://image.pollinations.ai/prompt/${encodeURIComponent(refined)}?width=1024&height=1024&model=flux&nologo=true&enhance=true&seed=${seed}`, prompt: refined };
+}
+
+export async function fullNoteTask(body: any) {
+  const subject = str(body?.subject, "Semiología", 80);
+  const topic = str(body?.topic, "Focos de Auscultación y Soplos Cardíacos", 200);
+  const focusArea = str(body?.focusArea, "Clínico y Semiología", 120);
+  const prompt = `Actúa como profesor médico senior y tutor clínico para la Dra. Sophia Ruiz (medicina, orientación pediátrica).
+Genera un APUNTE MÉDICO COMPLETO DE ALTO RENDIMIENTO (1 página) para la materia "${subject}", subtema "${topic}", enfoque "${focusArea}".
+Debe incluir: 1) Definición y mecanismo fisiopatológico/molecular, 2) Semiología y examen físico, 3) Manejo diagnóstico y farmacológico clave, 4) Mnemotecnia con siglas desglosadas, 5) Tabla comparativa de diferenciales o fármacos, 6) 💡 Perlas de examen y red flags pediátricas.
+Responde estrictamente en JSON: {"title":"${topic}","subject":"${subject}","tags":["${subject}","Clínica"],"content":"Markdown con subtítulos y viñetas (mínimo 400 palabras)","mnemonicTitle":"...","mnemonicItems":[{"letter":"L","word":"Letra y significado clínico"}],"comparisonTable":{"headers":["Parámetro","Cuadro A","Cuadro B"],"rows":[["Fisiopatología","...","..."]]}}
+Todo en español.`;
+  const r = await generate({ system: CINNABOT_SYSTEM_PROMPT, systemCompact: CINNABOT_COMPACT_PROMPT, messages: userMsg(prompt), json: true, tier: "smart", maxTokens: 4500, temperature: 0.4 });
+  const note = parseJsonLoose<any>(r.text, null) || { title: topic, subject, tags: [subject], content: r.text || "No se pudo generar el formato estructurado." };
+  return { note };
+}
+
+export async function enhanceNoteTask(body: any) {
+  const title = str(body?.title, "Apunte", 200);
+  const content = str(body?.content, "", 30000);
+  const action = str(body?.action, "summary", 20);
+  if (!content) throw new TaskError(400, "content is required");
+  const prompt =
+    action === "mnemonic"
+      ? `A partir de esta nota médica titulada "${title}":\n${content}\n\nCrea 2 mnemotecnias memorables y reglas de oro clínicas para recordar los puntos más difíciles. Explica cada letra con claridad pedagógica en español.`
+      : action === "table"
+      ? `A partir de esta nota médica titulada "${title}":\n${content}\n\nGenera una tabla comparativa clara en formato Markdown con columnas clave para diferenciar diagnósticos, fases o fármacos relacionados en español.`
+      : `Resume y estructura esta nota médica titulada "${title}":\n${content}\n\nIncluye: 1) Definición clave, 2) Mecanismos / Fisiopatología, 3) Perlas clínicas de examen en español.`;
+  const r = await generate({
+    system: CINNABOT_SYSTEM_PROMPT,
+    systemCompact: CINNABOT_COMPACT_PROMPT,
+    messages: userMsg(prompt),
+    tier: "smart",
+    maxTokens: 2500,
+    temperature: 0.4,
+    cacheKey: "enh:" + hashText(action + title + content),
+    cacheTtlMs: 3600_000,
+  });
+  return { result: r.text, provider: r.provider, cached: !!r.cached };
+}
+
+/* ------------------------------ PubMed ------------------------------ */
+const looksSpanish = (t: string) =>
+  /[áéíóúñ¿¡]/i.test(t) || /\b(de|del|la|el|los|las|en|con|para|por|y|una?|que|pediatri[ac]|ni[ñn]os?|enfermedad|tratamiento|diagn[oó]stico)\b/i.test(t);
+
+async function getJson(url: string) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) throw new Error(`NCBI respondió ${r.status}`);
+    return (await r.json()) as any;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+export async function pubmedTask(params: { term?: string; query?: string; limit?: unknown; translate?: unknown }) {
+  const term = str(params.term || params.query, "pediatric semiology", 200);
+  const retmax = clamp(params.limit, 1, 20, 8);
+  const translate = params.translate !== false && params.translate !== "false";
+
+  let english = term;
+  if (looksSpanish(term)) {
+    try {
+      const r = await generate({
+        messages: userMsg(`Traduce este término de búsqueda médica del español al inglés óptimo para PubMed (ej: "insuficiencia cardiaca pediatrica" -> "pediatric heart failure"): "${term}". Devuelve ÚNICAMENTE los términos en inglés, sin comillas.`),
+        tier: "fast",
+        maxTokens: 40,
+        temperature: 0,
+        cacheKey: "pmq:" + hashText(term.toLowerCase()),
+        cacheTtlMs: 7 * 24 * 3600_000,
+      });
+      const q = r.text.trim().replace(/^["']|["'.]$/g, "");
+      if (q.length > 2 && q.length < 90) english = q;
+    } catch {}
+  }
+
+  const base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
+  const searchData = await getJson(`${base}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(english)}&retmode=json&retmax=${retmax}&sort=pub_date&tool=portal-sophia`);
+  const ids: string[] = searchData?.esearchresult?.idlist || [];
+  if (!ids.length) return { articles: [], total: 0, originalQuery: term, term, searchEnglishQuery: english };
+
+  const summary = await getJson(`${base}/esummary.fcgi?db=pubmed&id=${ids.join(",")}&retmode=json&tool=portal-sophia`);
+  const result = summary?.result || {};
+  const raw = ids
+    .map((id) => {
+      const it = result[id];
+      if (!it) return null;
+      return {
+        id: `pmid-${id}`,
+        pmid: id,
+        title: String(it.title || "Artículo médico sin título").replace(/<[^>]+>/g, "").replace(/&lt;.*?&gt;/g, ""),
+        authors: (it.authors || []).map((a: any) => a.name).slice(0, 3).join(", "),
+        source: it.source || "Revista Médica Internacional",
+        pubdate: it.pubdate || it.epubdate || "Reciente",
+        doi: (it.articleids || []).find((a: any) => a.idtype === "doi")?.value || null,
+        url: `https://pubmed.ncbi.nlm.nih.gov/${id}/`,
+      };
+    })
+    .filter(Boolean) as any[];
+
+  let articles: any[] = raw;
+  if (translate && raw.length) {
+    try {
+      const r = await generate({
+        messages: userMsg(`Traduce al español, con terminología médica formal, estos títulos de PubMed y resume en 1 línea lo que aporta cada estudio.
+${JSON.stringify(raw.map((a) => ({ id: a.id, title: a.title, source: a.source })))}
+Responde estrictamente en JSON: [{"id":"pmid-...","titleEs":"título en español","clinicalSummaryEs":"resumen de 1 línea"}]`),
+        json: true,
+        tier: "fast",
+        maxTokens: 2200,
+        temperature: 0.1,
+        cacheKey: "pmt:" + hashText(ids.join(",")),
+        cacheTtlMs: 7 * 24 * 3600_000,
+      });
+      const parsed = parseJsonLoose<any>(r.text, []);
+      const list: any[] = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.articles) ? parsed.articles : (Object.values(parsed || {}).find(Array.isArray) as any[]) || [];
+      const map = new Map(list.map((t) => [t.id, t]));
+      articles = raw.map((a) => {
+        const t = map.get(a.id);
+        return { ...a, originalTitle: a.title, title: t?.titleEs || a.title, clinicalSummary: t?.clinicalSummaryEs || undefined, isTranslated: !!t?.titleEs };
+      });
+    } catch (err) {
+      console.warn("No se pudo traducir los títulos de PubMed:", (err as Error).message);
+    }
+  }
+  return { articles, total: searchData?.esearchresult?.count || articles.length, term, searchEnglishQuery: english };
+}

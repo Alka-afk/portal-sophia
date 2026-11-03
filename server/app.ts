@@ -1,0 +1,115 @@
+import express, { type Request, type Response, type NextFunction } from "express";
+import { aiStatus, AiUnavailableError } from "../src/shared/ai/ai";
+import {
+  TaskError,
+  chatTask,
+  comprehensiveTestTask,
+  enhanceNoteTask,
+  flashcardsTask,
+  fullNoteTask,
+  generateImageTask,
+  pubmedTask,
+  quizTask,
+  transcribeTask,
+} from "../src/shared/ai/tasks";
+import { libraryTask, summarizeLibraryTask } from "../src/shared/library";
+
+export { buildChatMessages } from "../src/shared/ai/tasks";
+
+/* ------------------------------ límite por IP (protege tu cuota gratis) ------------------------------ */
+const hits = new Map<string, { n: number; reset: number }>();
+function rateLimit(weight = 1) {
+  const configured = Number(process.env.AI_RATE_LIMIT);
+  const max = Number.isFinite(configured) && configured >= 5 ? configured : 80; // peticiones por ventana
+  const windowMs = 10 * 60_000;
+  return (req: Request, res: Response, next: NextFunction) => {
+    const ip = (req.ip || req.socket.remoteAddress || "x") as string;
+    const now = Date.now();
+    let h = hits.get(ip);
+    if (!h || h.reset < now) h = { n: 0, reset: now + windowMs };
+    h.n += weight;
+    hits.set(ip, h);
+    if (hits.size > 5000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
+    if (h.n > max) {
+      const retry = Math.ceil((h.reset - now) / 1000);
+      res.setHeader("Retry-After", String(retry));
+      return res.status(429).json({ error: "Demasiadas consultas seguidas. Espera un momento 🌸", retryAfterSec: retry });
+    }
+    next();
+  };
+}
+
+function fail(res: Response, err: any, msg: string) {
+  if (err instanceof TaskError) return res.status(err.status).json({ error: err.message });
+  if (err instanceof AiUnavailableError) {
+    if (err.retryAfterSec) res.setHeader("Retry-After", String(err.retryAfterSec));
+    console.warn("IA no disponible:", err.attempts.join(" | "));
+    return res.status(503).json({ error: msg, details: err.message, retryAfterSec: err.retryAfterSec, tried: err.attempts });
+  }
+  console.error(msg, err);
+  return res.status(500).json({ error: msg, details: err?.message || String(err) });
+}
+
+/** Registra una ruta POST que ejecuta una tarea de IA compartida. */
+function post(app: express.Express, path: string, weight: number, errorMessage: string, task: (body: any) => Promise<unknown>) {
+  app.post(path, rateLimit(weight), async (req, res) => {
+    try {
+      res.json(await task(req.body));
+    } catch (e) {
+      fail(res, e, errorMessage);
+    }
+  });
+}
+
+export function createApp() {
+  const app = express();
+  app.set("trust proxy", 1);
+  app.use(express.json({ limit: process.env.BODY_LIMIT || "30mb" }));
+
+  // CORS solo para la app empaquetada (APK de Capacitor) y los orígenes que tú añadas con CORS_ORIGINS.
+  const allowedOrigins = (process.env.CORS_ORIGINS || "https://localhost,http://localhost,capacitor://localhost").split(",").map((o) => o.trim()).filter(Boolean);
+  app.use("/api", (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.includes(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Max-Age", "86400");
+    }
+    if (req.method === "OPTIONS") return res.sendStatus(204);
+    next();
+  });
+
+  app.get("/api/health", (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
+  app.get("/api/ai/status", (_req, res) => res.json(aiStatus()));
+
+  post(app, "/api/gemini/chat", 1, "Error procesando la consulta con Cinnabot", chatTask);
+  post(app, "/api/gemini/flashcards", 1, "Error generando flashcards", flashcardsTask);
+  post(app, "/api/gemini/quiz", 1, "Error generando quiz", quizTask);
+  post(app, "/api/gemini/comprehensive-test", 3, "Error generando examen", comprehensiveTestTask);
+  post(app, "/api/gemini/transcribe-note-images", 2, "Error transcribiendo las imágenes del apunte", transcribeTask);
+  post(app, "/api/gemini/generate-image", 1, "Error generando imagen médica", generateImageTask);
+  post(app, "/api/gemini/generate-full-note", 1, "Error generando apunte completo", fullNoteTask);
+  post(app, "/api/gemini/enhance-note", 1, "Error mejorando apunte", enhanceNoteTask);
+
+  app.get("/api/medical/pubmed-search", rateLimit(1), async (req, res) => {
+    try {
+      res.json(await pubmedTask({ term: req.query.term as string, query: req.query.query as string, limit: req.query.limit, translate: req.query.translate }));
+    } catch (e) {
+      fail(res, e, "Error consultando PubMed");
+    }
+  });
+
+  // Biblioteca médica pública (Europe PMC + MedlinePlus). No gasta IA salvo para traducir la consulta (1 llamada corta y cacheada).
+  app.get("/api/library/search", rateLimit(1), async (req, res) => {
+    try {
+      res.json(await libraryTask(req.query as any));
+    } catch (e) {
+      fail(res, e, "Error consultando la biblioteca médica");
+    }
+  });
+  post(app, "/api/library/summarize", 1, "Error resumiendo el artículo", summarizeLibraryTask);
+
+  return app;
+}

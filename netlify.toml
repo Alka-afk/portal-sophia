@@ -1,0 +1,20 @@
+[build]
+  command = "npm run build:web"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+  # Las llamadas a la IA pueden tardar: el plan gratis permite hasta 26 s si se configura
+  # (en el panel de Netlify: Functions → Timeout)
+
+# La IA corre como Netlify Function. El sitio sigue llamando a /api/... igual que en tu PC.
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/api/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
