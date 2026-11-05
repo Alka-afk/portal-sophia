@@ -504,7 +504,7 @@ export const HubCentral = () => {
                 <h4 className="font-display font-bold text-[15px]">Apps de estudio ✨</h4>
                 <p className="text-[11.5px] font-semibold opacity-65">Clase, preguntas, atlas 3D, parcial y lector · con Cinnabot en cada una</p>
               </div>
-              <div className="relative hidden sm:flex -space-x-2 text-xl" aria-hidden>
+              <div className="relative hidden 2xl:flex -space-x-2 text-xl" aria-hidden>
                 {["🧫", "❓", "🧬", "🫁", "📖"].map((e, i) => (
                   <span key={i} className="w-9 h-9 rounded-full grid place-items-center bg-white/80 dark:bg-white/10 border border-white shadow-sm transition-transform group-hover:-translate-y-1" style={{ transitionDelay: `${i * 40}ms` }}>
                     {e}

@@ -688,3 +688,5 @@ html.nav-collapsed [data-portal-sidebar] { transform: translateX(-110%); opacity
 html.nav-collapsed [data-portal-main] { margin-left: 0 !important; max-width: 100vw; }
 html.nav-collapsed [data-focus-wide] { max-width: 1760px; }
 @media (prefers-reduced-motion: reduce) { [data-portal-sidebar], [data-portal-main] { transition: none; } }
+/* Menú anclado (recién abierta la página en computador): el contenido deja espacio para el menú completo */
+@media (min-width: 1280px) { html.nav-docked [data-portal-main] { margin-left: 18rem; } }
