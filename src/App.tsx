@@ -96,7 +96,7 @@ const MainContent = () => {
       <main
         id="contenido"
         data-portal-main
-        className={`flex-1 min-w-0 md:ml-[5.5rem] min-h-screen pb-28 md:pb-10 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full ${activeTab === "cinnabot" ? "pt-2 sm:pt-3" : "pt-3 sm:pt-4"}`}
+        className={`flex-1 min-w-0 min-h-screen pb-28 md:pb-10 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full ${activeTab === "cinnabot" ? "pt-2 sm:pt-3" : "pt-3 sm:pt-4"}`}
       >
         {activeTab !== "cinnabot" && (
           <header data-portal-topbar className="mb-5 liquid-glass px-4 sm:px-5 py-3 flex items-center justify-between gap-3">

@@ -689,4 +689,10 @@ html.nav-collapsed [data-portal-main] { margin-left: 0 !important; max-width: 10
 html.nav-collapsed [data-focus-wide] { max-width: 1760px; }
 @media (prefers-reduced-motion: reduce) { [data-portal-sidebar], [data-portal-main] { transition: none; } }
 /* Menú anclado (recién abierta la página en computador): el contenido deja espacio para el menú completo */
-@media (min-width: 1280px) { html.nav-docked [data-portal-main] { margin-left: 18rem; } }
+/* Centrado: el contenido (máx. 80rem) queda al centro de la ventana, pero nunca debajo del menú lateral */
+@media (min-width: 768px) {
+  [data-portal-main] { margin-left: max(5.5rem, calc((100vw - 80rem) / 2)); }
+  /* con el menú encogido, mismo espacio a ambos lados */
+  html:not(.nav-docked):not(.nav-collapsed):not(.focus-mode) [data-portal-main] { max-width: min(80rem, calc(100vw - 11rem)); }
+}
+@media (min-width: 1280px) { html.nav-docked [data-portal-main] { margin-left: max(18rem, calc((100vw - 80rem) / 2)); } }
