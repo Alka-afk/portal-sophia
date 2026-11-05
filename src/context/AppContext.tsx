@@ -188,15 +188,50 @@ const welcomeSession = (topic: string, long = true) => ({
  * Provider
  * ========================================================================== */
 export const AppProvider = ({ children }: { children: React.ReactNode }) => {
+  // Sección Apps con dirección propia: /apps (catálogo) y /apps/<app> (la app abierta)
+  const parseAppsPath = () => {
+    const m = typeof location !== "undefined" ? location.pathname.match(/^\/apps(?:\/([\w-]+))?\/?$/) : null;
+    return m ? { slug: m[1] || null } : null;
+  };
   const [activeTab, setActiveTabState] = useState<string>(() => {
+    if (parseAppsPath()) return "apps";
     const saved = localStorage.getItem(LS.lastTab);
-    return saved && ["hub", "horario", "calculadora", "cinnabot", "biblioteca", "apuntes", "perfil"].includes(saved) ? saved : "horario";
+    return saved && ["hub", "horario", "calculadora", "cinnabot", "biblioteca", "apuntes", "perfil", "apps"].includes(saved) ? saved : "horario";
   });
+  const [appSlug, setAppSlug] = useState<string | null>(() => parseAppsPath()?.slug || null);
+  const go = (path: string) => {
+    try {
+      if (location.pathname !== path) history.pushState({}, "", path + location.search);
+    } catch {}
+  };
   const setActiveTab = useCallback((tab: string) => {
     setActiveTabState(tab);
+    if (tab === "apps") {
+      setAppSlug(null);
+      go("/apps");
+    } else if (location.pathname.startsWith("/apps")) go("/");
     try {
       localStorage.setItem(LS.lastTab, tab);
     } catch {}
+  }, []);
+  const openApp = useCallback((slug: string | null) => {
+    setActiveTabState("apps");
+    setAppSlug(slug);
+    go(slug ? `/apps/${slug}` : "/apps");
+    try {
+      localStorage.setItem(LS.lastTab, "apps");
+    } catch {}
+  }, []);
+  useEffect(() => {
+    const onPop = () => {
+      const r = parseAppsPath();
+      if (r) {
+        setActiveTabState("apps");
+        setAppSlug(r.slug);
+      } else setActiveTabState((t) => (t === "apps" ? "hub" : t));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   const [user, setUser] = useState<any>(null);
@@ -1018,6 +1053,8 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     () => ({
       activeTab,
       setActiveTab,
+      appSlug,
+      openApp,
       user,
       profile,
       updateProfile,
@@ -1098,7 +1135,7 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
-      activeTab, user, profile, subjects, schedule, spaceCode, calendarNotes, notes, library, studySessions, activeSessionId, timeLeft, pomodoro, isRunning,
+      activeTab, appSlug, user, profile, subjects, schedule, spaceCode, calendarNotes, notes, library, studySessions, activeSessionId, timeLeft, pomodoro, isRunning,
       isPomodoroModalOpen, googleTasks, isTasksConnected, isTasksLoading, isInspirationOpen, currentInspiration, surpriseMessages, activeSurpriseMessage,
       isSurpriseModalOpen, isSecretAdminOpen, sharePresence,
     ]

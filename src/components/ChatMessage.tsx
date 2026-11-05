@@ -1,6 +1,7 @@
 // @ts-nocheck
 /* Reconstruido desde la versión publicada del Portal Sophia. */
 import { CitationChips } from "./FuentesPanel";
+import { CinnabotAvatar } from "./CinnabotLogo";
 import "katex/dist/katex.min.css";
 import React from "react";
 import ReactMarkdown from "react-markdown";
@@ -84,9 +85,7 @@ export const ChatMessage = React.memo(
     return (
       <div className={`flex gap-3 ${a ? "justify-end" : "justify-start"}`}>
         {!a && (
-          <div className="w-8 h-8 rounded-full bg-[color:var(--b-xbae6fd)] flex items-center justify-center flex-shrink-0 text-sm shadow-xs">
-            🐾
-          </div>
+          <CinnabotAvatar size={34} />
         )}
         <div
           className={`max-w-[92%] sm:max-w-[85%] rounded-3xl p-4 sm:p-6 text-xs sm:text-sm ${a ? "bg-[color:var(--b-x0369a1)] text-white font-bold rounded-tr-xs shadow-md shadow-[#0369a1]/20" : "bg-[color:var(--b-xf0f9ff)] text-[color:var(--t-x181c1f)] border-2 border-[color:var(--o-xbae6fd)] rounded-tl-xs shadow-xs"}`}

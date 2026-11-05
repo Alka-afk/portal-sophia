@@ -10,10 +10,11 @@
  */
 import { SPACE_FIREBASE_CONFIG } from "./firebaseSpaceSync";
 import { fetchAllPromedioData, DEFAULT_EVALS } from "./promedioFirebase";
+import { fetchFuentesIndex } from "./apps";
 
 /* ------------------------------ tipos ------------------------------ */
 export type SourceGroup = "portal" | "paginas" | "visor";
-export type SourceLink = { kind: "tab"; tab: string } | { kind: "url"; url: string };
+export type SourceLink = { kind: "tab"; tab: string } | { kind: "url"; url: string } | { kind: "app"; slug: string };
 
 export interface SourceInfo {
   id: string;
@@ -64,7 +65,6 @@ export interface PortalData {
 }
 
 /* ------------------------------ catálogo ------------------------------ */
-const LECTOR_URL = "https://claude.ai/artifact/QkQ6j8d6kKrk2aGhf2uqaj";
 
 export const PORTAL_SOURCES: SourceInfo[] = [
   { id: "apuntes", name: "Apuntes Médicos", icon: "📝", group: "portal", aliases: ["apuntes", "apunte", "cuaderno"], description: "Tus apuntes del Cuaderno Clínico.", link: { kind: "tab", tab: "apuntes" } },
@@ -81,7 +81,7 @@ export const LECTOR_SOURCE: SourceInfo = {
   group: "visor",
   aliases: ["lector", "visor", "subrayados", "tablero"],
   description: "Subrayados, notas y tablero de ideas del Lector comparado (se sincroniza desde la app).",
-  link: { kind: "url", url: LECTOR_URL },
+  link: { kind: "app", slug: "lector" },
 };
 
 /** Alias cortos para las páginas importadas (además del id). */
@@ -359,19 +359,21 @@ let pagesCache: Promise<{ infos: SourceInfo[]; frags: Fragment[] }> | null = nul
 export function loadPages(): Promise<{ infos: SourceInfo[]; frags: Fragment[] }> {
   if (!pagesCache)
     pagesCache = (async () => {
-      const idx = await (await fetch("/fuentes/index.json")).json();
+      const { base, index: idx } = await fetchFuentesIndex();
       const infos: SourceInfo[] = [];
       const frags: Fragment[] = [];
       await Promise.all(
         (idx.fuentes || []).map(async (f: any) => {
-          const data = await (await fetch("/" + f.archivo)).json();
-          const link: SourceLink = { kind: "url", url: f.url };
-          infos.push({ id: f.id, name: f.nombre, icon: f.icono, group: f.id === "lector-resumenes" ? "visor" : "paginas", aliases: [...(PAGE_ALIASES[f.id] || []), f.id], description: f.descripcion, link, count: data.fragmentos.length, status: "ok" });
+          const data = await (await fetch(`${base}/${f.archivo}`)).json();
+          const link: SourceLink = f.app ? { kind: "app", slug: f.app } : { kind: "url", url: f.url };
+          const aliases = [...(PAGE_ALIASES[f.id] || []), ...(f.app && !(PAGE_ALIASES[f.id] || []).includes(f.app) ? [f.app] : []), f.id];
+          infos.push({ id: f.id, name: f.nombre, icon: f.icono, group: f.id === "lector-resumenes" ? "visor" : "paginas", aliases, description: f.descripcion, link, count: data.fragmentos.length, status: "ok" });
           data.fragmentos.forEach((x: any) => frags.push({ id: x.id, sourceId: f.id, section: x.seccion, title: x.titulo, text: x.texto, link }));
         }),
       );
       const order = ["clase-inmuno", "preguntas-inmuno", "atlas-inmuno", "parcial-cardiopulmonar", "lector-resumenes"];
-      infos.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : 50);
+      infos.sort((a, b) => rank(a.id) - rank(b.id));
       return { infos, frags };
     })().catch((e) => {
       pagesCache = null;
@@ -433,7 +435,7 @@ export async function importLectorText(text: string): Promise<LectorData> {
 
 export function lectorFragments(d: LectorData | null): Fragment[] {
   if (!d) return [];
-  const link: SourceLink = { kind: "url", url: LECTOR_URL };
+  const link: SourceLink = { kind: "app", slug: "lector" };
   const out: Fragment[] = [];
   (d.anotaciones || []).forEach((a: any, i: number) => {
     const text = [a.texto && `Subrayado: «${a.texto}»`, a.nota && `Nota de Sophia: ${a.nota}`].filter(Boolean).join("\n");

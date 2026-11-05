@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "actualizado": "2026-11-05",
+ "fuentes": [
+  {
+   "id": "clase-inmuno",
+   "nombre": "Clase de Inmunología desde cero",
+   "icono": "🧫",
+   "url": "https://claude.ai/artifact/KYJvmuKLnUPLWaE97YwnrM",
+   "descripcion": "Clase paso a paso de los capítulos 1–7 de Inmunología, con analogías, errores típicos y lo que preguntan.",
+   "tags": [
+    "inmunología",
+    "clase"
+   ],
+   "archivo": "fuentes/clase-inmuno.json",
+   "total": 56,
+   "app": "clase"
+  },
+  {
+   "id": "preguntas-inmuno",
+   "nombre": "Preguntas de Inmunología",
+   "icono": "❓",
+   "url": "https://claude.ai/artifact/R5twvqhGJ8WEPebiNaiUPm",
+   "descripcion": "144 preguntas de selección múltiple con respuesta y explicación (Documentos 1–3).",
+   "tags": [
+    "inmunología",
+    "preguntas"
+   ],
+   "archivo": "fuentes/preguntas-inmuno.json",
+   "total": 144,
+   "app": "preguntas"
+  },
+  {
+   "id": "atlas-inmuno",
+   "nombre": "Atlas 3D del Sistema Inmune",
+   "icono": "🧬",
+   "url": "https://claude.ai/artifact/Hh8kf1q2SPYMzhwvyUCj7V",
+   "descripcion": "Recorrido 3D por 9 escenas del sistema inmune (piel, ganglio, timo, médula, bazo, intestino, pulmón, sangre, presentación de antígenos).",
+   "tags": [
+    "inmunología",
+    "atlas"
+   ],
+   "archivo": "fuentes/atlas-inmuno.json",
+   "total": 18,
+   "app": "atlas"
+  },
+  {
+   "id": "parcial-cardiopulmonar",
+   "nombre": "Parcial Cardiopulmonar",
+   "icono": "🫁",
+   "url": "https://claude.ai/artifact/JMm6tfFojh9EKx5FkecNuM",
+   "descripcion": "Fisiología pulmonar para el parcial: teoría de 10 temas, fórmulas y 65 preguntas de los bancos con clave y explicación.",
+   "tags": [
+    "fisiología",
+    "pulmonar",
+    "parcial"
+   ],
+   "archivo": "fuentes/parcial-cardiopulmonar.json",
+   "total": 80,
+   "app": "parcial"
+  },
+  {
+   "id": "lector-resumenes",
+   "nombre": "Lector comparado · Resúmenes",
+   "icono": "📖",
+   "url": "https://claude.ai/artifact/QkQ6j8d6kKrk2aGhf2uqaj",
+   "descripcion": "Resúmenes ampliados de los 3 documentos de Inmunología (capítulos 1–7) del Lector comparado.",
+   "tags": [
+    "inmunología",
+    "resumen",
+    "visor"
+   ],
+   "archivo": "fuentes/lector-resumenes.json",
+   "total": 94,
+   "app": "lector"
+  }
+ ]
+}

@@ -1,0 +1,59 @@
+{
+ "version": 1,
+ "actualizado": "2026-11-05",
+ "apps": [
+  {
+   "slug": "clase",
+   "nombre": "Clase de Inmunología desde cero",
+   "icono": "🧫",
+   "color": "#7cc0ff",
+   "descripcion": "Lecciones paso a paso de los capítulos 1–7, con mini-videos, analogías y preguntas rápidas.",
+   "materia": "Inmunología",
+   "fuente": "clase-inmuno",
+   "origen": "https://claude.ai/artifact/KYJvmuKLnUPLWaE97YwnrM"
+  },
+  {
+   "slug": "preguntas",
+   "nombre": "Preguntas de Inmunología",
+   "icono": "❓",
+   "color": "#ff9ac7",
+   "descripcion": "144 preguntas de selección múltiple con respuesta y explicación, por documento.",
+   "materia": "Inmunología",
+   "fuente": "preguntas-inmuno",
+   "origen": "https://claude.ai/artifact/R5twvqhGJ8WEPebiNaiUPm"
+  },
+  {
+   "slug": "atlas",
+   "nombre": "Atlas 3D del Sistema Inmune",
+   "icono": "🧬",
+   "color": "#a78bfa",
+   "descripcion": "Recorrido 3D por 9 escenas: piel, ganglio, timo, médula, bazo, intestino, pulmón, sangre y presentación de antígenos.",
+   "materia": "Inmunología",
+   "fuente": "atlas-inmuno",
+   "origen": "https://claude.ai/artifact/Hh8kf1q2SPYMzhwvyUCj7V"
+  },
+  {
+   "slug": "parcial",
+   "nombre": "Parcial Cardiopulmonar",
+   "icono": "🫁",
+   "color": "#4dbfa2",
+   "descripcion": "Fisiología pulmonar: teoría de 10 temas, simuladores, fórmulas y 65 preguntas de los bancos.",
+   "materia": "Fisiología",
+   "fuente": "parcial-cardiopulmonar",
+   "origen": "https://claude.ai/artifact/JMm6tfFojh9EKx5FkecNuM"
+  },
+  {
+   "slug": "lector",
+   "nombre": "Lector comparado",
+   "icono": "📖",
+   "color": "#f5b14c",
+   "descripcion": "Los 3 documentos de Inmunología traducidos y en original, con subrayado, notas, tablero de ideas y resúmenes.",
+   "materia": "Inmunología",
+   "fuente": "lector-resumenes",
+   "fuentesExtra": [
+    "lector-notas"
+   ],
+   "origen": "https://claude.ai/artifact/QkQ6j8d6kKrk2aGhf2uqaj"
+  }
+ ]
+}

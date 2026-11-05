@@ -1,0 +1,38 @@
+# Apps de estudio en Cloudflare Pages (gratis)
+
+Las apps (Clase, Preguntas, Atlas, Parcial, Lector y las que agregues) viven en la carpeta `apps/` del repositorio
+y se publican en **Cloudflare Pages**. El portal las muestra en **`/apps/<app>`** (por ejemplo `tusitio.netlify.app/apps/clase`).
+
+**Por qué Cloudflare:** Netlify gratis da 300 créditos al mes y cada publicación cuesta 15 (unas 20 al mes).
+Cloudflare Pages gratis permite 500 publicaciones al mes y no cobra por tráfico. Así, agregar apps no gasta Netlify.
+Además, `netlify.toml` le dice a Netlify que **no publique** cuando un cambio solo toca `apps/` o archivos `.md`.
+
+## Configurar una sola vez (≈ 5 minutos)
+1. Crea una cuenta gratis en **https://dash.cloudflare.com/sign-up** (no pide tarjeta).
+2. En el panel: **Workers & Pages → Create → Pages → Connect to Git** (o «Import an existing Git repository»).
+3. Autoriza GitHub y elige el repositorio **`Alka-afk/portal-sophia`**.
+4. Configuración:
+   - **Project name:** `portal-sophia-apps` ← importante: el portal busca las apps en `https://portal-sophia-apps.pages.dev`.
+   - **Production branch:** `main`
+   - **Framework preset:** None
+   - **Build command:** *(vacío)*
+   - **Build output directory:** `apps`
+5. **Save and Deploy.** En ~1 minuto abre `https://portal-sophia-apps.pages.dev`: debe mostrar la lista de apps.
+6. (Recomendado) En el proyecto: **Settings → Builds → Build watch paths → Include paths:** `apps/*`.
+   Así Cloudflare solo publica cuando cambian las apps.
+
+> Si el nombre `portal-sophia-apps` ya está tomado, usa otro y agrega en Netlify
+> (*Site configuration → Environment variables*) `VITE_APPS_ORIGIN = https://<tu-nombre>.pages.dev`,
+> y en el APK la misma variable en GitHub (*Settings → Secrets and variables → Actions → Variables*).
+
+## Agregar una app nueva
+- **Lo más fácil:** pídele a Claude «agrega esta página a Apps» (y el enlace de la página).
+- **A mano:** sigue `apps/README.md` (carpeta con `index.html`, entrada en `apps.json` y, para Cinnabot, su archivo en `apps/fuentes/`).
+- Sube los cambios a GitHub: Cloudflare publica solo y la app aparece en el portal **sin publicar Netlify**.
+
+## En tu PC
+`npm run dev` sirve la carpeta `apps/` en `http://localhost:3000/a/…`, así que puedes probar apps nuevas antes de subirlas.
+
+## Ojo
+- Todo lo que está en `apps/` es **público** para quien tenga el enlace, incluidos los PDF del Lector comparado.
+- El portal es una página web normal: el inicio de sesión de Google y Spotify no cambia.

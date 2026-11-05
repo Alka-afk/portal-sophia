@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preguntas de Inmunología</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500;1,9..144,600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #12141a; --card: #1b1e27; --line: rgba(255,255,255,.08); --ink: #eef0f5; --mute: #8e96a8; --dim: #5d6476;
+    --acc: #8b9cff; --amber: #ffb547; --ok: #5fd68a; --bad: #ff6b7a; --ease: cubic-bezier(.2,.8,.2,1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(1100px 600px at 15% -10%, rgba(139,156,255,.12), transparent 60%),
+                radial-gradient(900px 500px at 110% 110%, rgba(255,181,71,.08), transparent 60%), var(--bg);
+    background-attachment: fixed; color: var(--ink); font: 15px/1.5 "Instrument Sans", system-ui, sans-serif;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+  header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 20px;
+    background: rgba(18,20,26,.82); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, var(--acc), #b18cff 55%, var(--amber)); box-shadow: 0 4px 16px rgba(139,156,255,.35); }
+  .brand b { font: italic 600 18px/1 Fraunces, Georgia, serif; }
+  .seg { display: flex; padding: 3px; gap: 2px; background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 12px; }
+  .seg button { border: 0; background: transparent; padding: 8px 14px; border-radius: 9px; color: var(--mute); font-weight: 600; transition: all .25s var(--ease); white-space: nowrap; }
+  .seg button:hover { color: var(--ink); }
+  .seg button.active { background: var(--ink); color: #14161c; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+  .spacer { flex: 1; }
+  .score { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--mute); }
+  .ring { width: 42px; height: 42px; position: relative; }
+  .ring svg { transform: rotate(-90deg); }
+  .ring span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--ink); }
+
+  main { max-width: 860px; margin: 0 auto; padding: 26px 18px 120px; }
+  .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+  .intro h1 { margin: 0; font: italic 600 30px/1.15 Fraunces, Georgia, serif; }
+  .intro p { margin: 6px 0 0; color: var(--mute); }
+  .tools { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: rgba(255,255,255,.04); border-radius: 99px; padding: 7px 13px; font-size: 13px; font-weight: 600; color: var(--mute); transition: all .2s; }
+  .chip:hover { color: var(--ink); background: rgba(255,255,255,.08); }
+  .chip.on { background: rgba(139,156,255,.16); color: var(--acc); border-color: rgba(139,156,255,.4); }
+
+  .progress { height: 6px; border-radius: 99px; background: rgba(255,255,255,.06); overflow: hidden; margin: 6px 0 18px; display: flex; }
+  .progress i { display: block; height: 100%; transition: width .5s var(--ease); }
+  .progress .p-ok { background: var(--ok); } .progress .p-bad { background: var(--bad); }
+
+  .dots { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+  .dot { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,.03); font-size: 11.5px; font-weight: 700; color: var(--mute); transition: all .2s var(--ease); }
+  .dot:hover { border-color: rgba(255,255,255,.25); color: var(--ink); }
+  .dot.ok { background: rgba(95,214,138,.16); color: var(--ok); border-color: rgba(95,214,138,.35); }
+  .dot.bad { background: rgba(255,107,122,.14); color: var(--bad); border-color: rgba(255,107,122,.35); }
+  .dot.cur { outline: 2px solid var(--acc); outline-offset: 2px; color: var(--ink); }
+
+  .card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 26px 26px 22px; box-shadow: 0 30px 60px -30px rgba(0,0,0,.7); animation: cardIn .45s var(--ease); }
+  .card.slide-l { animation: slideL .4s var(--ease); } .card.slide-r { animation: slideR .4s var(--ease); }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes slideL { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+  @keyframes slideR { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+  .meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tag { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 4px 10px; border-radius: 99px; background: rgba(255,255,255,.06); color: var(--mute); }
+  .tag.b { background: rgba(255,181,71,.12); color: var(--amber); }
+  .tag.l { background: rgba(139,156,255,.14); color: var(--acc); }
+  .num { margin-left: auto; font-size: 12.5px; color: var(--dim); font-weight: 600; }
+  .q { font: 500 20px/1.45 Fraunces, Georgia, serif; margin: 0 0 18px; }
+  .opts { display: grid; gap: 9px; }
+  .opt { display: flex; align-items: flex-start; gap: 12px; text-align: left; width: 100%; padding: 13px 15px; border-radius: 14px; border: 1px solid var(--line);
+    background: rgba(255,255,255,.03); transition: background .2s, border-color .2s, transform .2s var(--ease); }
+  .opt:hover:not(:disabled) { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.18); transform: translateX(3px); }
+  .opt .l { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: rgba(255,255,255,.07); color: var(--mute); transition: all .2s; }
+  .opt .t { padding-top: 3px; }
+  .opt:disabled { cursor: default; }
+  .opt.ok { background: rgba(95,214,138,.12); border-color: rgba(95,214,138,.5); }
+  .opt.ok .l { background: var(--ok); color: #0e1a12; }
+  .opt.bad { background: rgba(255,107,122,.12); border-color: rgba(255,107,122,.5); animation: shake .4s; }
+  .opt.bad .l { background: var(--bad); color: #1d0b0e; }
+  .opt.fade { opacity: .45; }
+  @keyframes shake { 20%,60% { transform: translateX(-5px); } 40%,80% { transform: translateX(5px); } }
+  .exp { margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: rgba(139,156,255,.08); border: 1px solid rgba(139,156,255,.22); animation: cardIn .4s var(--ease); }
+  .exp b { display: block; margin-bottom: 4px; font-size: 13px; letter-spacing: .03em; }
+  .exp.good b { color: var(--ok); } .exp.wrong b { color: var(--bad); }
+  .exp p { margin: 0; color: #d4d8e3; font-size: 14.5px; }
+
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; }
+  .btn { border: 1px solid var(--line); background: rgba(255,255,255,.05); border-radius: 12px; padding: 11px 18px; font-weight: 700; transition: all .2s; display: flex; align-items: center; gap: 8px; }
+  .btn:hover:not(:disabled) { background: rgba(255,255,255,.1); }
+  .btn:disabled { opacity: .35; cursor: default; }
+  .btn.primary { background: var(--ink); color: #14161c; border-color: var(--ink); }
+  .btn.primary:hover:not(:disabled) { background: #fff; }
+  .hint { font-size: 12px; color: var(--dim); text-align: center; }
+  kbd { font: 600 11px/1 "Instrument Sans", sans-serif; padding: 2px 6px; border-radius: 5px; border: 1px solid rgba(255,255,255,.14); border-bottom-width: 2px; background: rgba(255,255,255,.06); color: var(--ink); }
+
+  .done { text-align: center; padding: 40px 26px; }
+  .done h2 { font: italic 600 28px/1.2 Fraunces, Georgia, serif; margin: 10px 0 6px; }
+  .done .big { font: 600 64px/1 Fraunces, Georgia, serif; background: linear-gradient(135deg, var(--acc), var(--amber)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .done p { color: var(--mute); margin: 4px 0 20px; }
+  .done .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .empty { text-align: center; color: var(--mute); padding: 50px 20px; }
+
+  #confirm { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: rgba(10,11,15,.6); backdrop-filter: blur(4px); }
+  #confirm.show { display: grid; }
+  #confirm .box { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px; max-width: 360px; margin: 16px; animation: cardIn .3s var(--ease); }
+  #confirm p { margin: 0 0 16px; }
+  #confirm .row { display: flex; gap: 8px; justify-content: flex-end; }
+
+  @media (max-width: 640px) {
+    header { padding: 10px 12px; } .brand b { display: none; }
+    .card { padding: 20px 16px 18px; border-radius: 18px; } .q { font-size: 18px; }
+    .intro h1 { font-size: 24px; } .seg button { padding: 8px 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10121a" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg></div>
+    <b>Preguntas de Inmunología</b>
+  </div>
+  <div class="seg" id="tabs"></div>
+  <div class="spacer"></div>
+  <div class="score">
+    <div class="ring"><svg width="42" height="42" viewBox="0 0 42 42"><circle cx="21" cy="21" r="17" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="4"/><circle id="ringArc" cx="21" cy="21" r="17" fill="none" stroke="url(#gr)" stroke-width="4" stroke-linecap="round" stroke-dasharray="106.8" stroke-dashoffset="106.8" style="transition:stroke-dashoffset .6s"/><defs><linearGradient id="gr"><stop offset="0" stop-color="#8b9cff"/><stop offset="1" stop-color="#ffb547"/></linearGradient></defs></svg><span id="ringTxt">0%</span></div>
+    <div><div id="scoreTxt" style="color:var(--ink);font-weight:700">0 / 0</div><div>correctas</div></div>
+  </div>
+</header>
+
+<main>
+  <div class="intro">
+    <div>
+      <h1 id="title">Documento 1</h1>
+      <p id="subtitle"></p>
+    </div>
+    <div class="tools">
+      <button class="chip on" data-f="all">Todas</button>
+      <button class="chip" data-f="pending">Sin responder</button>
+      <button class="chip" data-f="bad">Incorrectas</button>
+      <button class="chip" id="shuffle" title="Cambiar el orden de las preguntas">Mezclar</button>
+      <button class="chip" id="reset">Reiniciar</button>
+    </div>
+  </div>
+  <div class="progress"><i class="p-ok" id="pOk"></i><i class="p-bad" id="pBad"></i></div>
+  <div class="dots" id="dots"></div>
+  <div id="stage"></div>
+</main>
+
+<div id="confirm"><div class="box"><p>¿Borrar todas tus respuestas de este documento y empezar de nuevo?</p><div class="row"><button class="btn" id="cNo">Cancelar</button><button class="btn primary" id="cYes">Reiniciar</button></div></div></div>
+
+<script>
+// d: documento (0,1,2) · t: tema · s: origen (B = banco, L = libro) · a: índice de la respuesta correcta · e: explicación
+const QUESTIONS = [
+/* ═══════════════ DOCUMENTO 1 · Cap. 1–3 ═══════════════ */
+{d:0,t:"Visión general",s:"B",q:"Señale una característica que NO corresponde al sistema inmune:",o:["Posee sistemas de autorregulación.","Reconoce el entorno, se modifica y se adapta.","Genera memoria mediante la inmunidad innata.","Tolera la mayoría de las moléculas propias.","Presenta sistemas genéticos altamente polimórficos."],a:2,e:"La memoria es una propiedad de la inmunidad adaptativa (linfocitos de memoria). La innata responde de forma esencialmente igual ante exposiciones repetidas."},
+{d:0,t:"Visión general",s:"B",q:"En relación con la vacunación, elija la opción correcta:",o:["Consiste en la inducción de inmunidad pasiva.","Se considera un mecanismo de inmunidad activa.","Requiere la inoculación del microorganismo completo.","Su implementación se dio gracias al descubrimiento de los microorganismos.","Su objetivo es inducir tolerancia a un microorganismo concreto."],a:1,e:"La vacuna hace que el propio individuo responda al antígeno y genere memoria: es inmunidad activa. Muchas vacunas usan solo proteínas o toxoides, y Jenner vacunó antes de conocerse los microbios."},
+{d:0,t:"Visión general",s:"B",q:"Las alergias se definen como:",o:["Alteración genética que afecta la función del complemento.","Afectación de la respuesta inmune secundaria a una infección.","Disminución cuantitativa o cualitativa de algún leucocito.","Respuesta exagerada (hipersensibilidad) contra una molécula ambiental inocua.","Respuesta de hipersensibilidad contra una molécula propia."],a:3,e:"La alergia es una respuesta exagerada contra antígenos del ambiente normalmente inofensivos. Si el blanco es una molécula propia, se trata de autoinmunidad."},
+{d:0,t:"Visión general",s:"B",q:"El tratamiento estándar tras la mordedura de una serpiente es administrar un antisuero. ¿Qué tipo de inmunidad se establece?",o:["Inmunidad humoral pasiva.","Inmunidad celular activa.","Inmunidad humoral activa.","Inmunidad innata pasiva.","Inmunidad celular pasiva."],a:0,e:"Se transfieren anticuerpos ya formados (humoral) producidos en otro organismo (pasiva). Protege de inmediato, pero no deja memoria."},
+{d:0,t:"Visión general",s:"B",q:"Un niño de 10 meses recibe la vacuna contra la poliomielitis. A los 20 años tiene contacto con el virus y no se infecta. ¿Qué propiedad del sistema inmune ilustra mejor esto?",o:["Memoria.","Especificidad.","Diversidad.","Especialización.","Autotolerancia."],a:0,e:"Las células de memoria generadas por la vacuna responden de forma rápida e intensa al reencontrar el antígeno años después."},
+{d:0,t:"Visión general",s:"B",q:"Una vacuna contra una cepa de influenza protege contra esa cepa, pero no contra otra cepa distinta. ¿Qué propiedad de la inmunidad adaptativa ilustra este fenómeno?",o:["Memoria.","Especificidad.","Expansión clonal.","Falta de respuesta a lo propio.","Contracción."],a:1,e:"Los anticuerpos y linfocitos generados reconocen epítopos concretos de la cepa vacunal. Si la otra cepa tiene epítopos distintos, no la reconocen."},
+{d:0,t:"Visión general",s:"B",q:"En relación con la inmunidad pasiva, elija el enunciado correcto:",o:["Un ejemplo de inmunidad pasiva son las vacunas.","La inmunidad pasiva dura menos en el tiempo que la activa.","La memoria es una característica de la inmunidad pasiva.","La inmunidad pasiva solo emplea componentes de la inmunidad innata.","La inoculación de un microorganismo muerto se considera inmunidad pasiva."],a:1,e:"Los anticuerpos transferidos se degradan en semanas o meses y no se generan células de memoria, por eso dura menos que la activa."},
+{d:0,t:"Visión general",s:"B",q:"La respuesta inmune secundaria frente a un antígeno se basa principalmente en:",o:["Memoria inmunológica.","Barreras físicas epiteliales.","Activación de la vía alterna del complemento.","Fagocitosis inespecífica por neutrófilos.","Producción de interferón tipo I."],a:0,e:"La respuesta secundaria es más rápida, más grande y de mayor afinidad porque la inician los linfocitos de memoria generados en la respuesta primaria."},
+{d:0,t:"Visión general",s:"B",q:"La no respuesta inmunitaria contra antígenos propios se llama:",o:["Tolerancia.","Anergia clonal.","Autoinmunidad.","Inmunodeficiencia.","Selección positiva."],a:0,e:"La autotolerancia es la falta de respuesta frente a lo propio. La anergia es solo uno de sus mecanismos, y la autoinmunidad es su falla."},
+{d:0,t:"Visión general",s:"L",q:"¿Qué tipo de inmunidad adaptativa es la principal defensa contra los microbios intracelulares?",o:["Inmunidad humoral, mediada por anticuerpos.","Inmunidad celular, mediada por linfocitos T.","Inmunidad pasiva.","Barreras epiteliales.","Complemento por la vía alterna."],a:1,e:"Los anticuerpos no alcanzan a los microbios dentro de las células. Los T CD4+ activan a los macrófagos para matar lo ingerido, y los CD8+ matan las células infectadas."},
+{d:0,t:"Visión general",s:"L",q:"Según la hipótesis de la selección clonal:",o:["El antígeno instruye al linfocito para fabricar un receptor que se le ajuste.","Existen de antemano clones de linfocitos con receptores distintos, y el antígeno activa y expande al clon que lo reconoce.","Todos los linfocitos responden a todos los antígenos.","Los receptores se forman después del contacto con el antígeno.","Solo los linfocitos B tienen especificidad clonal."],a:1,e:"Los receptores se generan antes del encuentro con el antígeno, por recombinación somática. El antígeno solo selecciona y activa el clon que ya lo reconoce."},
+{d:0,t:"Visión general",s:"L",q:"¿Cuál es el orden correcto de las fases de una respuesta inmune adaptativa?",o:["Activación → reconocimiento → memoria → eliminación → contracción.","Reconocimiento → activación (expansión clonal y diferenciación) → eliminación del antígeno → contracción → memoria.","Memoria → reconocimiento → contracción → eliminación.","Eliminación → reconocimiento → activación → memoria.","Contracción → activación → reconocimiento → eliminación."],a:1,e:"Tras eliminar el antígeno, la mayoría de las células efectoras muere por apoptosis (contracción), y sobreviven las células de memoria."},
+{d:0,t:"Células",s:"B",q:"La proteína que permite identificar a todos los leucocitos es:",o:["TCR.","CD19.","CD45.","CD4.","CD3."],a:2,e:"CD45 (antígeno leucocitario común) lo expresan todos los leucocitos. CD19 marca a los B, CD3 a los T y CD4 a los T cooperadores."},
+{d:0,t:"Células",s:"B",q:"Para hacer un estudio funcional de los monocitos, ¿qué fracción de la sangre debe emplearse?",o:["Polimorfonucleares.","Células mononucleares.","Granulocitos.","Suero.","Plasma."],a:1,e:"Los monocitos, junto con los linfocitos, forman la fracción de células mononucleares de sangre periférica. Los polimorfonucleares son los granulocitos."},
+{d:0,t:"Células",s:"B",q:"Elija las células presentadoras de antígeno especializadas:",o:["Células dendríticas, linfocitos B y macrófagos.","Células del epitelio tímico, eosinófilos y mastocitos.","Neutrófilos, linfocitos T y monocitos.","Neutrófilos, eosinófilos y basófilos.","Células linfoides innatas, células dendríticas y NK."],a:0,e:"Las APC profesionales expresan MHC-II y coestimuladores. Son las células dendríticas (las únicas que activan a los T vírgenes), los macrófagos y los linfocitos B."},
+{d:0,t:"Células",s:"B",q:"¿Cuál de las siguientes comparaciones entre neutrófilos y macrófagos es verdadera?",o:["Ambos son células fagocíticas que pueden internalizar y matar microbios.","Los neutrófilos viven mucho más tiempo que los macrófagos en los tejidos.","Solo los macrófagos producen especies reactivas del oxígeno.","Los neutrófilos se diferencian en los tejidos a partir de monocitos.","Los macrófagos son los primeros en llegar a una inflamación aguda."],a:0,e:"Ambos son fagocitos. Los neutrófilos llegan primero, viven 1 a 2 días y producen ROS en abundancia. Los macrófagos derivan de monocitos o son residentes, y viven más."},
+{d:0,t:"Células",s:"B",q:"De las siguientes, ¿cuál NO es una característica de los neutrófilos?",o:["Representan entre el 45% y el 65% de los leucocitos en condiciones basales.","Poseen un núcleo segmentado (multilobulado).","Producen trampas extracelulares (NET).","Provienen de un progenitor mieloide.","Son la principal célula presentadora para activar a los linfocitos T vírgenes."],a:4,e:"Activar a los T vírgenes es función de las células dendríticas. Los neutrófilos son fagocitos de vida corta y no son APC profesionales."},
+{d:0,t:"Células",s:"B",q:"La formación de trampas extracelulares (NET) la llevan a cabo:",o:["Los macrófagos.","Los mastocitos.","Los neutrófilos.","Las células linfoides innatas.","Los linfocitos T."],a:2,e:"Los neutrófilos expulsan su ADN y el contenido de sus gránulos formando redes que atrapan y matan bacterias y hongos (NETosis)."},
+{d:0,t:"Células",s:"B",q:"Las células del sistema inmunitario con altas concentraciones de histamina en sus gránulos son:",o:["Los mastocitos.","Los linfocitos T CD8.","Las células dendríticas.","Las células NK.","Los neutrófilos."],a:0,e:"Los mastocitos (y los basófilos) guardan histamina en sus gránulos. La liberan al activarse, por ejemplo por IgE unida a su receptor FcεRI."},
+{d:0,t:"Células",s:"B",q:"Los basófilos participan en las alergias y en los procesos inflamatorios porque:",o:["Forman NET que dañan el tejido.","Tienen receptores del complemento que reaccionan contra la IgE.","Presentan antígenos y activan a los linfocitos B productores de IgE.","Poseen gránulos ricos en histamina que liberan en los procesos alérgicos.","Producen grandes cantidades de interferón tipo I."],a:3,e:"Los basófilos son granulocitos parecidos a los mastocitos: tienen receptores de IgE y gránulos con histamina."},
+{d:0,t:"Células",s:"B",q:"De los siguientes, ¿qué tipo de macrófago es proinflamatorio?",o:["Macrófago M2.","Macrófago M1 (activación clásica).","Macrófago M0.","Macrófago de activación alternativa.","Macrófago reparador."],a:1,e:"La activación clásica (M1), inducida por productos microbianos e IFN-γ, es microbicida e inflamatoria. La alternativa (M2), inducida por IL-4 e IL-13, favorece la reparación y la fibrosis."},
+{d:0,t:"Células",s:"B",q:"Las células dendríticas plasmacitoides participan en la respuesta antiviral porque:",o:["Hacen presentación cruzada.","Presentan antígenos a los T CD4.","Expresan abundante TLR4.","Producen grandes cantidades de interferón α/β.","Fagocitan virus con gran eficiencia."],a:3,e:"Detectan ácidos nucleicos virales con TLR7 y TLR9 endosómicos y son la principal fuente de interferón tipo I."},
+{d:0,t:"Células",s:"B",q:"La diferencia entre la célula dendrítica folicular y la dendrítica clásica es que:",o:["La folicular tiene origen linfoide y la clásica origen mieloide.","La folicular está en el ganglio y la clásica solo en el bazo.","Las foliculares exhiben antígenos intactos a los linfocitos B, mientras que las clásicas presentan péptidos en el MHC a los linfocitos T.","Las prolongaciones de las clásicas son más largas.","No hay diferencias funcionales."],a:2,e:"Las dendríticas foliculares no derivan de la médula ósea (son de origen estromal), retienen antígenos nativos para los B en los folículos y no presentan péptidos en el MHC."},
+{d:0,t:"Órganos linfoides",s:"B",q:"¿Cuáles de los siguientes son órganos linfoides primarios?",o:["Hígado y ganglios linfáticos.","Placas de Peyer y timo.","Bazo y amígdalas.","Amígdalas y placas de Peyer.","Timo y médula ósea."],a:4,e:"En los órganos primarios (médula ósea para los B y timo para los T) los linfocitos expresan sus receptores y maduran. Los secundarios son los ganglios, el bazo y los tejidos linfoides de las mucosas."},
+{d:0,t:"Órganos linfoides",s:"B",q:"Seleccione las células que se encuentran en el timo:",o:["Linfocitos T αβ, linfocitos T γδ y células epiteliales tímicas.","Plasmocitos, células madre mesenquimales y células linfoides innatas.","Células madre hematopoyéticas, linfoblastos y adipocitos.","Linfocitos B, B-1 y B de la zona marginal.","Linfocitos B, T y macrófagos M1 y M2."],a:0,e:"El timo contiene timocitos en maduración (αβ y γδ) y un estroma de células epiteliales tímicas que producen IL-7 y presentan antígenos propios para la selección."},
+{d:0,t:"Órganos linfoides",s:"B",q:"En los tejidos linfoides, los centros germinales corresponden a:",o:["El sitio donde se fagocitan los eritrocitos.","Zonas de los folículos donde los linfocitos B activados proliferan, cambian de isotipo y maduran su afinidad.","Regiones ricas en células madre hematopoyéticas.","Las zonas medulares donde se almacenan los linfocitos T.","El lugar de maduración de los linfocitos T en el timo."],a:1,e:"Se forman en los folículos tras la activación de los B con ayuda T. Allí ocurren la hipermutación somática, la selección por afinidad y el cambio de isotipo."},
+{d:0,t:"Órganos linfoides",s:"B",q:"En relación con los ganglios linfáticos, elija la característica correcta:",o:["Solo poseen circulación linfática.","Sus macrófagos se especializan en eliminar eritrocitos viejos.","Los linfocitos B se ubican en los folículos de la corteza y los T en la paracorteza.","Los centros germinales se ubican en la médula.","Los T se concentran en los folículos."],a:2,e:"Los B van a los folículos (CXCL13/CXCR5) y los T a la paracorteza (CCL19 y CCL21/CCR7). Los ganglios reciben linfa y también sangre (por las HEV)."},
+{d:0,t:"Órganos linfoides",s:"B",q:"Tras una esplenectomía, la consecuencia más característica es:",o:["No se eliminan eficientemente los eritrocitos.","Disminución de linfocitos B en la sangre.","Infecciones a repetición por bacterias encapsuladas.","Alteración de la presentación antigénica de los macrófagos.","Pérdida de la inmunidad celular."],a:2,e:"El bazo (zona marginal y macrófagos) elimina de la sangre las bacterias encapsuladas opsonizadas y genera anticuerpos contra polisacáridos. Sin él, aumenta el riesgo de sepsis por neumococo, meningococo y Haemophilus."},
+{d:0,t:"Órganos linfoides",s:"B",q:"Las células dendríticas foliculares se encuentran principalmente en:",o:["El timo.","La médula ósea.","El sistema nervioso central.","La barrera hematoencefálica.","Los folículos de los ganglios linfáticos y del bazo."],a:4,e:"Forman la red de los folículos B de los órganos linfoides secundarios, donde retienen antígenos para los linfocitos B."},
+{d:0,t:"Órganos linfoides",s:"B",q:"¿Cuál de las siguientes células NO se encuentra en la médula ósea?",o:["Microglía.","Megacariocito.","Célula madre mesenquimal.","Adipocito.","Célula madre hematopoyética."],a:0,e:"La microglía son los macrófagos residentes del sistema nervioso central."},
+{d:0,t:"Órganos linfoides",s:"B",q:"En el síndrome de DiGeorge el timo no se desarrolla bien. ¿Cuál es la principal consecuencia?",o:["Acumulación de linfocitos pro-B en la sangre.","Mayor activación de linfocitos B.","Aumento de células linfoides innatas.","Déficit de linfocitos T y alteración de la respuesta celular.","Ausencia de neutrófilos."],a:3,e:"Sin timo, los T no maduran. Hay linfopenia T y susceptibilidad a infecciones virales, fúngicas y por microbios intracelulares."},
+{d:0,t:"Órganos linfoides",s:"B",q:"Respecto de la selección de los linfocitos T en el timo, ¿qué ocurre con los que reconocen con alta avidez antígenos propios?",o:["Mueren por apoptosis (selección negativa).","Se convierten en linfocitos vírgenes maduros.","Migran a las placas de Peyer.","Sufren hipermutación somática.","Se convierten en células de memoria."],a:0,e:"La selección negativa elimina los timocitos fuertemente autorreactivos. Es un mecanismo central de la tolerancia. Algunos CD4+ se convierten en T reguladores."},
+{d:0,t:"Órganos linfoides",s:"B",q:"Los linfocitos T doble positivos corresponden a:",o:["Timocitos inmaduros CD4+ CD8+ que aún no completan la selección en el timo.","Células CD44+ que salen de la médula hacia el timo.","Linfocitos de las mucosas que expresan TCR y CD3.","Células CD19+ CD21+ que sufrieron recombinación.","Linfocitos maduros que salen del timo."],a:0,e:"En la corteza tímica los timocitos expresan CD4 y CD8 a la vez. Tras la selección positiva quedan simple positivos (CD4+ o CD8+)."},
+{d:0,t:"Órganos linfoides",s:"L",q:"¿Cuál es la principal función de las células reticulares fibroblásticas (FRC) de la zona T del ganglio?",o:["Producir anticuerpos.","Formar una red de conductos y producir quimiocinas (CCL19 y CCL21) que guían a los T y a las DC.","Fagocitar eritrocitos.","Presentar antígenos intactos a los B.","Matar células infectadas."],a:1,e:"Las FRC forman la estructura y los conductos por donde llegan moléculas pequeñas de la linfa. Además, sobre su red se desplazan los linfocitos y las DC."},
+{d:0,t:"Migración",s:"B",q:"El primer paso del reclutamiento de leucocitos, de unión débil al endotelio, se denomina:",o:["Edema celular.","Diapédesis.","Rodamiento.","Transmigración.","Adhesión firme."],a:2,e:"El rodamiento lo median las selectinas mediante uniones de baja afinidad que se forman y se rompen."},
+{d:0,t:"Migración",s:"B",q:"Las moléculas de bajo peso molecular con actividad quimiotáctica que guían a las células inmunitarias hacia donde se requieren son:",o:["Quimiocinas.","Interleucinas.","Interferones.","Factores de crecimiento.","Inmunoglobulinas."],a:0,e:"Las quimiocinas actúan sobre receptores acoplados a proteína G y dirigen la migración siguiendo un gradiente de concentración."},
+{d:0,t:"Migración",s:"L",q:"¿Cuál es la secuencia correcta del reclutamiento de leucocitos desde la sangre?",o:["Adhesión firme → rodamiento → activación por quimiocinas → transmigración.","Rodamiento (selectinas) → activación de integrinas por quimiocinas → adhesión firme (integrinas) → transmigración.","Transmigración → rodamiento → adhesión firme.","Activación por quimiocinas → transmigración → rodamiento.","Rodamiento → transmigración → adhesión firme."],a:1,e:"Las selectinas frenan al leucocito. Las quimiocinas del endotelio aumentan la afinidad de las integrinas (LFA-1, VLA-4), que se unen a ICAM-1 y VCAM-1. Luego el leucocito cruza entre las células endoteliales."},
+{d:0,t:"Migración",s:"L",q:"La integrina LFA-1 del leucocito se une en el endotelio a:",o:["VCAM-1.","ICAM-1.","E-selectina.","PNAd.","MAdCAM-1."],a:1,e:"LFA-1 se une a ICAM-1, y VLA-4 a VCAM-1. El TNF y la IL-1 aumentan la expresión de estos ligandos en el endotelio."},
+{d:0,t:"Migración",s:"L",q:"Los linfocitos T vírgenes entran a los ganglios por las vénulas de endotelio alto gracias a:",o:["E-selectina y CXCR4.","L-selectina (unida a PNAd), LFA-1 y CCR7 (que responde a CCL19 y CCL21).","VLA-4 y CCR9.","P-selectina y CXCR5.","Fas y FasL."],a:1,e:"La L-selectina permite el rodamiento sobre las HEV, el CCR7 activa las integrinas y LFA-1 media la adhesión firme."},
+{d:0,t:"Migración",s:"L",q:"La salida de los linfocitos T desde el ganglio linfático depende de:",o:["El gradiente de esfingosina 1-fosfato (S1P) y su receptor S1PR1.","La CXCL13.","La IL-2.","La L-selectina.","El complemento C5a."],a:0,e:"La S1P está más concentrada en la linfa y la sangre. Al activarse, el T reduce temporalmente su S1PR1 y queda retenido mientras prolifera. El fingolimod bloquea este receptor."},
+{d:0,t:"Migración",s:"L",q:"Un paciente tiene infecciones bacterianas recurrentes sin formación de pus y una gran leucocitosis. Se demuestra un defecto en la integrina β2 (CD18). ¿Cuál es el diagnóstico más probable?",o:["Enfermedad granulomatosa crónica.","Deficiencia de adhesión leucocitaria tipo 1.","Síndrome de DiGeorge.","Inmunodeficiencia combinada grave.","Deficiencia de C3."],a:1,e:"Sin integrinas β2 funcionales (como LFA-1), los neutrófilos no se adhieren firmemente al endotelio y no salen al tejido. Por eso se acumulan en la sangre y no hay pus."},
+{d:0,t:"Migración",s:"L",q:"¿Qué subtipo de linfocito T de memoria permanece en la piel o en las mucosas sin recircular?",o:["Memoria central.","Memoria efectora.","Memoria residente en tejido.","T virgen.","T regulador."],a:2,e:"Los T de memoria residentes en tejido protegen de inmediato en el sitio donde suele reentrar el microbio. Los de memoria central recirculan por los ganglios (CCR7+)."},
+
+/* ═══════════════ DOCUMENTO 2 · Cap. 4–5 ═══════════════ */
+{d:1,t:"Reconocimiento innato",s:"B",q:"Seleccione la frase verdadera:",o:["Los microorganismos presentan PAMP que son reconocidos por receptores del complemento.","Los microorganismos presentan PAMP que son reconocidos por receptores de reconocimiento de patrones (PRR).","Los microorganismos presentan PRR que son reconocidos por receptores de citocinas.","Los microorganismos presentan PRR que son reconocidos por PAMP.","Los microorganismos presentan PRR que son reconocidos por anticuerpos."],a:1,e:"Los PAMP están en los microbios y los PRR (como los TLR, NLR y RLR) en las células del huésped."},
+{d:1,t:"Reconocimiento innato",s:"B",q:"¿Cuál de los siguientes es un ejemplo de PRR?",o:["Inmunoglobulinas.","Proteínas del complemento.","Receptores tipo Toll.","Anticuerpos monoclonales.","TCR."],a:2,e:"Los TLR son receptores de reconocimiento de patrones codificados en la línea germinal. Las Ig y el TCR son receptores clonales de la inmunidad adaptativa."},
+{d:1,t:"Reconocimiento innato",s:"B",q:"¿Cuál receptor del macrófago reconoce específicamente estructuras de microorganismos que no se encuentran en células de mamíferos?",o:["Receptor tipo Toll.","Receptor de transferrina.","Receptor para el Fc de la IgG.","Receptor del complemento C3b.","Receptor de quimiocinas."],a:0,e:"Los TLR reconocen PAMP. Los receptores Fc y de C3b reconocen opsoninas del huésped unidas al microbio, no al microbio directamente."},
+{d:1,t:"Reconocimiento innato",s:"B",q:"¿Cuál de los siguientes corresponde a un DAMP?",o:["Proteína C reactiva.","TGF-β.","Lectina de unión a manosa.","Proteínas de choque térmico.","Lipopolisacárido."],a:3,e:"Las proteínas de choque térmico se liberan de células dañadas. El LPS es un PAMP, y la PCR y la MBL son moléculas solubles de la inmunidad innata."},
+{d:1,t:"Reconocimiento innato",s:"B",q:"¿Cuál de los siguientes NO es un DAMP?",o:["Urato monosódico.","Proteínas de choque térmico.","HMGB1.","Ácido lipoteicoico.","ATP extracelular."],a:3,e:"El ácido lipoteicoico es un componente de la pared de las bacterias grampositivas, es decir, un PAMP."},
+{d:1,t:"Reconocimiento innato",s:"B",q:"Un polimorfismo que reduce la función de TLR4 tendría como consecuencia:",o:["Respuesta más eficiente contra bacterias ácido-alcohol resistentes.","Aumento de tumores.","Infecciones a repetición por hongos.","Susceptibilidad a parásitos intestinales.","Mayor susceptibilidad a bacterias gramnegativas."],a:4,e:"TLR4 reconoce el LPS de las bacterias gramnegativas."},
+{d:1,t:"Reconocimiento innato",s:"B",q:"Luego de la interacción entre PRR y PAMP ocurre el siguiente evento:",o:["Factores de transcripción (como NF-κB e IRF) pasan del citoplasma al núcleo.","Se traducen citocinas en el núcleo.","Los segundos mensajeros se liberan al exterior de la célula.","El receptor se internaliza y viaja al núcleo.","Se activa la recombinación VDJ."],a:0,e:"La señal de los PRR activa NF-κB (inflamación) e IRF (interferón tipo I), que se translocan al núcleo e inducen la transcripción. La traducción ocurre en el citoplasma."},
+{d:1,t:"Reconocimiento innato",s:"L",q:"¿Qué receptor reconoce ARN viral en el citosol e induce interferón tipo I?",o:["TLR4.","RIG-I (receptor tipo RIG).","NOD2.","Receptor de manosa.","Dectina-1."],a:1,e:"Los RLR (RIG-I y MDA5) detectan ARN viral en el citosol y señalizan por MAVS para inducir el interferón tipo I."},
+{d:1,t:"Reconocimiento innato",s:"L",q:"Respecto del inflamasoma, señale lo correcto:",o:["Su enzima principal es la caspasa-8, que produce TNF.","Activa la caspasa-1, que genera IL-1β e IL-18 activas y corta la gasdermina D, causando piroptosis.","Es un receptor de la membrana plasmática que reconoce el LPS.","Se activa solo con ARN viral.","Inhibe la inflamación."],a:1,e:"El inflamasoma es un complejo citosólico (sensor como NLRP3, más el adaptador ASC y la caspasa-1). Se activa con cristales, pérdida de K⁺ y productos microbianos."},
+{d:1,t:"Reconocimiento innato",s:"L",q:"La vía cGAS-STING se activa por:",o:["LPS en la superficie celular.","ADN de doble cadena en el citosol.","IgE unida a mastocitos.","Péptidos N-formilados.","Cristales de urato."],a:1,e:"La cGAS detecta ADN citosólico y produce GMP-AMP cíclico, que activa STING. Esto induce interferón tipo I mediante IRF3."},
+{d:1,t:"Células innatas",s:"B",q:"¿Cuál de las siguientes NO es una función de las células NK?",o:["Citotoxicidad espontánea.","Presentación antigénica por MHC-II.","Producción de IFN-γ.","Citotoxicidad celular dependiente de anticuerpos (CCDA).","Destrucción de células tumorales."],a:1,e:"Las NK matan células infectadas o tumorales, producen IFN-γ y hacen CCDA por CD16. No son células presentadoras de antígeno."},
+{d:1,t:"Células innatas",s:"B",q:"¿Qué alternativa presenta dos funciones de las células NK?",o:["Producción de IL-10 y TGF-β, y respuesta antiviral.","Respuesta antiviral y presentación antigénica por MHC-II.","CCDA por IgE y presentación antigénica.","Producción de IL-10 y CCDA por IgE.","Respuesta contra infecciones virales y destrucción de células tumorales."],a:4,e:"Las NK reconocen células que perdieron el MHC-I (lo 'propio ausente') o que expresan ligandos de estrés, como las infectadas por virus y las tumorales."},
+{d:1,t:"Células innatas",s:"L",q:"¿Por qué las NK no matan a las células sanas del propio organismo?",o:["Porque las células sanas no expresan MHC-I.","Porque sus receptores inhibidores (KIR, CD94/NKG2A) reconocen el MHC-I de las células sanas.","Porque necesitan anticuerpos para actuar.","Porque solo actúan en los ganglios.","Porque las células sanas producen IL-10."],a:1,e:"El balance de señales favorece la inhibición cuando hay MHC-I normal. Los virus y tumores suelen reducir el MHC-I, y entonces predominan las señales activadoras (por ejemplo, NKG2D)."},
+{d:1,t:"Células innatas",s:"B",q:"Elija las células que realizan citotoxicidad celular dependiente de anticuerpos (CCDA):",o:["Célula dendrítica y linfocito B.","Célula dendrítica y célula endotelial.","Células NK (mediante CD16, que reconoce la IgG).","Linfocitos B.","Células endoteliales."],a:2,e:"El receptor FcγRIII (CD16) de las NK se une a la IgG que cubre a la célula blanco y desencadena su lisis."},
+{d:1,t:"Células innatas",s:"L",q:"Las células linfoides innatas del grupo 2 (ILC2) producen principalmente:",o:["IFN-γ.","IL-5 e IL-13.","IL-17 e IL-22.","Anticuerpos.","Perforina."],a:1,e:"Las ILC2 son análogas a los Th2: actúan contra helmintos y en las alergias. Las ILC1 producen IFN-γ y las ILC3, IL-17 e IL-22."},
+{d:1,t:"Fagocitosis",s:"B",q:"La enzima iNOS produce las siguientes sustancias microbicidas:",o:["Defensinas y catelicidinas.","Anión superóxido y peróxido de hidrógeno.","Mieloperoxidasa y catalasa.","Óxido nítrico y sus derivados nitrogenados.","Perforinas y granzimas."],a:3,e:"La óxido nítrico sintasa inducible genera NO a partir de arginina. Las ROS (superóxido y H₂O₂) las produce la NADPH oxidasa."},
+{d:1,t:"Fagocitosis",s:"B",q:"¿En los fagocitos el óxido nítrico está preformado antes de la llegada del microorganismo?",o:["Verdadero.","Falso."],a:1,e:"La iNOS se induce por la activación del macrófago (productos microbianos e IFN-γ), y el NO se sintetiza en ese momento: no está almacenado."},
+{d:1,t:"Fagocitosis",s:"B",q:"La producción de iNOS por parte de los macrófagos se debe a:",o:["La activación de linfocitos B timo-independientes.","Un patrón de citocinas Th1 (IFN-γ) y señales microbianas.","La activación del sistema NADPH oxidasa.","Citocinas como la IL-4 y la IL-5.","La IL-10."],a:1,e:"El IFN-γ (de Th1, NK e ILC1) y los productos microbianos que actúan sobre los TLR inducen la iNOS en la activación clásica del macrófago."},
+{d:1,t:"Fagocitosis",s:"B",q:"Son sustancias que destruyen microorganismos durante la fagocitosis, EXCEPTO:",o:["Interferón γ.","Óxido nítrico.","Lisozima.","Peróxido de hidrógeno.","Elastasa."],a:0,e:"El IFN-γ es una citocina que activa al macrófago, pero no es en sí una sustancia microbicida."},
+{d:1,t:"Fagocitosis",s:"B",q:"Los macrófagos y neutrófilos expresan enzimas relacionadas con la muerte de los microorganismos fagocitados. ¿Cuál de las siguientes NO se expresa en estas células?",o:["Granzimas.","NADPH oxidasa.","Catalasa.","Mieloperoxidasa.","Elastasa."],a:0,e:"Las granzimas son de los linfocitos T citotóxicos y de las NK. Entran a la célula blanco por los poros de perforina."},
+{d:1,t:"Fagocitosis",s:"B",q:"En la enfermedad granulomatosa crónica está alterado el sistema NADPH oxidasa. ¿Cómo se evidencia el defecto?",o:["Disminución de la cantidad de NADPH.","Menor actividad del proteasoma.","No se forma el fagolisosoma.","Ausencia de producción de especies reactivas del oxígeno (peróxido de hidrógeno).","Alteración de la adhesión al endotelio."],a:3,e:"El fagocito ingiere el microbio, pero no genera el estallido respiratorio. Por eso aparecen infecciones por bacterias catalasa positivas y hongos, y se forman granulomas."},
+{d:1,t:"Fagocitosis",s:"B",q:"En relación con los defectos en la fagocitosis, señale la opción CORRECTA:",o:["Las mutaciones en la iNOS y en la NADPH oxidasa alteran la migración de los fagocitos.","Las mutaciones de la NADPH oxidasa impiden producir lisozima y elastasa.","Un defecto en la producción de ROS genera mayor susceptibilidad a infecciones por hongos y bacterias.","Las alteraciones de la iNOS impiden almacenar NO en los gránulos.","Los defectos de fagocitosis solo afectan a los linfocitos."],a:2,e:"Las ROS son esenciales para matar muchos microbios fagocitados. Las enzimas de los gránulos (lisozima, elastasa) no dependen de la NADPH oxidasa."},
+{d:1,t:"Fagocitosis",s:"B",q:"Las células que producen especies reactivas del oxígeno (ROS) son principalmente:",o:["Células dendríticas, linfocitos B y macrófagos.","Neutrófilos, eosinófilos y macrófagos (fagocitos).","Células linfoides innatas, células dendríticas y NK.","Células del epitelio tímico y células endoteliales.","Linfocitos T y B."],a:1,e:"Los fagocitos activados generan superóxido mediante la NADPH oxidasa (estallido respiratorio). Los eosinófilos también lo hacen."},
+{d:1,t:"Fagocitosis",s:"B",q:"Microorganismos intracelulares como Mycobacterium tuberculosis, que viven dentro de los macrófagos, son destruidos eficazmente cuando el macrófago está en presencia de:",o:["Interferón γ.","Interleucina 4.","TGF-β.","Interleucina 10.","IgE."],a:0,e:"El IFN-γ activa al macrófago por la vía clásica (más ROS, iNOS y fusión con los lisosomas). Su vía es clave contra las micobacterias."},
+{d:1,t:"Complemento",s:"B",q:"Las fracciones del complemento con capacidad proinflamatoria (anafilatoxinas) son:",o:["C4b y C2b.","C4a y C9.","C6 y C7.","C5a y C3a.","C1 y MBL."],a:3,e:"C3a y C5a aumentan la permeabilidad vascular, activan los mastocitos y son quimiotácticas, sobre todo C5a."},
+{d:1,t:"Complemento",s:"B",q:"Elija la molécula que actúa como opsonina:",o:["C1.","C5a.","C3b.","CD59.","C9."],a:2,e:"C3b se une covalentemente a la superficie microbiana y es reconocido por el receptor CR1 de los fagocitos."},
+{d:1,t:"Complemento",s:"B",q:"El complejo de ataque a la membrana está formado por:",o:["C5b, C6, C7, C8 y C9.","C1, C4 y C2.","C3a y C5a.","Factor B y factor D.","C3b y properdina."],a:0,e:"El C5b inicia el ensamblaje y los C9 polimerizan formando un poro. Es especialmente importante contra Neisseria."},
+{d:1,t:"Complemento",s:"B",q:"Las funciones del sistema del complemento son las siguientes, EXCEPTO:",o:["Inducir la diferenciación del monocito a macrófago.","Opsonización de microorganismos.","Lisis osmótica de bacterias.","Quimiotaxis de leucocitos.","Eliminación de complejos inmunes."],a:0,e:"El complemento opsoniza, inflama y atrae leucocitos, lisa microbios y elimina complejos inmunes. La diferenciación del monocito la inducen factores como el M-CSF y las señales del tejido."},
+{d:1,t:"Complemento",s:"B",q:"¿Cuál NO es una función del C5a?",o:["Quimiotaxis de neutrófilos.","Activación de mastocitos.","Opsonizar antígenos para la fagocitosis.","Aumentar la permeabilidad vascular.","Inducir la inflamación."],a:2,e:"La opsonización la realiza C3b (y su producto iC3b). C5a es una anafilatoxina quimiotáctica."},
+{d:1,t:"Complemento",s:"B",q:"Para bloquear parte del efecto proinflamatorio del complemento, ¿qué estrategia se puede emplear?",o:["Una proteína que degrade el inhibidor del C1.","Un anticuerpo que impida la unión del C7 al factor B.","Una molécula que inhiba la señalización del receptor del C5a.","Una enzima que aumente el corte de C3.","Un fármaco que aumente la producción de C3a."],a:2,e:"El C5a es el principal mediador inflamatorio del complemento. Bloquear su receptor (C5aR) o el corte de C5 reduce la inflamación."},
+{d:1,t:"Complemento",s:"L",q:"¿Qué vía del complemento se inicia por la unión del C1q a anticuerpos unidos al antígeno?",o:["Vía alternativa.","Vía clásica.","Vía de las lectinas.","Vía de la properdina.","Vía terminal."],a:1,e:"La vía clásica conecta la inmunidad humoral con el complemento. La alternativa es espontánea sobre las superficies microbianas, y la de las lectinas se inicia con MBL o ficolinas."},
+{d:1,t:"Inflamación",s:"B",q:"¿Cuál de las siguientes moléculas tiene actividad antiinflamatoria?",o:["C5a.","IL-6.","GM-CSF.","IL-1.","IL-10 (y TGF-β)."],a:4,e:"La IL-10 la producen macrófagos, DC y T reguladores, e inhibe a los macrófagos y las DC. El TGF-β también es inmunosupresor."},
+{d:1,t:"Inflamación",s:"B",q:"Elija la molécula que corresponde a una proteína de fase aguda:",o:["IL-1.","IL-10.","iNOS.","Proteína amiloide A sérica.","Leucotrieno B4."],a:3,e:"El hígado produce las proteínas de fase aguda (PCR, amiloide A sérico y fibrinógeno) estimulado sobre todo por la IL-6, junto con la IL-1 y el TNF."},
+{d:1,t:"Inflamación",s:"B",q:"Respecto de la IL-1, ¿cuál es FALSO?",o:["Contribuye a la activación de los linfocitos T.","Tiene efecto pirógeno (produce fiebre).","Su forma β se activa en el inflamasoma por la caspasa-1.","Existen IL-1α e IL-1β.","Es una citocina antiinflamatoria que inhibe a los macrófagos."],a:4,e:"La IL-1 es proinflamatoria: activa el endotelio, induce fiebre e IL-6, y aumenta la producción de neutrófilos. La antiinflamatoria es la IL-10."},
+{d:1,t:"Inflamación",s:"L",q:"Las citocinas que median los efectos sistémicos de la inflamación (fiebre, leucocitosis y respuesta de fase aguda) son principalmente:",o:["IL-4, IL-5 e IL-13.","TNF, IL-1 e IL-6.","IL-2 e IL-7.","IL-10 y TGF-β.","IFN-α e IFN-β."],a:1,e:"El TNF, la IL-1 y la IL-6 actúan sobre el hipotálamo (fiebre por prostaglandinas), la médula ósea (leucocitosis) y el hígado (proteínas de fase aguda). El exceso de TNF causa shock séptico."},
+{d:1,t:"Inflamación",s:"L",q:"¿Qué quimiocina recluta principalmente a los neutrófilos en la inflamación aguda?",o:["CCL2.","CXCL8 (IL-8).","CCL19.","CXCL13.","CCL21."],a:1,e:"La CXCL8 atrae a los neutrófilos y la CCL2 a los monocitos. Ambas se inducen por TNF e IL-1."},
+{d:1,t:"Inflamación",s:"L",q:"El principal mecanismo innato contra los virus es:",o:["La producción de interferones tipo I, que inducen un estado antiviral en las células vecinas.","La IgE.","La fagocitosis por neutrófilos.","La vía alternativa del complemento.","La histamina."],a:0,e:"El IFN-α/β activa genes antivirales (PKR, OAS y RNasa L, Mx), aumenta el MHC-I y activa a las NK."},
+{d:1,t:"Inflamación",s:"L",q:"Los adyuvantes de las vacunas aumentan la respuesta porque:",o:["Contienen anticuerpos ya formados.","Activan la inmunidad innata, de modo que las células dendríticas expresan coestimuladores y citocinas (segunda señal).","Inducen tolerancia.","Destruyen a los linfocitos T reguladores.","Aumentan la producción de IgE."],a:1,e:"Los linfocitos necesitan el antígeno (señal 1) y señales inducidas por los microbios (señal 2). Los adyuvantes imitan esas señales innatas."},
+{d:1,t:"Anticuerpos",s:"B",q:"La estructura básica de una inmunoglobulina se caracteriza por:",o:["Dos cadenas pesadas idénticas y dos cadenas ligeras idénticas.","Cuatro cadenas pesadas unidas linealmente.","Una cadena pesada y tres ligeras.","Cadenas variables sin puentes disulfuro.","Una sola cadena con dominios repetidos."],a:0,e:"Tiene un núcleo simétrico H₂L₂ unido por puentes disulfuro, con forma de 'Y'."},
+{d:1,t:"Anticuerpos",s:"B",q:"Las regiones hipervariables (CDR) de las inmunoglobulinas:",o:["Se relacionan con el reconocimiento específico del antígeno.","Definen el isotipo de la cadena pesada.","Se unen a los receptores Fc de los fagocitos.","Activan la vía clásica del complemento.","Determinan la vida media."],a:0,e:"Son 3 en el V de la cadena pesada y 3 en el de la ligera, y juntas forman el sitio de unión. La CDR3 es la más variable."},
+{d:1,t:"Anticuerpos",s:"B",q:"¿Con qué porción del anticuerpo se define mejor su isotipo (clase)?",o:["La región constante de las cadenas pesadas.","La región variable de las cadenas ligeras.","La región constante de las cadenas ligeras.","Los dominios hipervariables del Fab.","La región bisagra únicamente."],a:0,e:"Las regiones C de las cadenas pesadas μ, δ, γ, α y ε definen la IgM, IgD, IgG, IgA e IgE."},
+{d:1,t:"Anticuerpos",s:"B",q:"La región Fab de los anticuerpos es responsable de:",o:["La unión al antígeno.","La unión a receptores Fc celulares.","La fijación del C1q.","Atravesar la placenta.","La vida media prolongada."],a:0,e:"El Fab contiene las regiones V. Las funciones efectoras (receptores Fc, C1q, FcRn) dependen del Fc."},
+{d:1,t:"Anticuerpos",s:"B",q:"¿Cuál de las siguientes afirmaciones NO aplica para la IgG?",o:["Es la inmunoglobulina que aparece primero en la respuesta primaria.","Atraviesa la placenta.","Es el isotipo más abundante en el suero.","Participa activamente en la opsonización.","Tiene la vida media más larga."],a:0,e:"La primera en aparecer es la IgM. La IgG predomina después, tras el cambio de isotipo."},
+{d:1,t:"Anticuerpos",s:"B",q:"De los siguientes, ¿cuáles son funciones de la IgM?",o:["Receptor del linfocito B y citotoxicidad de eosinófilos.","Secreción en mucosas y citotoxicidad de NK.","Opsonización y paso por la placenta.","Activar el complemento y actuar como receptor del linfocito B.","Citotoxicidad de eosinófilos y opsonización."],a:3,e:"La IgM pentamérica activa muy bien el complemento por la vía clásica, y la IgM monomérica de membrana es parte del BCR del B virgen."},
+{d:1,t:"Anticuerpos",s:"B",q:"¿Cuál de los siguientes anticuerpos forma dímeros?",o:["IgD.","IgA.","IgE.","IgG.","IgM."],a:1,e:"La IgA secretoria es un dímero unido por la cadena J y se transporta al lumen por el receptor de Ig polimérica. La IgM forma pentámeros."},
+{d:1,t:"Anticuerpos",s:"B",q:"¿Cuál es el principal isotipo de anticuerpo que induce opsonización?",o:["IgE.","IgA.","IgM.","IgD.","IgG."],a:4,e:"Los fagocitos tienen receptores Fcγ para la IgG. La IgM opsoniza solo indirectamente, a través del complemento (C3b)."},
+{d:1,t:"Anticuerpos",s:"B",q:"El anticuerpo que se produce en mayor cantidad durante el periodo agudo de una infección primaria es:",o:["IgE.","IgG.","IgA.","IgM.","IgD."],a:3,e:"La IgM aparece primero. Un título alto de IgM específica sugiere una infección reciente."},
+{d:1,t:"Anticuerpos",s:"B",q:"Los principales mecanismos efectores de los anticuerpos son:",o:["Activación de los LT CD4+, opsonización y complemento.","Activación del LB, CCDA y vía clásica.","Activación de la vía clásica del complemento, opsonización, neutralización y CCDA.","Neutralización, opsonización, CCDA y activación de los LT CD8+.","Vía alterna, opsonización, neutralización y CCDA."],a:2,e:"Los anticuerpos neutralizan, opsonizan (Fcγ), activan la vía clásica (C1q) y median la CCDA (NK con CD16). La vía alterna no depende de anticuerpos."},
+{d:1,t:"Anticuerpos",s:"B",q:"Sobre los anticuerpos monoclonales, todo es correcto EXCEPTO:",o:["Reconocen varios epítopos distintos del antígeno.","Pueden producirse con hibridomas.","Son altamente homogéneos.","Se usan en diagnóstico y terapia.","Provienen de un único clon de linfocitos B."],a:0,e:"Un monoclonal reconoce un único epítopo. El antisuero policlonal, en cambio, contiene anticuerpos contra muchos epítopos."},
+{d:1,t:"Anticuerpos",s:"B",q:"Una célula plasmática secreta:",o:["Anticuerpos de una única especificidad.","Citocinas Th1 exclusivamente.","Receptores de membrana tipo TCR.","Gránulos de perforina y granzimas.","Anticuerpos de varias especificidades a la vez."],a:0,e:"Cada célula plasmática proviene de un clon B y secreta anticuerpos con la misma región V que el BCR original."},
+{d:1,t:"Anticuerpos",s:"B",q:"Un suero policlonal obtenido tras repetidas inmunizaciones contendrá predominantemente:",o:["IgG de baja afinidad.","IgG de alta afinidad.","IgA sérica.","IgA monomérica.","IgM de alta afinidad."],a:1,e:"Las inmunizaciones repetidas inducen cambio de isotipo a IgG y maduración de la afinidad por hipermutación somática en los centros germinales."},
+{d:1,t:"Anticuerpos",s:"L",q:"¿Qué explica que la IgG tenga una vida media de unas 3 semanas, mucho mayor que la de otras clases?",o:["Su unión al receptor neonatal FcRn, que la protege de la degradación lisosómica.","Su estructura pentamérica.","La cadena J.","Su unión a los mastocitos.","Su alta glicosilación."],a:0,e:"El FcRn recicla la IgG de vuelta a la circulación y además la transporta a través de la placenta."},
+{d:1,t:"Anticuerpos",s:"L",q:"La diferencia entre afinidad y avidez de un anticuerpo es que:",o:["Son sinónimos.","La afinidad es la fuerza de unión de un sitio a un epítopo (Kd), y la avidez es la fuerza total cuando varios sitios se unen a la vez.","La avidez se mide solo en la IgG.","La afinidad depende del número de sitios de unión.","La IgM tiene baja avidez."],a:1,e:"La IgM, con 10 sitios, tiene gran avidez aunque su afinidad individual sea baja. Cuanto menor la Kd, mayor la afinidad."},
+{d:1,t:"Anticuerpos",s:"L",q:"El cambio de isotipo (por ejemplo, de IgM a IgG):",o:["Cambia la especificidad del anticuerpo.","Cambia la región C de la cadena pesada manteniendo la misma región V, y por lo tanto la misma especificidad.","Ocurre en el timo.","Depende de la recombinación VDJ.","Aumenta la afinidad."],a:1,e:"Cambia la función efectora, no el antígeno reconocido. Lo inducen el CD40L de los T y citocinas (por ejemplo, IL-4 para IgE). La afinidad aumenta por hipermutación, que es otro proceso."},
+{d:1,t:"Antígenos",s:"L",q:"Un hapteno es:",o:["Una proteína grande muy inmunógena.","Una molécula pequeña que solo induce anticuerpos si va unida a una proteína portadora.","Un tipo de anticuerpo.","Un epítopo conformacional.","Un receptor de linfocitos."],a:1,e:"La proteína portadora aporta los péptidos para la ayuda T. En este principio se basan las vacunas conjugadas y algunas alergias a fármacos, como la penicilina."},
+{d:1,t:"Antígenos",s:"L",q:"Un epítopo conformacional:",o:["Está formado por aminoácidos contiguos en la secuencia.","Está formado por aminoácidos lejanos en la secuencia que quedan juntos al plegarse la proteína, y se pierde al desnaturalizarla.","Solo existe en los lípidos.","Lo reconocen solo los linfocitos T.","No puede unir anticuerpos."],a:1,e:"Los anticuerpos reconocen tanto epítopos lineales como conformacionales. Los T reconocen péptidos lineales procesados."},
+
+/* ═══════════════ DOCUMENTO 3 · Cap. 6–7 ═══════════════ */
+{d:2,t:"Presentación antigénica",s:"B",q:"El aspecto que define en general la vía de presentación (MHC-I o MHC-II) de un microorganismo es:",o:["El sitio de entrada al cuerpo.","La localización intracelular del antígeno (citosol o fagosoma/vesículas).","Si es unicelular o pluricelular.","La cantidad de microorganismos.","La composición de su membrana."],a:1,e:"Las proteínas citosólicas se presentan en el MHC-I (a los CD8+) y las de vesículas o fagosomas en el MHC-II (a los CD4+)."},
+{d:2,t:"Presentación antigénica",s:"B",q:"Sobre los microorganismos intracelulares que llegan al citoplasma (y no al fagosoma), elija la opción correcta:",o:["Sus antígenos se presentan por MHC-I y activan a los CD8+, que lisan la célula infectada.","Inducen grandes cantidades de citocinas Th2.","El principal mecanismo adaptativo son las NK.","Inducen una respuesta predominante de anticuerpos neutralizantes.","Se presentan por MHC-II a los CD4+."],a:0,e:"Las proteínas citosólicas se degradan en el proteasoma, entran al retículo por TAP y se cargan en el MHC-I. Los CTL CD8+ eliminan el reservorio."},
+{d:2,t:"Presentación antigénica",s:"B",q:"¿Cuáles características se atribuyen a las células T citotóxicas?",o:["Son células presentadoras de antígeno.","No requieren contacto con la célula diana.","Median la CCDA.","La mayoría son CD4+ y reconocen péptidos en MHC-II.","La mayoría son CD8+ y reconocen péptidos asociados a MHC de clase I."],a:4,e:"El correceptor CD8 se une al dominio α3 (no polimórfico) del MHC-I. Los CTL matan por contacto directo (perforina y granzimas, FasL)."},
+{d:2,t:"Presentación antigénica",s:"B",q:"En cuanto a la activación de los linfocitos T CD8, seleccione la opción correcta:",o:["Se activan principalmente mediante el MHC-II de macrófagos y DC.","Las células infectadas por virus presentan antígenos virales en el MHC-I, que es reconocido por los CD8.","FAS les permite reconocer células infectadas por bacterias.","Su TCR reconoce directamente antígenos libres en la superficie viral.","No requieren coestimulación."],a:1,e:"El TCR reconoce péptido + MHC, no antígenos libres. Para activar a un CD8+ virgen suele necesitarse una DC (con presentación cruzada) y coestimulación."},
+{d:2,t:"Presentación antigénica",s:"B",q:"En la vía del MHC-I, las proteínas citoplasmáticas se marcan para su degradación proteolítica mediante uniones covalentes con:",o:["Ubiquitina.","Clatrina.","Calnexina.","El inmunoproteasoma.","HLA-DM."],a:0,e:"La poliubiquitinación dirige la proteína al proteasoma. El inmunoproteasoma es el complejo que la degrada, no la marca."},
+{d:2,t:"Presentación antigénica",s:"B",q:"En la vía de presentación por MHC-II, el antígeno es degradado por:",o:["HLA-DM.","Ubiquitina.","El complemento.","Proteasas endosómicas y lisosómicas (catepsinas) a pH ácido.","El proteasoma."],a:3,e:"El proteasoma degrada para el MHC-I. La HLA-DM no degrada: retira el CLIP para que se cargue el péptido."},
+{d:2,t:"Presentación antigénica",s:"L",q:"El transportador TAP cumple la función de:",o:["Llevar los péptidos desde el citosol al retículo endoplásmico para cargarlos en el MHC-I.","Retirar el CLIP del MHC-II.","Degradar proteínas en los lisosomas.","Transportar el MHC-II a los endosomas.","Exportar anticuerpos."],a:0,e:"TAP1 y TAP2 dependen de ATP. Su deficiencia reduce mucho el MHC-I en la superficie celular."},
+{d:2,t:"Presentación antigénica",s:"L",q:"¿Cuál es la función de la cadena invariante (Ii) en la vía del MHC-II?",o:["Degradar el antígeno.","Ocupar la hendidura del MHC-II recién sintetizado para que no una péptidos del retículo, y dirigirlo a los endosomas.","Transportar péptidos al retículo.","Unir el MHC-II al CD8.","Activar al linfocito T."],a:1,e:"En el endosoma la Ii se degrada y deja el fragmento CLIP, que luego retira la HLA-DM para permitir la unión del péptido antigénico."},
+{d:2,t:"Presentación antigénica",s:"L",q:"La molécula HLA-DM:",o:["Es un MHC clásico que presenta péptidos a los CD4.","Retira el CLIP de la hendidura del MHC-II y favorece la unión de péptidos de alta afinidad.","Transporta péptidos al retículo.","Es una subunidad del proteasoma.","Es el receptor del CD8."],a:1,e:"La HLA-DM 'edita' el repertorio de péptidos presentados por el MHC-II, favoreciendo los de alta afinidad."},
+{d:2,t:"Presentación antigénica",s:"L",q:"La presentación cruzada consiste en:",o:["Presentar antígenos ingeridos en el MHC-I a linfocitos T CD8+, función propia de ciertas células dendríticas (cDC1).","Presentar antígenos citosólicos en el MHC-II.","La presentación de lípidos por CD1.","La transferencia de anticuerpos entre células.","El reconocimiento de MHC ajeno en los trasplantes."],a:0,e:"Permite iniciar respuestas CD8+ contra virus que no infectan a las DC y contra los tumores."},
+{d:2,t:"Presentación antigénica",s:"B",q:"Elija la célula que realiza presentación antigénica especializada (expresa MHC-II):",o:["Mastocitos.","Neutrófilos.","ILC tipo 3.","Macrófagos.","Eritrocitos."],a:3,e:"El MHC-II se expresa en DC, macrófagos, linfocitos B y epitelio tímico (y se induce en otras células con IFN-γ)."},
+{d:2,t:"Presentación antigénica",s:"B",q:"¿Cuál NO es una característica de una célula dendrítica madura?",o:["Mayor expresión de MHC-II.","Mayor expresión de B7 (CD80 y CD86).","Más secreción de citocinas proinflamatorias.","Alta expresión de CCR7 para migrar al ganglio.","Mayor expresión de FasL para matar linfocitos T."],a:4,e:"La DC madura deja de capturar antígenos y se especializa en presentarlos: sube el MHC y los coestimuladores, y expresa CCR7. Matar linfocitos no es su función."},
+{d:2,t:"Presentación antigénica",s:"L",q:"¿Por qué las células dendríticas convencionales son las APC más eficaces para activar a los T vírgenes?",o:["Porque producen anticuerpos.","Porque capturan antígenos en las puertas de entrada, migran a la zona T del ganglio y expresan mucho péptido-MHC y coestimuladores.","Porque viven en el timo.","Porque no expresan MHC-I.","Porque son las más abundantes en la sangre."],a:1,e:"Además, pueden hacer presentación cruzada y responden a los microbios madurando a través de sus PRR."},
+{d:2,t:"MHC",s:"B",q:"¿Cuál de las siguientes NO es una característica del complejo mayor de histocompatibilidad?",o:["Su herencia es codominante.","Es polimórfico.","En humanos está en el cromosoma 6.","Sufre recombinación somática.","Se hereda en bloque (haplotipo)."],a:3,e:"La recombinación somática ocurre en los genes del TCR y del BCR. Los genes del MHC son polimórficos en la población, pero no se reordenan."},
+{d:2,t:"MHC",s:"B",q:"El rechazo de órganos sólidos (por ejemplo, riñón) se debe principalmente a:",o:["Diferencias de grupo sanguíneo únicamente.","La microbiota de esos órganos.","Diferencias en las moléculas HLA (MHC) entre donante y receptor.","La gran cantidad de alelos de HLA-DM.","La IgE."],a:2,e:"Los linfocitos T del receptor reconocen como extrañas las moléculas HLA (clase I: A, B, C; y clase II: DR, DQ, DP) del donante. La HLA-DM no es polimórfica."},
+{d:2,t:"MHC",s:"L",q:"El MHC de clase I se expresa en:",o:["Solo las células dendríticas.","Prácticamente todas las células nucleadas.","Solo los linfocitos B.","Los eritrocitos.","Solo las células del timo."],a:1,e:"Por eso cualquier célula infectada por virus puede ser reconocida por los CTL. El MHC-II, en cambio, está sobre todo en las APC."},
+{d:2,t:"MHC",s:"L",q:"El MHC de clase I está formado por:",o:["Una cadena α y una β, ambas codificadas en el MHC.","Una cadena α polimórfica unida a β2-microglobulina, más el péptido.","Dos cadenas pesadas y dos ligeras.","Una cadena α y CD3.","Solo una cadena α."],a:1,e:"La β2-microglobulina no es polimórfica y se codifica fuera del MHC. Las tres partes son necesarias para que la molécula sea estable en la superficie."},
+{d:2,t:"MHC",s:"L",q:"¿Qué tamaño de péptido acomoda típicamente la hendidura del MHC de clase I?",o:["3 a 5 aminoácidos.","8 a 11 aminoácidos.","13 a 25 aminoácidos o más.","Proteínas completas.","Más de 50 aminoácidos."],a:1,e:"La hendidura del MHC-I está cerrada en sus extremos. La del MHC-II está abierta y acepta péptidos de 13 a 25 o más aminoácidos."},
+{d:2,t:"MHC",s:"L",q:"¿Dónde se ubican los aminoácidos polimórficos de las moléculas del MHC?",o:["En el dominio citoplasmático.","En y alrededor de la hendidura de unión del péptido.","En el dominio similar a Ig que une el CD4 y el CD8.","En la región transmembrana.","En la β2-microglobulina."],a:1,e:"Por eso cada alelo une péptidos distintos (con bolsillos para los residuos de anclaje) y es reconocido por T distintos."},
+{d:2,t:"MHC",s:"L",q:"La citocina que más aumenta la expresión del MHC de clase II en los macrófagos (a través de CIITA) es:",o:["IL-4.","IFN-γ.","IL-10.","TGF-β.","IL-5."],a:1,e:"El IFN-γ induce el transactivador CIITA. El interferón tipo I y el TNF aumentan sobre todo el MHC-I."},
+{d:2,t:"MHC",s:"L",q:"El fenómeno de restricción por el MHC significa que:",o:["Los linfocitos B solo reconocen el MHC.","Un linfocito T reconoce un péptido solo cuando está unido a un alelo concreto del MHC propio.","El MHC impide toda respuesta inmune.","Las NK reconocen el MHC-II.","El MHC solo presenta antígenos propios."],a:1,e:"El TCR contacta tanto el péptido (que le da la especificidad fina) como residuos del MHC (que explican la restricción)."},
+{d:2,t:"MHC",s:"L",q:"Los lípidos de las micobacterias se presentan a las células NKT mediante:",o:["MHC de clase II.","Moléculas CD1.","MR1.","TAP.","HLA-DM."],a:1,e:"La CD1 es una molécula parecida al MHC-I y no polimórfica. La MR1 presenta metabolitos de vitamina B2 a las células MAIT."},
+{d:2,t:"Señalización",s:"B",q:"Las cinasas son importantes en la respuesta inmune porque:",o:["Transcriben genes asociados a la respuesta inmune.","Tienen actividad microbicida.","Actúan como ubiquitinas.","Participan en la transmisión de señales hacia el núcleo.","Activan directamente las caspasas."],a:3,e:"Las cinasas fosforilan proteínas (como los ITAM, ZAP70 o las MAP cinasas) y propagan la señal hasta activar los factores de transcripción."},
+{d:2,t:"Señalización",s:"B",q:"Elija la sigla que corresponde a un factor de transcripción asociado a la respuesta inmune:",o:["NF-κB.","IFN-γ.","LPS.","PCR.","TCR."],a:0,e:"NF-κB, NFAT y AP-1 son factores de transcripción clave. El IFN-γ es una citocina, el LPS un PAMP y el TCR un receptor."},
+{d:2,t:"Señalización",s:"B",q:"Ordene la secuencia de la activación celular: 1) activación del receptor; 2) síntesis de proteínas en el retículo; 3) interacción ligando-receptor; 4) producción de ARNm en el núcleo; 5) fosforilación por cinasas; 6) translocación de factores de transcripción.",o:["5, 6, 4, 3, 1, 2.","6, 4, 3, 1, 2, 5.","2, 3, 5, 1, 4, 6.","4, 2, 1, 6, 3, 5.","3, 1, 5, 6, 4, 2."],a:4,e:"El ligando se une al receptor, que se activa. Luego las cinasas fosforilan, los factores de transcripción entran al núcleo, se produce ARNm y finalmente se sintetiza la proteína."},
+{d:2,t:"Señalización",s:"B",q:"Las moléculas del complejo del receptor del linfocito B encargadas de transmitir las señales son:",o:["CD4 y CD8.","Igα e Igβ.","CD19 y CR2.","CD3 y cadena ζ.","CD28 y CTLA-4."],a:1,e:"Igα e Igβ (CD79a y CD79b) tienen ITAM. CD3 y ζ son el equivalente en el TCR, y CD19-CD21 es el correceptor del B."},
+{d:2,t:"Señalización",s:"B",q:"Las siguientes son señales o moléculas necesarias para la activación de los linfocitos T, EXCEPTO:",o:["Integrinas.","Coestimulación (CD28-B7).","Perforinas.","Correceptor (CD4 o CD8).","Complejo TCR-CD3."],a:2,e:"La perforina es una molécula efectora de los CTL y las NK para matar, no una señal de activación del T."},
+{d:2,t:"Señalización",s:"L",q:"En el complejo TCR, ¿qué proteínas transmiten la señal hacia el interior?",o:["Las cadenas α y β del TCR.","CD3 (γ, δ, ε) y la cadena ζ, que tienen ITAM.","CD28.","MHC-II.","Igα e Igβ."],a:1,e:"Las cadenas α y β reconocen el péptido-MHC, pero tienen colas cortas. Cada CD3 tiene 1 ITAM y cada ζ tiene 3."},
+{d:2,t:"Señalización",s:"L",q:"¿Qué cinasa, asociada a las colas del CD4 y el CD8, inicia la fosforilación de los ITAM del complejo TCR?",o:["ZAP70.","LCK.","JAK1.","BTK.","PKC-θ."],a:1,e:"LCK (familia SRC) fosforila los ITAM. ZAP70 se une a los ITAM fosforilados y luego es activada por LCK."},
+{d:2,t:"Señalización",s:"L",q:"La ciclosporina y el tacrolimus inhiben la activación de los linfocitos T porque bloquean:",o:["La calcineurina, impidiendo que NFAT entre al núcleo.","El proteasoma.","La PI3 cinasa.","El receptor de IL-2.","La vía JAK-STAT."],a:0,e:"El calcio, liberado por el IP3 y luego por los canales CRAC, activa la calmodulina y la calcineurina, que desfosforila a NFAT. Sin NFAT no se transcribe la IL-2."},
+{d:2,t:"Señalización",s:"L",q:"Al activarse, la fosfolipasa Cγ1 (PLCγ1) corta el PIP2 en:",o:["PIP3 y AKT.","IP3 (que libera calcio) y DAG (que activa la PKC).","AMP cíclico.","Ceramida.","GTP y GDP."],a:1,e:"La vía IP3 → Ca²⁺ → NFAT y la vía DAG → PKC-θ → NF-κB, junto con RAS → MAPK → AP-1, activan los tres factores clave."},
+{d:2,t:"Señalización",s:"L",q:"Los factores de transcripción FOS y JUN forman el complejo:",o:["NF-κB.","AP-1.","NFAT.","STAT.","SMAD."],a:1,e:"Se activan por las vías de las MAP cinasas (ERK, JNK), iniciadas por las proteínas G pequeñas RAS y RAC."},
+{d:2,t:"Señalización",s:"L",q:"La principal señal coestimuladora de los linfocitos T vírgenes es la unión de:",o:["CD40 con CD40L.","CD28 (del T) con B7-1/CD80 y B7-2/CD86 (de la APC).","PD-1 con PD-L1.","LFA-1 con ICAM-1.","CD4 con MHC-II."],a:1,e:"Sin coestimulación, el T que reconoce su antígeno puede volverse anérgico. CTLA-4 y PD-1 son receptores inhibidores."},
+{d:2,t:"Señalización",s:"B",q:"La expresión de CD40L es importante en:",o:["Los linfocitos B, para la recombinación somática.","Los linfocitos T en maduración.","Los linfocitos T CD4 activados, para inducir el cambio de isotipo y la activación de los linfocitos B.","Los T CD8, para matar células FAS+.","Los B, para presentar antígenos."],a:2,e:"La unión CD40L-CD40 activa a los B (proliferación, cambio de clase, centros germinales) y también a los macrófagos y las DC."},
+{d:2,t:"Señalización",s:"B",q:"La unión del CD40L del T cooperador al CD40 del linfocito B produce en el B:",o:["Expansión clonal de los linfocitos T.","Proliferación y diferenciación en células secretoras de anticuerpos.","Maduración del B en la médula ósea.","Maduración del T en el timo.","Apoptosis del linfocito B."],a:1,e:"Junto con las citocinas, el CD40L induce la proliferación, el cambio de isotipo y la diferenciación en células plasmáticas y de memoria."},
+{d:2,t:"Señalización",s:"L",q:"¿Qué receptor inhibidor del linfocito T es el blanco de la inmunoterapia contra el cáncer con nivolumab o pembrolizumab?",o:["CD28.","PD-1.","CD3.","CCR7.","CD40."],a:1,e:"PD-1 tiene motivos ITIM/ITSM y recluta la fosfatasa SHP-2, que apaga la señal. Bloquearlo 'libera el freno' de los T contra el tumor. CTLA-4 es otro blanco."},
+{d:2,t:"Señalización",s:"L",q:"El correceptor CD21 (CR2) del linfocito B potencia su activación al unirse a:",o:["IgE.","El fragmento C3d del complemento que recubre al antígeno.","MHC-I.","IL-2.","CD8."],a:1,e:"La Ig se une al antígeno y el CD21 al C3d unido a ese mismo antígeno. Esto junta ambos receptores, y el CD19 aporta señales adicionales (activa la PI3K). Así se conecta la inmunidad innata con la humoral."},
+{d:2,t:"Señalización",s:"L",q:"Muchos receptores de citocinas (tipos I y II) señalizan mediante:",o:["La vía JAK-STAT.","Proteínas G heterotriméricas.","La calcineurina.","El TAP.","El receptor NOTCH."],a:0,e:"Las JAK asociadas al receptor fosforilan a los STAT, que se dimerizan y van al núcleo. Las proteínas SOCS inhiben esta vía, y existen inhibidores de JAK de uso clínico."},
+{d:2,t:"Señalización",s:"L",q:"En la vía canónica de NF-κB, el paso que libera a NF-κB es:",o:["La fosforilación de IκBα por IKKβ, seguida de su ubiquitinación y degradación en el proteasoma.","El corte de NF-κB por la caspasa-1.","La unión de NF-κB al TAP.","La desfosforilación por calcineurina.","La unión a STAT."],a:0,e:"Al degradarse IκBα, el dímero p50/p65 entra al núcleo. La vía no canónica depende de NIK e IKKα."},
+{d:2,t:"Señalización",s:"B",q:"La diferenciación de los linfocitos T CD4 en subtipos (Th1, Th2, Th17, Treg, etc.) se debe a:",o:["El sitio anatómico de la presentación.","Si el microorganismo es intracelular o extracelular, exclusivamente.","Las citocinas del ambiente y el factor de transcripción que se activa.","Los polimorfismos de cada individuo.","La edad del individuo."],a:2,e:"Por ejemplo: IL-12 → T-bet → Th1; IL-4 → GATA3 → Th2; IL-6 + TGF-β → RORγt → Th17; TGF-β + IL-2 → FOXP3 → Treg."},
+{d:2,t:"Señalización",s:"B",q:"La IL-4 y la IL-5 son las principales citocinas producidas por los linfocitos T CD4:",o:["Th2.","Th22.","Th17.","Th1.","Th9."],a:0,e:"Los Th2 median la defensa contra helmintos y las alergias (IL-4 para el cambio a IgE, IL-5 para los eosinófilos, IL-13). Los Th1 producen IFN-γ."},
+{d:2,t:"Señalización",s:"B",q:"El IFN-γ es la principal citocina producida por los linfocitos T CD4:",o:["Th2.","Th22.","Th1.","Th17.","Treg."],a:2,e:"El IFN-γ de los Th1 activa a los macrófagos (activación clásica) contra microbios intracelulares."},
+{d:2,t:"Apoptosis",s:"B",q:"El mecanismo por el cual se eliminan los linfocitos T autorreactivos en el timo se conoce como:",o:["Selección clonal.","Selección negativa.","Selección positiva.","Selección atímica.","Selección estromal."],a:1,e:"Los timocitos que reconocen lo propio con alta avidez mueren por apoptosis (vía mitocondrial, con BIM). La selección positiva rescata a los que reconocen débilmente el MHC propio."},
+{d:2,t:"Apoptosis",s:"L",q:"La vía extrínseca de la apoptosis se inicia por:",o:["La liberación de citocromo c de la mitocondria.","La unión de receptores de muerte como Fas a su ligando (FasL), que activa la caspasa-8.","La proteína BCL-2.","El proteasoma.","La IL-2."],a:1,e:"La vía intrínseca (mitocondrial) está regulada por la familia BCL-2 (BIM, BAX, BAK) y activa la caspasa-9. Los defectos de Fas causan el síndrome linfoproliferativo autoinmune."},
+{d:2,t:"Apoptosis",s:"B",q:"La 'inmunodeficiencia combinada grave' (niños burbuja) puede deberse a:",o:["Alteraciones en RAG (recombinasa) o en la cadena γ común de los receptores de citocinas (vía JAK3).","Falta de C1.","Pérdida de tolerancia con producción de IgE.","Poca producción de ROS.","Infección de los T CD4 por un virus."],a:0,e:"Sin RAG no hay recombinación VDJ (no hay T ni B). Sin γc o JAK3 falla la señal de la IL-7, por lo que no se desarrollan los T."},
+{d:2,t:"Apoptosis",s:"B",q:"La recombinación VDJ tiene como objetivo:",o:["Suprimir los receptores autorreactivos.","Generar diversidad en los receptores TCR y BCR.","Producir variabilidad en el MHC.","Reorganizar genes que se heredarán.","Activar el complemento."],a:1,e:"Ocurre en los linfocitos en desarrollo (enzimas RAG1 y RAG2). Combina segmentos génicos V, D y J y genera millones de especificidades."}
+];
+
+</script>
+<script>
+(function () {
+  const DOCS = [
+    { name: 'Documento 1', sub: 'Cap. 1–3 · Visión general, células y tejidos, migración de leucocitos' },
+    { name: 'Documento 2', sub: 'Cap. 4–5 · Inmunidad innata, anticuerpos y antígenos' },
+    { name: 'Documento 3', sub: 'Cap. 6–7 · MHC y presentación de antígenos, receptores y señalización' },
+    { name: 'Todos', sub: 'Las preguntas de los tres documentos juntas' }
+  ];
+  const KEY = 'preguntasInmuno.v1';
+  const $ = (id) => document.getElementById(id);
+  const LET = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+  // estable: cada pregunta recibe un id y un orden de opciones mezclado (fijo por pregunta)
+  function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; }
+  QUESTIONS.forEach((q, i) => {
+    q.id = 'q' + i;
+    const r = rng(i * 7919 + 17), idx = q.o.map((_, k) => k);
+    const fixed = q.o.length <= 2 || q.o.some(t => /^\d(, \d)+\.?$/.test(t));
+    if (!fixed) for (let k = idx.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [idx[k], idx[j]] = [idx[j], idx[k]]; }
+    q.order = idx;
+  });
+
+  let state = { doc: 0, ans: {}, orders: {} };
+  try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  let filter = 'all', pos = 0, dir = 0;
+
+  const docQs = () => {
+    let list = QUESTIONS.filter(q => state.doc === 3 || q.d === state.doc);
+    const ord = state.orders[state.doc];
+    if (ord) { const m = new Map(list.map(q => [q.id, q])); list = ord.map(id => m.get(id)).filter(Boolean); }
+    return list;
+  };
+  const visible = () => docQs().filter(q => filter === 'all' || (filter === 'pending' ? state.ans[q.id] == null : state.ans[q.id] != null && state.ans[q.id] !== q.a));
+
+  DOCS.forEach((d, i) => {
+    const b = document.createElement('button'); b.textContent = d.name;
+    b.addEventListener('click', () => { state.doc = i; pos = 0; filter = 'all'; save(); render(); });
+    $('tabs').appendChild(b);
+  });
+  document.querySelectorAll('.chip[data-f]').forEach(c => c.addEventListener('click', () => { filter = c.dataset.f; pos = 0; render(); }));
+  $('shuffle').addEventListener('click', () => {
+    const ids = docQs().map(q => q.id);
+    for (let k = ids.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [ids[k], ids[j]] = [ids[j], ids[k]]; }
+    state.orders[state.doc] = ids; pos = 0; save(); render();
+  });
+  $('reset').addEventListener('click', () => $('confirm').classList.add('show'));
+  $('cNo').addEventListener('click', () => $('confirm').classList.remove('show'));
+  $('cYes').addEventListener('click', () => {
+    docQs().forEach(q => delete state.ans[q.id]); delete state.orders[state.doc];
+    filter = 'all'; pos = 0; save(); $('confirm').classList.remove('show'); render();
+  });
+
+  function stats(list) {
+    let ok = 0, bad = 0; list.forEach(q => { const a = state.ans[q.id]; if (a == null) return; a === q.a ? ok++ : bad++; });
+    return { ok, bad, total: list.length };
+  }
+
+  function render() {
+    [...$('tabs').children].forEach((b, i) => b.classList.toggle('active', i === state.doc));
+    document.querySelectorAll('.chip[data-f]').forEach(c => c.classList.toggle('on', c.dataset.f === filter));
+    const all = docQs(), st = stats(all), list = visible();
+    $('title').textContent = DOCS[state.doc].name;
+    $('subtitle').textContent = DOCS[state.doc].sub + ' · ' + all.length + ' preguntas';
+    $('scoreTxt').textContent = st.ok + ' / ' + (st.ok + st.bad);
+    const pct = st.ok + st.bad ? Math.round(st.ok / (st.ok + st.bad) * 100) : 0;
+    $('ringTxt').textContent = pct + '%';
+    $('ringArc').style.strokeDashoffset = 106.8 * (1 - (st.ok + st.bad ? st.ok / (st.ok + st.bad) : 0));
+    $('pOk').style.width = (st.ok / all.length * 100) + '%';
+    $('pBad').style.width = (st.bad / all.length * 100) + '%';
+
+    // dots
+    $('dots').innerHTML = all.map((q, i) => {
+      const a = state.ans[q.id], cls = a == null ? '' : a === q.a ? ' ok' : ' bad';
+      const vi = list.indexOf(q);
+      return `<button class="dot${cls}${vi === pos && list.length ? ' cur' : ''}" data-id="${q.id}" title="Pregunta ${i + 1}">${i + 1}</button>`;
+    }).join('');
+    $('dots').querySelectorAll('.dot').forEach(d => d.addEventListener('click', () => {
+      let i = visible().findIndex(q => q.id === d.dataset.id);
+      if (i < 0) { filter = 'all'; i = visible().findIndex(q => q.id === d.dataset.id); }
+      dir = i > pos ? 1 : -1; pos = i; render();
+    }));
+
+    const stage = $('stage');
+    if (!list.length) {
+      stage.innerHTML = filter === 'all' ? '<div class="empty">No hay preguntas.</div>'
+        : `<div class="card done"><div class="big">${filter === 'bad' ? '✓' : '🎉'}</div><h2>${filter === 'bad' ? 'No tienes incorrectas aquí' : '¡Respondiste todas!'}</h2><p>${st.ok} correctas de ${all.length} (${pct}%).</p><div class="row"><button class="btn" id="goAll">Ver todas</button><button class="btn primary" id="goReset">Reiniciar</button></div></div>`;
+      const ga = $('goAll'); if (ga) ga.onclick = () => { filter = 'all'; pos = 0; render(); };
+      const gr = $('goReset'); if (gr) gr.onclick = () => $('confirm').classList.add('show');
+      return;
+    }
+    if (pos >= list.length) pos = list.length - 1;
+    const q = list[pos], ans = state.ans[q.id], answered = ans != null;
+    const num = all.indexOf(q) + 1;
+    stage.innerHTML = `
+      <article class="card ${dir > 0 ? 'slide-l' : dir < 0 ? 'slide-r' : ''}">
+        <div class="meta">
+          <span class="tag">${q.t}</span>
+          <span class="tag ${q.s === 'B' ? 'b' : 'l'}">${q.s === 'B' ? 'Banco' : 'Libro'}</span>
+          ${state.doc === 3 ? `<span class="tag">${DOCS[q.d].name}</span>` : ''}
+          <span class="num">Pregunta ${num} de ${all.length}</span>
+        </div>
+        <p class="q">${q.q}</p>
+        <div class="opts">
+          ${q.order.map((oi, k) => {
+            let cls = '';
+            if (answered) cls = oi === q.a ? 'ok' : oi === ans ? 'bad' : 'fade';
+            return `<button class="opt ${cls}" data-oi="${oi}" ${answered ? 'disabled' : ''}><span class="l">${LET[k]}</span><span class="t">${q.o[oi]}</span></button>`;
+          }).join('')}
+        </div>
+        ${answered ? `<div class="exp ${ans === q.a ? 'good' : 'wrong'}"><b>${ans === q.a ? '✓ ¡Correcto!' : '✗ Incorrecto · la respuesta es ' + LET[q.order.indexOf(q.a)]}</b><p>${q.e}</p></div>` : ''}
+      </article>
+      <div class="nav">
+        <button class="btn" id="prev" ${pos === 0 ? 'disabled' : ''}>← Anterior</button>
+        <span class="hint"><kbd>A</kbd>–<kbd>E</kbd> responder · <kbd>←</kbd> <kbd>→</kbd> navegar</span>
+        <button class="btn primary" id="next">${pos === list.length - 1 ? 'Terminar' : 'Siguiente →'}</button>
+      </div>`;
+    dir = 0;
+    stage.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => choose(q, +b.dataset.oi)));
+    $('prev').onclick = () => go(-1);
+    $('next').onclick = () => { if (pos === list.length - 1) finish(); else go(1); };
+  }
+  function choose(q, oi) {
+    if (state.ans[q.id] != null) return;
+    state.ans[q.id] = oi; save();
+    const keepFilter = filter; filter = 'all';
+    const i = visible().findIndex(x => x.id === q.id);
+    if (keepFilter !== 'all') pos = i;
+    render();
+  }
+  function go(d) { const n = visible().length; const p = Math.max(0, Math.min(n - 1, pos + d)); if (p !== pos) { dir = d; pos = p; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
+  function finish() {
+    const all = docQs(), st = stats(all);
+    const pend = all.length - st.ok - st.bad;
+    const pct = st.ok + st.bad ? Math.round(st.ok / (st.ok + st.bad) * 100) : 0;
+    $('stage').innerHTML = `<div class="card done"><div class="big">${pct}%</div><h2>${pct >= 80 ? '¡Excelente!' : pct >= 60 ? 'Vas bien' : 'A repasar'}</h2>
+      <p>${st.ok} correctas · ${st.bad} incorrectas${pend ? ' · ' + pend + ' sin responder' : ''}</p>
+      <div class="row">${st.bad ? '<button class="btn" id="fBad">Repasar incorrectas</button>' : ''}${pend ? '<button class="btn" id="fPend">Ir a sin responder</button>' : ''}<button class="btn primary" id="fReset">Reiniciar</button></div></div>`;
+    const b = $('fBad'); if (b) b.onclick = () => { filter = 'bad'; pos = 0; render(); };
+    const p = $('fPend'); if (p) p.onclick = () => { filter = 'pending'; pos = 0; render(); };
+    $('fReset').onclick = () => $('confirm').classList.add('show');
+  }
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'ArrowRight') go(1);
+    else if (e.key === 'ArrowLeft') go(-1);
+    else {
+      const k = LET.indexOf(e.key.toUpperCase()); if (k < 0) return;
+      const b = document.querySelectorAll('.opt')[k]; if (b && !b.disabled) b.click();
+    }
+  });
+  render();
+})();
+</script>
+</body>
+</html>

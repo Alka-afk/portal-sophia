@@ -5,6 +5,7 @@ import { AnimatePresence } from "motion/react";
 import { motion } from "motion/react";
 import { ChatMessage } from "./ChatMessage";
 import { FuentesBar, useFuentes } from "./FuentesPanel";
+import { CinnabotAvatar, CinnabotLogo } from "./CinnabotLogo";
 import { useApp } from "../context/AppContext";
 import { extractFileContent } from "../lib/fileExtract";
 import { notify } from "../lib/toast";
@@ -34,7 +35,15 @@ export const AsistenteCinnabot = () => {
     g = true,
     [y, b] = React.useState(""),
     [C, B] = React.useState(false),
-    [w, T] = React.useState(false),
+    [w, T] = React.useState(() => {
+      try {
+        const v = localStorage.getItem("sophia_cinna_history_hidden");
+        return v === null ? typeof window !== "undefined" && window.innerWidth < 1280 : v === "1";
+      } catch {
+        return false;
+      }
+    }),
+    [focus, setFocus] = React.useState(false),
     [k, A] = React.useState("chat"),
     [N, _] = React.useState(null),
     [S, I] = React.useState(null),
@@ -109,6 +118,20 @@ ${fe.content.slice(0, 3e3)}`
   React.useEffect(() => {
     ye();
   }, [de == null ? void 0 : de.messages, d]);
+  React.useEffect(() => {
+    try {
+      localStorage.setItem("sophia_cinna_history_hidden", w ? "1" : "0");
+    } catch {}
+  }, [w]);
+  React.useEffect(() => {
+    document.documentElement.classList.toggle("focus-mode", focus);
+    const onKey = (e) => e.key === "Escape" && setFocus(false);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.documentElement.classList.remove("focus-mode");
+    };
+  }, [focus]);
   const fuentes = useFuentes();
   const ce = async (fe) => {
       if (fe)
@@ -515,56 +538,49 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
       transition={{ duration: 0.3 }}
       className="space-y-4 max-w-7xl mx-auto"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-0 pb-1">
-        <div>
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-[color:var(--t-x6f787e)]">
-            Tutor Inteligente de Medicina
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-black text-[color:var(--t-x0369a1)] tracking-tight flex items-center gap-2">
-            <span>Cinnabot Tutor IA</span>
-            <span className="text-xl">🐾🌸</span>
+      <div className="liquid-glass relative overflow-hidden px-3 py-2.5 sm:px-5 sm:py-3 flex items-center gap-3" style={{ isolation: "isolate" }}>
+        <div className="lib-aurora" aria-hidden />
+        <CinnabotLogo className="relative w-20 sm:w-28 shrink-0" mood={d ? "thinking" : "idle"} />
+        <div className="relative min-w-0 flex-1">
+          <h1 className="font-display text-xl sm:text-2xl font-bold leading-tight">
+            <span className="lib-gradient-text">Cinnabot</span>
           </h1>
-          <p className="text-xs sm:text-sm font-bold text-[color:var(--t-x6f787e)] mt-0.5">
-            Razonamiento clínico avanzado, resolución de casos, flashcards mnemotécnicas y dudas 24/7.
+          <p className="text-[11.5px] font-semibold opacity-65 truncate">
+            Tu tutor de medicina · busca en tus apuntes, apps y lector
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          {w && (
-            <button
-              onClick={() => T(false)}
-              className="bg-[color:var(--b-xf0f9ff)] hover:bg-[color:var(--b-xe0f2fe)] text-[color:var(--t-x0369a1)] border-2 border-[color:var(--o-xbae6fd)] font-black text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-              title="Mostrar panel de sesiones"
-            >
-              <span className="material-symbols-outlined text-base">view_sidebar</span>
-              <span>Sesiones ({studySessions.length})</span>
-            </button>
-          )}
+        <div className="relative flex items-center gap-1.5">
           <button
-            onClick={() => B(true)}
-            className="bg-[color:var(--b-x0369a1)] hover:bg-[color:var(--b-x0284c7)] text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 rounded-full shadow-md shadow-[#0369a1]/30 hover:scale-105 transition-all flex items-center gap-2 cursor-pointer"
+            type="button"
+            onClick={() => T(!w)}
+            aria-pressed={!w}
+            className={`h-10 px-3 rounded-full text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors ${!w ? "bg-sky-400/20 border border-sky-400/50 text-sky-700 dark:text-sky-200" : "glass-pill-btn"}`}
+            title={w ? "Mostrar historial de sesiones" : "Ocultar historial de sesiones"}
           >
-            <span className="material-symbols-outlined text-base">add</span>
-            <span>Nuevo Tema de Estudio</span>
+            <span className="material-symbols-outlined text-[18px]">history</span>
+            <span className="hidden sm:inline">Historial</span>
+            <span className="text-[10px] font-black opacity-70">{studySessions.length}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setFocus(!focus)}
+            aria-pressed={focus}
+            className={`h-10 px-3 rounded-full text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors ${focus ? "bg-pink-400/20 border border-pink-400/50 text-pink-700 dark:text-pink-200" : "glass-pill-btn"}`}
+            title={focus ? "Salir del modo enfoque (Esc)" : "Modo enfoque: oculta el menú lateral y la barra del portal"}
+          >
+            <span className="material-symbols-outlined text-[18px]">{focus ? "close_fullscreen" : "open_in_full"}</span>
+            <span className="hidden sm:inline">{focus ? "Salir" : "Enfoque"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => B(true)}
+            className="h-10 px-3.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 cursor-pointer text-white bg-gradient-to-r from-[#4db6f2] to-[#ff8fc3] shadow-md shadow-sky-400/25"
+            title="Nuevo tema de estudio"
+          >
+            <span className="material-symbols-outlined text-[18px]">add</span>
+            <span className="hidden sm:inline">Nuevo tema</span>
           </button>
         </div>
-      </div>
-      <div className="flex lg:hidden items-center p-1 bg-[color:var(--b-white)]/80 backdrop-blur-md rounded-2xl border border-[color:var(--o-xbae6fd)]/60 shadow-xs mb-1">
-        <button
-          type="button"
-          onClick={() => A("chat")}
-          className={`flex-1 py-2 text-xs font-black rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${k === "chat" ? "bg-gradient-to-r from-[var(--b-sky-400)] to-[var(--b-indigo-400)] text-white shadow-xs" : "text-[color:var(--t-slate-500)] hover:text-[color:var(--t-slate-700)]"}`}
-        >
-          <span>💬</span>
-          <span>Chat Cinnabot</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => A("sessions")}
-          className={`flex-1 py-2 text-xs font-black rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${k === "sessions" ? "bg-gradient-to-r from-[var(--b-sky-400)] to-[var(--b-indigo-400)] text-white shadow-xs" : "text-[color:var(--t-slate-500)] hover:text-[color:var(--t-slate-700)]"}`}
-        >
-          <span>📋</span>
-          <span>Sesiones ({studySessions.length})</span>
-        </button>
       </div>
       <div className="grid grid-cols-1 gap-5 transition-all duration-300 min-h-[580px] lg:min-h-[calc(100vh-200px)] lg:grid-cols-12">
         {!w && (
@@ -689,12 +705,10 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
         >
           <div className="p-4 sm:p-5 border-b border-[color:var(--o-slate-200)]/60 flex flex-wrap items-center justify-between gap-3 bg-[color:var(--b-white)]/40 backdrop-blur-md z-10">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[var(--b-pink-200)] to-[var(--b-sky-200)] p-1 flex items-center justify-center float-animation shadow-xs border border-[color:var(--o-white)]">
-                <span className="text-2xl">🐾</span>
-              </div>
+              <CinnabotAvatar size={48} mood={d ? "thinking" : "idle"} />
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="font-display text-lg font-bold text-[color:var(--t-slate-700)]">Cinnabot Tutor IA</h3>
+                  <h3 className="font-display text-lg font-bold text-[color:var(--t-slate-700)]">Cinnabot</h3>
                   <span className="w-2.5 h-2.5 rounded-full bg-[color:var(--b-x10b981)]" title="En línea" />
                 </div>
                 <span className="text-xs font-bold text-[color:var(--t-slate-400)]">
@@ -715,17 +729,7 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
                 <span className="material-symbols-outlined text-base">assignment</span>
                 <span>📝 Test Clínico IA</span>
               </button>
-              {w && (
-                <button
-                  type="button"
-                  onClick={() => T(false)}
-                  className="px-3.5 py-1.5 rounded-full glass-pill-btn text-[color:var(--t-slate-700)] text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-                  title="Mostrar sesiones de repaso"
-                >
-                  <span className="material-symbols-outlined text-base">dock_to_right</span>
-                  <span>Ver Sesiones ({studySessions.length})</span>
-                </button>
-              )}
+
             </div>
           </div>
           <div className="px-4 py-2.5 bg-[color:var(--b-white)]/30 backdrop-blur-sm border-b border-[color:var(--o-slate-200)]/50 flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -766,7 +770,7 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
               <span>Caso Clínico</span>
             </button>
           </div>
-          <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4 min-h-[500px] max-h-[calc(100vh-380px)] lg:max-h-[calc(100vh-360px)]">
+          <div className={`flex-1 p-4 sm:p-6 overflow-y-auto space-y-4 min-h-[420px] ${focus ? "max-h-[calc(100dvh-300px)]" : "max-h-[calc(100vh-380px)] lg:max-h-[calc(100vh-340px)]"}`}>
             {(Ge = de == null ? void 0 : de.messages) == null
               ? void 0
               : Ge.map((fe) => (
@@ -779,14 +783,38 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
                     key={fe.id}
                   />
                 ))}
+            {!d && ((de == null ? void 0 : de.messages) || []).length <= 1 && (
+              <div className="rounded-3xl border border-sky-300/40 bg-sky-400/5 p-4 space-y-3">
+                <p className="text-[11px] font-black uppercase tracking-[0.14em] opacity-60">Prueba con</p>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    "@clase ¿qué diferencia la inmunidad innata de la adaptativa?",
+                    "@parcial explícame la curva de disociación de la hemoglobina",
+                    "@lector ¿qué subrayé sobre los TLR?",
+                    "¿Qué clase tengo mañana?",
+                    "¿Cuánto necesito en Bioquímica para aprobar?",
+                  ].map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        h(t);
+                        setTimeout(() => H.current && H.current.focus(), 0);
+                      }}
+                      className="glass-pill-btn rounded-full px-3 py-1.5 text-[11.5px] font-bold cursor-pointer text-left"
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {d && (
               <div className="flex gap-3 justify-start">
-                <div className="w-8 h-8 rounded-full bg-[color:var(--b-xbae6fd)] flex items-center justify-center flex-shrink-0 text-sm shadow-xs">
-                  🐾
-                </div>
+                <CinnabotAvatar size={34} mood="thinking" />
                 <div className="bg-[color:var(--b-xf0f9ff)] text-[color:var(--t-x0369a1)] border-2 border-[color:var(--o-xbae6fd)] rounded-3xl rounded-tl-xs p-4 text-xs font-bold flex items-center gap-3">
                   <div className="w-4 h-4 border-2 border-[color:var(--o-x0369a1)] border-t-transparent rounded-full animate-spin" />
-                  <span>Cinnabot está razonando clínicamente... 🌸🩺</span>
+                  <span>Cinnabot está buscando en tus fuentes y pensando… 🌸</span>
                 </div>
               </div>
             )}

@@ -633,3 +633,49 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .lib-aurora, .lib-gradient-text { animation: none; }
 }
+
+/* ============================================================================
+ * 8) CINNABOT: logo, avatar y animaciones
+ * ========================================================================== */
+.cinnabot-logo {
+  --cb-line: #6a9fe3; --cb-fill: #fbfdff; --cb-shade: #d7e8fb; --cb-visor: #2e3b5b;
+  --cb-eye: #93ecfb; --cb-glow: #7ee8ff; --cb-bulb: #b7d9fb; --cb-spark: #eef7ff;
+  overflow: visible;
+}
+.dark .cinnabot-logo {
+  --cb-line: #8fb8ff; --cb-fill: #eef4ff; --cb-shade: #c2d6fb; --cb-visor: #121a33;
+  --cb-eye: #7ef2ff; --cb-glow: #5fe6ff; --cb-bulb: #9cc4ff; --cb-spark: #e6f1ff;
+}
+.cinnabot-logo .cb-eye { transform-box: fill-box; transform-origin: center; }
+.cinnabot-logo .cb-ear { transform-box: view-box; }
+.cinnabot-logo .cb-ear-l { transform-origin: 470px 470px; }
+.cinnabot-logo .cb-ear-r { transform-origin: 1066px 470px; }
+.cb-anim .cb-eye { animation: cb-blink 5.2s infinite; }
+.cb-anim .cb-bulb-glow { animation: cb-glow 2.8s ease-in-out infinite; }
+.cb-anim.cb-thinking .cb-ear-l { animation: cb-ear-l 0.9s ease-in-out infinite; }
+.cb-anim.cb-thinking .cb-ear-r { animation: cb-ear-r 0.9s ease-in-out infinite; }
+.cb-anim.cb-thinking .cb-bulb-glow { animation-duration: .9s; }
+.cb-anim.cb-thinking .cb-eye { animation: cb-look 1.8s ease-in-out infinite; }
+.cb-anim.cb-happy .cb-mouth { transform-box: fill-box; transform-origin: center; animation: cb-smile 1.6s ease-in-out infinite; }
+@keyframes cb-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.12); } }
+@keyframes cb-glow { 0%, 100% { opacity: .15; } 50% { opacity: .85; } }
+@keyframes cb-ear-l { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-6deg); } }
+@keyframes cb-ear-r { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(6deg); } }
+@keyframes cb-look { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-10px); } 70% { transform: translateX(10px); } }
+@keyframes cb-smile { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+.cinnabot-avatar {
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #ffffff, #e3f1ff 70%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm), var(--inner-glow);
+}
+.dark .cinnabot-avatar { background: radial-gradient(circle at 50% 30%, #2a3760, #141c38 75%); }
+.cb-float { animation: cb-float 4.5s ease-in-out infinite; }
+@keyframes cb-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .cb-anim .cb-eye, .cb-anim .cb-bulb-glow, .cb-anim .cb-ear-l, .cb-anim .cb-ear-r, .cb-anim .cb-mouth, .cb-float { animation: none !important; }
+}
+
+/* Modo enfoque (Cinnabot a pantalla completa): oculta la barra lateral y la barra superior del portal */
+html.focus-mode [data-portal-sidebar], html.focus-mode [data-portal-topbar], html.focus-mode [data-portal-dock] { display: none !important; }
+html.focus-mode [data-portal-main] { margin-left: 0 !important; padding-top: 12px !important; }

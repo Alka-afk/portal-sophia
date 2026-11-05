@@ -12,6 +12,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const app = createApp();
 
 async function start() {
+  // Apps de estudio (en producción las sirve Cloudflare Pages; aquí, la carpeta apps/ para probar en tu PC)
+  app.use("/a", express.static(path.join(process.cwd(), "apps"), { extensions: ["html"] }));
   if (process.env.NODE_ENV !== "production") {
     // Vite solo se carga en desarrollo (no se incluye en el build del servidor)
     const { createServer } = await import("vite");

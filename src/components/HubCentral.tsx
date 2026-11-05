@@ -490,6 +490,29 @@ export const HubCentral = () => {
                 <p className="text-[11px] text-[color:var(--t-slate-400)] font-semibold">{"PubMed & Archivos"}</p>
               </div>
             </button>
+            <button
+              onClick={() => setActiveTab("apps")}
+              className="col-span-full liquid-glass relative overflow-hidden p-4 text-left hover:scale-[1.01] transition-all flex items-center gap-4 group cursor-pointer"
+              style={{ isolation: "isolate" }}
+              aria-label="Abrir Apps de estudio"
+            >
+              <div className="lib-aurora" aria-hidden />
+              <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-200/80 to-pink-200/80 dark:from-sky-400/25 dark:to-pink-400/25 grid place-items-center border border-white/70 shadow-sm">
+                <span className="material-symbols-outlined text-2xl text-sky-700 dark:text-sky-200">apps</span>
+              </div>
+              <div className="relative min-w-0 flex-1">
+                <h4 className="font-display font-bold text-[15px]">Apps de estudio ✨</h4>
+                <p className="text-[11.5px] font-semibold opacity-65">Clase, preguntas, atlas 3D, parcial y lector · con Cinnabot en cada una</p>
+              </div>
+              <div className="relative hidden sm:flex -space-x-2 text-xl" aria-hidden>
+                {["🧫", "❓", "🧬", "🫁", "📖"].map((e, i) => (
+                  <span key={i} className="w-9 h-9 rounded-full grid place-items-center bg-white/80 dark:bg-white/10 border border-white shadow-sm transition-transform group-hover:-translate-y-1" style={{ transitionDelay: `${i * 40}ms` }}>
+                    {e}
+                  </span>
+                ))}
+              </div>
+              <span className="relative material-symbols-outlined text-sky-700 dark:text-sky-200 transition-transform group-hover:translate-x-1">arrow_forward</span>
+            </button>
           </div>
         </div>
       </div>

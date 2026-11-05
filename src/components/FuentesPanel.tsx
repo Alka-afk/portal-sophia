@@ -105,8 +105,10 @@ export function useFuentes() {
   }, []);
 
   const retrieve = React.useCallback(
-    (query: string): RetrieveResult => {
-      const { clean, ids } = parseMentions(query, sources);
+    (query: string, opts: { only?: string[] } = {}): RetrieveResult => {
+      const parsed = parseMentions(query, sources);
+      const clean = parsed.clean;
+      const ids = opts.only?.length ? opts.only : parsed.ids;
       const allowed = new Set(ids.length ? ids : sources.filter((s) => !disabled.has(s.id)).map((s) => s.id));
       if (!allowed.size) return { context: "", citations: [], searched: 0, mentioned: ids, cleanQuery: clean };
       let hits = index.search(clean || query, { sources: allowed, k: ids.length ? 6 : 6, perSource: ids.length === 1 ? 6 : 3 });
@@ -316,7 +318,7 @@ export function FuentesBar({ api, input, onPickMention }: { api: FuentesApi; inp
 
 /** Chips de citas debajo de una respuesta de Cinnabot. */
 export function CitationChips({ citations, searched }: { citations: Citation[]; searched?: number }) {
-  const { setActiveTab } = useApp() as any;
+  const { setActiveTab, openApp } = useApp() as any;
   const [open, setOpen] = React.useState<number | null>(null);
   if (!citations?.length) return null;
   return (
@@ -353,7 +355,11 @@ export function CitationChips({ citations, searched }: { citations: Citation[]; 
                   </p>
                   <p className="font-semibold opacity-70">{c.section}</p>
                   <p className="font-medium leading-relaxed">«{c.snippet}»</p>
-                  {c.link.kind === "tab" ? (
+                  {c.link.kind === "app" ? (
+                    <button type="button" onClick={() => openApp(c.link.kind === "app" ? c.link.slug : null)} className="font-extrabold text-sky-700 dark:text-sky-200 hover:underline cursor-pointer">
+                      Abrir la app →
+                    </button>
+                  ) : c.link.kind === "tab" ? (
                     <button type="button" onClick={() => setActiveTab(c.link.kind === "tab" ? c.link.tab : "hub")} className="font-extrabold text-sky-700 dark:text-sky-200 hover:underline cursor-pointer">
                       Abrir en el portal →
                     </button>

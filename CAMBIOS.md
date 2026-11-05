@@ -120,6 +120,15 @@ Pruebas: 16 de la capa de IA + 1 de la función de Netlify + pruebas de punta a 
 - Textos antiguos que mencionaban «Gemini 3.6 Flash» corregidos.
 - Pruebas nuevas: `test/fuentes.test.ts` (13).
 
+## 6f. Sección Apps, Cinnabot en cada app, rediseño de Cinnabot y logo nuevo
+- **Apps de estudio** (`src/components/AppsSection.tsx`, `src/lib/apps.ts`): nueva sección (barra lateral, tarjeta en el Hub, paleta de comandos, `Alt+5`). Catálogo con búsqueda; cada app se abre **dentro del portal en `/apps/<app>`** (dirección propia, funciona el botón Atrás y los enlaces directos), con pantalla completa y «abrir en pestaña nueva».
+- **Alojamiento:** las apps viven en `apps/` y se publican en **Cloudflare Pages** (500 publicaciones/mes gratis, sin costo por tráfico); Netlify ignora los cambios que solo tocan `apps/`. Guía: `APPS.md`. En tu PC se sirven en `/a/`.
+- **5 apps incluidas:** Clase de Inmunología, Preguntas de Inmunología, Atlas 3D, Parcial Cardiopulmonar y el Lector comparado completo (con sus PDF y la conexión con Cinnabot).
+- **Cinnabot en cada app:** botón «Preguntar a Cinnabot» → cajón lateral que responde **solo con el contenido de esa app**, con citas; la conversación se guarda por app y «Continuar» la pasa a la página de Cinnabot.
+- **Las fuentes de Cinnabot** ahora se leen desde las apps (`apps/fuentes/`): una app nueva queda disponible para `@` sin publicar el portal. `@` usa nombres cortos (`@clase`, `@preguntas`, `@atlas`, `@parcial`, `@lector`).
+- **Rediseño de Cinnabot:** barra superior compacta con el logo animado; **Historial** se muestra u oculta (recuerda tu preferencia; oculto por defecto en tablet); **modo Enfoque** que oculta la barra lateral y la barra del portal (`Esc` para salir); sugerencias para empezar; avatares nuevos.
+- **Logo nuevo** (`src/components/CinnabotLogo.tsx`): SVG fiel al diseño (orejas, visor, ojos cian, antena) con variantes **cielo, rosa, menta y noche** (automática en modo oscuro), versión «cara» para avatares y animaciones (parpadeo, antena que brilla, orejas que se mueven al pensar). Respeta «reducir movimiento».
+
 ## 7. Lo que NO se pudo probar / queda pendiente (sin rodeos)
 - **No se probó con servicios reales**: esta sala de pruebas no tiene internet. Verificado con proveedores simulados: IA, failover, función de Netlify, las 7 pestañas, modo claro/oscuro, paleta, atajos.
   **Sin probar con tus cuentas reales**: Firebase (login, cartas, nube), Google Tasks/Drive, Spotify, PubMed, generación de imágenes. Pruébalo todo una vez en tu PC antes de publicar.

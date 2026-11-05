@@ -13,7 +13,8 @@
     "clase"
    ],
    "archivo": "fuentes/clase-inmuno.json",
-   "total": 56
+   "total": 56,
+   "app": "clase"
   },
   {
    "id": "preguntas-inmuno",
@@ -26,7 +27,8 @@
     "preguntas"
    ],
    "archivo": "fuentes/preguntas-inmuno.json",
-   "total": 144
+   "total": 144,
+   "app": "preguntas"
   },
   {
    "id": "atlas-inmuno",
@@ -39,7 +41,8 @@
     "atlas"
    ],
    "archivo": "fuentes/atlas-inmuno.json",
-   "total": 18
+   "total": 18,
+   "app": "atlas"
   },
   {
    "id": "parcial-cardiopulmonar",
@@ -53,7 +56,8 @@
     "parcial"
    ],
    "archivo": "fuentes/parcial-cardiopulmonar.json",
-   "total": 80
+   "total": 80,
+   "app": "parcial"
   },
   {
    "id": "lector-resumenes",
@@ -67,7 +71,8 @@
     "visor"
    ],
    "archivo": "fuentes/lector-resumenes.json",
-   "total": 94
+   "total": 94,
+   "app": "lector"
   }
  ]
 }

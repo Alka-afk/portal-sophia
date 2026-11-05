@@ -41,6 +41,7 @@ export const CommandPalette: React.FC<{ open: boolean; onClose: () => void }> = 
       { id: "n-horario", group: "Ir a", label: "Horario Escolar", icon: "calendar_month", run: go("horario"), keywords: "clases calendario semana" },
       { id: "n-calc", group: "Ir a", label: "Calculadora de Notas", icon: "calculate", run: go("calculadora"), keywords: "promedio notas calificaciones semestre" },
       { id: "n-bot", group: "Ir a", label: "Asistente Cinnabot", icon: "smart_toy", run: go("cinnabot"), keywords: "ia chat tutor flashcards quiz" },
+      { id: "n-apps", group: "Ir a", label: "Apps de estudio", icon: "apps", run: go("apps"), keywords: "paginas clase preguntas atlas parcial lector inmunologia" },
       { id: "n-bib", group: "Ir a", label: "Biblioteca Material", icon: "book_5", run: go("biblioteca"), keywords: "pubmed libros pdf drive" },
       { id: "n-apu", group: "Ir a", label: "Apuntes Médicos", icon: "edit_note", run: go("apuntes"), keywords: "notas resumenes" },
       { id: "n-per", group: "Ir a", label: "Mi Perfil", icon: "person", run: go("perfil"), keywords: "perfil ajustes" },

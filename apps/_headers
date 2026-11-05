@@ -1,0 +1,9 @@
+# Cloudflare Pages: el portal lee el catálogo y las fuentes de Cinnabot desde otro dominio
+/apps.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300
+/fuentes/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300
+/*
+  X-Content-Type-Options: nosniff

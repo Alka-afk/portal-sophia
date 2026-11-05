@@ -23,6 +23,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     title: "Aprender",
     items: [
       { id: "cinnabot", label: "Asistente Cinnabot", short: "Cinnabot", icon: "smart_toy" },
+      { id: "apps", label: "Apps de estudio", short: "Apps", icon: "apps" },
       { id: "biblioteca", label: "Biblioteca", short: "Biblioteca", icon: "book_5" },
       { id: "apuntes", label: "Apuntes Médicos", short: "Apuntes", icon: "edit_note" },
     ],
@@ -68,7 +69,7 @@ export const Sidebar: React.FC = () => {
 
   /* ============ BARRA COMPLETA (≥ xl) ============ */
   const full = (
-    <aside className="liquid-glass hidden xl:flex flex-col fixed left-0 top-0 z-40 h-screen w-72 !rounded-[0_36px_36px_0] py-5" aria-label="Navegación principal">
+    <aside data-portal-sidebar className="liquid-glass hidden xl:flex flex-col fixed left-0 top-0 z-40 h-screen w-72 !rounded-[0_36px_36px_0] py-5" aria-label="Navegación principal">
       <div className="flex flex-col items-center px-6 pb-4 text-center">
         {avatar("h-24 w-24")}
         <h2 onClick={() => setActiveTab("perfil")} className="mt-3 cursor-pointer font-display text-xl font-bold text-[color:var(--brand)]">
@@ -141,7 +142,7 @@ export const Sidebar: React.FC = () => {
 
   /* ============ RIEL COMPACTO (md – xl) ============ */
   const rail = (
-    <aside className="liquid-glass hidden md:flex xl:hidden flex-col items-center fixed left-0 top-0 z-40 h-screen w-[5.5rem] !rounded-[0_30px_30px_0] py-4" aria-label="Navegación principal">
+    <aside data-portal-sidebar className="liquid-glass hidden md:flex xl:hidden flex-col items-center fixed left-0 top-0 z-40 h-screen w-[5.5rem] !rounded-[0_30px_30px_0] py-4" aria-label="Navegación principal">
       {avatar("h-14 w-14")}
       <nav className="no-scrollbar mt-4 flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-2">
         {ALL.map((item, i) => {
@@ -199,7 +200,7 @@ export const Sidebar: React.FC = () => {
 
   /* ============ DOCK INFERIOR (móvil) ============ */
   const dock = (
-    <nav className="liquid-glass md:hidden fixed inset-x-2.5 bottom-2.5 z-50 flex items-center justify-around !rounded-[28px] px-1.5 pb-1.5 pt-1.5 safe-bottom" aria-label="Navegación principal">
+    <nav data-portal-dock className="liquid-glass md:hidden fixed inset-x-2.5 bottom-2.5 z-50 flex items-center justify-around !rounded-[28px] px-1.5 pb-1.5 pt-1.5 safe-bottom" aria-label="Navegación principal">
       {ALL.map((item) => {
         const active = activeTab === item.id;
         return (
