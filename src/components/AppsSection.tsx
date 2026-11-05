@@ -200,12 +200,17 @@ function AppViewer({ app }: { app: StudyApp }) {
   const [full, setFull] = React.useState(false);
   React.useEffect(() => {
     document.documentElement.classList.toggle("focus-mode", full);
-    return () => document.documentElement.classList.remove("focus-mode");
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    if (full) window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.documentElement.classList.remove("focus-mode");
+    };
   }, [full]);
 
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease }} className="space-y-3">
-      <div className="liquid-glass px-3 py-2.5 flex items-center gap-2.5">
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease }} className={full ? "space-y-2" : "space-y-3"}>
+      <motion.div layout className={`liquid-glass flex items-center gap-2.5 ${full ? "px-2.5 py-1.5" : "px-3 py-2.5"}`}>
         <button type="button" onClick={() => openApp(null)} className="glass-pill-btn h-10 px-3.5 rounded-full text-[12px] font-extrabold flex items-center gap-1.5 cursor-pointer" aria-label="Volver a Apps">
           <Icon name="arrow_back" className="!text-[18px]" /> <span className="hidden sm:inline">Apps</span>
         </button>
@@ -222,9 +227,14 @@ function AppViewer({ app }: { app: StudyApp }) {
         <a href={appUrl(app.slug)} target="_blank" rel="noreferrer" className="glass-pill-btn w-10 h-10 rounded-full grid place-items-center" title="Abrir en una pestaña nueva">
           <Icon name="open_in_new" className="!text-[18px]" />
         </a>
-      </div>
+      </motion.div>
 
-      <div className="relative liquid-glass overflow-hidden p-0" style={{ height: full ? "calc(100dvh - 92px)" : "calc(100dvh - 190px)", minHeight: 420 }}>
+      <motion.div
+        layout
+        transition={{ duration: 0.5, ease }}
+        className="relative liquid-glass overflow-hidden p-0"
+        style={{ height: full ? "calc(100dvh - 88px)" : "calc(100dvh - 190px)", minHeight: 420 }}
+      >
         {!loaded && (
           <div className="absolute inset-0 grid place-items-center z-[1]">
             <div className="text-center space-y-3">
@@ -242,7 +252,7 @@ function AppViewer({ app }: { app: StudyApp }) {
           allow="fullscreen; clipboard-write"
           allowFullScreen
         />
-      </div>
+      </motion.div>
 
       {/* Botón de Cinnabot encima de cada app */}
       <motion.button
@@ -252,11 +262,12 @@ function AppViewer({ app }: { app: StudyApp }) {
         animate={{ scale: 1, opacity: 1 }}
         whileHover={{ scale: 1.06 }}
         whileTap={{ scale: 0.94 }}
-        className="fixed z-[55] right-4 bottom-24 md:bottom-6 flex items-center gap-2 pl-1.5 pr-4 py-1.5 rounded-full liquid-glass shadow-xl cursor-pointer"
+        className={`fixed z-[55] right-4 bottom-24 md:bottom-6 flex items-center gap-2 rounded-full liquid-glass shadow-xl cursor-pointer ${full ? "p-1.5" : "pl-1.5 pr-4 py-1.5"}`}
+        title="Preguntar a Cinnabot"
         aria-label={`Preguntar a Cinnabot sobre ${app.nombre}`}
       >
         <CinnabotAvatar size={44} mood="happy" />
-        <span className="text-[12.5px] font-extrabold">Preguntar a Cinnabot</span>
+        {!full && <span className="text-[12.5px] font-extrabold">Preguntar a Cinnabot</span>}
       </motion.button>
       <CinnabotDrawer app={app} open={drawer} onClose={() => setDrawer(false)} />
     </motion.div>

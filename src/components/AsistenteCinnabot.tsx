@@ -44,6 +44,14 @@ export const AsistenteCinnabot = () => {
       }
     }),
     [focus, setFocus] = React.useState(false),
+    [navMin, setNavMin] = React.useState(() => {
+      try {
+        return localStorage.getItem("sophia_cinna_compact") === "1";
+      } catch {
+        return false;
+      }
+    }),
+    [isLg, setIsLg] = React.useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches),
     [k, A] = React.useState("chat"),
     [N, _] = React.useState(null),
     [S, I] = React.useState(null),
@@ -123,6 +131,27 @@ ${fe.content.slice(0, 3e3)}`
       localStorage.setItem("sophia_cinna_history_hidden", w ? "1" : "0");
     } catch {}
   }, [w]);
+  React.useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const on = () => setIsLg(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  React.useEffect(() => {
+    document.documentElement.classList.toggle("nav-collapsed", navMin);
+    try {
+      localStorage.setItem("sophia_cinna_compact", navMin ? "1" : "0");
+    } catch {}
+    return () => document.documentElement.classList.remove("nav-collapsed");
+  }, [navMin]);
+  const minimizar = () => {
+    T(true);
+    setNavMin(true);
+  };
+  const expandir = () => {
+    T(false);
+    setNavMin(false);
+  };
   React.useEffect(() => {
     document.documentElement.classList.toggle("focus-mode", focus);
     const onKey = (e) => e.key === "Escape" && setFocus(false);
@@ -536,7 +565,8 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -15 }}
       transition={{ duration: 0.3 }}
-      className="space-y-4 max-w-7xl mx-auto"
+      data-focus-wide
+      className="space-y-4 max-w-7xl mx-auto transition-[max-width] duration-500"
     >
       <div className="liquid-glass relative overflow-hidden px-3 py-2.5 sm:px-5 sm:py-3 flex items-center gap-3" style={{ isolation: "isolate" }}>
         <div className="lib-aurora" aria-hidden />
@@ -582,10 +612,19 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
           </button>
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-5 transition-all duration-300 min-h-[580px] lg:min-h-[calc(100vh-200px)] lg:grid-cols-12">
+      <div className="flex flex-col lg:flex-row gap-5 lg:gap-0 min-h-[580px] lg:min-h-[calc(100vh-200px)]">
+        <AnimatePresence initial={false}>
         {!w && (
+          <motion.div
+            key="sesiones"
+            initial={isLg ? { width: 0, marginRight: 0, opacity: 0, x: -40 } : { opacity: 0 }}
+            animate={isLg ? { width: 360, marginRight: 20, opacity: 1, x: 0 } : { opacity: 1 }}
+            exit={isLg ? { width: 0, marginRight: 0, opacity: 0, x: -40, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } } : { opacity: 0 }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            className={`${k === "sessions" ? "flex" : "hidden"} lg:flex shrink-0 lg:overflow-hidden`}
+          >
           <div
-            className={`${k === "sessions" ? "flex" : "hidden"} lg:flex lg:col-span-4 liquid-glass p-4 sm:p-5 flex-col justify-between space-y-4 lg:min-h-[calc(100vh-210px)]`}
+            className="w-full lg:w-[360px] lg:shrink-0 liquid-glass p-4 sm:p-5 flex flex-col justify-between space-y-4 lg:min-h-[calc(100vh-210px)]"
           >
             <div className="flex flex-col flex-1 min-h-0">
               <div className="flex items-center justify-between pb-3 border-b border-[color:var(--o-slate-200)]/60">
@@ -596,14 +635,17 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
                     {" Activas"}
                   </span>
                 </div>
-                <button
+                <motion.button
                   type="button"
-                  onClick={() => T(true)}
-                  className="hidden lg:flex p-1.5 rounded-xl glass-pill-btn text-[color:var(--t-slate-600)] items-center justify-center transition-all cursor-pointer shadow-2xs hover:scale-105"
-                  title="Minimizar sesiones para pantalla completa"
+                  onClick={minimizar}
+                  whileHover={{ scale: 1.08 }}
+                  whileTap={{ scale: 0.9, rotate: -8 }}
+                  className="hidden lg:flex p-1.5 rounded-xl glass-pill-btn text-[color:var(--t-slate-600)] items-center justify-center cursor-pointer shadow-2xs"
+                  title="Minimizar sesiones y menú lateral"
+                  aria-label="Minimizar sesiones y menú lateral"
                 >
-                  <span className="material-symbols-outlined text-base">dock_to_left</span>
-                </button>
+                  <span className="material-symbols-outlined text-base">left_panel_close</span>
+                </motion.button>
               </div>
               <div className="mt-3 space-y-2 flex-1 overflow-y-auto max-h-[calc(100vh-420px)] lg:max-h-[calc(100vh-410px)] no-scrollbar pr-1">
                 {studySessions.map((fe) => {
@@ -699,12 +741,34 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
               </div>
             </div>
           </div>
+          </motion.div>
         )}
+        </AnimatePresence>
         <div
-          className={`${k === "chat" ? "flex" : "hidden"} lg:flex ${w ? "lg:col-span-12" : "lg:col-span-8"} liquid-glass flex-col justify-between overflow-hidden relative min-h-[520px] lg:min-h-[calc(100vh-210px)] transition-all duration-300`}
+          className={`${k === "chat" ? "flex" : "hidden"} lg:flex flex-1 min-w-0 liquid-glass flex-col justify-between overflow-hidden relative min-h-[520px] lg:min-h-[calc(100vh-210px)]`}
         >
           <div className="p-4 sm:p-5 border-b border-[color:var(--o-slate-200)]/60 flex flex-wrap items-center justify-between gap-3 bg-[color:var(--b-white)]/40 backdrop-blur-md z-10">
             <div className="flex items-center gap-3">
+              <AnimatePresence initial={false}>
+                {(w || navMin) && (
+                  <motion.button
+                    key="reabrir"
+                    type="button"
+                    onClick={expandir}
+                    initial={{ opacity: 0, scale: 0.5, x: -12 }}
+                    animate={{ opacity: 1, scale: 1, x: 0 }}
+                    exit={{ opacity: 0, scale: 0.5, x: -12 }}
+                    whileHover={{ scale: 1.08 }}
+                    whileTap={{ scale: 0.92 }}
+                    transition={{ type: "spring", stiffness: 420, damping: 26 }}
+                    className="hidden lg:grid shrink-0 w-10 h-10 rounded-2xl place-items-center cursor-pointer bg-sky-400/15 border border-sky-400/45 text-sky-700 dark:text-sky-200 shadow-sm shadow-sky-400/20"
+                    title="Mostrar las sesiones y el menú lateral"
+                    aria-label="Mostrar las sesiones y el menú lateral"
+                  >
+                    <span className="material-symbols-outlined text-[20px]">left_panel_open</span>
+                  </motion.button>
+                )}
+              </AnimatePresence>
               <CinnabotAvatar size={48} mood={d ? "thinking" : "idle"} />
               <div>
                 <div className="flex items-center gap-2">
