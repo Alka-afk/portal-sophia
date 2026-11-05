@@ -1,5 +1,6 @@
 // @ts-nocheck
 /* Reconstruido desde la versión publicada del Portal Sophia. */
+import { CitationChips } from "./FuentesPanel";
 import "katex/dist/katex.min.css";
 import React from "react";
 import ReactMarkdown from "react-markdown";
@@ -93,7 +94,7 @@ export const ChatMessage = React.memo(
           {!a && msg.thinkingMode && (
             <div className="flex items-center gap-1.5 text-[10px] font-black text-[color:var(--t-x0369a1)] uppercase mb-3 bg-[color:var(--b-white)]/90 px-3 py-1 rounded-full w-max border border-[color:var(--o-xbae6fd)] shadow-2xs">
               <span className="material-symbols-outlined text-sm text-[color:var(--t-xf472b6)]">psychology</span>
-              <span>Razonamiento Clínico Avanzado Gemini 3.6 Flash</span>
+              <span>Razonamiento clínico avanzado</span>
             </div>
           )}
           {msg.fileType === "docx" || ((s = msg.fileName) != null && s.toLowerCase().endsWith(".docx")) ? (
@@ -462,6 +463,7 @@ export const ChatMessage = React.memo(
               })}
             </div>
           )}
+          {!a && msg.citations && msg.citations.length > 0 && <CitationChips citations={msg.citations} searched={msg.searched} />}
           <div
             className={`text-[10px] font-semibold mt-2.5 flex items-center gap-1 ${a ? "text-white/80 justify-end" : "text-[color:var(--t-x6f787e)] justify-start"}`}
           >

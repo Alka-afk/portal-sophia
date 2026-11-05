@@ -110,6 +110,16 @@ Pruebas: 16 de la capa de IA + 1 de la función de Netlify + pruebas de punta a 
 - El servidor acepta CORS solo de la app empaquetada (`https://localhost`, `capacitor://localhost`; ampliable con `CORS_ORIGINS`).
 - **No probado aquí**: la compilación real del APK (la sala de pruebas no tiene Android SDK ni acceso a los repositorios de Google). Sí se verificó que Capacitor crea el proyecto, que los iconos caen en sus rutas y que la dirección del servidor entra al build.
 
+## 6e. Cinnabot conectado a todas las páginas de estudio
+- **Fuentes de Cinnabot** (`src/lib/fuentes.ts`, `src/components/FuentesPanel.tsx`). Antes de responder, Cinnabot busca en:
+  - **Portal:** apuntes, horario (con un fragmento «hoy y mañana» con fecha y hora), notas y promedios de la calculadora (Firebase `promedio-c6830`, perfil activo, incluye cuánto falta para aprobar con 3.0), calendario y tareas, biblioteca.
+  - **Páginas de estudio importadas** (`public/fuentes/*.json`, 392 fragmentos): Clase de Inmunología desde cero (26 lecciones), Preguntas de Inmunología (144), Atlas 3D del Sistema Inmune (9 escenas), Parcial Cardiopulmonar (10 temas, fórmulas y 65 preguntas) y los resúmenes ampliados del Lector comparado.
+  - **Lector comparado:** tus subrayados con nota y el tablero de ideas. La **app (APK)** los publica sola en Firebase (`horario-dc8c8`, `spaces/sophia-fuentes-v1`, campo `lector-v1`); la **versión web en Claude** no puede conectarse (Claude bloquea conexiones externas), así que tiene el botón 🌸 → «Copiar para Cinnabot» y el portal tiene «Pegar datos del visor». No se suben los PDF.
+- **Buscador local** (BM25, sin gastar IA), con sinónimos médicos (TLR↔Toll, MHC↔HLA…), prioridad para lo propio de Sophia y siempre al menos una nota propia si tiene relación. Solo los 6 mejores fragmentos (≤ 6 500 caracteres) viajan a la IA, para cuidar la cuota gratis de Groq.
+- **Interfaz:** botón «📚 Fuentes · N activas» con interruptores por fuente, estado y conteo; **@menciones** con sugerencias al escribir (`@apuntes`, `@horario`, `@notas`, `@calendario`, `@biblioteca`, `@clase`, `@preguntas`, `@atlas`, `@parcial`, `@resumenes`, `@lector`); cada respuesta muestra **«Fuentes usadas»** con chips [n] que despliegan el fragmento y abren la pestaña o la página.
+- Textos antiguos que mencionaban «Gemini 3.6 Flash» corregidos.
+- Pruebas nuevas: `test/fuentes.test.ts` (13).
+
 ## 7. Lo que NO se pudo probar / queda pendiente (sin rodeos)
 - **No se probó con servicios reales**: esta sala de pruebas no tiene internet. Verificado con proveedores simulados: IA, failover, función de Netlify, las 7 pestañas, modo claro/oscuro, paleta, atajos.
   **Sin probar con tus cuentas reales**: Firebase (login, cartas, nube), Google Tasks/Drive, Spotify, PubMed, generación de imágenes. Pruébalo todo una vez en tu PC antes de publicar.

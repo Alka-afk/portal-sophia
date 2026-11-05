@@ -4,6 +4,7 @@ import React from "react";
 import { AnimatePresence } from "motion/react";
 import { motion } from "motion/react";
 import { ChatMessage } from "./ChatMessage";
+import { FuentesBar, useFuentes } from "./FuentesPanel";
 import { useApp } from "../context/AppContext";
 import { extractFileContent } from "../lib/fileExtract";
 import { notify } from "../lib/toast";
@@ -108,6 +109,7 @@ ${fe.content.slice(0, 3e3)}`
   React.useEffect(() => {
     ye();
   }, [de == null ? void 0 : de.messages, d]);
+  const fuentes = useFuentes();
   const ce = async (fe) => {
       if (fe)
         try {
@@ -194,10 +196,18 @@ ${bt}`));
       ) ||
       K.toLowerCase().startsWith("/imagen") ||
       K.toLowerCase().startsWith("/dibuja");
+    // Cinnabot conectado: busca en las fuentes de Sophia (solo si no hay archivo ni apunte adjunto)
+    let rf = null;
+    try {
+      rf = !we && !S && K.trim() ? fuentes.retrieve(K) : null;
+    } catch (e) {
+      console.warn("Fuentes de Cinnabot:", e);
+    }
     try {
       const bt = [
         chatWithCinnabot({
-          messages: Xe.map((tr) => ({
+          messages: Xe.map((tr, ix) => ({
+            sourcesContext: ix === Xe.length - 1 && rf && rf.context ? rf.context : void 0,
             role: tr.role,
             content: tr.content,
             imageBase64: tr.imageBase64,
@@ -236,6 +246,8 @@ ${bt}`));
           timestamp: /* @__PURE__ */ new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           thinkingMode: g,
           generatedImageUrl: It || void 0,
+          citations: rf && rf.citations.length ? rf.citations : void 0,
+          searched: rf ? rf.searched : void 0,
         };
       (saveStudySession({ ...de, messages: [...Xe, xn] }), triggerCelebration());
     } catch (bt) {
@@ -243,7 +255,7 @@ ${bt}`));
       const et = {
         id: "msg-err-" + Date.now(),
         role: "assistant",
-        content: `\u26A0\uFE0F Hubo un detalle al consultar con Cinnabot: ${(bt == null ? void 0 : bt.message) || "Verifica tu conexi\xF3n o tu API Key de Gemini en tu perfil."}`,
+        content: `\u26A0\uFE0F Hubo un detalle al consultar con Cinnabot: ${(bt == null ? void 0 : bt.message) || "Verifica tu conexi\xF3n o tus keys de IA en Mi Perfil."}`,
         timestamp: /* @__PURE__ */ new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       saveStudySession({ ...de, messages: [...Xe, et] });
@@ -874,6 +886,17 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
               </button>
             </div>
           )}
+          <FuentesBar
+            api={fuentes}
+            input={c}
+            onPickMention={(alias) => {
+              h((prev) => prev.replace(/(^|\s)@([\wáéíóúñ-]*)$/i, `$1@${alias} `));
+              setTimeout(() => {
+                var el = H.current;
+                el && el.focus();
+              }, 0);
+            }}
+          />
           <form
             onSubmit={(fe) => {
               (fe.preventDefault(), st());
@@ -1063,7 +1086,7 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
                         <span>Sobre la Evaluación:</span>
                       </p>
                       <p>
-                        {"Gemini generará casos clínicos con 4 opciones múltiples. Al terminar obtendrás tu nota de "}
+                        {"Cinnabot generará casos clínicos con 4 opciones múltiples. Al terminar obtendrás tu nota de "}
                         <strong>1.0 a 5.0</strong>, desglose de aciertos y la opción de guardar tus puntos a reforzar como un
                         apunte nuevo.
                       </p>

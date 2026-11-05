@@ -81,6 +81,10 @@ export function buildChatMessages(raw: any[]): AiMessage[] {
         text || "Analiza minuciosamente este documento clínico / guía adjunta."
       }`;
     }
+    if (isLast && typeof m?.sourcesContext === "string" && m.sourcesContext.trim()) {
+      // Fragmentos de las páginas y apuntes de Sophia (Cinnabot conectado a sus fuentes)
+      text = `${m.sourcesContext.trim().slice(0, 7000)}\n\nPregunta de Sophia:\n${text}`;
+    }
     if (text.trim()) parts.push({ text });
     else if (!parts.length) parts.push({ text: "Analiza detalladamente este archivo médico adjunto con rigor clínico, paso a paso." });
     return { role: m?.role === "assistant" ? "assistant" : "user", parts };

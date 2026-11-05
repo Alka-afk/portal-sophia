@@ -439,7 +439,7 @@ Esta carpeta re\xFAne todos tus PDFs, apuntes y esquemas cl\xEDnicos sobre **${o
               title: at.title || Fe.trim(),
               subject: at.subject || ae,
               tags: at.tags || [ae, "Apunte IA", "Semiolog\xEDa"],
-              content: at.content || "Apunte cl\xEDnico generado por Gemini.",
+              content: at.content || "Apunte cl\xEDnico generado por Cinnabot IA.",
               isStarred: true,
               mnemonicTitle: at.mnemonicTitle,
               mnemonicItems: at.mnemonicItems,
@@ -456,7 +456,7 @@ Esta carpeta re\xFAne todos tus PDFs, apuntes y esquemas cl\xEDnicos sobre **${o
               ((dt = at == null ? void 0 : at.message) == null ? void 0 : dt.includes("INVALID_ARGUMENT")))
           ) {
             toast.error("Falta configurar tu IA gratuita: pega una key de Groq o de Gemini en Mi Perfil → IAs gratuitas.", 9000), setActiveTab("perfil");
-          } else notify(`Error al generar apunte con Gemini: ${(at == null ? void 0 : at.message) || at}`);
+          } else notify(`Error al generar apunte con IA: ${(at == null ? void 0 : at.message) || at}`);
         } finally {
           A(false);
         }
@@ -490,7 +490,7 @@ Esta carpeta re\xFAne todos tus PDFs, apuntes y esquemas cl\xEDnicos sobre **${o
             Apuntes Médicos y Fichas LADME 🌸
           </h1>
           <p className="text-xs sm:text-sm font-semibold text-[color:var(--t-slate-400)] mt-1">
-            Crea apuntes manuales o genera guías clínicas completas de 1 página con Gemini IA.
+            Crea apuntes manuales o genera guías clínicas completas de 1 página con IA.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
@@ -935,7 +935,7 @@ Esta carpeta re\xFAne todos tus PDFs, apuntes y esquemas cl\xEDnicos sobre **${o
                 ) : (
                   <p className="text-[11px] font-medium text-[color:var(--t-x6f787e)] italic">
                     No has adjuntado archivos a este apunte aún. Sube fotos de clase, diapositivas, guías en PDF o documentos Word
-                    (.docx) para que Gemini los transcriba y resuma automáticamente.
+                    (.docx) para que la IA los transcriba y resuma automáticamente.
                   </p>
                 )}
               </div>
@@ -1446,7 +1446,7 @@ Esta carpeta re\xFAne todos tus PDFs, apuntes y esquemas cl\xEDnicos sobre **${o
                   <div>
                     <h3 className="text-lg font-black text-[color:var(--t-x701a75)]">Generador de Apuntes Completos IA 🌸</h3>
                     <p className="text-[11px] font-semibold text-[color:var(--t-x6f787e)]">
-                      Gemini creará un apunte exhaustivo de 1 página con tablas y mnemotecnias.
+                      Cinnabot creará un apunte exhaustivo de 1 página con tablas y mnemotecnias.
                     </p>
                   </div>
                 </div>
@@ -1512,7 +1512,7 @@ Esta carpeta re\xFAne todos tus PDFs, apuntes y esquemas cl\xEDnicos sobre **${o
                     ) : (
                       <React.Fragment>
                         <span className="material-symbols-outlined text-sm">auto_awesome</span>
-                        <span>Generar con Gemini IA</span>
+                        <span>Generar con IA</span>
                       </React.Fragment>
                     )}
                   </button>
@@ -1809,7 +1809,7 @@ Esta carpeta re\xFAne todos tus PDFs, apuntes y esquemas cl\xEDnicos sobre **${o
                     <div className="flex items-center justify-between text-xs font-black text-[color:var(--t-x0369a1)]">
                       <span className="flex items-center gap-1.5">
                         <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
-                        <span>Procesando con Gemini 3.6 Flash...</span>
+                        <span>Procesando con IA gratuita...</span>
                       </span>
                       <span>
                         {V.current}
