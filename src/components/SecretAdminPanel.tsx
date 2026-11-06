@@ -6,7 +6,7 @@ import { doc } from "firebase/firestore";
 import { motion } from "motion/react";
 import { setDoc } from "firebase/firestore";
 import { useApp } from "../context/AppContext";
-import { deleteLetter, isLetterActive, saveLetter, todayKey } from "../lib/cartas";
+import { deleteLetter, isLetterActive, saveLetter, setLetterRead, todayKey } from "../lib/cartas";
 import { describeLastSeen, subscribeToDevices } from "../lib/devices";
 import { celebrateWithHearts } from "../lib/effects";
 import { db } from "../lib/firebase";
@@ -18,7 +18,7 @@ import { notify } from "../lib/toast";
  * IMPORTANTE: esto solo evita que se lea a simple vista. La protección real de las cartas debe hacerse
  * con reglas de seguridad de Firestore (ver LEEME), porque cualquier PIN del navegador puede saltarse.
  */
-const PIN_HASH = (import.meta as any).env?.VITE_ADMIN_PIN_HASH || "cc6e0a879461f221052806dafc2377d9055e46fc0b40c09ca559055333cd8909";
+const PIN_HASH = (import.meta as any).env?.VITE_ADMIN_PIN_HASH || "73016c0b7329f7196f60263bdc1ed2cdd9b50f8d7e96e30499be3334d060a045";
 async function sha256Hex(text: string) {
   const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -114,24 +114,17 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
     pe = async (xe) => {
       if (window.confirm("\xBFSeguro que deseas eliminar esta carta programada?"))
         try {
-          (b === xe && Z(), await deleteLetter(xe));
+          b === xe && Z();
+          const ok = await deleteLetter(xe);
+          te(ok ? "Carta eliminada 🗑️" : "Carta eliminada en este navegador (la nube se actualizará al reconectar)");
+          setTimeout(() => te(null), 3e3);
         } catch (Se) {
           console.error("Error eliminando mensaje:", Se);
         }
     },
     Ce = async (xe) => {
-      const Se = !xe.read,
-        Ve = Se ? Date.now() : null;
       try {
-        const Ie = localStorage.getItem("sophia_cartas_guardadas_v2");
-        if (Ie) {
-          const nt = JSON.parse(Ie).map((xt) => (xt.id === xe.id ? { ...xt, read: Se, readAt: Ve ?? void 0 } : xt));
-          localStorage.setItem("sophia_cartas_guardadas_v2", JSON.stringify(nt));
-        }
-      } catch {}
-      try {
-        const Ie = doc(db, "mensajes_sorpresa", xe.id);
-        await setDoc(Ie, { read: Se, readAt: Ve }, { merge: true });
+        await setLetterRead(xe.id, !xe.read);
       } catch (Ie) {
         console.warn("Error alternando estado:", Ie);
       }

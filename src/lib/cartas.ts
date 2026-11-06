@@ -54,138 +54,208 @@ export function isLetterActive(t14, e) {
   return e >= n && e <= r;
 }
 
-export function getLocalLetters() {
+export const DELETED_STORAGE_KEY = "sophia_cartas_borradas_v1";
+const CLOUD_LETTERS = "cartas-sorpresa-v1";
+const CLOUD_DELETED = "cartas-borradas-v1";
+
+/* ------------------------------------------------------------------
+ * Las cartas viven en 3 lugares (este navegador, la nube "space" y Firestore).
+ * Antes se juntaban sumando todo, así que una carta borrada volvía desde otro lugar.
+ * Ahora se guarda también la lista de cartas BORRADAS (en el navegador y en la nube),
+ * y al juntar siempre se quitan. Cada cambio lleva "updatedAt" y gana el más reciente
+ * (así también se puede volver a marcar una carta como no leída).
+ * ------------------------------------------------------------------ */
+
+function readJson(key, fallback) {
   try {
-    const t14 = localStorage.getItem(LETTERS_STORAGE_KEY);
-    if (!t14) return [];
-    const e = JSON.parse(t14);
-    return Array.isArray(e) ? e : [];
+    const v = JSON.parse(localStorage.getItem(key) || "null");
+    return v ?? fallback;
   } catch {
-    return [];
+    return fallback;
   }
 }
 
-export function saveLocalLetters(t14) {
+export function getLocalLetters() {
+  const v = readJson(LETTERS_STORAGE_KEY, []);
+  return Array.isArray(v) ? v : [];
+}
+export function saveLocalLetters(list) {
   try {
-    localStorage.setItem(LETTERS_STORAGE_KEY, JSON.stringify(t14));
+    localStorage.setItem(LETTERS_STORAGE_KEY, JSON.stringify(list));
   } catch (e) {
     console.warn("Error guardando en localStorage:", e);
   }
 }
-
-export function mergeLetters(t14, e) {
-  const n = /* @__PURE__ */ new Map();
-  (t14.forEach((i) => n.set(i.id, i)),
-    e.forEach((i) => {
-      const a = n.get(i.id);
-      if (!a) n.set(i.id, i);
-      else {
-        const s = a.read || i.read,
-          o = a.readAt || i.readAt;
-        n.set(i.id, { ...a, ...i, read: s, readAt: o });
-      }
-    }));
-  const r = Array.from(n.values());
-  return (r.sort((i, a) => (i.startDate || i.targetDate || "").localeCompare(a.startDate || a.targetDate || "")), r);
+function getLocalDeleted() {
+  const v = readJson(DELETED_STORAGE_KEY, []);
+  return new Set(Array.isArray(v) ? v : []);
+}
+function saveLocalDeleted(set) {
+  try {
+    localStorage.setItem(DELETED_STORAGE_KEY, JSON.stringify([...set]));
+  } catch {}
 }
 
-export function subscribeToLetters(t14) {
-  let e = getLocalLetters();
-  e.length > 0 && t14(e);
-  const n = async () => {
-    const a = await fetchSpaceField("cartas-sorpresa-v1");
-    a && Array.isArray(a)
-      ? ((e = mergeLetters(e, a)), saveLocalLetters(e), t14(e))
-      : e.length > 0 && saveSpaceField("cartas-sorpresa-v1", e);
-  };
-  n();
-  const r = setInterval(n, 6e3);
-  let i = () => {};
+const stamp = (l) => l.updatedAt || l.readAt || l.createdAt || 0;
+const sortLetters = (arr) => arr.sort((a, b) => (a.startDate || a.targetDate || "").localeCompare(b.startDate || b.targetDate || ""));
+
+/** Junta listas de cartas: quita las borradas y, si una carta está en ambas, gana la versión más reciente. */
+export function mergeLetters(a, b, deleted = getLocalDeleted()) {
+  const m = new Map();
+  for (const l of [...(a || []), ...(b || [])]) {
+    if (!l || !l.id || deleted.has(l.id)) continue;
+    const prev = m.get(l.id);
+    if (!prev) m.set(l.id, l);
+    else if (stamp(l) > stamp(prev)) m.set(l.id, { ...prev, ...l });
+    else if (stamp(l) === stamp(prev)) m.set(l.id, { ...l, ...prev, read: !!(prev.read || l.read), readAt: prev.readAt || l.readAt });
+  }
+  return sortLetters([...m.values()]);
+}
+
+/* ------------------------------ estado compartido ------------------------------ */
+const listeners = new Set();
+let current = [];
+const emit = () => listeners.forEach((fn) => fn([...current]));
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+
+function setLocal(list, deleted) {
+  saveLocalDeleted(deleted);
+  current = mergeLetters(list, [], deleted);
+  saveLocalLetters(current);
+  emit();
+}
+async function pushCloud(deleted) {
+  await saveSpaceField(CLOUD_DELETED, [...deleted]);
+  return saveSpaceField(CLOUD_LETTERS, current);
+}
+
+/** Trae la nube, junta con lo local y, si hay diferencias, sube el resultado. */
+async function syncCloud() {
+  const [cloudLetters, cloudDeleted] = await Promise.all([fetchSpaceField(CLOUD_LETTERS), fetchSpaceField(CLOUD_DELETED)]);
+  const deleted = getLocalDeleted();
+  (Array.isArray(cloudDeleted) ? cloudDeleted : []).forEach((id) => deleted.add(id));
+  const local = getLocalLetters();
+  const merged = mergeLetters(local, Array.isArray(cloudLetters) ? cloudLetters : [], deleted);
+  const changedLocal = !same(merged, current) || !same([...deleted].sort(), [...getLocalDeleted()].sort());
+  current = merged;
+  saveLocalLetters(current);
+  saveLocalDeleted(deleted);
+  if (changedLocal) emit();
+  const cloudNeedsUpdate =
+    !Array.isArray(cloudLetters) || !same(mergeLetters(cloudLetters, [], deleted), merged) || cloudLetters.length !== merged.length || !same([...(cloudDeleted || [])].sort(), [...deleted].sort());
+  if (cloudNeedsUpdate) await pushCloud(deleted);
+  // Si una carta borrada sigue en Firestore, se intenta borrar otra vez
+  return deleted;
+}
+
+export function subscribeToLetters(cb) {
+  listeners.add(cb);
+  current = mergeLetters(getLocalLetters(), []);
+  if (current.length) cb([...current]);
+  syncCloud().catch(() => {});
+  const iv = setInterval(() => syncCloud().catch(() => {}), 6e3);
+  let unsubFs = () => {};
   try {
-    const a = collection(db, LETTERS_COLLECTION);
-    i = onSnapshot(
-      a,
-      (s) => {
-        const o = s.docs.map((l) => {
-          const c = l.data(),
-            h = c.startDate || c.targetDate || "",
-            d = c.endDate || h;
-          return {
-            id: l.id,
-            startDate: h,
-            endDate: d,
-            targetDate: h,
+    unsubFs = onSnapshot(
+      collection(db, LETTERS_COLLECTION),
+      (snap) => {
+        const deleted = getLocalDeleted();
+        const fromFs = [];
+        snap.docs.forEach((d) => {
+          if (deleted.has(d.id)) {
+            deleteDoc(doc(db, LETTERS_COLLECTION, d.id)).catch(() => {});
+            return;
+          }
+          const c = d.data(),
+            start = c.startDate || c.targetDate || "";
+          fromFs.push({
+            id: d.id,
+            startDate: start,
+            endDate: c.endDate || start,
+            targetDate: start,
             title: c.title || "",
             message: c.message || "",
             author: c.author || "Ale \u2764\uFE0F",
             emoji: c.emoji || "\u{1F48C}",
             celebrationType: c.celebrationType || "hearts",
             createdAt: c.createdAt || Date.now(),
+            updatedAt: c.updatedAt || 0,
             read: !!c.read,
-            readAt: c.readAt,
-          };
+            readAt: c.readAt || undefined,
+          });
         });
-        o.length > 0 && ((e = mergeLetters(e, o)), saveLocalLetters(e), saveSpaceField("cartas-sorpresa-v1", e), t14(e));
+        const merged = mergeLetters(current, fromFs, deleted);
+        if (!same(merged, current)) {
+          current = merged;
+          saveLocalLetters(current);
+          emit();
+          saveSpaceField(CLOUD_LETTERS, current);
+        }
       },
-      (s) => {
-        console.warn("Firestore onSnapshot offline/permission warning, using Cloud Space REST:", s);
-      },
+      (e) => console.warn("Firestore sin permiso o sin conexión; se usa la nube REST:", e),
     );
-  } catch (a) {
-    console.warn("Error setting up Firestore listener:", a);
+  } catch (e) {
+    console.warn("Error escuchando Firestore:", e);
   }
   return () => {
-    (clearInterval(r), i());
+    listeners.delete(cb);
+    clearInterval(iv);
+    unsubFs();
   };
 }
 
-export async function saveLetter(t14) {
-  const e = t14.id || `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-    n = t14.startDate || t14.targetDate || todayKey(),
-    r = t14.endDate && t14.endDate.trim() ? t14.endDate.trim() : n,
-    i = {
-      id: e,
-      startDate: n,
-      endDate: r,
-      targetDate: n,
-      title: t14.title,
-      message: t14.message,
-      author: t14.author || "Ale \u2764\uFE0F",
-      emoji: t14.emoji || "\u{1F48C}",
-      celebrationType: t14.celebrationType || "hearts",
-      createdAt: t14.createdAt || Date.now(),
-      read: t14.read ?? false,
-    },
-    a = getLocalLetters(),
-    s = mergeLetters(a, [i]);
-  (saveLocalLetters(s), saveSpaceField("cartas-sorpresa-v1", s));
+export async function saveLetter(t) {
+  const id = t.id || `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    start = t.startDate || t.targetDate || todayKey(),
+    end = t.endDate && t.endDate.trim() ? t.endDate.trim() : start,
+    letter = {
+      id,
+      startDate: start,
+      endDate: end,
+      targetDate: start,
+      title: t.title,
+      message: t.message,
+      author: t.author || "Ale \u2764\uFE0F",
+      emoji: t.emoji || "\u{1F48C}",
+      celebrationType: t.celebrationType || "hearts",
+      createdAt: t.createdAt || Date.now(),
+      updatedAt: Date.now(),
+      read: t.read ?? false,
+      ...(t.readAt ? { readAt: t.readAt } : {}),
+    };
+  const deleted = getLocalDeleted();
+  deleted.delete(id);
+  setLocal([...getLocalLetters().filter((l) => l.id !== id), letter], deleted);
+  await pushCloud(deleted);
   try {
-    const o = doc(db, LETTERS_COLLECTION, e);
-    await setDoc(o, i, { merge: true });
-  } catch (o) {
-    console.warn("Firestore doc save fallback to Cloud Space:", o);
+    await setDoc(doc(db, LETTERS_COLLECTION, id), letter, { merge: true });
+  } catch (e) {
+    console.warn("Firestore no guardó (se usa la nube REST):", e);
   }
-  return e;
+  return id;
 }
 
-export async function deleteLetter(t14) {
-  const n = getLocalLetters().filter((r) => r.id !== t14);
-  (saveLocalLetters(n), saveSpaceField("cartas-sorpresa-v1", n));
+export async function deleteLetter(id) {
+  const deleted = getLocalDeleted();
+  deleted.add(id);
+  setLocal(getLocalLetters().filter((l) => l.id !== id), deleted);
+  const ok = await pushCloud(deleted);
   try {
-    const r = doc(db, LETTERS_COLLECTION, t14);
-    await deleteDoc(r);
-  } catch (r) {
-    console.warn("Firestore delete fallback to Cloud Space:", r);
+    await deleteDoc(doc(db, LETTERS_COLLECTION, id));
+  } catch (e) {
+    console.warn("Firestore no borró (queda marcada como borrada en la nube):", e);
   }
+  return ok;
 }
 
-export async function markLetterRead(t14) {
-  const n = getLocalLetters().map((r) => (r.id === t14 ? { ...r, read: true, readAt: Date.now() } : r));
-  (saveLocalLetters(n), saveSpaceField("cartas-sorpresa-v1", n));
+export async function setLetterRead(id, read) {
+  const now = Date.now();
+  const list = getLocalLetters().map((l) => (l.id === id ? { ...l, read, readAt: read ? now : undefined, updatedAt: now } : l));
+  setLocal(list, getLocalDeleted());
+  await pushCloud(getLocalDeleted());
   try {
-    const r = doc(db, LETTERS_COLLECTION, t14);
-    await setDoc(r, { read: true, readAt: Date.now() }, { merge: true });
-  } catch (r) {
-    console.warn("Firestore mark read fallback to Cloud Space:", r);
-  }
+    await setDoc(doc(db, LETTERS_COLLECTION, id), { read, readAt: read ? now : null, updatedAt: now }, { merge: true });
+  } catch {}
 }
+
+export const markLetterRead = (id) => setLetterRead(id, true);
