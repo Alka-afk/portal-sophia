@@ -86,6 +86,19 @@
    "total": 64,
    "app": "renal",
    "url": "https://hubsophh.pages.dev/renal/"
+  },
+  {
+   "id": "papoi",
+   "nombre": "papoi",
+   "icono": "📘",
+   "descripcion": "papoi",
+   "tags": [
+    "papoi"
+   ],
+   "archivo": "fuentes/papoi.json",
+   "total": 0,
+   "app": "papoi",
+   "url": "https://hubsophh.pages.dev/papoi/"
   }
  ]
 }

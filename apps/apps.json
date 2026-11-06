@@ -64,6 +64,16 @@
    "fuente": "renal",
    "rev": "f239sg1b",
    "actualizado": "2026-11-06"
+  },
+  {
+   "slug": "papoi",
+   "nombre": "papoi",
+   "icono": "📘",
+   "color": "#7cc8ff",
+   "descripcion": "papoi",
+   "fuente": "papoi",
+   "rev": "s39b8sv0",
+   "actualizado": "2026-11-06"
   }
  ]
 }
