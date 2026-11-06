@@ -181,7 +181,8 @@ export function chunkBlocks(blocks: Block[], id: string, pageTitle: string, max 
   const counts = new Map<string, number>();
   const seenTexts = new Set<string>();
   const section = () => stack.slice(0, 2).filter(Boolean).join(" · ") || pageTitle;
-  const title = () => [...stack].reverse().find(Boolean) || pageTitle;
+  // "Síndrome nefrótico › Lo confirma": el título lleva también el nivel de arriba para no quedar ambiguo
+  const title = () => stack.slice(1).filter(Boolean).slice(-2).join(" › ") || stack[0] || pageTitle;
   const flush = () => {
     const t = texto.trim();
     texto = "";
