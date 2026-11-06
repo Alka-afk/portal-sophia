@@ -129,6 +129,11 @@ Pruebas: 16 de la capa de IA + 1 de la función de Netlify + pruebas de punta a 
 - **Rediseño de Cinnabot:** barra superior compacta con el logo animado; **Historial** se muestra u oculta (recuerda tu preferencia; oculto por defecto en tablet); **modo Enfoque** que oculta la barra lateral y la barra del portal (`Esc` para salir); sugerencias para empezar; avatares nuevos.
 - **Logo nuevo** (`src/components/CinnabotLogo.tsx`): SVG fiel al diseño (orejas, visor, ojos cian, antena) con variantes **cielo, rosa, menta y noche** (automática en modo oscuro), versión «cara» para avatares y animaciones (parpadeo, antena que brilla, orejas que se mueven al pensar). Respeta «reducir movimiento».
 
+
+## 6g. Menú lateral plegable, centrado y panel para publicar apps
+- **Menú lateral** (`Sidebar.tsx`): en computador se abre completo y a los 10 s sin usarlo se encoge a íconos; al pasar el cursor se abre encima del contenido. En tablet empieza en íconos y se abre con la pestaña de la flecha. El contenido queda centrado en la ventana.
+- **Pantalla completa de Apps** a todo el ancho (sale con `Esc`) y **Cinnabot**: el botón de minimizar pliega sesiones + menú lateral con animación; se reabren con el botón junto a la imagen de Cinnabot.
+- **Panel de apps** (`AppPublisher.tsx`, `src/lib/appPublisher.ts`, `src/lib/appExtract.ts`): pestaña 🧩 Apps del Panel Secreto. Sube un `.html`, extrae su texto en un iframe aislado (con JavaScript, pestañas ocultas y texto guardado en el código), lo corta en pedacitos para Cinnabot y publica todo en **un commit** a GitHub; Cloudflare lo publica y el panel avisa cuando está en línea. También edita, oculta (`oculto: true`) y elimina. Los `@` extra se guardan como `alias` en `fuentes/index.json`.
 ## 7. Lo que NO se pudo probar / queda pendiente (sin rodeos)
 - **No se probó con servicios reales**: esta sala de pruebas no tiene internet. Verificado con proveedores simulados: IA, failover, función de Netlify, las 7 pestañas, modo claro/oscuro, paleta, atajos.
   **Sin probar con tus cuentas reales**: Firebase (login, cartas, nube), Google Tasks/Drive, Spotify, PubMed, generación de imágenes. Pruébalo todo una vez en tu PC antes de publicar.

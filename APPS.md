@@ -25,10 +25,19 @@ Además, `netlify.toml` le dice a Netlify que **no publique** cuando un cambio s
 > (*Site configuration → Environment variables*) `VITE_APPS_ORIGIN = https://<tu-nombre>.pages.dev`,
 > y en el APK la misma variable en GitHub (*Settings → Secrets and variables → Actions → Variables*).
 
-## Agregar una app nueva
-- **Lo más fácil:** pídele a Claude «agrega esta página a Apps» (y el enlace de la página).
-- **A mano:** sigue `apps/README.md` (carpeta con `index.html`, entrada en `apps.json` y, para Cinnabot, su archivo en `apps/fuentes/`).
-- Sube los cambios a GitHub: Cloudflare publica solo y la app aparece en el portal **sin publicar Netlify**.
+## Agregar una app nueva (sin depender de nadie)
+Usa el **panel de apps** del portal:
+1. Abre el Panel Secreto (doble clic en la nube ☁️ de arriba, o `Ctrl + Shift + S`) → pestaña **🧩 Apps**.
+2. **La primera vez**, conecta GitHub: el panel muestra los 5 pasos para crear la llave (token) con permiso
+   *Contents: Read and write* solo para `portal-sophia`. La llave queda guardada solo en ese navegador.
+3. **Nueva app** → arrastra el `.html` → revisa nombre, `@`, ícono, color y materia → **Publicar**.
+   - El panel lee la página (también pestañas ocultas y el texto que guarda en su código) y te muestra
+     los «pedacitos» que leerá Cinnabot antes de publicar.
+   - Sube todo en un solo commit a GitHub; Cloudflare publica en ~1 minuto y el panel avisa cuando está lista.
+4. **Mis apps** → editar, ocultar (sale de Apps y de Cinnabot sin borrarse) o eliminar.
+
+Los cambios en `apps/` **no** gastan publicaciones de Netlify (ver `netlify.toml`).
+A mano también se puede: sigue `apps/README.md`.
 
 ## En tu PC
 `npm run dev` sirve la carpeta `apps/` en `http://localhost:3000/a/…`, así que puedes probar apps nuevas antes de subirlas.

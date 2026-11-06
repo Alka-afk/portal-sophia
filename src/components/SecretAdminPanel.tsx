@@ -25,6 +25,8 @@ async function sha256Hex(text: string) {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+const AppPublisher = React.lazy(() => import("./AppPublisher"));
+
 export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
   const { openSurpriseMessage } = useApp(),
     i = React.useRef(null),
@@ -141,7 +143,7 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
           initial={{ scale: 0.9, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.9, opacity: 0 }}
-          className="liquid-glass max-w-2xl w-full p-6 sm:p-8 space-y-6 text-left relative rounded-[36px] bg-[color:var(--b-white)]/95 backdrop-blur-3xl shadow-2xl border-2 border-[color:var(--o-indigo-200)] my-8 max-h-[90vh] overflow-y-auto"
+          className={`liquid-glass ${d === "apps" ? "max-w-4xl" : "max-w-2xl"} transition-[max-width] duration-300 w-full p-6 sm:p-8 space-y-6 text-left relative rounded-[36px] bg-[color:var(--b-white)]/95 backdrop-blur-3xl shadow-2xl border-2 border-[color:var(--o-indigo-200)] my-8 max-h-[90vh] overflow-y-auto`}
         >
           <button
             onClick={onClose}
@@ -177,6 +179,13 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
                   >
                     <span>💌 Cartas</span>
                     <span className="bg-[color:var(--b-pink-100)] text-[color:var(--t-xec4899)] px-1.5 py-0.2 rounded-full text-[10px]">{messages.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => p("apps")}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1 ${d === "apps" ? "bg-[color:var(--b-white)] text-[color:var(--t-x9333ea)] shadow-xs" : "text-[color:var(--t-slate-500)] hover:text-[color:var(--t-slate-800)]"}`}
+                  >
+                    <span>🧩 Apps</span>
                   </button>
                 </div>
               </div>
@@ -428,6 +437,11 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
                     )}
                   </div>
                 </div>
+              )}
+              {d === "apps" && (
+                <React.Suspense fallback={<p className="text-sm font-semibold text-[color:var(--t-slate-500)]">Cargando…</p>}>
+                  <AppPublisher onClose={onClose} />
+                </React.Suspense>
               )}
               {d === "dispositivos" && (
                 <div className="space-y-4">

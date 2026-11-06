@@ -34,7 +34,7 @@ export function loadCatalog(force = false): Promise<StudyApp[]> {
         if (!r.ok) throw new Error(`Las apps respondieron ${r.status}`);
         return r.json();
       })
-      .then((j) => (j.apps || []) as StudyApp[])
+      .then((j) => ((j.apps || []) as (StudyApp & { oculto?: boolean })[]).filter((x) => !x.oculto))
       .catch((e) => {
         catalog = null;
         throw e;

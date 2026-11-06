@@ -356,6 +356,10 @@ export async function gradeFragments(): Promise<Fragment[]> {
 
 /* ------------------------------ páginas importadas ------------------------------ */
 let pagesCache: Promise<{ infos: SourceInfo[]; frags: Fragment[] }> | null = null;
+/** Olvida las páginas cargadas (después de publicar una app nueva). */
+export const resetPagesCache = () => {
+  pagesCache = null;
+};
 export function loadPages(): Promise<{ infos: SourceInfo[]; frags: Fragment[] }> {
   if (!pagesCache)
     pagesCache = (async () => {
@@ -363,10 +367,10 @@ export function loadPages(): Promise<{ infos: SourceInfo[]; frags: Fragment[] }>
       const infos: SourceInfo[] = [];
       const frags: Fragment[] = [];
       await Promise.all(
-        (idx.fuentes || []).map(async (f: any) => {
+        (idx.fuentes || []).filter((f: any) => !f.oculto).map(async (f: any) => {
           const data = await (await fetch(`${base}/${f.archivo}`)).json();
           const link: SourceLink = f.app ? { kind: "app", slug: f.app } : { kind: "url", url: f.url };
-          const aliases = [...(PAGE_ALIASES[f.id] || []), ...(f.app && !(PAGE_ALIASES[f.id] || []).includes(f.app) ? [f.app] : []), f.id];
+          const aliases = Array.from(new Set([...(PAGE_ALIASES[f.id] || []), ...(f.app ? [f.app] : []), ...((f.alias as string[]) || []), f.id].map((x) => String(x).toLowerCase())));
           infos.push({ id: f.id, name: f.nombre, icon: f.icono, group: f.id === "lector-resumenes" ? "visor" : "paginas", aliases, description: f.descripcion, link, count: data.fragmentos.length, status: "ok" });
           data.fragmentos.forEach((x: any) => frags.push({ id: x.id, sourceId: f.id, section: x.seccion, title: x.titulo, text: x.texto, link }));
         }),
