@@ -21,7 +21,7 @@ export const APPS_ORIGIN: string = (() => {
   const fromEnv = (env.VITE_APPS_ORIGIN || "").trim().replace(/\/+$/, "");
   if (fromEnv) return fromEnv;
   if (typeof location !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port) return `${location.origin}/a`;
-  return "https://portal-sophia-apps.pages.dev";
+  return "https://hubsophh.pages.dev";
 })();
 
 export const appUrl = (slug: string) => `${APPS_ORIGIN}/${encodeURIComponent(slug)}/`;

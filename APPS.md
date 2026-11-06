@@ -12,16 +12,16 @@ Además, `netlify.toml` le dice a Netlify que **no publique** cuando un cambio s
 2. En el panel: **Workers & Pages → Create → Pages → Connect to Git** (o «Import an existing Git repository»).
 3. Autoriza GitHub y elige el repositorio **`Alka-afk/portal-sophia`**.
 4. Configuración:
-   - **Project name:** `portal-sophia-apps` ← importante: el portal busca las apps en `https://portal-sophia-apps.pages.dev`.
+   - **Project name:** `hubsophh` ← importante: el portal busca las apps en `https://hubsophh.pages.dev`.
    - **Production branch:** `main`
    - **Framework preset:** None
    - **Build command:** *(vacío)*
    - **Build output directory:** `apps`
-5. **Save and Deploy.** En ~1 minuto abre `https://portal-sophia-apps.pages.dev`: debe mostrar la lista de apps.
+5. **Save and Deploy.** En ~1 minuto abre `https://hubsophh.pages.dev`: debe mostrar la lista de apps.
 6. (Recomendado) En el proyecto: **Settings → Builds → Build watch paths → Include paths:** `apps/*`.
    Así Cloudflare solo publica cuando cambian las apps.
 
-> Si el nombre `portal-sophia-apps` ya está tomado, usa otro y agrega en Netlify
+> Si el nombre `hubsophh` ya está tomado, usa otro y agrega en Netlify
 > (*Site configuration → Environment variables*) `VITE_APPS_ORIGIN = https://<tu-nombre>.pages.dev`,
 > y en el APK la misma variable en GitHub (*Settings → Secrets and variables → Actions → Variables*).
 

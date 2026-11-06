@@ -15,7 +15,7 @@ const BRANCH = "main";
 const API = "https://api.github.com";
 
 /** Dónde vive la versión publicada de las apps (para saber cuándo Cloudflare ya la publicó). */
-export const PROD_APPS_ORIGIN = (((import.meta as any).env || {}).VITE_APPS_ORIGIN || "https://portal-sophia-apps.pages.dev").replace(/\/+$/, "");
+export const PROD_APPS_ORIGIN = (((import.meta as any).env || {}).VITE_APPS_ORIGIN || "https://hubsophh.pages.dev").replace(/\/+$/, "");
 
 export function getToken(): string {
   try {

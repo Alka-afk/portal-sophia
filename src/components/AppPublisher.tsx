@@ -311,7 +311,7 @@ export default function AppPublisher({ onClose }: { onClose?: () => void }) {
           : {
               step: "slow",
               slug: app.slug,
-              msg: "La app ya está guardada en GitHub, pero Cloudflare todavía no la publica. Si en unos minutos no aparece, revisa en Cloudflare que el proyecto «portal-sophia-apps» esté conectado al repositorio (guía en APPS.md).",
+              msg: "La app ya está guardada en GitHub, pero Cloudflare todavía no la publica. Si en unos minutos no aparece, revisa en Cloudflare que el proyecto «hubsophh» esté conectado al repositorio (guía en APPS.md).",
             },
       );
     } catch (e: any) {
