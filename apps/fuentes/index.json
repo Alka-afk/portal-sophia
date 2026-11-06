@@ -1,6 +1,6 @@
 {
  "version": 1,
- "actualizado": "2026-11-05",
+ "actualizado": "2026-11-06",
  "fuentes": [
   {
    "id": "clase-inmuno",
@@ -73,6 +73,19 @@
    "archivo": "fuentes/lector-resumenes.json",
    "total": 94,
    "app": "lector"
+  },
+  {
+   "id": "renal",
+   "nombre": "Enfermedades renales",
+   "icono": "🩺",
+   "descripcion": "Página de estudio.",
+   "tags": [
+    "renal"
+   ],
+   "archivo": "fuentes/renal.json",
+   "total": 64,
+   "app": "renal",
+   "url": "https://hubsophh.pages.dev/renal/"
   }
  ]
 }

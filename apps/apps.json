@@ -54,6 +54,16 @@
     "lector-notas"
    ],
    "origen": "https://claude.ai/artifact/QkQ6j8d6kKrk2aGhf2uqaj"
+  },
+  {
+   "slug": "renal",
+   "nombre": "Enfermedades renales",
+   "icono": "🩺",
+   "color": "#7ee0b5",
+   "descripcion": "Página de estudio.",
+   "fuente": "renal",
+   "rev": "1aw41r8d",
+   "actualizado": "2026-11-06"
   }
  ]
 }

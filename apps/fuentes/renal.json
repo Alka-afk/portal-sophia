@@ -1,0 +1,396 @@
+{
+ "id": "renal",
+ "nombre": "Enfermedades renales",
+ "icono": "🩺",
+ "url": "https://hubsophh.pages.dev/renal/",
+ "descripcion": "Página de estudio.",
+ "tags": [
+  "renal"
+ ],
+ "fragmentos": [
+  {
+   "id": "renal-0",
+   "titulo": "Enfermedades renales en el uroanálisis: qué sugiere y qué confirma",
+   "seccion": "Enfermedades renales en el uroanálisis: qué sugiere y qué confirma",
+   "texto": "Guía de estudio · Práctica de Uroanálisis (UPB)"
+  },
+  {
+   "id": "renal-1",
+   "titulo": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma",
+   "texto": "Resumen hecho a partir de la presentación de la práctica: las enfermedades renales y urinarias que aparecen en el documento (y en sus 5 casos clínicos), qué alteraciones las hacen sospechar y cuál es el hallazgo que realmente “amarra” el diagnóstico. Al final hay un atlas con fotos del sedimento y cómo reconocer cada elemento."
+  },
+  {
+   "id": "renal-2",
+   "titulo": "Primero, la idea clave",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Primero, la idea clave",
+   "texto": "El uroanálisis tiene tres partes y no todas pesan lo mismo. La tirilla (examen químico) orienta ; el sedimento al microscopio es donde suele estar la prueba , porque te dice de dónde viene el problema.\n1 · Físico\nColor y aspecto. Orina roja o “coca-cola” → sangre; turbia → pus, cristales o bacterias; espumosa → mucha proteína.\n2 · Químico (tirilla)\n10 parámetros: pH, proteínas, glucosa, cetonas, sangre, bilirrubina, urobilinógeno, nitritos, esterasa leucocitaria y densidad. Sugiere, pero no localiza.\n3 · Microscópico (sedimento)\nCélulas, cilindros, cristales y microorganismos. Los cilindros se forman en los túbulos, así que su presencia demuestra que el problema es renal .\nRegla práctica: “sangre +” o “leucocitos +” en la tirilla puede venir de cualquier parte de la vía urinaria. Si además ves un cilindro con esas células adentro, ya sabes que vienen del riñón."
+  },
+  {
+   "id": "renal-3",
+   "titulo": "Primero, la idea clave (parte 2)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Primero, la idea clave",
+   "texto": "1. Glomerulonefritis 2. Síndrome nefrótico 3. Pielonefritis 4. Cistitis / ITU baja 5. Nefritis intersticial 6. Necrosis tubular aguda 7. Litiasis (cálculos) 8. Enfermedad renal avanzada Tabla resumen Atlas del sedimento"
+  },
+  {
+   "id": "renal-4",
+   "titulo": "Las enfermedades",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Cilindro hemático (Caso 1)\n01"
+  },
+  {
+   "id": "renal-5",
+   "titulo": "Las enfermedades › Glomerulonefritis (síndrome nefrítico)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Inflamación del glomérulo: deja pasar glóbulos rojos y algo de proteína. Incluye la glomerulonefritis postestreptocócica y la rápidamente progresiva."
+  },
+  {
+   "id": "renal-6",
+   "titulo": "Glomerulonefritis (síndrome nefrítico) › Lo hace sospechar",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Orina rojiza, turbia o color “coca-cola”\nSangre ++ / +++ en tirilla\nProteínas ++ (moderadas)\nClínica: edema, presión alta, creatinina elevada"
+  },
+  {
+   "id": "renal-7",
+   "titulo": "Glomerulonefritis (síndrome nefrítico) › Lo confirma",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Cilindros eritrocitarios (hemáticos) : según el documento, indican origen renal de la hematuria y se asocian a glomerulonefritis\nHematíes dismórficos (deformados al pasar por el glomérulo)\nApoyo: C3 disminuido (postestreptocócica), ANCA (vasculitis)\nCaso 1: hombre de 61 años, orina turbia rojiza, sangre ++, hematíes dismórficos +++, cilindros hemáticos +++, creatinina 1,9 y ANCA débilmente positivos. Caso 4: niño de 10 años, orina “coca-cola”, faringitis hace 2 semanas, edema periorbitario, sangre +++, hematíes dismórficos, cilindros hemáticos y C3 bajo → glomerulonefritis postestreptocócica.\nCilindro eritrocitario\nOrina normal vs. “coca-cola” (Caso 4)\nHematíes en el sedimento (Caso 4)\nCilindro graso / céreo (Caso 5)\n02"
+  },
+  {
+   "id": "renal-8",
+   "titulo": "Las enfermedades › Síndrome nefrótico",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "El glomérulo pierde muchísima proteína (sobre todo albúmina). Hay edema, y la grasa de la sangre termina apareciendo en la orina."
+  },
+  {
+   "id": "renal-9",
+   "titulo": "Síndrome nefrótico › Lo hace sospechar",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Orina espumosa\nProteínas ++++ en tirilla\nDensidad aumentada (>1.025)\nSangre, nitritos y leucocitos negativos\nClínica: edemas, ascitis"
+  },
+  {
+   "id": "renal-10",
+   "titulo": "Síndrome nefrótico › Lo confirma",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Proteinuria >3,5 g en 24 h (rango nefrótico)\nCilindros grasos y cuerpos ovales grasos : el documento dice que se ven en el curso de un síndrome nefrótico\nAcompañan: cilindros hialinos, células epiteliales tubulares\nCaso 5: hombre de 74 años en tratamiento con sunitinib, edemas, ascitis, orina espumosa, proteínas ++++ (>3,5 g/24 h), sangre negativa, cuerpos ovales grasos y cilindros grasos.\nCuerpo oval graso (Caso 5)\nCilindros grasos\nCilindro hialino\nCilindros leucocitarios\n03"
+  },
+  {
+   "id": "renal-11",
+   "titulo": "Las enfermedades › Pielonefritis (infección del riñón)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Infección bacteriana que sube desde la vejiga hasta el riñón. Da fiebre y dolor lumbar."
+  },
+  {
+   "id": "renal-12",
+   "titulo": "Pielonefritis (infección del riñón) › Lo hace sospechar",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Orina turbia (pus)\nEsterasa leucocitaria +++\nNitritos + (bacterias que transforman nitratos en nitritos)\nPiuria (>5 leucocitos por campo) y bacteriuria\nDensidad baja (<1.015) según el documento"
+  },
+  {
+   "id": "renal-13",
+   "titulo": "Pielonefritis (infección del riñón) › Lo confirma",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Cilindros leucocitarios : el documento dice que son de origen renal, lo que la diferencia de una cistitis o de flujo vaginal\nBacterias + leucocitos al mismo tiempo (si hay bacterias sin leucocitos, puede ser contaminación)\nClínica: fiebre + dolor lumbar\nCaso 2: mujer de 62 años, diabética mal controlada con cálculo coraliforme; fiebre y lumbalgia. Orina turbia, esterasa +++, nitritos +, piuria +++, bacteriuria +++, cilindros granulosos y leucocitarios. El TAC mostró aire en el riñón (pielonefritis enfisematosa).\nSedimento y orina purulenta (Caso 2)\nBacteriuria\nLeucocitos (arriba) y eritrocitos (abajo)\n04"
+  },
+  {
+   "id": "renal-14",
+   "titulo": "Las enfermedades › Cistitis / infección urinaria baja",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Infección de la vejiga. Se parece a la pielonefritis en la tirilla, pero no compromete el riñón."
+  },
+  {
+   "id": "renal-15",
+   "titulo": "Cistitis / infección urinaria baja › Lo hace sospechar",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Esterasa leucocitaria +\nNitritos +\nSangre + (a veces)\nMuchas células de transición si se inflama la vejiga"
+  },
+  {
+   "id": "renal-16",
+   "titulo": "Cistitis / infección urinaria baja › Lo confirma",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Leucocituria + bacteriuria a la vez en el sedimento (el documento: juntas indican infección)\nSin cilindros leucocitarios : eso es lo que la separa de la pielonefritis\nBacterias en el sedimento\nLeucocituria abundante, sin bacterias (Caso 3)\n05"
+  },
+  {
+   "id": "renal-17",
+   "titulo": "Las enfermedades › Nefritis tubulointersticial aguda",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Inflamación del tejido entre los túbulos, casi siempre una reacción alérgica a un medicamento (en el caso, omeprazol)."
+  },
+  {
+   "id": "renal-18",
+   "titulo": "Nefritis tubulointersticial aguda › Lo hace sospechar",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Esterasa leucocitaria +++ pero nitritos negativos\nMuchos leucocitos (50–100 por campo) sin bacterias (“piuria estéril”)\nProteínas + y sangre + (leves)\nUrea/creatinina elevadas, eosinofilia en sangre"
+  },
+  {
+   "id": "renal-19",
+   "titulo": "Nefritis tubulointersticial aguda › Lo confirma",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Eosinófilos en la orina con piuria estéril\nDiagnóstico definitivo: biopsia renal con infiltrado intersticial de linfocitos, células plasmáticas y eosinófilos\nCaso 3: mujer de 75 años que toma omeprazol; disuria, poliuria, sabor metálico. Esterasa +++, nitritos −, 50–100 leucocitos/campo, eosinófilos urinarios, sin bacteriuria. Biopsia con infiltrado inflamatorio y eosinófilos.\nCilindro epitelial\n06"
+  },
+  {
+   "id": "renal-20",
+   "titulo": "Las enfermedades › Necrosis tubular aguda (daño tubular)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Las células del túbulo mueren por falta de sangre (isquemia) o por tóxicos, y se desprenden a la orina."
+  },
+  {
+   "id": "renal-21",
+   "titulo": "Necrosis tubular aguda (daño tubular) › Lo hace sospechar",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Densidad baja (el riñón no concentra)\nProteínas leves; glucosa puede aparecer por daño tubular\nCreatinina que sube"
+  },
+  {
+   "id": "renal-22",
+   "titulo": "Necrosis tubular aguda (daño tubular) › Lo confirma",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Cilindros epiteliales (de epitelio tubular): el documento los asocia a necrosis tubular isquémica o tóxica\nCélulas epiteliales tubulares abundantes y en grumos (indican daño tubular severo)\nCilindros granulosos (restos de células tubulares; indican enfermedad renal)\nCélulas epiteliales tubulares\nCilindro granuloso\nOxalato de calcio (“sobre de carta”)\n07"
+  },
+  {
+   "id": "renal-23",
+   "titulo": "Las enfermedades › Litiasis renal (cálculos)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Piedras formadas por sales que precipitan. Raspan la vía urinaria al moverse, por eso sangran."
+  },
+  {
+   "id": "renal-24",
+   "titulo": "Litiasis renal (cálculos) › Lo hace sospechar",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Sangre + en tirilla (hematuria)\nOrina turbia por cristales\npH: ácido favorece ácido úrico y oxalato; alcalino favorece fosfatos\nClínica: cólico renal"
+  },
+  {
+   "id": "renal-25",
+   "titulo": "Litiasis renal (cálculos) › Lo confirma",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "En la orina: hematuria + cristales en cantidad (oxalato de calcio, ácido úrico, cistina, fosfato triple). El documento dice que el oxalato puede ser signo de litiasis en un 75 %\nHematuria sin cilindros hemáticos ni dismorfia (no es glomerular)\nEl cálculo en sí se confirma con imagen (TAC/ecografía), como en el Caso 2\nCristales de orinas ácidas\nCausas de hematuria según el sitio (cálculo renal, ureteral, vesical)\nCilindros céreos\n08"
+  },
+  {
+   "id": "renal-26",
+   "titulo": "Las enfermedades › Enfermedad renal avanzada / terminal",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "El riñón ya está muy dañado y la orina pasa mucho tiempo estancada en túbulos dilatados."
+  },
+  {
+   "id": "renal-27",
+   "titulo": "Enfermedad renal avanzada / terminal › Lo hace sospechar",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Proteinuria persistente\nDensidad alterada (no concentra)\nCreatinina y urea elevadas"
+  },
+  {
+   "id": "renal-28",
+   "titulo": "Enfermedad renal avanzada / terminal › Lo confirma",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Las enfermedades",
+   "texto": "Cilindros céreos : último estadio de degeneración de un cilindro; el documento los asocia a deterioro rápido de la función renal\nCilindros mixtos (varios tipos de células): el documento dice que indican enfermedad renal terminal\nCilindro mixto"
+  },
+  {
+   "id": "renal-29",
+   "titulo": "Tabla resumen: el hallazgo que “amarra” cada diagnóstico",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Tabla resumen: el hallazgo que “amarra” cada diagnóstico",
+   "texto": "Enfermedad\nTirilla / aspecto (sugiere)\nHallazgo que confirma\nGlomerulonefritis\nOrina roja/“coca-cola”, sangre +++, proteínas ++\nCilindros eritrocitarios + hematíes dismórficos\nSíndrome nefrótico\nOrina espumosa, proteínas ++++, sangre −\nProteinuria >3,5 g/24 h + cilindros grasos / cuerpos ovales grasos\nPielonefritis\nTurbia, esterasa +++, nitritos +\nCilindros leucocitarios + bacteriuria con piuria\nCistitis / ITU baja\nEsterasa +, nitritos +\nBacterias + leucocitos, sin cilindros\nNefritis intersticial\nEsterasa +++, nitritos −\nEosinófilos urinarios + piuria sin bacterias; biopsia\nNecrosis tubular aguda\nDensidad baja, creatinina en alza\nCilindros epiteliales + células tubulares + cilindros granulosos\nLitiasis\nSangre +, cristales, pH\nHematuria no glomerular + cristales; imagen (TAC)\nEnfermedad renal avanzada\nProteinuria, densidad fija\nCilindros céreos y mixtos"
+  },
+  {
+   "id": "renal-30",
+   "titulo": "Atlas del sedimento: cómo identificar cada elemento",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Esta parte sirve para el microscopio. Cada elemento trae su foto, cómo reconocerlo (forma, tamaño, color) y qué significa si lo encuentras.\nCómo se prepara\nMezclar bien la orina y poner 10 mL en un tubo.\nCentrifugar a 2000 rpm durante 5 minutos.\nBotar el sobrenadante y dejar el sedimento del fondo.\nPoner una gota del sedimento en la cámara de Neubauer o en un portaobjetos.\nCómo se lee\n10X (bajo poder, BP): recorrer la placa y buscar cilindros . Suelen estar en los bordes del cubreobjetos.\n40X (alto poder, AP): contar células (por campo) y ver cristales y microorganismos.\nTruco: baja la luz del condensador. Los cilindros hialinos son casi transparentes y con mucha luz no se ven.\nNormal: eritrocitos 0–3 por campo 40X; leucocitos 0–4 por campo 40X.\nPara comparar tamaños: Eritrocito 7–8 µm ‹ Leucocito 10–12 µm ‹ C. tubular ~13 µm ‹ C. transición ~17 µm ‹ C. escamosa ~55 µm"
+  },
+  {
+   "id": "renal-31",
+   "titulo": "Células › Eritrocitos (glóbulos rojos)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlos: discos redondos, pequeños (7–8 µm), lisos y sin núcleo . Se ven pálidos, a veces con doble borde. Son las células más chicas del campo.\nQué significan: más de 3 por campo es hematuria. Si están dismórficos (bordes irregulares, con abultamientos), vienen del glomérulo; si están redondos y normales, el sangrado viene más abajo (por ejemplo, cálculos)."
+  },
+  {
+   "id": "renal-32",
+   "titulo": "Células › Leucocitos (glóbulos blancos)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlos: redondos, algo más grandes que un eritrocito (10–12 µm), con el citoplasma granuloso y un núcleo con lóbulos. Se parecen a “una bolita con puntitos”.\nQué significan: más de 4–5 por campo es piuria (inflamación o infección). En grupos o con bacterias, apunta a infección urinaria."
+  },
+  {
+   "id": "renal-33",
+   "titulo": "Células › Células escamosas (descamativas)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlas: las más grandes del sedimento (~55 µm). Planas, de bordes angulosos como una hoja doblada, con mucho citoplasma y un núcleo pequeño en el centro .\nQué significan: vienen de la uretra y la vagina. Muchas indican que la muestra se contaminó (mala toma) o que hay vaginitis."
+  },
+  {
+   "id": "renal-34",
+   "titulo": "Células › Células de transición (uroteliales)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlas: medianas (~17 µm), redondas o en forma de pera, a veces con una “cola”. Núcleo central bien visible.\nQué significan: recubren desde los cálices hasta la vejiga. En gran cantidad se asocian a cálculos, infección o carcinoma de vejiga."
+  },
+  {
+   "id": "renal-35",
+   "titulo": "Células › Células epiteliales tubulares",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlas: redondas u ovaladas, apenas más grandes que un leucocito (~13 µm), con un núcleo redondo grande y central. Ojo: se confunden con leucocitos; el núcleo único y redondo las distingue.\nQué significan: son del riñón mismo. Abundantes o en grumos indican daño tubular (necrosis tubular, daño del parénquima)."
+  },
+  {
+   "id": "renal-36",
+   "titulo": "Atlas del sedimento: cómo identificar cada elemento › Cilindros",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Regla general para reconocer un cilindro: estructura alargada en forma de tubo, con bordes paralelos y extremos redondeados, de 15–50 µm de ancho. Están hechos de proteína (Tamm-Horsfall) que se moldea dentro del túbulo, y lo que quede atrapado adentro le da el nombre. Se buscan con 10X."
+  },
+  {
+   "id": "renal-37",
+   "titulo": "Cilindros › Hialino",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: transparente, liso, sin nada adentro (o casi nada). Muy difícil de ver: hay que bajar la luz.\nQué significa: puede ser normal en poca cantidad; aumenta con ejercicio, fiebre, deshidratación o falla cardíaca."
+  },
+  {
+   "id": "renal-38",
+   "titulo": "Cilindros › Granuloso",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: cilindro lleno de gránulos finos o gruesos, de aspecto “arenoso” y más oscuro que el hialino.\nQué significa: son restos de células tubulares degeneradas. Indican enfermedad renal."
+  },
+  {
+   "id": "renal-39",
+   "titulo": "Cilindros › Eritrocitario (hemático)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: cilindro con glóbulos rojos apretados adentro; color anaranjado a rojizo.\nQué significa: la sangre viene del riñón. Es típico de glomerulonefritis / síndrome nefrítico ."
+  },
+  {
+   "id": "renal-40",
+   "titulo": "Cilindros › Leucocitario",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: cilindro con leucocitos adentro: células granulosas con núcleo lobulado.\nQué significa: los leucocitos vienen del riñón, no de la vejiga. Se asocia a pielonefritis ."
+  },
+  {
+   "id": "renal-41",
+   "titulo": "Cilindros › Epitelial",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: cilindro con células tubulares adentro (núcleo redondo grande), a veces todavía ordenadas en fila.\nQué significa: desprendimiento del túbulo: necrosis tubular isquémica o tóxica."
+  },
+  {
+   "id": "renal-42",
+   "titulo": "Cilindros › Graso y cuerpo oval graso",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: cilindro con gotitas de grasa redondas y brillantes (refringentes). El cuerpo oval graso es una célula tubular redonda repleta de esas gotitas.\nQué significa: grasa en la orina: síndrome nefrótico ."
+  },
+  {
+   "id": "renal-43",
+   "titulo": "Cilindros › Céreo",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: homogéneo, de tono amarillento y brillo “de cera”, más grueso y rígido; bordes con muescas o grietas y extremos como cortados.\nQué significa: es el último estadio de degeneración de un cilindro. Indica deterioro grave o rápido de la función renal."
+  },
+  {
+   "id": "renal-44",
+   "titulo": "Cilindros › Mixto",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: un mismo cilindro con distintos tipos de contenido (células, gránulos, zonas hialinas).\nQué significa: según el documento, enfermedad renal en estadio terminal."
+  },
+  {
+   "id": "renal-45",
+   "titulo": "Atlas del sedimento: cómo identificar cada elemento › Cristales",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Los cristales se informan en cantidad . Dependiendo de cuál sea, se relacionan con cálculos, con enfermedades metabólicas o con medicamentos. Mira siempre el pH : cada cristal aparece en un tipo de orina."
+  },
+  {
+   "id": "renal-46",
+   "titulo": "Cristales › Oxalato de calcio",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: incoloro, cuadrado con una “X” en el centro : parece un sobre de carta . Varía mucho de tamaño.\nQué significa: depende de la dieta; en cantidad puede ser signo de litiasis (el documento dice que en un 75 % de los casos)."
+  },
+  {
+   "id": "renal-47",
+   "titulo": "Cristales › Ácido úrico",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: placas o rombos de color amarillo a café , a veces apilados o en rosetas.\nQué significa: depende de la dieta; puede asociarse a gota y a cálculos de ácido úrico."
+  },
+  {
+   "id": "renal-48",
+   "titulo": "Cristales › Uratos amorfos",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlos: granitos sin forma definida, como arenilla, amarillo-rosados (“polvo de ladrillo” en el fondo del frasco).\nQué significan: sales de ácido úrico (Na, Mg, Ca, K). Suelen ser normales; enturbian la orina, sobre todo si se refrigera."
+  },
+  {
+   "id": "renal-49",
+   "titulo": "Cristales › Urato de sodio",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: agujas finas sueltas o en pequeños abanicos.\nQué significa: relacionado con el metabolismo del ácido úrico."
+  },
+  {
+   "id": "renal-50",
+   "titulo": "Cristales › Fosfato triple (estruvita)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: prismas incoloros con forma de “tapa de ataúd” , brillantes y bien definidos.\nQué significa: orina alcalina, muchas veces por infección con bacterias que degradan urea; forma cálculos coraliformes (como el del Caso 2)."
+  },
+  {
+   "id": "renal-51",
+   "titulo": "Cristales › Carbonato de calcio",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: esferitas pequeñas e incoloras, sueltas o en pares (“pesas”).\nQué significa: generalmente sin importancia clínica."
+  },
+  {
+   "id": "renal-52",
+   "titulo": "Cristales › Cistina",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerla: placas incoloras hexagonales (6 lados), a veces superpuestas.\nQué significa: siempre anormal: cistinuria (enfermedad hereditaria) y cálculos de cistina."
+  },
+  {
+   "id": "renal-53",
+   "titulo": "Cristales › Leucina",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerla: esferas amarillo-café con anillos concéntricos o estrías radiales.\nQué significa: enfermedad hepática grave o trastornos metabólicos congénitos."
+  },
+  {
+   "id": "renal-54",
+   "titulo": "Cristales › Tirosina",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerla: agujas muy finas agrupadas en haces o rosetas, oscuras.\nQué significa: igual que la leucina: daño hepático o enfermedad metabólica."
+  },
+  {
+   "id": "renal-55",
+   "titulo": "Cristales › Colesterol",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: placas planas, transparentes y rectangulares, con una muesca en una esquina.\nQué significa: grasa en la orina; se ve en el síndrome nefrótico ."
+  },
+  {
+   "id": "renal-56",
+   "titulo": "Cristales › Ácido hipúrico",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: prismas alargados, incoloros, como agujas gruesas.\nQué significa: poca importancia; relacionado con la dieta."
+  },
+  {
+   "id": "renal-57",
+   "titulo": "Cristales › Sulfato de calcio",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlo: prismas o agujas largas e incoloras (las flechas de la foto).\nQué significa: poco frecuente y de poca importancia; se confunde con el fosfato de calcio."
+  },
+  {
+   "id": "renal-58",
+   "titulo": "Microorganismos y otros › Bacterias",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlas: puntitos o bastoncitos diminutos en el fondo del campo, mucho más chicos que cualquier célula. Se informan en cruces: + escasa, ++ moderada, +++ abundante.\nQué significan: con leucocitos = infección; sin leucocitos = probablemente contaminación."
+  },
+  {
+   "id": "renal-59",
+   "titulo": "Microorganismos y otros › Levaduras ( Candida )",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlas: ovaladas, lisas, incoloras y con pared brillante (birrefringente); muchas tienen un brote pegado (gemación) o forman cadenitas. Se parecen a eritrocitos, pero son ovaladas y brotan.\nQué significan: contaminación de piel o tracto genital, o infección urinaria (sobre todo en diabéticos)."
+  },
+  {
+   "id": "renal-60",
+   "titulo": "Microorganismos y otros › Trichomonas vaginalis",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerla: parásito en forma de pera (10–30 µm) con flagelos . Se reconoce mejor viva en orina fresca , por su movimiento errático; quieta se confunde con un leucocito.\nQué significa: infección de transmisión sexual."
+  },
+  {
+   "id": "renal-61",
+   "titulo": "Microorganismos y otros › Espermatozoides",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Cómo reconocerlos: cabeza ovalada pequeña con una cola larga y delgada.\nQué significan: en hombres tras emisión nocturna, convulsiones, enfermedad genital o espermatorrea. No tienen significado renal.\nArtefactos (no confundir): fibras de ropa o papel, granos de almidón (talco de guantes), gotas de grasa de lubricantes y filamentos de moco. No tienen valor diagnóstico, pero se confunden con cilindros o cristales."
+  },
+  {
+   "id": "renal-62",
+   "titulo": "Atlas del sedimento: cómo identificar cada elemento › Errores típicos al identificar",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Se confunde…\n…con\nCómo diferenciarlos\nEritrocito\nLevadura\nLa levadura es ovalada, tiene brotes y su tamaño es más variable; el eritrocito es un disco redondo uniforme.\nLeucocito\nCélula tubular\nEl leucocito tiene citoplasma granuloso y núcleo lobulado; la tubular tiene un solo núcleo redondo y grande.\nFilamento de moco\nEl moco es una cinta larga e irregular que se afina; el cilindro tiene bordes paralelos y extremo redondeado.\nTrichomonas inmóvil\nMirar la orina fresca: la Trichomonas se mueve y tiene flagelos.\nCilindro céreo\nEl céreo es amarillento, brillante, rígido y con grietas; el hialino es pálido, casi invisible y liso."
+  },
+  {
+   "id": "renal-63",
+   "titulo": "Atlas del sedimento: cómo identificar cada elemento › Errores típicos al identificar (parte 2)",
+   "seccion": "Enfermedades renales en el examen de orina: qué las sugiere y qué las confirma · Atlas del sedimento: cómo identificar cada elemento",
+   "texto": "Imágenes tomadas de la presentación “Práctica Uroanálisis” (Universidad Pontificia Bolivariana). El contenido sigue lo que dice el documento; donde se agrega algo que el documento no detalla (por ejemplo, que el cálculo se confirma por imagen o el rango nefrótico como criterio), es criterio clínico general. Material de estudio, no reemplaza el juicio clínico ni la bibliografía del curso."
+  }
+ ]
+}
