@@ -29,7 +29,16 @@ function useCatalog() {
       .then(setApps)
       .catch((e) => setError(e?.message || "No se pudieron cargar las apps."));
   }, []);
-  React.useEffect(() => load(), [load]);
+  React.useEffect(() => {
+    load();
+    const iv = setInterval(() => load(), 60000);
+    const onVis = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [load]);
   return { apps, error, reload: () => load(true) };
 }
 

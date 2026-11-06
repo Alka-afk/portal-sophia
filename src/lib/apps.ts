@@ -27,9 +27,12 @@ export const APPS_ORIGIN: string = (() => {
 export const appUrl = (slug: string) => `${APPS_ORIGIN}/${encodeURIComponent(slug)}/`;
 
 let catalog: Promise<StudyApp[]> | null = null;
+let catalogAt = 0;
+/** El catálogo se vuelve a pedir si tiene más de 30 s, para ver al tiro las apps que publique la otra persona. */
 export function loadCatalog(force = false): Promise<StudyApp[]> {
-  if (!catalog || force)
-    catalog = fetch(`${APPS_ORIGIN}/apps.json`, { cache: force ? "no-store" : "default" })
+  if (!catalog || force || Date.now() - catalogAt > 30000) {
+    catalogAt = Date.now();
+    catalog = fetch(`${APPS_ORIGIN}/apps.json?t=${Math.floor(Date.now() / 30000)}`, { cache: "no-cache" })
       .then((r) => {
         if (!r.ok) throw new Error(`Las apps respondieron ${r.status}`);
         return r.json();
@@ -39,13 +42,14 @@ export function loadCatalog(force = false): Promise<StudyApp[]> {
         catalog = null;
         throw e;
       });
+  }
   return catalog;
 }
 
 /** Índice de fuentes de Cinnabot: primero el de las apps (se actualiza sin publicar el portal), si no, el incluido en el portal. */
 export async function fetchFuentesIndex(): Promise<{ base: string; index: any }> {
   try {
-    const r = await fetch(`${APPS_ORIGIN}/fuentes/index.json`);
+    const r = await fetch(`${APPS_ORIGIN}/fuentes/index.json?t=${Math.floor(Date.now() / 60000)}`, { cache: "no-cache" });
     if (r.ok) return { base: APPS_ORIGIN, index: await r.json() };
   } catch {
     /* sin conexión con las apps: se usa la copia del portal */

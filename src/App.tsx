@@ -25,6 +25,7 @@ const loaders = {
 const Tabs: Record<string, React.LazyExoticComponent<React.ComponentType<any>>> = Object.fromEntries(
   Object.entries(loaders).map(([key, load]) => [key, lazy(load)])
 );
+const UpdateBanner = lazy(() => import("./components/UpdateBanner"));
 const SecretAdminPanel = lazy(() => import("./components/SecretAdminPanel").then((m) => ({ default: m.SecretAdminPanel })));
 const CommandPalette = lazy(() => import("./components/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 
@@ -181,6 +182,7 @@ const MainContent = () => {
       <Toaster />
       <SurpriseLetterModal message={activeSurpriseMessage} isOpen={isSurpriseModalOpen} onClose={() => setIsSurpriseModalOpen(false)} />
       <Suspense fallback={null}>
+        <UpdateBanner />
         {isSecretAdminOpen && <SecretAdminPanel isOpen={isSecretAdminOpen} onClose={() => setIsSecretAdminOpen(false)} messages={surpriseMessages} />}
         {(paletteOpen || paletteMounted) && <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />}
       </Suspense>

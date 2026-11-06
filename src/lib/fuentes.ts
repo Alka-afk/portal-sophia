@@ -360,15 +360,17 @@ let pagesCache: Promise<{ infos: SourceInfo[]; frags: Fragment[] }> | null = nul
 export const resetPagesCache = () => {
   pagesCache = null;
 };
+let pagesAt = 0;
 export function loadPages(): Promise<{ infos: SourceInfo[]; frags: Fragment[] }> {
-  if (!pagesCache)
+  if (!pagesCache || Date.now() - pagesAt > 120000) {
+    pagesAt = Date.now();
     pagesCache = (async () => {
       const { base, index: idx } = await fetchFuentesIndex();
       const infos: SourceInfo[] = [];
       const frags: Fragment[] = [];
       await Promise.all(
         (idx.fuentes || []).filter((f: any) => !f.oculto).map(async (f: any) => {
-          const data = await (await fetch(`${base}/${f.archivo}`)).json();
+          const data = await (await fetch(`${base}/${f.archivo}${base ? `?t=${Math.floor(Date.now() / 60000)}` : ""}`, { cache: "no-cache" })).json();
           const link: SourceLink = f.app ? { kind: "app", slug: f.app } : { kind: "url", url: f.url };
           const aliases = Array.from(new Set([...(PAGE_ALIASES[f.id] || []), ...(f.app ? [f.app] : []), ...((f.alias as string[]) || []), f.id].map((x) => String(x).toLowerCase())));
           infos.push({ id: f.id, name: f.nombre, icon: f.icono, group: f.id === "lector-resumenes" ? "visor" : "paginas", aliases, description: f.descripcion, link, count: data.fragmentos.length, status: "ok" });
@@ -383,6 +385,7 @@ export function loadPages(): Promise<{ infos: SourceInfo[]; frags: Fragment[] }>
       pagesCache = null;
       throw e;
     });
+  }
   return pagesCache;
 }
 

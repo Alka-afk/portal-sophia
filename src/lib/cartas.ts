@@ -15,11 +15,12 @@ export async function fetchSpaceField(t14) {
   try {
     const n = `https://firestore.googleapis.com/v1/projects/${SPACE_FIREBASE_CONFIG.projectId}/databases/(default)/documents/spaces/${LETTERS_SPACE_CODE}?key=${SPACE_FIREBASE_CONFIG.apiKey}`,
       r = await fetch(n, { method: "GET", headers: { "Content-Type": "application/json" } });
-    if (!r.ok) return null;
+    if (r.status === 404) return null; // el documento aún no existe
+    if (!r.ok) return undefined; // error: no se sabe qué hay en la nube
     const a = (e = (await r.json()).fields) == null ? void 0 : e[t14];
     return a != null && a.stringValue ? JSON.parse(a.stringValue) : null;
   } catch (n) {
-    return (console.warn(`Error fetching ${t14} from Cloud Space:`, n), null);
+    return (console.warn(`Error fetching ${t14} from Cloud Space:`, n), undefined);
   }
 }
 
@@ -132,6 +133,8 @@ async function pushCloud(deleted) {
 /** Trae la nube, junta con lo local y, si hay diferencias, sube el resultado. */
 async function syncCloud() {
   const [cloudLetters, cloudDeleted] = await Promise.all([fetchSpaceField(CLOUD_LETTERS), fetchSpaceField(CLOUD_DELETED)]);
+  // Sin conexión con la nube: no se sube nada (podría borrar cartas que este dispositivo aún no tiene)
+  if (cloudLetters === undefined || cloudDeleted === undefined) return getLocalDeleted();
   const deleted = getLocalDeleted();
   (Array.isArray(cloudDeleted) ? cloudDeleted : []).forEach((id) => deleted.add(id));
   const local = getLocalLetters();

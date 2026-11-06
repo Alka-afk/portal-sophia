@@ -983,15 +983,16 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    let openedOnce = false;
+    let lastOpened = "";
     const unsubscribe = subscribeToLetters((letters: any[]) => {
       setSurpriseMessages(letters);
       const today = todayKey();
       const found = letters.find((l) => isLetterActive(l, today)) || letters.find((l) => (l.startDate || l.targetDate || "") <= today && !l.read);
       if (found) {
         setActiveSurpriseMessage(found);
-        if (!openedOnce) {
-          openedOnce = true;
+        // Se abre al cargar y también cuando llega una carta nueva mientras la página está abierta
+        if (found.id !== lastOpened && (!lastOpened || !found.read)) {
+          lastOpened = found.id;
           setTimeout(() => setIsSurpriseModalOpen(true), 600);
         }
       } else setActiveSurpriseMessage(null);

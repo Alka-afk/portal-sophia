@@ -1,6 +1,50 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<script>
+/* ═══════ Nube compartida del lector (Portal Sophia) ═══════
+   Fuera de Claude, los subrayados, notas y el tablero se guardan en una nube que comparten
+   las dos personas que usan el portal: lo que una anota, la otra lo ve en unos segundos. */
+window.SharedDb = (function () {
+  if (window.claude && window.claude.use) return null; // dentro de Claude se usa su propia base
+  var P = 'https://firestore.googleapis.com/v1/projects/horario-dc8c8/databases/(default)/documents/spaces/';
+  var KEY = 'AIzaSyArspGM7-LaHsXi1QtWDMw2UksANsLm_g4';
+  var fid = function (id) { return 'i_' + String(id).replace(/[^A-Za-z0-9_]/g, '_'); };
+  function collection(name) {
+    var url = P + 'sophia-lector-' + name + '-v1';
+    async function get() {
+      var r = await fetch(url + '?key=' + KEY + '&t=' + Date.now(), { cache: 'no-store' });
+      if (r.status === 404) return [];
+      if (!r.ok) throw new Error('nube ' + r.status);
+      var f = (await r.json()).fields || {};
+      return Object.keys(f).filter(function (k) { return k.indexOf('i_') === 0; }).map(function (k) {
+        try { return JSON.parse(f[k].stringValue); } catch (e) { return null; }
+      }).filter(Boolean);
+    }
+    async function patch(field, value) {
+      var body = { fields: {} };
+      if (value !== undefined) body.fields[field] = { stringValue: JSON.stringify(value) };
+      var r = await fetch(url + '?key=' + KEY + '&updateMask.fieldPaths=' + field, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error('nube ' + r.status);
+    }
+    return {
+      get: get,
+      doc: function (id) { return { set: function (o) { return patch(fid(id), o); }, delete: function () { return patch(fid(id)); } }; },
+      onSnapshot: function (cb, err) {
+        var last = '';
+        var tick = async function () {
+          if (document.visibilityState !== 'visible') return;
+          try { var rows = await get(); var s = JSON.stringify(rows); if (s !== last) { last = s; cb(rows); } } catch (e) { if (err) err(e); }
+        };
+        var iv = setInterval(tick, 5000);
+        document.addEventListener('visibilitychange', tick);
+        return function () { clearInterval(iv); };
+      },
+    };
+  }
+  return { collection: collection };
+})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Lector comparado</title>
@@ -1740,7 +1784,7 @@ const DOCS = [{"title": "Documento 1", "translated": "pdfs/1t.pdf", "original": 
   function setCloud(state) {
     const el = document.getElementById('cloud'); if (!el) return;
     el.dataset.s = state;
-    el.querySelector('span').textContent = { ok: 'Guardado en la página', busy: 'Guardando…', local: 'Solo en este dispositivo', wait: 'Conectando…' }[state];
+    el.querySelector('span').textContent = { ok: window.SharedDb ? 'Guardado y compartido' : 'Guardado en la página', busy: 'Guardando…', local: 'Solo en este dispositivo', wait: 'Conectando…' }[state];
   }
   function scheduleSync() { if (!col) return; clearTimeout(syncT); syncT = setTimeout(syncNow, 700); }
   async function syncNow() {
@@ -1789,8 +1833,9 @@ const DOCS = [{"title": "Documento 1", "translated": "pdfs/1t.pdf", "original": 
     setCloud('wait');
     const timer = setTimeout(() => { if (!cloudOk) setCloud('local'); }, 10000);
     try {
-      if (!window.claude || !claude.use) throw new Error('sin runtime');
-      const db = await claude.use('db');
+      let db = null;
+      if (window.claude && claude.use) db = await claude.use('db');
+      if (!db) db = window.SharedDb; // nube compartida del Portal Sophia
       if (!db) throw new Error('db no disponible');
       col = db.collection('anotaciones');
       const first = await col.get();
@@ -1802,6 +1847,7 @@ const DOCS = [{"title": "Documento 1", "translated": "pdfs/1t.pdf", "original": 
       clearTimeout(timer); col = null; setCloud('local');
     }
   }
+  setTimeout(initCloud, 300); // conecta la nube (compartida en el Portal Sophia)
 
   /* ───────── loading ───────── */
   const progress = {};
@@ -2479,6 +2525,7 @@ const DOCS = [{"title": "Documento 1", "translated": "pdfs/1t.pdf", "original": 
   function save() {
     clearTimeout(saveT);
     saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify({ objs, view })); localStorage.setItem(KEY + '.st', JSON.stringify(st)); } catch (e) {} }, 300);
+    boardSoon();
   }
 
   /* ───────── history ───────── */
@@ -2493,6 +2540,43 @@ const DOCS = [{"title": "Documento 1", "translated": "pdfs/1t.pdf", "original": 
   function updHist() { $('bUndo').disabled = !hist.length; $('bRedo').disabled = !redo.length; }
   function undo() { if (editing) stopEdit(); if (!hist.length) return; redo.push(JSON.stringify(objs)); objs = JSON.parse(hist.pop()); select(null); render(); save(); updHist(); }
   function redoFn() { if (editing) stopEdit(); if (!redo.length) return; hist.push(JSON.stringify(objs)); objs = JSON.parse(redo.pop()); select(null); render(); save(); updHist(); }
+
+  /* ───────── tablero compartido (Portal Sophia) ───────── */
+  var shared = window.SharedDb ? window.SharedDb.collection('tablero') : null;
+  var bSynced = {}, bBusy = false, bT = null;
+  try { bSynced = JSON.parse(localStorage.getItem(KEY + '.synced') || '{}') || {}; } catch (e) {}
+  const bPersist = () => { try { localStorage.setItem(KEY + '.synced', JSON.stringify(bSynced)); } catch (e) {} };
+  async function boardSync(remoteRows) {
+    if (!shared || bBusy || pending != null || editing) return; // no se toca mientras dibujas o escribes
+    bBusy = true;
+    try {
+      const remote = remoteRows || await shared.get();
+      if (pending != null || editing) return;
+      const rmap = {}, lmap = {};
+      remote.forEach(o => { if (o && o.id) rmap[o.id] = o; });
+      objs.forEach(o => { lmap[o.id] = o; });
+      const ups = [], dels = [];
+      let next = objs.slice(), changed = false;
+      for (const o of objs) if (bSynced[o.id] !== JSON.stringify(o)) ups.push(o);           // nuevo o editado aquí
+      for (const id of Object.keys(bSynced)) if (!lmap[id]) { if (rmap[id]) dels.push(id); else delete bSynced[id]; } // borrado aquí
+      for (const r of remote) {
+        const j = JSON.stringify(r), l = lmap[r.id];
+        if (!l && !(r.id in bSynced)) { next.push(r); bSynced[r.id] = j; changed = true; }    // nuevo de la otra persona
+        else if (l && JSON.stringify(l) === bSynced[r.id] && j !== bSynced[r.id]) {        // editado por la otra persona
+          next = next.map(o => o.id === r.id ? r : o); bSynced[r.id] = j; changed = true;
+        }
+      }
+      for (const id of Object.keys(bSynced))                                                // borrado por la otra persona
+        if (!rmap[id] && lmap[id] && JSON.stringify(lmap[id]) === bSynced[id] && !dels.includes(id)) { next = next.filter(o => o.id !== id); delete bSynced[id]; changed = true; }
+      for (const o of ups) { await shared.doc(o.id).set(o); bSynced[o.id] = JSON.stringify(o); }
+      for (const id of dels) { await shared.doc(id).delete(); delete bSynced[id]; }
+      bPersist();
+      if (changed) { objs = next; if (sel && !objs.some(o => o.id === sel)) select(null); render(); try { localStorage.setItem(KEY, JSON.stringify({ objs, view })); } catch (e) {} }
+    } catch (e) { console.warn('tablero compartido', e); }
+    finally { bBusy = false; }
+  }
+  function boardSoon() { if (!shared) return; clearTimeout(bT); bT = setTimeout(() => boardSync(), 900); }
+  if (shared) { setTimeout(() => boardSync(), 1500); shared.onSnapshot(rows => boardSync(rows)); }
 
   /* ───────── view ───────── */
   function applyView() {
