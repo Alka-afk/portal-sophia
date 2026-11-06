@@ -1,0 +1,18 @@
+{
+ "id": "quiz-urinario",
+ "nombre": "QUIZ URINARIO",
+ "icono": "🧠",
+ "url": "https://hubsophh.pages.dev/quiz-urinario/",
+ "descripcion": "Un quiz pa ver si le sabes a la orinaa",
+ "tags": [
+  "quiz-urinario"
+ ],
+ "fragmentos": [
+  {
+   "id": "quiz-urinario-0",
+   "titulo": "¿Qué hay en el sedimento?",
+   "seccion": "¿Qué hay en el sedimento?",
+   "texto": "Mira la foto del microscopio y adivina qué es: células, cilindros, cristales o microorganismos. Fotos sacadas de la práctica de uroanálisis.\n¿Cuántas preguntas?\n10 · rápido\n15 · normal\nTodas\n¿Qué quieres practicar?\nTodo\nCélulas\nCilindros\nCristales\nMicroorganismos\n¡Empezar! 🚀\nToca la imagen para hacer zoom · Atajos de teclado: 1, 2, 3, 4 y Enter\n⭐ 0 🔥 0\nPregunta 1 de 15\n¿Qué es esto?\n🔍 toca para zoom\n💡 Ver pista (vale la mitad)\nSiguiente →\n🏆\n0 / 0\n0 puntos\n0% de acierto\n0 mejor racha 🔥\nJugar otra vez 🔁\nRepasar mis errores\nInicio"
+  }
+ ]
+}

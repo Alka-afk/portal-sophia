@@ -74,6 +74,16 @@
    "fuente": "papoi",
    "rev": "s39b8sv0",
    "actualizado": "2026-11-06"
+  },
+  {
+   "slug": "quiz-urinario",
+   "nombre": "QUIZ URINARIO",
+   "icono": "🧠",
+   "color": "#ff8f8f",
+   "descripcion": "Un quiz pa ver si le sabes a la orinaa",
+   "fuente": "quiz-urinario",
+   "rev": "6gvs3qcf",
+   "actualizado": "2026-11-06"
   }
  ]
 }

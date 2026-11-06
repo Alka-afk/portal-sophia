@@ -99,6 +99,19 @@
    "total": 0,
    "app": "papoi",
    "url": "https://hubsophh.pages.dev/papoi/"
+  },
+  {
+   "id": "quiz-urinario",
+   "nombre": "QUIZ URINARIO",
+   "icono": "🧠",
+   "descripcion": "Un quiz pa ver si le sabes a la orinaa",
+   "tags": [
+    "quiz-urinario"
+   ],
+   "archivo": "fuentes/quiz-urinario.json",
+   "total": 1,
+   "app": "quiz-urinario",
+   "url": "https://hubsophh.pages.dev/quiz-urinario/"
   }
  ]
 }
