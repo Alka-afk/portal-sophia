@@ -179,6 +179,37 @@ export function estimateTokens(req: AiRequest): number {
     }
   return Math.ceil(chars / 3.6);
 }
+/**
+ * Achica un pedido para que quepa en el plan gratis de Groq (≈5000 tokens de entrada):
+ * 1) quita los mensajes más antiguos de la conversación (deja siempre la última pregunta),
+ * 2) acorta las respuestas antiguas que queden,
+ * 3) si aún no cabe, recorta el medio del último mensaje (las fuentes), dejando la pregunta completa al final.
+ */
+export function fitRequest(req: AiRequest, maxTokens: number): AiRequest {
+  const sys = req.systemCompact || req.system || "";
+  const fits = (msgs: AiMessage[]) => estimateTokens({ ...req, system: sys, messages: msgs }) <= maxTokens;
+  let msgs = req.messages.map((m) => ({ ...m, parts: [...m.parts] }));
+  if (fits(msgs)) return req;
+  while (msgs.length > 1 && !fits(msgs)) msgs = msgs.slice(1);
+  if (msgs[0]?.role === "assistant" && msgs.length > 1) msgs = msgs.slice(1);
+  if (!fits(msgs))
+    msgs = msgs.map((m, i) =>
+      i === msgs.length - 1 ? m : { ...m, parts: m.parts.map((p) => ("text" in p && p.text.length > 600 ? { text: p.text.slice(0, 600) + " […]" } : p)) },
+    );
+  if (!fits(msgs)) {
+    const last = msgs[msgs.length - 1];
+    const others = estimateTokens({ ...req, system: sys, messages: msgs.slice(0, -1) });
+    let budget = Math.max(800, Math.floor((maxTokens - others) * 3.6) - 200);
+    last.parts = last.parts.map((p) => {
+      if (!("text" in p) || p.text.length <= budget) return p;
+      const tail = Math.min(1500, Math.floor(budget / 3)); // la pregunta va al final: se conserva entera
+      const t = p.text.slice(0, budget - tail - 20) + "\n[…]\n" + p.text.slice(-tail);
+      budget = 0;
+      return { text: t };
+    });
+  }
+  return { ...req, messages: msgs };
+}
 const hasPdf = (r: AiRequest) => r.messages.some((m) => m.parts.some((p) => "inline" in p && p.inline.mime === "application/pdf"));
 const images = (r: AiRequest) => r.messages.flatMap((m) => m.parts.filter((p): p is { inline: { mime: string; data: string } } => "inline" in p && p.inline.mime.startsWith("image/")));
 
@@ -397,6 +428,26 @@ export async function generate(req: AiRequest): Promise<AiResult> {
         }
       }
     }
+  }
+  // Último recurso: el pedido era muy largo para Groq y ninguna otra IA respondió → se achica y se intenta en Groq
+  const groqSlots = getSlots("groq").filter((s) => !isCooling(s.id));
+  if (groqSlots.length && !hasPdf(req) && !images(req).length && estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) {
+    const fitted = fitRequest(req, cfg.groqMaxInputTokens);
+    for (const slot of groqSlots)
+      for (const model of cfg.models.groq[req.tier || "smart"]) {
+        if (isCooling(`groq:${model}`) || isCooling(`${slot.id}:${model}`)) continue;
+        try {
+          const text = await callOpenAICompat(cfg.urls.groq, slot.key, model, fitted, fitted.systemCompact || fitted.system);
+          bump("groq", true);
+          return { text, provider: "groq", model };
+        } catch (err: any) {
+          const status = err instanceof AiHttpError ? err.status : 0;
+          bump("groq", false, `${status || "red"}`);
+          attempts.push(`${slot.label} (${model}, achicado): ${status || "sin respuesta"}`);
+          if (status === 429) cool(`${slot.id}:${model}`, Math.max(5, err.retryAfterSec ?? 60) * 1000, "límite por minuto");
+          if (status === 401 || status === 403) break;
+        }
+      }
   }
   if (!anyConfigured)
     throw new AiUnavailableError("No hay ninguna IA configurada. Agrega GROQ_API_KEY y/o GEMINI_API_KEY (ambas tienen plan gratis).", attempts, 0);

@@ -148,5 +148,41 @@ process.env.AI_RATE_LIMIT = "5"; const app2 = createApp(); const s2 = app2.liste
 let last = 0; for (let i = 0; i < 8; i++) last = (await fetch(`http://localhost:${(s2.address() as any).port}/api/gemini/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "x" }] }) })).status;
 assert.equal(last, 429); ok("límite por IP corta el abuso antes de gastar tu cuota");
 
+
+/* fitRequest: los pedidos largos se achican para caber en Groq */
+{
+  const { fitRequest, estimateTokens } = await import("../src/shared/ai/ai");
+  const long = "Respuesta larga de Cinnabot. ".repeat(400);
+  const ctx = "[FUENTES] " + "Texto del lector sobre quimiocinas y receptores. ".repeat(300);
+  const req = {
+    systemCompact: "Eres Cinnabot. ".repeat(80),
+    messages: [
+      { role: "user" as const, parts: [{ text: "pregunta vieja" }] },
+      { role: "assistant" as const, parts: [{ text: long }] },
+      { role: "user" as const, parts: [{ text: "otra" }] },
+      { role: "assistant" as const, parts: [{ text: long }] },
+      { role: "user" as const, parts: [{ text: ctx + "\n\nPregunta de Sophia:\ncuales son las quimiocinas y sus receptores" }] },
+    ],
+  };
+  const f = fitRequest(req as any, 5000);
+  const tok = estimateTokens({ ...f, system: f.systemCompact } as any);
+  if (tok > 5000) throw new Error("fitRequest no achicó: " + tok);
+  const lastText = (f.messages.at(-1)!.parts[0] as any).text as string;
+  if (!lastText.endsWith("cuales son las quimiocinas y sus receptores")) throw new Error("se perdió la pregunta");
+  ok(`fitRequest: ${estimateTokens(req as any)} → ${tok} tokens, conserva la pregunta`);
+}
+
+/* Solo Groq configurado + pedido largo → se achica y responde Groq (antes: error "ocupadas") */
+{
+  const { generate: gen, _resetAiState: reset } = await import("../src/shared/ai/ai");
+  const saved = { g: process.env.GEMINI_API_KEY, o: process.env.OPENROUTER_API_KEY };
+  delete process.env.GEMINI_API_KEY; delete process.env.OPENROUTER_API_KEY;
+  reset();
+  const r2 = await gen({ systemCompact: "Eres Cinnabot.", messages: [{ role: "user", parts: [{ text: "contexto ".repeat(5000) + "\nPregunta: ¿qué son las quimiocinas?" }] }] });
+  if (r2.provider !== "groq") throw new Error("no respondió Groq");
+  ok("solo Groq + pedido largo → se achica y responde Groq (antes: error)");
+  process.env.GEMINI_API_KEY = saved.g; process.env.OPENROUTER_API_KEY = saved.o; reset();
+}
+
 console.log(`\n✔ ${n} pruebas OK`);
 srv.close(); s2.close(); mock.close(); process.exit(0);
