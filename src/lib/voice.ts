@@ -439,7 +439,7 @@ export function chunkForSpeech(text: string): string[] {
 /** Velocidad del habla (1 = normal). */
 export const speechRate = {
   get value() {
-    return Math.min(2, Math.max(0.6, Number(localStorage.getItem("sophia_voice_rate")) || 1));
+    return Math.min(2, Math.max(0.7, Number(localStorage.getItem("sophia_voice_rate")) || 1));
   },
   set value(v: number) {
     localStorage.setItem("sophia_voice_rate", String(v));
