@@ -732,3 +732,33 @@ html.chat-resizing iframe { pointer-events: none; }
 @keyframes voz-aurora { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(180deg) scale(1.12); } 100% { transform: rotate(360deg) scale(1); } }
 .voz-aurora { animation: voz-aurora 18s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .voz-aurora { animation: none; } }
+
+/* Clases con Cinnabot: los diagramas de la pizarra aparecen paso a paso */
+@keyframes clase-in {
+  /* solo opacidad: en SVG, "transform" movería las cajas de su lugar */
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.clase-diagram svg .node,
+.clase-diagram svg .edgePaths > path,
+.clase-diagram svg .edgeLabel,
+.clase-diagram svg .cluster { animation: clase-in 0.55s ease both; }
+.clase-diagram svg .node:nth-child(2) { animation-delay: 0.7s; }
+.clase-diagram svg .node:nth-child(3) { animation-delay: 1.4s; }
+.clase-diagram svg .node:nth-child(4) { animation-delay: 2.1s; }
+.clase-diagram svg .node:nth-child(5) { animation-delay: 2.8s; }
+.clase-diagram svg .node:nth-child(6) { animation-delay: 3.5s; }
+.clase-diagram svg .node:nth-child(7) { animation-delay: 4.2s; }
+.clase-diagram svg .node:nth-child(8) { animation-delay: 4.9s; }
+.clase-diagram svg .node:nth-child(n + 9) { animation-delay: 5.6s; }
+.clase-diagram svg .edgePaths > path:nth-child(1), .clase-diagram svg .edgeLabels > .edgeLabel:nth-child(1) { animation-delay: 0.35s; }
+.clase-diagram svg .edgePaths > path:nth-child(2), .clase-diagram svg .edgeLabels > .edgeLabel:nth-child(2) { animation-delay: 1.05s; }
+.clase-diagram svg .edgePaths > path:nth-child(3), .clase-diagram svg .edgeLabels > .edgeLabel:nth-child(3) { animation-delay: 1.75s; }
+.clase-diagram svg .edgePaths > path:nth-child(4), .clase-diagram svg .edgeLabels > .edgeLabel:nth-child(4) { animation-delay: 2.45s; }
+.clase-diagram svg .edgePaths > path:nth-child(5), .clase-diagram svg .edgeLabels > .edgeLabel:nth-child(5) { animation-delay: 3.15s; }
+.clase-diagram svg .edgePaths > path:nth-child(6), .clase-diagram svg .edgeLabels > .edgeLabel:nth-child(6) { animation-delay: 3.85s; }
+.clase-diagram svg .edgePaths > path:nth-child(7), .clase-diagram svg .edgeLabels > .edgeLabel:nth-child(7) { animation-delay: 4.55s; }
+.clase-diagram svg .edgePaths > path:nth-child(n + 8), .clase-diagram svg .edgeLabels > .edgeLabel:nth-child(n + 8) { animation-delay: 5.25s; }
+@media (prefers-reduced-motion: reduce) {
+  .clase-diagram svg * { animation: none !important; }
+}

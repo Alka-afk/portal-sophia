@@ -132,6 +132,24 @@ export function useFuentes() {
     [index, sources, disabled, all],
   );
 
+  /** Secciones (temas) de esas fuentes, sin repetir: sirven para sugerir temas de clase. */
+  const sectionsOf = React.useCallback(
+    (ids: string[]) => {
+      const want = new Set(ids);
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const f of all) {
+        if (!want.has(f.sourceId) || !f.section) continue;
+        const k = f.section.toLowerCase();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push(f.section);
+      }
+      return out;
+    },
+    [all],
+  );
+
   /** Todo el texto de esas fuentes (para que Claude lea la app completa). */
   const fullText = React.useCallback(
     (ids: string[], max = 380_000) => {
@@ -160,7 +178,7 @@ export function useFuentes() {
   }, []);
 
   const active = sources.filter((s) => !disabled.has(s.id) && s.status !== "error").length;
-  return { sources, disabled, toggle, retrieve, fullText, refresh, importLector, active, total: index.size };
+  return { sources, disabled, toggle, retrieve, fullText, sectionsOf, refresh, importLector, active, total: index.size };
 }
 
 export type FuentesApi = ReturnType<typeof useFuentes>;

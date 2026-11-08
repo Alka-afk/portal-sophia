@@ -15,6 +15,7 @@ import {
   voiceTranscribeTask,
   voiceSpeakTask,
 } from "../src/shared/ai/tasks";
+import { claseAnimationTask, claseTurnTask, claseVideoTask } from "../src/shared/ai/clase";
 import { libraryTask, summarizeLibraryTask } from "../src/shared/library";
 
 export { buildChatMessages } from "../src/shared/ai/tasks";
@@ -89,6 +90,24 @@ export function createApp() {
   app.get("/api/ai/diag", rateLimit(4), async (req, res) => res.json(await diagnoseAi({ tts: req.query.tts === "1" })));
 
   post(app, "/api/gemini/chat", 1, "Error procesando la consulta con Cinnabot", chatTask);
+  post(app, "/api/clase/turn", 1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask);
+  app.post("/api/clase/animation", rateLimit(1), async (req, res) => {
+    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    const send = (o: unknown) => res.write(JSON.stringify(o) + "\n");
+    let last = 0;
+    send({ p: 0 });
+    try {
+      const r = await claseAnimationTask(req.body, (n) => {
+        if (n - last > 400) send({ p: (last = n) });
+      });
+      send({ done: true, ...r });
+    } catch (e: any) {
+      send({ error: e?.message || "No pude crear la animación" });
+    }
+    res.end();
+  });
+  post(app, "/api/clase/video", 0.5, "No pude buscar el video", claseVideoTask);
   // Chat "en vivo": una línea JSON por cada trozo de texto ({d}), y al final {done} o {error}
   app.post("/api/gemini/chat/stream", rateLimit(1), async (req, res) => {
     res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");

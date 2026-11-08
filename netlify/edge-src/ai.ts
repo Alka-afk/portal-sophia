@@ -25,6 +25,7 @@ import {
   voiceSpeakTask,
   chatStreamTask,
 } from "../../src/shared/ai/tasks";
+import { claseAnimationTask, claseTurnTask, claseVideoTask } from "../../src/shared/ai/clase";
 import { libraryTask, summarizeLibraryTask } from "../../src/shared/library";
 
 declare const Netlify: { env: { get(k: string): string | undefined } };
@@ -78,6 +79,8 @@ const POST: Record<string, [number, string, (b: any) => Promise<unknown>]> = {
   "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
   "/api/voice/speak": [0.5, "No pude generar la voz", voiceSpeakTask],
+  "/api/clase/turn": [1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask],
+  "/api/clase/video": [0.5, "No pude buscar el video", claseVideoTask],
 };
 
 export default async function handler(req: Request, context: any) {
@@ -126,6 +129,35 @@ export default async function handler(req: Request, context: any) {
           } catch (e: any) {
             if (e instanceof AiUnavailableError) console.warn("IA no disponible:", e.attempts.join(" | "));
             send({ error: e?.message || "Error procesando la consulta con Cinnabot", retryAfterSec: e?.retryAfterSec });
+          }
+          ctl.close();
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
+    if (req.method === "POST" && path === "/api/clase/animation") {
+      // La animación puede tardar >40 s: se responde "en vivo" con el avance ({p}) y al final {done, html}
+      const wait = limited(ip, 1);
+      if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento 🌸", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+      let body: any = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inválido" }, 400);
+      }
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o: unknown) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          let last = 0;
+          send({ p: 0 });
+          try {
+            const r = await claseAnimationTask(body, (n) => {
+              if (n - last > 400) send({ p: (last = n) });
+            });
+            send({ done: true, ...r });
+          } catch (e: any) {
+            send({ error: e?.message || "No pude crear la animación" });
           }
           ctl.close();
         },

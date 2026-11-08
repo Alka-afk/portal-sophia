@@ -7,9 +7,12 @@ import { motion } from "motion/react";
 import { onSnapshot } from "firebase/firestore";
 import { useApp } from "../context/AppContext";
 import { DEFAULT_EVALS, promedioDb } from "../lib/promedioFirebase";
+import { CinnabotLogo } from "./CinnabotLogo";
+const ClaseCinnabot = React.lazy(() => import("./ClaseCinnabot"));
 
 export const HubCentral = () => {
   var Te;
+  const [claseOpen, setClaseOpen] = React.useState(false);
   const {
       profile,
       subjects,
@@ -261,6 +264,33 @@ export const HubCentral = () => {
           </span>
         </div>
       </section>
+      {/* Clases con Cinnabot */}
+      <section className="liquid-glass relative overflow-hidden p-5 sm:p-6">
+        <div aria-hidden className="pointer-events-none absolute -left-10 -bottom-16 h-52 w-52 rounded-full bg-gradient-to-br from-violet-300/40 to-sky-300/40 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -right-10 -top-16 h-52 w-52 rounded-full bg-gradient-to-br from-pink-300/40 to-amber-200/40 blur-3xl" />
+        <div className="relative flex flex-col items-center gap-4 sm:flex-row">
+          <CinnabotLogo mood="happy" className="w-28 shrink-0 drop-shadow-lg sm:w-32" />
+          <div className="flex-1 text-center sm:text-left">
+            <span className="inline-flex items-center gap-1 rounded-full bg-violet-100/80 px-2.5 py-0.5 text-[10.5px] font-black uppercase tracking-wider text-violet-700 dark:bg-white/10 dark:text-violet-200">Nuevo ✨</span>
+            <h3 className="mt-1 font-display text-xl font-bold text-[color:var(--t-slate-700)] sm:text-2xl">Clases con Cinnabot 🎓</h3>
+            <p className="mt-1 text-sm font-semibold text-[color:var(--t-slate-400)]">Elige materia y tema: Cinnabot te explica hablando, con imágenes, videos y animaciones. Interrúmpela cuando quieras y pídele que te haga preguntas.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setClaseOpen(true)}
+            className="shrink-0 cursor-pointer rounded-full bg-gradient-to-r from-sky-500 via-violet-500 to-pink-500 px-6 py-3 text-sm font-extrabold text-white shadow-lg transition hover:brightness-110"
+          >
+            Empezar una clase →
+          </button>
+        </div>
+      </section>
+      <AnimatePresence>
+        {claseOpen && (
+          <React.Suspense fallback={null}>
+            <ClaseCinnabot onClose={() => setClaseOpen(false)} />
+          </React.Suspense>
+        )}
+      </AnimatePresence>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-7 liquid-glass p-6 sm:p-8 flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-[color:var(--o-slate-200)]/60 pb-4">

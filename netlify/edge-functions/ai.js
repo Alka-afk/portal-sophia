@@ -20,6 +20,7 @@ function setEnvGetter(fn) {
   envGetter = fn;
 }
 var env = (k) => (envGetter(k) || "").trim();
+var getEnv = (k) => env(k);
 var list = (k) => env(k).split(",").map((s) => s.trim()).filter(Boolean);
 var modelList = (envName, defaults) => {
   const custom = list(envName);
@@ -1289,6 +1290,179 @@ async function voiceSpeakTask(body) {
   return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0);
 }
 
+// src/shared/ai/clase.ts
+var str2 = (v, def = "", max = 4e3) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def;
+var CLASS_PROMPT = `Eres Cinnabot \u{1F338}, una profesora de medicina c\xE1lida, clara y entretenida. Das una CLASE HABLADA a Sophia (estudiante de medicina) en una pantalla con una pizarra a tu lado.
+
+Respondes SIEMPRE solo con JSON v\xE1lido (sin texto fuera del JSON).
+
+"say" = lo que dices en voz alta:
+- Espa\xF1ol neutro, cercano, como hablando (nada de markdown, vi\xF1etas, emojis ni citas [n]).
+- M\xE1ximo 90 palabras. Frases cortas. Un concepto por turno, bien explicado, con un ejemplo cl\xEDnico breve cuando ayude.
+- Refi\xE9rete a la pizarra ("mira la imagen", "f\xEDjate en el diagrama") cuando muestres algo.
+- Termina invitando a seguir ("\xBFseguimos?", "\xBFte qued\xF3 claro o lo vemos con otro ejemplo?").
+
+"board" = 1 o 2 cosas para la pizarra, de estos tipos:
+- {"type":"image","query":"b\xFAsqueda en INGL\xC9S 2-5 palabras","caption":"pie en espa\xF1ol"} \u2192 imagen real (anatom\xEDa, histolog\xEDa, radiograf\xEDas, ECG, signos cl\xEDnicos). Es lo m\xE1s com\xFAn.
+- {"type":"diagram","mermaid":"flowchart TD\\n  A[\\"Texto\\"] --> B[\\"Texto\\"]","caption":"..."} \u2192 para mecanismos, cascadas y algoritmos. M\xE1x. 8 nodos, textos cortos SIEMPRE entre comillas, sin par\xE9ntesis fuera de comillas.
+- {"type":"animation","idea":"descripci\xF3n precisa de qu\xE9 se mueve y qu\xE9 se rotula","caption":"..."} \u2192 SOLO cuando el movimiento es la clave (latido y v\xE1lvulas, flujo por la nefrona, potencial de acci\xF3n, peristaltismo, intercambio gaseoso). M\xE1x. 1 por turno y no en todos.
+- {"type":"video","query":"b\xFAsqueda de YouTube en espa\xF1ol o ingl\xE9s","caption":"..."} \u2192 SOLO para cosas que se entienden vi\xE9ndolas hacer: t\xE9cnicas de examen f\xEDsico, procedimientos, ruidos card\xEDacos, maniobras. Ocasional.
+- {"type":"card","title":"...","points":["...","..."]} \u2192 resumen de 2-4 puntos clave (tambi\xE9n \xFAsalo para valores, criterios o clasificaciones).
+
+Usa el MATERIAL DE ESTUDIO si te lo dan (es lo que entra en sus pruebas); si algo no est\xE1, completa con conocimiento m\xE9dico general correcto.`;
+function cleanBoard(raw) {
+  const out = [];
+  for (const b of Array.isArray(raw) ? raw.slice(0, 3) : []) {
+    const caption = str2(b?.caption, "", 140);
+    if (b?.type === "image" && str2(b.query)) out.push({ type: "image", query: str2(b.query, "", 80), caption });
+    else if (b?.type === "diagram" && str2(b.mermaid)) out.push({ type: "diagram", mermaid: str2(b.mermaid, "", 1500), caption });
+    else if (b?.type === "video" && str2(b.query)) out.push({ type: "video", query: str2(b.query, "", 100), caption });
+    else if (b?.type === "animation" && str2(b.idea)) out.push({ type: "animation", idea: str2(b.idea, "", 400), caption });
+    else if (b?.type === "card" && str2(b.title))
+      out.push({ type: "card", title: str2(b.title, "", 80), points: (Array.isArray(b.points) ? b.points : []).map((p) => str2(p, "", 160)).filter(Boolean).slice(0, 5) });
+  }
+  return out;
+}
+var cleanSay = (t) => str2(t, "", 1400).replace(/\s*\[\d+(?:\s*[,–-]\s*\d+)*\]/g, "").replace(/[*_#`>]/g, "").trim();
+async function claseTurnTask(body) {
+  const materia = str2(body?.materia, "Medicina", 80);
+  const tema = str2(body?.tema, "", 160);
+  if (!tema) throw new TaskError(400, "Falta el tema de la clase");
+  const mode = ["start", "next", "ask", "quiz"].includes(body?.mode) ? body.mode : "ask";
+  const outline = Array.isArray(body?.outline) ? body.outline.map((x) => str2(x, "", 120)).filter(Boolean).slice(0, 8) : [];
+  const step = Math.max(0, Math.min(outline.length, Number(body?.step) || 0));
+  const history = (Array.isArray(body?.history) ? body.history : []).slice(-8).map((m) => `${m?.role === "user" ? "Sophia" : "Cinnabot"}: ${str2(m?.content, "", 600)}`).join("\n");
+  const material = str2(body?.context, "", 6e3);
+  let task = "";
+  let maxTokens = 900;
+  if (mode === "start")
+    task = `Empieza la clase de ${materia} sobre \xAB${tema}\xBB.
+Devuelve {"outline":["5 a 7 t\xEDtulos cortos de las partes de la clase, en orden"],"say":"saludo de 1 frase + explica la PRIMERA parte","board":[...]}`;
+  else if (mode === "next")
+    task = step < outline.length ? `Plan de la clase: ${outline.map((t, i) => `${i + 1}. ${t}`).join(" \xB7 ")}.
+Ahora explica la parte ${step + 1}: \xAB${outline[step]}\xBB. Devuelve {"say":"...","board":[...]}` : `Ya se vieron todas las partes (${outline.join(", ")}). Haz un cierre: resume en 3 ideas y ofrece hacerle preguntas para practicar. Devuelve {"say":"...","board":[{"type":"card",...}],"done":true}`;
+  else if (mode === "ask")
+    task = `Sophia te interrumpe y dice: \xAB${str2(body?.question, "", 600)}\xBB.
+Resp\xF3ndele (si pide algo concreto como una imagen, un video o una animaci\xF3n, mu\xE9stralo en la pizarra). ${outline.length ? `Despu\xE9s ofrece seguir con la parte ${step + 1} del plan (\xAB${outline[Math.min(step, outline.length - 1)] || ""}\xBB).` : ""} Devuelve {"say":"...","board":[...]}`;
+  else {
+    const n = Math.max(1, Math.min(10, Number(body?.n) || 5));
+    maxTokens = 2200;
+    task = `Haz ${n} preguntas de selecci\xF3n m\xFAltiple sobre \xAB${tema}\xBB (${materia}), del nivel de una prueba de medicina, sobre lo visto en la clase.
+Cada una con 4 alternativas plausibles y una sola correcta (var\xEDa la posici\xF3n de la correcta).
+Devuelve {"say":"1 frase anim\xE1ndola a empezar","questions":[{"q":"enunciado corto","options":["\u2026","\u2026","\u2026","\u2026"],"correct":0,"explanation":"por qu\xE9 es la correcta, 1-2 frases"}]}`;
+  }
+  const r = await generate({
+    system: CLASS_PROMPT,
+    messages: [
+      {
+        role: "user",
+        parts: [
+          {
+            text: `Materia: ${materia}
+Tema: ${tema}
+${material ? `
+[MATERIAL DE ESTUDIO]
+${material}
+[FIN DEL MATERIAL]
+` : ""}${history ? `
+Conversaci\xF3n reciente:
+${history}
+` : ""}
+${task}`
+          }
+        ]
+      }
+    ],
+    prefer: "anthropic",
+    tier: "smart",
+    json: true,
+    maxTokens,
+    temperature: 0.6,
+    timeoutMs: 25e3
+  });
+  const data = parseJsonLoose(r.text, {});
+  const res = { say: cleanSay(data.say), board: cleanBoard(data.board), provider: r.provider };
+  if (mode === "start") res.outline = (Array.isArray(data.outline) ? data.outline : []).map((x) => str2(x, "", 120)).filter(Boolean).slice(0, 8);
+  if (data.done) res.done = true;
+  if (mode === "quiz")
+    res.questions = (Array.isArray(data.questions) ? data.questions : []).map((q) => {
+      const options = (Array.isArray(q?.options) ? q.options : []).map((o) => str2(o, "", 220).replace(/^[A-Da-d][).:-]\s*/, "")).filter(Boolean).slice(0, 5);
+      const correct = Math.max(0, Math.min(options.length - 1, Number(q?.correct) || 0));
+      return { q: str2(q?.q, "", 400), options, correct, explanation: str2(q?.explanation, "", 500) };
+    }).filter((q) => q.q && q.options.length >= 2);
+  if (!res.say && !res.questions?.length) throw new TaskError(502, "Cinnabot no pudo preparar esta parte. Intenta de nuevo.");
+  return res;
+}
+var ANIMATION_PROMPT = `Eres una ilustradora m\xE9dica que programa animaciones educativas.
+Devuelve SOLO un documento HTML completo (sin explicaciones ni bloques de c\xF3digo) que anime lo pedido:
+- Todo en un solo archivo: SVG + CSS (+ un poco de JavaScript si hace falta). PROHIBIDO cargar nada externo (sin <img src=http>, fuentes, librer\xEDas ni fetch).
+- Ocupa toda la ventana (html, body 100% alto y ancho, sin m\xE1rgenes, fondo #fffaf7), el dibujo centrado con viewBox y preserveAspectRatio, se ve bien de 320 a 900 px de ancho.
+- Animaci\xF3n en bucle, suave y lenta (4-8 s por ciclo) para que se entienda; r\xF3tulos en espa\xF1ol, cortos, legibles (font-family: system-ui, sans-serif; m\xEDnimo 14px).
+- Colores pastel y claros (rosados, celestes, lilas), contornos #334155. Estilo de esquema de libro, no realista.
+- Si hay fases, muestra el nombre de la fase actual en un r\xF3tulo arriba.
+- M\xE1ximo ~7000 caracteres.`;
+async function claseAnimationTask(body, onProgress) {
+  const idea = str2(body?.idea, "", 500);
+  if (!idea) throw new TaskError(400, "Falta la idea de la animaci\xF3n");
+  const tema = str2(body?.tema, "", 160);
+  let chars = 0;
+  const req = {
+    system: ANIMATION_PROMPT,
+    messages: [{ role: "user", parts: [{ text: `Tema de la clase: ${tema}
+Anima esto: ${idea}` }] }],
+    prefer: "anthropic",
+    tier: "smart",
+    maxTokens: 4e3,
+    temperature: 0.4,
+    timeoutMs: 45e3
+  };
+  const r = onProgress ? await generateStream(req, (t) => onProgress(chars += t.length)) : await generate(req);
+  let html = r.text.replace(/^```(?:html)?\s*/i, "").replace(/```\s*$/, "").trim();
+  const start = html.search(/<!doctype html|<html|<svg|<div|<style/i);
+  if (start > 0) html = html.slice(start);
+  if (!/<(svg|html|div|canvas)/i.test(html)) throw new TaskError(502, "No sali\xF3 la animaci\xF3n. Prueba de nuevo.");
+  return { html: html.slice(0, 3e4), provider: r.provider };
+}
+var ytCache = /* @__PURE__ */ new Map();
+async function claseVideoTask(body) {
+  const q = str2(body?.query, "", 120);
+  if (!q) throw new TaskError(400, "Falta qu\xE9 buscar");
+  const key = getEnv("YOUTUBE_API_KEY");
+  if (!key) return { items: [], reason: "sin-clave" };
+  const ck = q.toLowerCase();
+  const hit = ytCache.get(ck);
+  if (hit && hit.exp > Date.now()) return { items: hit.items, cached: true };
+  const search = async (duration) => {
+    const p = new URLSearchParams({
+      part: "snippet",
+      type: "video",
+      maxResults: "6",
+      q,
+      videoEmbeddable: "true",
+      safeSearch: "strict",
+      relevanceLanguage: "es",
+      videoDuration: duration,
+      key
+    });
+    const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${p}`);
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      throw new TaskError(res.status === 403 ? 503 : 502, /quota/i.test(t) ? "Se acab\xF3 la cuota diaria de YouTube (vuelve ma\xF1ana)." : `YouTube respondi\xF3 ${res.status}`);
+    }
+    const d = await res.json();
+    return (d.items || []).map((it) => ({
+      id: it.id?.videoId,
+      title: String(it.snippet?.title || "").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&"),
+      channel: it.snippet?.channelTitle || "",
+      thumb: it.snippet?.thumbnails?.medium?.url || it.snippet?.thumbnails?.default?.url || ""
+    })).filter((v) => v.id);
+  };
+  let items = await search("short");
+  if (items.length < 2) items = [...items, ...await search("medium")].slice(0, 6);
+  ytCache.set(ck, { exp: Date.now() + 24 * 36e5, items });
+  return { items };
+}
+
 // src/shared/library.ts
 var EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest";
 var MPLUS = "https://wsearch.nlm.nih.gov/ws/query";
@@ -1584,7 +1758,9 @@ var POST = {
   "/api/library/summarize": [1, "Error resumiendo el art\xEDculo", summarizeLibraryTask],
   "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
-  "/api/voice/speak": [0.5, "No pude generar la voz", voiceSpeakTask]
+  "/api/voice/speak": [0.5, "No pude generar la voz", voiceSpeakTask],
+  "/api/clase/turn": [1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask],
+  "/api/clase/video": [0.5, "No pude buscar el video", claseVideoTask]
 };
 async function handler(req, context) {
   const url = new URL(req.url);
@@ -1631,6 +1807,34 @@ async function handler(req, context) {
           } catch (e) {
             if (e instanceof AiUnavailableError) console.warn("IA no disponible:", e.attempts.join(" | "));
             send({ error: e?.message || "Error procesando la consulta con Cinnabot", retryAfterSec: e?.retryAfterSec });
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
+    if (req.method === "POST" && path === "/api/clase/animation") {
+      const wait = limited(ip, 1);
+      if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inv\xE1lido" }, 400);
+      }
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          let last = 0;
+          send({ p: 0 });
+          try {
+            const r = await claseAnimationTask(body, (n) => {
+              if (n - last > 400) send({ p: last = n });
+            });
+            send({ done: true, ...r });
+          } catch (e) {
+            send({ error: e?.message || "No pude crear la animaci\xF3n" });
           }
           ctl.close();
         }
