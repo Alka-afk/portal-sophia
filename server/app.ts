@@ -1,5 +1,5 @@
 import express, { type Request, type Response, type NextFunction } from "express";
-import { aiStatus, AiUnavailableError } from "../src/shared/ai/ai";
+import { aiStatus, AiUnavailableError, diagnoseAi } from "../src/shared/ai/ai";
 import {
   TaskError,
   chatTask,
@@ -86,6 +86,7 @@ export function createApp() {
 
   app.get("/api/health", (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
   app.get("/api/ai/status", (_req, res) => res.json(aiStatus()));
+  app.get("/api/ai/diag", rateLimit(4), async (req, res) => res.json(await diagnoseAi({ tts: req.query.tts === "1" })));
 
   post(app, "/api/gemini/chat", 1, "Error procesando la consulta con Cinnabot", chatTask);
   post(app, "/api/gemini/flashcards", 1, "Error generando flashcards", flashcardsTask);

@@ -549,3 +549,36 @@ export async function synthesizeSpeech(text: string, voice = "Leda", style = "")
     }
   throw new AiUnavailableError("La voz natural no está disponible ahora.", attempts, 30);
 }
+
+
+/* ============================================================================
+ * DIAGNÓSTICO: prueba cada modelo con un pedido mínimo (texto o una imagen de 8×8) y dice qué responde.
+ * ========================================================================== */
+const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC";
+export async function diagnoseAi(opts: { tts?: boolean } = {}) {
+  const cfg = config();
+  const out: { provider: string; model: string; kind: string; status: string; ms: number }[] = [];
+  const textReq: AiRequest = { messages: [{ role: "user", parts: [{ text: "Responde solo: ok" }] }], maxTokens: 20, temperature: 0 };
+  const imgReq: AiRequest = { messages: [{ role: "user", parts: [{ text: "¿De qué color es la imagen? Una palabra." }, { inline: { mime: "image/png", data: TINY_PNG } }] }], maxTokens: 20, temperature: 0 };
+  const run = async (provider: string, model: string, kind: string, fn: () => Promise<unknown>) => {
+    const t0 = Date.now();
+    try {
+      await fn();
+      out.push({ provider, model, kind, status: "ok", ms: Date.now() - t0 });
+    } catch (e: any) {
+      const st = e instanceof AiHttpError ? `${e.status}: ${e.body.replace(/\s+/g, " ").slice(0, 160)}` : e?.name === "AbortError" ? "tardó demasiado" : String(e?.message || e).slice(0, 160);
+      out.push({ provider, model, kind, status: st, ms: Date.now() - t0 });
+    }
+  };
+  const g = getSlots("groq")[0];
+  if (g) {
+    await run("groq", cfg.models.groq.smart[0], "texto", () => callOpenAICompat(cfg.urls.groq, g.key, cfg.models.groq.smart[0], textReq, undefined));
+    for (const m of cfg.models.groq.vision) await run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, undefined));
+  }
+  const ge = getSlots("gemini")[0];
+  if (ge) {
+    for (const m of [...cfg.models.gemini.smart, ...cfg.models.gemini.fast]) await run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, undefined));
+    if (opts.tts) await run("gemini", "tts", "voz", () => synthesizeSpeech("Hola."));
+  }
+  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length } };
+}
