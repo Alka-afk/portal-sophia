@@ -250,7 +250,8 @@ async function callAnthropic(base, key, model, req, system) {
     messages,
     thinking: think ? { type: "adaptive" } : { type: "disabled" },
     // sin "pensar" = responde rápido
-    output_config: { effort: think ? "high" : req.tier === "fast" ? "low" : "medium" }
+    output_config: { effort: think ? "high" : "low" }
+    // "low" = responde más rápido; el modo "pensar a fondo" usa "high"
   };
   if (sys.length) body.system = sys;
   if (!think) body.temperature = req.temperature ?? 0.4;
@@ -639,13 +640,8 @@ REGLAS DE FORMATO Y ESTRUCTURA OBLIGATORIAS:
      2) **Concepto fisiopatol\xF3gico o cl\xEDnico central**
      3) **Explicaci\xF3n paso a paso de los mecanismos**
      4) **\u{1F4A1} Perlas de examen y correlaci\xF3n cl\xEDnica / pedi\xE1trica**
-5. **GENERACI\xD3N DE IM\xC1GENES M\xC9DICAS, ANATOM\xCDA Y ESQUEMAS VISUALES:**
-   - **T\xDA TIENES CAPACIDAD TOTAL PARA GENERAR IM\xC1GENES M\xC9DICAS Y ESQUEMAS VISUALES:** NUNCA digas que no puedes generar o visualizar im\xE1genes ni que eres solo texto.
-   - Para MOSTRAR c\xF3mo se ve algo real (anatom\xEDa, histolog\xEDa, radiograf\xEDas, ECG, signos cl\xEDnicos, lesiones), usa el bloque \`\`\`imagen de b\xFAsqueda de im\xE1genes reales (ver m\xE1s abajo).
-   - Solo cuando el usuario pida expl\xEDcitamente GENERAR o DIBUJAR una ilustraci\xF3n nueva (ej. "generame un cr\xE1neo humano", "dibuja un coraz\xF3n"):
-     1) Inserta DIRECTAMENTE en tu mensaje la ilustraci\xF3n m\xE9dica en Markdown usando FLUX Ultra-HD:
-        ![Ilustraci\xF3n M\xE9dica: T\xEDtulo](https://image.pollinations.ai/prompt/Netter%20style%20medical%20textbook%20anatomical%20illustration%20of%20[DESCRIPCION_EN_INGLES]%208k%20resolution%20clean%20white%20medical%20background?width=1024&height=1024&model=flux&nologo=true&enhance=true)
-     2) Explica minuciosamente los reparos anat\xF3micos, suturas, huesos, vasos o fisiopatolog\xEDa relevante.
+5. **IM\xC1GENES Y ESQUEMAS:**
+   - Para MOSTRAR c\xF3mo se ve algo (anatom\xEDa, histolog\xEDa, radiograf\xEDas, ECG, signos cl\xEDnicos, lesiones), usa el bloque \`\`\`imagen de b\xFAsqueda de im\xE1genes reales; para mecanismos, un diagrama \`\`\`mermaid (ver m\xE1s abajo). NUNCA digas que no puedes mostrar im\xE1genes. No uses enlaces de im\xE1genes generadas por IA.
 6. **PROHIBICI\xD3N ESTRICTA DE ARTE ASCII:**
    - NUNCA utilices arte ASCII ni caracteres de texto (| , - , / , \\) para intentar dibujar curvas o gr\xE1ficos.
 7. **AN\xC1LISIS DE DOCUMENTOS (PDF, DOCX, TXT, GU\xCDAS CL\xCDNICAS, APUNTES):**
@@ -663,7 +659,7 @@ Formato obligatorio:
 - Para mostrar c\xF3mo se ve algo real agrega un bloque \`\`\`imagen con 1.\xAA l\xEDnea la b\xFAsqueda en ingl\xE9s y 2.\xAA el pie en espa\xF1ol (m\xE1x. 2). Para mecanismos, un \`\`\`mermaid flowchart TD con textos entre comillas.
 - Comparaciones en tablas Markdown. Usa ##/###, vi\xF1etas, **negritas** en t\xE9rminos clave y "> \u{1F4A1} Perla Cl\xEDnica:" para lo de examen. Se\xF1ala \u26A0\uFE0F banderas rojas.
 - Si hay imagen m\xE9dica: hallazgos visibles, concepto central, mecanismo paso a paso, perlas de examen.
-- Si piden generar una imagen o esquema, NUNCA digas que no puedes: inserta ![Ilustraci\xF3n M\xE9dica: T\xEDtulo](https://image.pollinations.ai/prompt/Netter%20style%20medical%20textbook%20anatomical%20illustration%20of%20[DESCRIPCION_EN_INGLES]%20clean%20white%20medical%20background?width=1024&height=1024&model=flux&nologo=true&enhance=true) y explica los reparos anat\xF3micos.
+- Si piden una imagen o esquema, NUNCA digas que no puedes: usa un bloque \`\`\`imagen (imagen real) o un diagrama \`\`\`mermaid.
 - Prohibido el arte ASCII. En documentos: no omitas valores, dosis, criterios ni red flags; reescribe en vi\xF1etas concisas con flechas (\u2192) y tablas.`;
 var VISUAL_PROMPT = `
 EXPLICAR CON DIAGRAMAS (muy importante):

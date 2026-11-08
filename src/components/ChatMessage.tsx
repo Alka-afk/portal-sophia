@@ -88,7 +88,10 @@ export function preprocessChatMarkdown(t14) {
           .trim();
         return `
 
-![Gr\xE1fico Fisiol\xF3gico: Curva de Presi\xF3n y Ciclo Card\xEDaco](https://image.pollinations.ai/prompt/${encodeURIComponent(`Medical textbook scientific curve diagram of ${i || "cardiac cycle Wiggers pressure volume"} clean white background labeled axes physiological graph high resolution`)}?width=800&height=450&nologo=true)
+\`\`\`imagen
+Wiggers diagram cardiac cycle
+Ciclo card\xEDaco (diagrama de Wiggers)
+\`\`\`
 
 `;
       })),
@@ -183,7 +186,7 @@ export const ChatMessage = React.memo(
               </div>
             </div>
           ) : null}
-          {msg.generatedImageUrl && (
+          {false && msg.generatedImageUrl && (
             <div className="mb-4 rounded-2xl overflow-hidden border-2 border-[color:var(--o-xbae6fd)] shadow-md max-w-md bg-[color:var(--b-white)]">
               <div className="bg-gradient-to-r from-[var(--b-xe0f2fe)] to-[var(--b-xfdf2f8)] px-3.5 py-2 border-b border-[color:var(--o-xbae6fd)] flex items-center justify-between">
                 <span className="text-[11px] font-black text-[color:var(--t-x0369a1)] flex items-center gap-1.5">
@@ -352,41 +355,7 @@ export const ChatMessage = React.memo(
                     ) &&
                     /(\|\s*-|---\/|\/--|\|\s*\/|\/\s*\\)/.test(w)
                   ) {
-                    const k = w
-                        .slice(0, 120)
-                        .replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ ]/g, " ")
-                        .trim(),
-                      N = `https://image.pollinations.ai/prompt/${encodeURIComponent(`Medical textbook scientific curve diagram of ${k || "cardiac pressure volume cycle"} clean white background labeled axes physiological graph high resolution`)}?width=800&height=450&nologo=true`;
-                    return (
-                      <div className="my-4 rounded-2xl overflow-hidden border-2 border-[color:var(--o-xbae6fd)] shadow-md bg-[color:var(--b-white)] max-w-xl mx-auto">
-                        <div className="bg-gradient-to-r from-[var(--b-xe0f2fe)] to-[var(--b-xfdf2f8)] px-3.5 py-2 border-b border-[color:var(--o-xbae6fd)] flex items-center justify-between">
-                          <span className="text-[11px] font-black text-[color:var(--t-x0369a1)] flex items-center gap-1.5">
-                            <span>📊</span>
-                            <span>Gráfico Fisiológico Ilustrado</span>
-                          </span>
-                          <span className="text-[9px] font-extrabold bg-[color:var(--b-x0369a1)] text-white px-2 py-0.5 rounded-full">HD</span>
-                        </div>
-                        <div className="relative group bg-[color:var(--b-slate-50)] p-1">
-                          <img
-                            src={N}
-                            alt="Gráfico Fisiológico"
-                            className="w-full max-h-80 object-contain rounded-xl mx-auto cursor-pointer group-hover:scale-102 transition-transform"
-                            onClick={() => window.open(N, "_blank")}
-                            loading="lazy"
-                          />
-                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded-xl">
-                            <button
-                              type="button"
-                              onClick={() => window.open(N, "_blank")}
-                              className="px-3.5 py-2 rounded-xl bg-[color:var(--b-white)] text-[color:var(--t-x0369a1)] text-xs font-black flex items-center gap-1.5 shadow-md hover:bg-[color:var(--b-xe0f2fe)] cursor-pointer"
-                            >
-                              <span className="material-symbols-outlined text-base">open_in_new</span>
-                              <span>Abrir Gráfico en HD</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
+                    return <ImageSearchCard query="Wiggers diagram cardiac cycle" caption="Ciclo cardíaco (diagrama de Wiggers)" />;
                   }
                   return inline ? (
                     <code className="px-1.5 py-0.5 rounded-md bg-[color:var(--b-xe0f2fe)] text-[color:var(--t-x0369a1)] font-mono text-xs font-bold border border-[color:var(--o-xbae6fd)]/60">

@@ -341,7 +341,7 @@ async function callAnthropic(base: string, key: string, model: string, req: AiRe
     max_tokens: (req.maxTokens ?? 2048) + (think ? 4096 : 0),
     messages,
     thinking: think ? { type: "adaptive" } : { type: "disabled" }, // sin "pensar" = responde rápido
-    output_config: { effort: think ? "high" : req.tier === "fast" ? "low" : "medium" },
+    output_config: { effort: think ? "high" : "low" }, // "low" = responde más rápido; el modo "pensar a fondo" usa "high"
   };
   if (sys.length) body.system = sys;
   if (!think) body.temperature = req.temperature ?? 0.4;
