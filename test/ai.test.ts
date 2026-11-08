@@ -9,6 +9,8 @@ let groq429Model: string | null = null;
 let lastGroqBody: any = null;
 let geminiMode: "ok" | "429" = "ok";
 let anthMode: "ok" | "credit" = "ok";
+let gttsMode: "ok" | "403" = "ok";
+let lastGtts: any = null;
 let lastAnth: { body: any; headers: any } | null = null;
 
 const mock = http.createServer((req, res) => {
@@ -42,8 +44,17 @@ const mock = http.createServer((req, res) => {
       }
       return reply(200, { choices: [{ message: { content: txt } }] });
     }
+    if (url.startsWith("/gtts/v1/text:synthesize")) {
+      calls.push("google-tts");
+      lastGtts = json;
+      if (gttsMode === "403") return reply(403, { error: { message: "This API method requires billing to be enabled" } });
+      // WAV de 44 bytes de cabecera + 4 bytes de audio "ABCD"
+      const head = Buffer.alloc(44); head.write("RIFF", 0); head.write("WAVE", 8); head.write("fmt ", 12); head.write("data", 36); head.writeUInt32LE(4, 40);
+      return reply(200, { audioContent: Buffer.concat([head, Buffer.from("ABCD")]).toString("base64") });
+    }
     if (url.includes("/v1beta/models/")) {
       calls.push("gemini:" + url.split("/models/")[1].split(":")[0]);
+      if (json?.generationConfig?.responseModalities?.includes("AUDIO")) return reply(200, { candidates: [{ content: { parts: [{ inlineData: { mimeType: "audio/L16;rate=24000", data: Buffer.from("GEMI").toString("base64") } }] } }] });
       if (geminiMode === "429") return reply(429, { error: { message: "You exceeded your current quota, per day" } });
       return reply(200, { candidates: [{ content: { parts: [{ text: "respuesta de gemini" }] } }] });
     }
@@ -264,6 +275,26 @@ assert.equal(last, 429); ok("límite por IP corta el abuso antes de gastar tu cu
   assert.equal(who("¿qué entra en la prueba?", { reference: true }), "anthropic");
   ok("reparto: preguntas simples → Groq (gratis); explicar, comparar, mostrar, adjuntos, app completa o pensar a fondo → Haiku");
   delete process.env.ANTHROPIC_API_KEY; _resetAiState();
+}
+
+/* Voz: primero Google Cloud (Chirp 3 HD), y si falla, Gemini */
+{
+  const { synthesizeSpeech, aiStatus: st } = await import("../src/shared/ai/ai.ts");
+  process.env.GOOGLE_TTS_BASE_URL = `http://localhost:${port}/gtts`;
+  process.env.GOOGLE_TTS_API_KEY = "gtts-test";
+  _resetAiState(); calls.length = 0; gttsMode = "ok";
+  let v = await synthesizeSpeech("Hola Sophia", "Kore");
+  assert.equal(v.model, "chirp3-hd"); assert.equal(Buffer.from(v.audio, "base64").toString(), "ABCD"); assert.equal(v.mime, "audio/L16;rate=24000");
+  assert.equal(lastGtts.voice.name, "es-US-Chirp3-HD-Kore"); assert.equal(lastGtts.input.text, "Hola Sophia");
+  ok("voz con Google Cloud (Chirp 3 HD, misma voz elegida) y sin la cabecera WAV");
+  _resetAiState(); calls.length = 0; gttsMode = "403";
+  v = await synthesizeSpeech("Hola", "Leda");
+  assert.notEqual(v.model, "chirp3-hd"); assert.equal(Buffer.from(v.audio, "base64").toString(), "GEMI");
+  v = await synthesizeSpeech("Hola otra vez", "Leda");
+  assert.equal(calls.filter((c) => c === "google-tts").length, 1, "tras un 403 no insiste con Google");
+  assert.ok((st() as any).voz.google.cooling);
+  ok("si Google no deja (sin facturación o sin permiso), sigue la voz de Gemini y no insiste");
+  delete process.env.GOOGLE_TTS_API_KEY; _resetAiState();
 }
 
 console.log(`\n✔ ${n} pruebas OK`);

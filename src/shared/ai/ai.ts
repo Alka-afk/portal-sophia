@@ -180,6 +180,11 @@ export function aiStatus() {
         usage: usage.get(p) || { ok: 0, fail: 0 },
       };
     }),
+    // voz: Google Cloud (Chirp 3 HD, 1 M de caracteres gratis al mes) primero; si no, Gemini
+    voz: {
+      google: { configured: !!env("GOOGLE_TTS_API_KEY"), cooling: isCooling("google-tts") ? cooldown.get("google-tts")!.reason : null, usage: usage.get("google-tts") || { ok: 0, fail: 0 } },
+      gemini: { keys: getSlots("gemini").length },
+    },
   };
 }
 /** Solo para pruebas. */
@@ -816,8 +821,50 @@ export async function transcribeAudio(bytes: Uint8Array, mime = "audio/wav", opt
  * Si no hay clave de Gemini o se acabó la cuota, el navegador usa su voz de sistema.
  * ========================================================================== */
 export const TTS_VOICES = ["Leda", "Aoede", "Achernar", "Sulafat", "Despina", "Callirrhoe", "Kore", "Vindemiatrix"];
+/**
+ * Voz de Google Cloud Text-to-Speech (Chirp 3 HD): las mismas voces que Gemini (Leda, Aoede, Kore…),
+ * con 1 millón de caracteres gratis al mes. Necesita GOOGLE_TTS_API_KEY (proyecto con facturación activada).
+ */
+async function googleCloudTts(text: string, voice: string, key: string) {
+  const res = await timedFetch(
+    `${env("GOOGLE_TTS_BASE_URL") || "https://texttospeech.googleapis.com"}/v1/text:synthesize?key=${encodeURIComponent(key)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        input: { text: text.slice(0, 4500) },
+        voice: { languageCode: "es-US", name: `es-US-Chirp3-HD-${voice}` },
+        audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24000 },
+      }),
+    },
+    20000,
+  );
+  if (!res.ok) throw new AiHttpError(res.status, await res.text().catch(() => ""));
+  const data: any = await res.json();
+  if (!data?.audioContent) throw new AiHttpError(502, "sin audio");
+  // viene como WAV: se quita la cabecera para entregar PCM igual que Gemini
+  const bin = atob(data.audioContent);
+  const at = bin.slice(0, 200).indexOf("data");
+  const pcm = bin.startsWith("RIFF") && at >= 0 ? bin.slice(at + 8) : bin;
+  return btoa(pcm);
+}
+
 export async function synthesizeSpeech(text: string, voice = "Leda", style = "", startSlot = 0): Promise<{ audio: string; mime: string; model: string; voice: string }> {
   const cfg = config();
+  const gkey = env("GOOGLE_TTS_API_KEY");
+  if (gkey && !isCooling("google-tts")) {
+    const v = TTS_VOICES.includes(voice) ? voice : "Leda";
+    try {
+      const audio = await googleCloudTts(text, v, gkey);
+      bump("google-tts", true);
+      return { audio, mime: "audio/L16;rate=24000", model: "chirp3-hd", voice: v };
+    } catch (e: any) {
+      const st = e instanceof AiHttpError ? e.status : 0;
+      // sin permiso / sin facturación / cuota: se pausa un rato y se usa la voz de Gemini
+      cool("google-tts", st === 403 || st === 401 || st === 429 ? 30 * 60_000 : 60_000, `voz Google ${st || "sin respuesta"}`);
+      console.warn("Voz de Google Cloud no disponible:", st, e instanceof AiHttpError ? e.body.slice(0, 200) : e?.message);
+    }
+  }
   const all = getSlots("gemini").filter((s) => !isCooling(s.id));
   // cada trozo empieza por una clave distinta: así dos trozos se generan a la vez sin pelear por el mismo límite
   const k = all.length ? ((startSlot % all.length) + all.length) % all.length : 0;
