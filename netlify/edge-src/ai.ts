@@ -1,0 +1,120 @@
+/**
+ * La IA del portal corriendo como Netlify **Edge Function**.
+ *
+ * Por qué: las Netlify Functions normales se cortan a los 10 s en el plan gratis (error 502),
+ * y algunas respuestas de la IA tardan más. Una Edge Function puede quedarse esperando a la IA
+ * sin ese límite (solo cuenta el tiempo de CPU, que aquí es mínimo).
+ *
+ * Este archivo se empaqueta en `netlify/edge-functions/ai.js` con `npm run build:edge`
+ * (se hace solo en `npm run build:web`). Usa exactamente el mismo código de IA que el servidor de tu PC.
+ */
+import { aiStatus, AiUnavailableError, setEnvGetter } from "../../src/shared/ai/ai";
+import {
+  TaskError,
+  chatTask,
+  comprehensiveTestTask,
+  enhanceNoteTask,
+  flashcardsTask,
+  fullNoteTask,
+  generateImageTask,
+  pubmedTask,
+  quizTask,
+  transcribeTask,
+} from "../../src/shared/ai/tasks";
+import { libraryTask, summarizeLibraryTask } from "../../src/shared/library";
+
+declare const Netlify: { env: { get(k: string): string | undefined } };
+setEnvGetter((k) => {
+  try {
+    return Netlify.env.get(k) || "";
+  } catch {
+    return "";
+  }
+});
+
+const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra } });
+
+/* límite por IP (protege la cuota gratis si alguien abusa del enlace) */
+const hits = new Map<string, { n: number; reset: number }>();
+function limited(ip: string, weight: number): number {
+  const max = Number(Netlify.env.get("AI_RATE_LIMIT")) >= 5 ? Number(Netlify.env.get("AI_RATE_LIMIT")) : 80;
+  const now = Date.now();
+  let h = hits.get(ip);
+  if (!h || h.reset < now) h = { n: 0, reset: now + 600_000 };
+  h.n += weight;
+  hits.set(ip, h);
+  return h.n > max ? Math.ceil((h.reset - now) / 1000) : 0;
+}
+
+function fail(err: any, msg: string) {
+  if (err instanceof TaskError) return json({ error: err.message }, err.status);
+  if (err instanceof AiUnavailableError) {
+    console.warn("IA no disponible:", err.attempts.join(" | "));
+    return json(
+      { error: msg, details: err.message, retryAfterSec: err.retryAfterSec, tried: err.attempts },
+      503,
+      err.retryAfterSec ? { "retry-after": String(err.retryAfterSec) } : {},
+    );
+  }
+  console.error(msg, err);
+  return json({ error: msg, details: err?.message || String(err) }, 500);
+}
+
+const POST: Record<string, [number, string, (b: any) => Promise<unknown>]> = {
+  "/api/gemini/chat": [1, "Error procesando la consulta con Cinnabot", chatTask],
+  "/api/gemini/flashcards": [1, "Error generando flashcards", flashcardsTask],
+  "/api/gemini/quiz": [1, "Error generando quiz", quizTask],
+  "/api/gemini/comprehensive-test": [3, "Error generando examen", comprehensiveTestTask],
+  "/api/gemini/transcribe-note-images": [2, "Error transcribiendo las imágenes del apunte", transcribeTask],
+  "/api/gemini/generate-image": [1, "Error generando imagen médica", generateImageTask],
+  "/api/gemini/generate-full-note": [1, "Error generando apunte completo", fullNoteTask],
+  "/api/gemini/enhance-note": [1, "Error mejorando apunte", enhanceNoteTask],
+  "/api/library/summarize": [1, "Error resumiendo el artículo", summarizeLibraryTask],
+};
+
+export default async function handler(req: Request, context: any) {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/\/+$/, "");
+  const ip = context?.ip || "x";
+  try {
+    if (req.method === "GET") {
+      if (path === "/api/health") return json({ ok: true, time: new Date().toISOString(), runtime: "edge" });
+      if (path === "/api/ai/status") return json({ ...aiStatus(), runtime: "edge" });
+      const q = Object.fromEntries(url.searchParams);
+      if (path === "/api/medical/pubmed-search" || path === "/api/library/search") {
+        const wait = limited(ip, 1);
+        if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento 🌸", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+        try {
+          return json(path === "/api/library/search" ? await libraryTask(q as any) : await pubmedTask({ term: q.term, query: q.query, limit: q.limit, translate: q.translate }));
+        } catch (e) {
+          return fail(e, path === "/api/library/search" ? "Error consultando la biblioteca médica" : "Error consultando PubMed");
+        }
+      }
+    }
+    if (req.method === "POST" && POST[path]) {
+      // Archivos muy grandes (PDF pesados): los atiende la función normal, que tiene más memoria
+      const len = Number(req.headers.get("content-length") || 0);
+      if (len > 4_000_000) return context.next();
+      const [weight, msg, task] = POST[path];
+      const wait = limited(ip, weight);
+      if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento 🌸", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+      let body: any = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inválido" }, 400);
+      }
+      try {
+        return json(await task(body));
+      } catch (e) {
+        return fail(e, msg);
+      }
+    }
+  } catch (e) {
+    return fail(e, "Error en el servidor de IA");
+  }
+  return context.next(); // cualquier otra ruta /api/* sigue a la función normal
+}
+
+export const config = { path: "/api/*" };

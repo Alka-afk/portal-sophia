@@ -7,8 +7,10 @@
 
 [functions]
   node_bundler = "esbuild"
-  # Las llamadas a la IA pueden tardar: el plan gratis permite hasta 26 s si se configura
-  # (en el panel de Netlify: Functions → Timeout)
+
+# La IA corre como Edge Function (netlify/edge-functions/ai.js, generada desde netlify/edge-src/ai.ts):
+# no tiene el corte de 10 s de las Functions normales (error 502). Las rutas /api/* que no atiende
+# siguen a la Function normal de abajo.
 
 # La IA corre como Netlify Function. El sitio sigue llamando a /api/... igual que en tu PC.
 [[redirects]]

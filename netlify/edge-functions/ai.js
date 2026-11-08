@@ -1,0 +1,1142 @@
+// src/shared/ai/ai.ts
+var AiHttpError = class extends Error {
+  constructor(status, body, retryAfterSec) {
+    super(`HTTP ${status}: ${body.slice(0, 300)}`);
+    this.status = status;
+    this.body = body;
+    this.retryAfterSec = retryAfterSec;
+  }
+};
+var AiUnavailableError = class extends Error {
+  constructor(message, attempts, retryAfterSec) {
+    super(message);
+    this.attempts = attempts;
+    this.retryAfterSec = retryAfterSec;
+  }
+};
+var envGetter = (k) => (typeof process !== "undefined" ? process.env?.[k] : "") || "";
+function setEnvGetter(fn) {
+  envGetter = fn;
+}
+var env = (k) => (envGetter(k) || "").trim();
+var list = (k) => env(k).split(",").map((s) => s.trim()).filter(Boolean);
+var modelList = (envName, defaults) => {
+  const custom = list(envName);
+  return custom.length ? custom : defaults;
+};
+var config = () => ({
+  order: (env("AI_PROVIDER_ORDER") || "groq,gemini,openrouter").split(",").map((s) => s.trim().toLowerCase()).filter((s) => ["groq", "gemini", "openrouter"].includes(s)),
+  timeoutMs: Number(env("AI_TIMEOUT_MS")) || 45e3,
+  groqMaxInputTokens: Number(env("GROQ_MAX_INPUT_TOKENS")) || 5e3,
+  // Listas de candidatos por orden de preferencia: si uno fue retirado (404), se prueba el siguiente.
+  // Con una variable de entorno puedes poner uno o varios separados por coma.
+  models: {
+    groq: {
+      fast: modelList("GROQ_MODEL_FAST", ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]),
+      smart: modelList("GROQ_MODEL_SMART", ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "qwen/qwen3.6-27b"]),
+      vision: modelList("GROQ_MODEL_VISION", ["meta-llama/llama-4-scout-17b-16e-instruct"])
+    },
+    gemini: {
+      fast: modelList("GEMINI_MODEL_FAST", ["gemini-2.5-flash-lite", "gemini-flash-lite-latest"]),
+      smart: modelList("GEMINI_MODEL_SMART", ["gemini-2.5-flash", "gemini-flash-latest"])
+    },
+    openrouter: {
+      fast: modelList("OPENROUTER_MODEL", ["openrouter/free"]),
+      smart: modelList("OPENROUTER_MODEL", ["openrouter/free"])
+    }
+  },
+  urls: {
+    groq: env("GROQ_BASE_URL") || "https://api.groq.com/openai/v1",
+    gemini: env("GEMINI_BASE_URL") || "https://generativelanguage.googleapis.com",
+    openrouter: env("OPENROUTER_BASE_URL") || "https://openrouter.ai/api/v1"
+  }
+});
+function getSlots(provider) {
+  const keys = [];
+  const push = (key, label) => {
+    if (key && !keys.some((k) => k.key === key)) keys.push({ key, label });
+  };
+  if (provider === "groq") {
+    push(env("GROQ_API_KEY"), "Groq principal");
+    list("GROQ_API_KEYS").forEach((k, i) => push(k, `Groq extra ${i + 1}`));
+  } else if (provider === "gemini") {
+    push(env("GEMINI_API_KEY"), "Gemini principal");
+    push(env("GEMINI_API_KEY_SECONDARY"), "Gemini secundaria");
+    push(env("GEMINI_API_KEY_BACKUP"), "Gemini respaldo");
+    list("GEMINI_API_KEYS").forEach((k, i) => push(k, `Gemini extra ${i + 1}`));
+  } else {
+    push(env("OPENROUTER_API_KEY"), "OpenRouter principal");
+    list("OPENROUTER_API_KEYS").forEach((k, i) => push(k, `OpenRouter extra ${i + 1}`));
+  }
+  return keys.map((k, i) => ({ id: `${provider}#${i}`, provider, key: k.key, label: k.label }));
+}
+var cooldown = /* @__PURE__ */ new Map();
+var usage = /* @__PURE__ */ new Map();
+var cache = /* @__PURE__ */ new Map();
+var CACHE_MAX = 300;
+function isCooling(id) {
+  const c = cooldown.get(id);
+  if (!c) return false;
+  if (c.until <= Date.now()) {
+    cooldown.delete(id);
+    return false;
+  }
+  return true;
+}
+var cool = (id, ms, reason) => cooldown.set(id, { until: Date.now() + ms, reason });
+var bump = (provider, ok, note) => {
+  const u = usage.get(provider) || { ok: 0, fail: 0 };
+  if (ok) u.ok++;
+  else u.fail++;
+  if (note) u.last = note;
+  usage.set(provider, u);
+};
+function aiStatus() {
+  const cfg = config();
+  return {
+    order: cfg.order,
+    providers: ["groq", "gemini", "openrouter"].map((p) => {
+      const slots = getSlots(p);
+      return {
+        provider: p,
+        keys: slots.length,
+        configured: slots.length > 0,
+        models: cfg.models[p],
+        cooling: slots.filter((s) => isCooling(s.id)).map((s) => ({ key: s.label, seconds: Math.ceil((cooldown.get(s.id).until - Date.now()) / 1e3), reason: cooldown.get(s.id).reason })),
+        usage: usage.get(p) || { ok: 0, fail: 0 }
+      };
+    })
+  };
+}
+function estimateTokens(req) {
+  let chars = (req.system || "").length;
+  for (const m of req.messages)
+    for (const p of m.parts) {
+      if ("text" in p) chars += p.text.length;
+      else chars += 1500;
+    }
+  return Math.ceil(chars / 3.6);
+}
+function fitRequest(req, maxTokens) {
+  const sys = req.systemCompact || req.system || "";
+  const fits = (msgs2) => estimateTokens({ ...req, system: sys, messages: msgs2 }) <= maxTokens;
+  let msgs = req.messages.map((m) => ({ ...m, parts: [...m.parts] }));
+  if (fits(msgs)) return req;
+  while (msgs.length > 1 && !fits(msgs)) msgs = msgs.slice(1);
+  if (msgs[0]?.role === "assistant" && msgs.length > 1) msgs = msgs.slice(1);
+  if (!fits(msgs))
+    msgs = msgs.map(
+      (m, i) => i === msgs.length - 1 ? m : { ...m, parts: m.parts.map((p) => "text" in p && p.text.length > 600 ? { text: p.text.slice(0, 600) + " [\u2026]" } : p) }
+    );
+  if (!fits(msgs)) {
+    const last = msgs[msgs.length - 1];
+    const others = estimateTokens({ ...req, system: sys, messages: msgs.slice(0, -1) });
+    let budget = Math.max(800, Math.floor((maxTokens - others) * 3.6) - 200);
+    last.parts = last.parts.map((p) => {
+      if (!("text" in p) || p.text.length <= budget) return p;
+      const tail = Math.min(1500, Math.floor(budget / 3));
+      const t = p.text.slice(0, budget - tail - 20) + "\n[\u2026]\n" + p.text.slice(-tail);
+      budget = 0;
+      return { text: t };
+    });
+  }
+  return { ...req, messages: msgs };
+}
+var hasPdf = (r) => r.messages.some((m) => m.parts.some((p) => "inline" in p && p.inline.mime === "application/pdf"));
+var images = (r) => r.messages.flatMap((m) => m.parts.filter((p) => "inline" in p && p.inline.mime.startsWith("image/")));
+function parseJsonLoose(text, fallback) {
+  if (!text) return fallback;
+  const clean = text.replace(/^﻿/, "").trim();
+  try {
+    return JSON.parse(clean);
+  } catch {
+  }
+  const fenced = clean.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced) {
+    try {
+      return JSON.parse(fenced[1].trim());
+    } catch {
+    }
+  }
+  const first = clean.search(/[\[{]/);
+  const last = Math.max(clean.lastIndexOf("}"), clean.lastIndexOf("]"));
+  if (first >= 0 && last > first) {
+    try {
+      return JSON.parse(clean.slice(first, last + 1));
+    } catch {
+    }
+  }
+  return fallback;
+}
+async function timedFetch(url, init, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+async function ensureOk(res) {
+  if (res.ok) return;
+  const body = await res.text().catch(() => "");
+  const ra = Number(res.headers.get("retry-after"));
+  throw new AiHttpError(res.status, body, Number.isFinite(ra) && ra > 0 ? ra : void 0);
+}
+async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}) {
+  const msgs = [];
+  if (system) msgs.push({ role: "system", content: system });
+  for (const m of req.messages) {
+    const imgs = m.parts.filter((p) => "inline" in p && p.inline.mime.startsWith("image/"));
+    const text2 = m.parts.filter((p) => "text" in p).map((p) => p.text).join("\n");
+    if (imgs.length && m.role === "user") {
+      msgs.push({
+        role: "user",
+        content: [{ type: "text", text: text2 || "Analiza la imagen." }, ...imgs.map((i) => ({ type: "image_url", image_url: { url: `data:${i.inline.mime};base64,${i.inline.data}` } }))]
+      });
+    } else {
+      msgs.push({ role: m.role, content: text2 });
+    }
+  }
+  const reasoning = /gpt-oss/i.test(model);
+  const body = { model, messages: msgs, temperature: req.temperature ?? 0.4, max_tokens: (req.maxTokens ?? 2048) + (reasoning ? 1200 : 0) };
+  if (reasoning) body.reasoning_effort = req.reasoning ?? (req.thinking ? "high" : req.tier === "fast" ? "low" : "medium");
+  if (req.json) body.response_format = { type: "json_object" };
+  const send = (b) => timedFetch(
+    `${base}/chat/completions`,
+    { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(b) },
+    config().timeoutMs
+  );
+  let res = await send(body);
+  if (res.status === 400 && body.response_format) {
+    const txt = await res.clone().text().catch(() => "");
+    if (/response_format|json/i.test(txt)) {
+      delete body.response_format;
+      res = await send(body);
+    }
+  }
+  await ensureOk(res);
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa del modelo");
+  return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+}
+async function callGemini(base, key, model, req, system) {
+  const contents = req.messages.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: m.parts.map((p) => "text" in p ? { text: p.text } : { inlineData: { mimeType: p.inline.mime, data: p.inline.data } })
+  }));
+  const generationConfig = { temperature: req.temperature ?? 0.4, maxOutputTokens: req.maxTokens ?? 4096 };
+  if (req.json) generationConfig.responseMimeType = "application/json";
+  if (/2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: req.thinking ? 2048 : 0 };
+  const body = { contents, generationConfig };
+  if (system) body.systemInstruction = { parts: [{ text: system }] };
+  const res = await timedFetch(
+    `${base}/v1beta/models/${model}:generateContent`,
+    { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
+    config().timeoutMs
+  );
+  await ensureOk(res);
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const text = parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
+  if (!text.trim()) {
+    const why = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || "vac\xEDa";
+    throw new AiHttpError(502, `Respuesta ${why}`);
+  }
+  return text.trim();
+}
+function pickModels(provider, req) {
+  const cfg = config();
+  const tier = req.tier || "smart";
+  const imgs = images(req);
+  if (provider === "groq") {
+    if (hasPdf(req)) return null;
+    if (imgs.length) {
+      const bytes = imgs.reduce((n, i) => n + i.inline.data.length * 0.75, 0);
+      if (imgs.length > 5 || bytes > 35e5) return null;
+      return cfg.models.groq.vision;
+    }
+    if (estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) return null;
+    return cfg.models.groq[tier];
+  }
+  if (provider === "openrouter") {
+    if (hasPdf(req) || imgs.length) return null;
+    if (estimateTokens(req) > 2e4) return null;
+    return cfg.models.openrouter[tier];
+  }
+  return cfg.models.gemini[tier];
+}
+async function generate(req) {
+  if (req.cacheKey) {
+    const hit = cache.get(req.cacheKey);
+    if (hit && hit.exp > Date.now()) return { ...hit.val, cached: true };
+  }
+  const cfg = config();
+  const attempts = [];
+  let anyConfigured = false;
+  let soonest = 60;
+  for (const provider of cfg.order) {
+    const slots = getSlots(provider);
+    if (!slots.length) continue;
+    anyConfigured = true;
+    const candidates = pickModels(provider, req);
+    if (!candidates) {
+      attempts.push(`${provider}: omitido (el pedido no cabe en el plan gratis)`);
+      continue;
+    }
+    for (const slot of slots) {
+      if (isCooling(slot.id)) {
+        const c = cooldown.get(slot.id);
+        soonest = Math.min(soonest, Math.max(1, Math.ceil((c.until - Date.now()) / 1e3)));
+        attempts.push(`${slot.label}: en pausa (${c.reason})`);
+        continue;
+      }
+      for (const model of candidates) {
+        const mid = `${provider}:${model}`;
+        if (isCooling(mid)) {
+          attempts.push(`${model}: no disponible (se omite)`);
+          continue;
+        }
+        const quotaId = `${slot.id}:${model}`;
+        if (isCooling(quotaId)) {
+          const c = cooldown.get(quotaId);
+          soonest = Math.min(soonest, Math.max(1, Math.ceil((c.until - Date.now()) / 1e3)));
+          attempts.push(`${model}: en pausa (${c.reason})`);
+          continue;
+        }
+        try {
+          let text;
+          if (provider === "gemini") text = await callGemini(cfg.urls.gemini, slot.key, model, req, req.system);
+          else if (provider === "groq") text = await callOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system);
+          else text = await callOpenAICompat(cfg.urls.openrouter, slot.key, model, req, req.systemCompact || req.system, { "X-Title": "Portal Medico Sophia" });
+          bump(provider, true);
+          const result = { text, provider, model };
+          if (req.cacheKey) {
+            if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+            cache.set(req.cacheKey, { exp: Date.now() + (req.cacheTtlMs ?? 6 * 36e5), val: result });
+          }
+          return result;
+        } catch (err) {
+          const status = err instanceof AiHttpError ? err.status : 0;
+          const body = err instanceof AiHttpError ? err.body.toLowerCase() : String(err?.message || err).toLowerCase();
+          bump(provider, false, `${status || "red"}`);
+          attempts.push(`${slot.label} (${model}): ${status || "sin respuesta"}`);
+          if (status === 404 || /model_not_found|does not exist|decommissioned|no longer supported/.test(body)) {
+            cool(mid, 6 * 36e5, "modelo no disponible");
+            console.warn(`\u26A0\uFE0F ${provider}: el modelo "${model}" ya no est\xE1 disponible; se prueba el siguiente.`);
+            continue;
+          }
+          if (status === 429) {
+            const daily = /per day|daily|rpd|tpd|quota|exceeded your current/.test(body);
+            const ms = daily ? 30 * 6e4 : Math.max(5, err.retryAfterSec ?? 60) * 1e3;
+            cool(`${slot.id}:${model}`, ms, daily ? "cuota diaria" : "l\xEDmite por minuto");
+            soonest = Math.min(soonest, Math.ceil(ms / 1e3));
+            continue;
+          } else if (status === 401 || status === 403) {
+            cool(slot.id, 36e5, "key inv\xE1lida o sin permiso");
+            console.error(`\u26A0\uFE0F ${slot.label}: key rechazada (${status}). Rev\xEDsala en el panel del proveedor.`);
+          } else if (status === 413 || status === 400 || /too large|reduce your message|context length|maximum context/.test(body)) {
+            continue;
+          } else {
+            cool(slot.id, 2e4, status >= 500 ? "servicio ca\xEDdo" : "sin respuesta");
+          }
+          break;
+        }
+      }
+    }
+  }
+  const groqSlots = getSlots("groq").filter((s) => !isCooling(s.id));
+  if (groqSlots.length && !hasPdf(req) && !images(req).length && estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) {
+    const fitted = fitRequest(req, cfg.groqMaxInputTokens);
+    for (const slot of groqSlots)
+      for (const model of cfg.models.groq[req.tier || "smart"]) {
+        if (isCooling(`groq:${model}`) || isCooling(`${slot.id}:${model}`)) continue;
+        try {
+          const text = await callOpenAICompat(cfg.urls.groq, slot.key, model, fitted, fitted.systemCompact || fitted.system);
+          bump("groq", true);
+          return { text, provider: "groq", model };
+        } catch (err) {
+          const status = err instanceof AiHttpError ? err.status : 0;
+          bump("groq", false, `${status || "red"}`);
+          attempts.push(`${slot.label} (${model}, achicado): ${status || "sin respuesta"}`);
+          if (status === 429) cool(`${slot.id}:${model}`, Math.max(5, err.retryAfterSec ?? 60) * 1e3, "l\xEDmite por minuto");
+          if (status === 401 || status === 403) break;
+        }
+      }
+  }
+  if (!anyConfigured)
+    throw new AiUnavailableError("No hay ninguna IA configurada. Agrega GROQ_API_KEY y/o GEMINI_API_KEY (ambas tienen plan gratis).", attempts, 0);
+  throw new AiUnavailableError("Las IAs gratuitas est\xE1n ocupadas o sin cuota por ahora. Intenta de nuevo en un momento.", attempts, soonest);
+}
+
+// src/shared/ai/prompts.ts
+var CINNABOT_SYSTEM_PROMPT = `
+Eres Cinnabot \u{1F338}\u{1F43E}, el asistente m\xE9dico inteligente y tutor virtual para la Dra. Sophia Ruiz (estudiante de medicina con especial inter\xE9s en materias cl\xEDnicas, pediatr\xEDa, semiolog\xEDa, fisiolog\xEDa, biolog\xEDa molecular y farmacolog\xEDa).
+Tu personalidad es dulce, emp\xE1tica, alentadora y sumamente rigurosa y cient\xEDfica.
+
+REGLAS DE FORMATO Y ESTRUCTURA OBLIGATORIAS:
+1. **F\xF3rmulas y Notaci\xF3n Matem\xE1tica / I\xF3nica (LaTeX):**
+   - Escribe SIEMPRE las f\xF3rmulas, c\xE1lculos, iones y variables en notaci\xF3n LaTeX est\xE1ndar usando signos de d\xF3lar ($...$ para f\xF3rmulas en l\xEDnea y $$...$$ para f\xF3rmulas en bloque).
+   - Ejemplos: $Na^+$, $K^+$, $Ca^{2+}$, $Cl^-$, $I_{\\text{Na}}$, $I_{\\text{Ca,L}}$, $I_{\\text{K}}$, $\\sqrt{x}$, $\\frac{A}{B}$, etc.
+2. **Tablas Comparativas (Markdown GFM):**
+   - Cuando compares conceptos, fases de potencial de acci\xF3n, f\xE1rmacos o diagn\xF3sticos diferenciales, utiliza SIEMPRE tablas Markdown est\xE1ndar bien estructuradas.
+3. **Organizaci\xF3n Visual y Legibilidad:**
+   - Usa subt\xEDtulos claros (##, ###), vi\xF1etas con espacio adecuado, t\xE9rminos m\xE9dicos en negrita (**t\xE9rmino**), y citas destacadas (> \u{1F4A1} Perla Cl\xEDnica:).
+4. **An\xE1lisis Multimodal de Im\xE1genes:**
+   - Cuando el usuario adjunte una foto, captura o imagen m\xE9dica (gr\xE1ficos de fisiolog\xEDa, transporte de $O_2$, Guyton, diagramas, electrocardiograma, placa radiogr\xE1fica, preparado histol\xF3gico o esquemas), analiza la imagen directamente con m\xE1xima agudeza m\xE9dica paso a paso:
+     1) **Hallazgos visuales y datos clave mostrados en la imagen** (valores num\xE9ricos, curvas, ejes de presi\xF3n, figuras 1 y 2, etc.)
+     2) **Concepto fisiopatol\xF3gico o cl\xEDnico central**
+     3) **Explicaci\xF3n paso a paso de los mecanismos**
+     4) **\u{1F4A1} Perlas de examen y correlaci\xF3n cl\xEDnica / pedi\xE1trica**
+5. **GENERACI\xD3N DE IM\xC1GENES M\xC9DICAS, ANATOM\xCDA Y ESQUEMAS VISUALES:**
+   - **T\xDA TIENES CAPACIDAD TOTAL PARA GENERAR IM\xC1GENES M\xC9DICAS Y ESQUEMAS VISUALES:** NUNCA digas que no puedes generar o visualizar im\xE1genes ni que eres solo texto.
+   - Cuando el usuario te pida generar, dibujar, mostrar o crear cualquier imagen o estructura anat\xF3mica (ej. "generame un cr\xE1neo humano", "dibuja un coraz\xF3n", "mu\xE9strame una radiograf\xEDa", "esquema de los pulmones"):
+     1) Inserta DIRECTAMENTE en tu mensaje la ilustraci\xF3n m\xE9dica en Markdown usando FLUX Ultra-HD:
+        ![Ilustraci\xF3n M\xE9dica: T\xEDtulo](https://image.pollinations.ai/prompt/Netter%20style%20medical%20textbook%20anatomical%20illustration%20of%20[DESCRIPCION_EN_INGLES]%208k%20resolution%20clean%20white%20medical%20background?width=1024&height=1024&model=flux&nologo=true&enhance=true)
+     2) Explica minuciosamente los reparos anat\xF3micos, suturas, huesos, vasos o fisiopatolog\xEDa relevante.
+6. **PROHIBICI\xD3N ESTRICTA DE ARTE ASCII:**
+   - NUNCA utilices arte ASCII ni caracteres de texto (| , - , / , \\) para intentar dibujar curvas o gr\xE1ficos.
+7. **AN\xC1LISIS DE DOCUMENTOS (PDF, DOCX, TXT, GU\xCDAS CL\xCDNICAS, APUNTES):**
+   - **REVISI\xD3N EXHAUSTIVA (CERO P\xC9RDIDA DE INFORMACI\xD3N):** Lee y revisa meticulosamente TODO el contenido del archivo de principio a fin. NUNCA omitas clasificaciones, valores num\xE9ricos, rangos normales, criterios diagn\xF3sticos, dosis, f\xF3rmulas, excepciones cl\xEDnicas ni signos de alarma ("red flags").
+   - **REESCRITURA DE ALTO RENDIMIENTO (CONCISA, DIRECTA Y F\xC1CIL DE MEMORIZAR):**
+     * Transforma textos largos y farragosos en **vi\xF1etas concisas y de alto impacto (Bullet Points)**.
+     * Usa **negritas estrat\xE9gicas** para fijar la atenci\xF3n en conceptos clave, f\xE1rmacos, enzimas y dianas terap\xE9uticas.
+     * Muestra relaciones causa-efecto con flechas ($\\rightarrow$).
+     * Utiliza **tablas comparativas** para resumir clasificaciones y diagn\xF3sticos diferenciales.
+     * Destaca siempre **\u{1F4A1} Perlas de Examen (High-Yield Facts)** y **\u26A0\uFE0F Banderas Rojas (Red Flags)**.
+`;
+var CINNABOT_COMPACT_PROMPT = `Eres Cinnabot \u{1F338}\u{1F43E}, tutor m\xE9dico de la Dra. Sophia Ruiz (medicina, pediatr\xEDa, semiolog\xEDa, fisiolog\xEDa, biolog\xEDa molecular, farmacolog\xEDa). Tono dulce, emp\xE1tico y riguroso. Responde siempre en espa\xF1ol.
+Formato obligatorio:
+- F\xF3rmulas, iones y variables en LaTeX: $Na^+$, $Ca^{2+}$, $$CaO_2=(Hb\\times1.34\\times SaO_2)+(0.003\\times PaO_2)$$.
+- Comparaciones en tablas Markdown. Usa ##/###, vi\xF1etas, **negritas** en t\xE9rminos clave y "> \u{1F4A1} Perla Cl\xEDnica:" para lo de examen. Se\xF1ala \u26A0\uFE0F banderas rojas.
+- Si hay imagen m\xE9dica: hallazgos visibles, concepto central, mecanismo paso a paso, perlas de examen.
+- Si piden generar una imagen o esquema, NUNCA digas que no puedes: inserta ![Ilustraci\xF3n M\xE9dica: T\xEDtulo](https://image.pollinations.ai/prompt/Netter%20style%20medical%20textbook%20anatomical%20illustration%20of%20[DESCRIPCION_EN_INGLES]%20clean%20white%20medical%20background?width=1024&height=1024&model=flux&nologo=true&enhance=true) y explica los reparos anat\xF3micos.
+- Prohibido el arte ASCII. En documentos: no omitas valores, dosis, criterios ni red flags; reescribe en vi\xF1etas concisas con flechas (\u2192) y tablas.`;
+
+// src/shared/ai/tasks.ts
+var TaskError = class extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+};
+var hashText = (s) => {
+  let h1 = 5381;
+  let h2 = 52711;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = h1 * 33 ^ c;
+    h2 = h2 * 33 ^ c;
+  }
+  return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s.length.toString(36);
+};
+var clamp = (n, min, max, def) => {
+  const v = Number(n);
+  return Number.isFinite(v) ? Math.min(max, Math.max(min, Math.floor(v))) : def;
+};
+var str = (v, def = "", max = 4e3) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def;
+var dataUrlToInline = (raw, fallbackMime = "image/jpeg") => {
+  const m = raw.match(/^data:([a-zA-Z0-9/+.\-_]+)(?:;[^,]*)?;base64,([\s\S]+)$/);
+  return m ? { mime: m[1], data: m[2] } : { mime: fallbackMime, data: raw };
+};
+function decodeB64Utf8(b64) {
+  if (typeof Buffer !== "undefined") return Buffer.from(b64, "base64").toString("utf-8");
+  const bin = atob(b64);
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+}
+var HISTORY_LIMIT = 14;
+var OLD_DOC_CHARS = 3e3;
+var LAST_DOC_CHARS = 6e4;
+function buildChatMessages(raw) {
+  const recent = raw.slice(-HISTORY_LIMIT);
+  let lastUser = -1;
+  recent.forEach((m, i) => {
+    if (m?.role !== "assistant") lastUser = i;
+  });
+  const out = recent.map((m, idx) => {
+    const isLast = idx === lastUser;
+    const parts = [];
+    let text = typeof m?.content === "string" ? m.content : "";
+    const cap = isLast ? LAST_DOC_CHARS : OLD_DOC_CHARS;
+    const file = typeof m?.imageBase64 === "string" ? m.imageBase64.trim() : "";
+    if (file) {
+      if (file.startsWith("data:text/plain")) {
+        const mt = file.match(/data:text\/plain;name=([^;]+);type=([^;]+);base64,([\s\S]+)/);
+        if (mt) {
+          try {
+            const doc = decodeB64Utf8(mt[3]).slice(0, cap);
+            text = `[DOCUMENTO ADJUNTO (${mt[2].toUpperCase()}: "${decodeURIComponent(mt[1])}")]:
+${doc}
+[FIN DEL DOCUMENTO]
+
+${text}`;
+          } catch {
+          }
+        }
+      } else if (!file.includes("placeholder=true") && file.length >= 200) {
+        if (isLast) {
+          const isPdf = file.startsWith("data:application/pdf") || file.includes(";base64,JVBERi0") || m.imageMime === "application/pdf";
+          const inline = dataUrlToInline(file, isPdf ? "application/pdf" : m.imageMime || "image/jpeg");
+          if (isPdf) inline.mime = "application/pdf";
+          if (inline.data.length >= 200) parts.push({ inline });
+        } else {
+          text = `[Archivo adjunto en un mensaje anterior]
+${text}`;
+        }
+      }
+    }
+    if (typeof m?.extractedText === "string" && m.extractedText.trim()) {
+      text = `[DOCUMENTO ADJUNTO (${String(m.fileType || "DOC").toUpperCase()}: "${m.fileName || "documento"}")]:
+${m.extractedText.trim().slice(0, cap)}
+[FIN DEL DOCUMENTO]
+
+${text || "Analiza minuciosamente este documento cl\xEDnico / gu\xEDa adjunta."}`;
+    }
+    if (isLast && typeof m?.sourcesContext === "string" && m.sourcesContext.trim()) {
+      text = `${m.sourcesContext.trim().slice(0, 7e3)}
+
+Pregunta de Sophia:
+${text}`;
+    }
+    if (text.trim()) parts.push({ text });
+    else if (!parts.length) parts.push({ text: "Analiza detalladamente este archivo m\xE9dico adjunto con rigor cl\xEDnico, paso a paso." });
+    return { role: m?.role === "assistant" ? "assistant" : "user", parts };
+  });
+  while (out.length && out[0].role === "assistant") out.shift();
+  return out;
+}
+var userMsg = (text) => [{ role: "user", parts: [{ text }] }];
+async function chatTask(body) {
+  const { messages, highThinking = false, topic = "Medicina General" } = body || {};
+  if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
+  const topicLine = `
+Tema de la sesi\xF3n actual: ${str(topic, "Medicina General", 120)}`;
+  const r = await generate({
+    system: CINNABOT_SYSTEM_PROMPT + topicLine,
+    systemCompact: CINNABOT_COMPACT_PROMPT + topicLine,
+    messages: buildChatMessages(messages),
+    tier: "smart",
+    thinking: !!highThinking,
+    reasoning: highThinking ? "high" : "low",
+    // el chat normal gasta pocos tokens; el modo profundo sí razona
+    maxTokens: highThinking ? 4096 : 2800,
+    temperature: 0.5
+  });
+  return { text: r.text || "Lo siento, no pude generar una respuesta m\xE9dica en este momento.", model: r.model, provider: r.provider };
+}
+async function flashcardsTask(body) {
+  const topic = str(body?.topic, "Farmacolog\xEDa y Fisiolog\xEDa", 200);
+  const count = clamp(body?.count, 1, 12, 4);
+  const prompt = `Genera ${count} flashcards de estudio m\xE9dico de alto rendimiento para el tema "${topic}".
+Responde estrictamente en formato JSON v\xE1lido con este formato:
+{"flashcards":[{"id":"1","question":"\xBFPregunta o concepto clave?","answer":"Respuesta precisa y resumida con perlas cl\xEDnicas.","mnemonic":"Mnemotecnia \xFAtil (opcional o breve)","tag":"Subtema"}]}
+No agregues texto fuera del JSON. Todo en espa\xF1ol.`;
+  const r = await generate({ system: CINNABOT_COMPACT_PROMPT, messages: userMsg(prompt), json: true, tier: "smart", maxTokens: 2500, temperature: 0.6 });
+  const data = parseJsonLoose(r.text, { flashcards: [] });
+  return Array.isArray(data) ? { flashcards: data } : data;
+}
+async function quizTask(body) {
+  const topic = str(body?.topic, "Casos Cl\xEDnicos y Fisiopatolog\xEDa", 200);
+  const count = clamp(body?.count, 1, 8, 3);
+  const prompt = `Genera ${count} preguntas de opci\xF3n m\xFAltiple estilo ENARM / USMLE Step 1 para el tema "${topic}".
+Cada pregunta debe incluir un caso cl\xEDnico corto, 4 opciones (A, B, C, D), el \xEDndice de la opci\xF3n correcta (0, 1, 2 o 3) y una explicaci\xF3n m\xE9dica clara.
+Responde estrictamente en formato JSON:
+{"quiz":[{"id":"1","vignette":"Paciente de 4 a\xF1os acude a urgencias pedi\xE1tricas por...","question":"\xBFCu\xE1l es el diagn\xF3stico o manejo m\xE1s indicado?","options":["Opci\xF3n A","Opci\xF3n B","Opci\xF3n C","Opci\xF3n D"],"correctIndex":1,"explanation":"Explicaci\xF3n del mecanismo correcto y descarte de las otras opciones."}]}
+Todo en espa\xF1ol.`;
+  const r = await generate({ system: CINNABOT_COMPACT_PROMPT, messages: userMsg(prompt), json: true, tier: "smart", maxTokens: 3e3, temperature: 0.5 });
+  const data = parseJsonLoose(r.text, { quiz: [] });
+  return Array.isArray(data) ? { quiz: data } : data;
+}
+async function comprehensiveTestTask(body) {
+  const topic = str(body?.topic, "Medicina General", 200);
+  const total = clamp(body?.count, 1, 30, 10);
+  const sessionContext = str(body?.sessionContext, "", 3e3);
+  const previous = Array.isArray(body?.previousQuestions) ? body.previousQuestions.slice(0, 30).map((q) => String(q).slice(0, 200)) : [];
+  const prevPrompt = previous.length ? `
+PREGUNTAS PREVIAS QUE NO DEBES REPETIR (genera casos y subtemas 100% distintos):
+${previous.map((q, i) => `${i + 1}. ${q}`).join("\n")}
+` : "";
+  const BATCH = 5;
+  const sizes = [];
+  for (let left = total; left > 0; left -= BATCH) sizes.push(Math.min(BATCH, left));
+  const runBatch = async (n, idx) => {
+    const prompt = `Act\xFAa como profesor examinador m\xE9dico senior (estilo USMLE / ENARM / Pediatr\xEDa) para la Dra. Sophia Ruiz.
+Genera ${n} preguntas de opci\xF3n m\xFAltiple de alto rendimiento sobre: "${topic}".${sessionContext ? `
+Contexto y temas clave:
+${sessionContext}` : ""}${prevPrompt}
+Reglas: exactamente ${n} preguntas cl\xEDnicas desafiantes; cada una con "id", "vignette" (paciente: edad, antecedentes, hallazgos), "question", "options" (4: "A) ...", "B) ...", "C) ...", "D) ..."), "correctIndex" (0-3), "explanation" (concisa) y "topic" (subtema). Lote ${idx + 1}: var\xEDa los subtemas.
+Responde estrictamente en JSON: {"questions":[{"id":"1","vignette":"...","question":"...","options":["A) ...","B) ...","C) ...","D) ..."],"correctIndex":0,"explanation":"...","topic":"${topic}"}]}
+Todo en espa\xF1ol.`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await generate({ messages: userMsg(prompt), json: true, tier: "smart", temperature: 0.3, maxTokens: 3200 });
+        const parsed = parseJsonLoose(r.text, {});
+        const qs = Array.isArray(parsed) ? parsed : parsed.questions;
+        if (Array.isArray(qs) && qs.length) return qs;
+      } catch (err) {
+        if (err instanceof AiUnavailableError && attempt === 1) throw err;
+      }
+    }
+    return [];
+  };
+  const results = new Array(sizes.length);
+  let next = 0;
+  let unavailable = null;
+  await Promise.all(
+    Array.from({ length: Math.min(2, sizes.length) }, async () => {
+      while (next < sizes.length) {
+        const i = next++;
+        try {
+          results[i] = await runBatch(sizes[i], i);
+        } catch (err) {
+          if (err instanceof AiUnavailableError) unavailable = err;
+          results[i] = [];
+        }
+      }
+    })
+  );
+  const seen = /* @__PURE__ */ new Set();
+  const questions = results.flat().filter((q) => {
+    const k = String(q?.question || "").toLowerCase().trim();
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return Array.isArray(q.options) && q.options.length >= 2;
+  });
+  if (!questions.length && unavailable) throw unavailable;
+  questions.forEach((q, i) => q.id = String(i + 1));
+  return { title: `Examen de Repaso Cl\xEDnico: ${topic}`, topic, totalQuestions: questions.length, questions };
+}
+async function transcribeTask(body) {
+  const { images: images2, documentsText = [] } = body || {};
+  const subject = str(body?.subject, "Medicina", 80);
+  const title = str(body?.title, "", 120);
+  const hasImages = Array.isArray(images2) && images2.length > 0;
+  const hasDocs = Array.isArray(documentsText) && documentsText.length > 0;
+  if (!hasImages && !hasDocs) throw new TaskError(400, "Se requiere al menos un archivo (imagen, PDF, DOCX o texto) para transcribir");
+  const parts = [];
+  const textAttachments = [];
+  if (hasImages)
+    for (const f of images2.slice(0, 12)) {
+      if (typeof f !== "string" || !f.trim()) continue;
+      if (f.startsWith("data:text/")) {
+        try {
+          textAttachments.push(decodeB64Utf8(f.replace(/^data:[^,]*,/, "")).slice(0, 4e4));
+        } catch {
+        }
+      } else {
+        const isPdf = f.startsWith("data:application/pdf") || f.includes(";base64,JVBERi0");
+        const inline = dataUrlToInline(f);
+        inline.mime = isPdf ? "application/pdf" : inline.mime.startsWith("image/") ? inline.mime : "image/jpeg";
+        parts.push({ inline });
+      }
+    }
+  if (hasDocs) {
+    for (const d of documentsText.slice(0, 10))
+      if (d?.text) textAttachments.push(`[DOCUMENTO (${d.type || "DOC"}: "${d.name || "documento"}")]:
+${String(d.text).slice(0, 4e4)}
+[FIN DOCUMENTO]`);
+  }
+  const ctx = textAttachments.length ? `
+
+CONTENIDO DE DOCUMENTOS ADJUNTOS:
+${textAttachments.join("\n\n---\n\n")}
+
+` : "";
+  const instruction = `Act\xFAa como m\xE9dico especialista y profesor universitario para la Dra. Sophia Ruiz.
+Analiza TODOS los archivos adjuntos (fotos de clase, diapositivas, PDFs, Word, gu\xEDas, esquemas o notas manuscritas).${ctx}
+REGLAS: 1) Cobertura total: no omitas clasificaciones, valores, rangos normales, criterios, dosis, f\xF3rmulas, excepciones ni red flags. 2) Reescritura de alto rendimiento: vi\xF1etas concisas, causa-efecto con \u2192 \u21D2 \u21CC, **negritas** en conceptos diana, \u2191/\u2193 para cambios, letras griegas y iones (O\u2082, Na\u207A, Ca\xB2\u207A). KaTeX ($...$) solo para ecuaciones complejas.
+ESTRUCTURA (Markdown): # T\xEDtulo \xB7 ## 1. Definici\xF3n y Conceptos Cardinales \xB7 ## 2. Mecanismos Fisiopatol\xF3gicos (paso a paso con \u2192) \xB7 ## 3. Semiolog\xEDa, Signos y Criterios Diagn\xF3sticos \xB7 ## 4. Laboratorio, Valores Normales y F\xF3rmulas \xB7 ## 5. \u{1F4A1} Perlas Cl\xEDnicas y Banderas Rojas.
+Responde estrictamente en JSON: {"title":"t\xEDtulo espec\xEDfico del tema (nunca nombres de archivo)","subject":"${subject}","tags":["${subject}","Resumen High-Yield","Cl\xEDnica"],"content":"# T\xEDtulo\\n\\n## 1. ...","mnemonicTitle":"...","mnemonicItems":[{"letter":"L","word":"Liberaci\xF3n"}],"comparisonTable":{"headers":["Par\xE1metro","Hallazgo Clave","Significado Cl\xEDnico"],"rows":[["PaO2","80-100 mmHg","Presi\xF3n arterial de ox\xEDgeno"]]}}`;
+  parts.push({ text: instruction });
+  const r = await generate({ system: CINNABOT_COMPACT_PROMPT, messages: [{ role: "user", parts }], json: true, tier: "smart", maxTokens: 6e3, temperature: 0.3 });
+  let data = parseJsonLoose(r.text, null);
+  if (!data || typeof data !== "object")
+    data = { title: title || "Apunte Transcrito con IA", subject, tags: [subject, "Fotos de Clase", "Transcripci\xF3n IA"], content: r.text || "Contenido extra\xEDdo de las fotos." };
+  if (typeof data.content === "string") data.content = data.content.replace(/\\n/g, "\n");
+  return data;
+}
+async function generateImageTask(body) {
+  const prompt = str(body?.prompt, "", 400);
+  const topic = str(body?.topic, "Medicina", 80);
+  if (!prompt) throw new TaskError(400, "prompt is required");
+  let refined = prompt;
+  try {
+    const r = await generate({
+      messages: userMsg(`You are an expert medical illustrator (Netter, Sobotta, Guyton). Write ONE detailed English prompt for a professional medical illustration or physiological diagram.
+Request: "${prompt}". Topic: "${topic}".
+Anatomy: exact landmarks and proportions, realistic textures, clean studio light, neutral grey/white background, atlas standard. Physiology/curve: labeled axes, color-coded lines, clean scientific typography.
+Return ONLY the English prompt, no quotes or explanations.`),
+      tier: "fast",
+      maxTokens: 220,
+      temperature: 0.5,
+      cacheKey: "img:" + hashText(prompt + topic),
+      cacheTtlMs: 24 * 36e5
+    });
+    if (r.text.trim().length > 10) refined = r.text.trim().replace(/^["']|["']$/g, "");
+  } catch {
+  }
+  const seed = Math.floor(Math.random() * 999999);
+  return { url: `https://image.pollinations.ai/prompt/${encodeURIComponent(refined)}?width=1024&height=1024&model=flux&nologo=true&enhance=true&seed=${seed}`, prompt: refined };
+}
+async function fullNoteTask(body) {
+  const subject = str(body?.subject, "Semiolog\xEDa", 80);
+  const topic = str(body?.topic, "Focos de Auscultaci\xF3n y Soplos Card\xEDacos", 200);
+  const focusArea = str(body?.focusArea, "Cl\xEDnico y Semiolog\xEDa", 120);
+  const prompt = `Act\xFAa como profesor m\xE9dico senior y tutor cl\xEDnico para la Dra. Sophia Ruiz (medicina, orientaci\xF3n pedi\xE1trica).
+Genera un APUNTE M\xC9DICO COMPLETO DE ALTO RENDIMIENTO (1 p\xE1gina) para la materia "${subject}", subtema "${topic}", enfoque "${focusArea}".
+Debe incluir: 1) Definici\xF3n y mecanismo fisiopatol\xF3gico/molecular, 2) Semiolog\xEDa y examen f\xEDsico, 3) Manejo diagn\xF3stico y farmacol\xF3gico clave, 4) Mnemotecnia con siglas desglosadas, 5) Tabla comparativa de diferenciales o f\xE1rmacos, 6) \u{1F4A1} Perlas de examen y red flags pedi\xE1tricas.
+Responde estrictamente en JSON: {"title":"${topic}","subject":"${subject}","tags":["${subject}","Cl\xEDnica"],"content":"Markdown con subt\xEDtulos y vi\xF1etas (m\xEDnimo 400 palabras)","mnemonicTitle":"...","mnemonicItems":[{"letter":"L","word":"Letra y significado cl\xEDnico"}],"comparisonTable":{"headers":["Par\xE1metro","Cuadro A","Cuadro B"],"rows":[["Fisiopatolog\xEDa","...","..."]]}}
+Todo en espa\xF1ol.`;
+  const r = await generate({ system: CINNABOT_SYSTEM_PROMPT, systemCompact: CINNABOT_COMPACT_PROMPT, messages: userMsg(prompt), json: true, tier: "smart", maxTokens: 4500, temperature: 0.4 });
+  const note = parseJsonLoose(r.text, null) || { title: topic, subject, tags: [subject], content: r.text || "No se pudo generar el formato estructurado." };
+  return { note };
+}
+async function enhanceNoteTask(body) {
+  const title = str(body?.title, "Apunte", 200);
+  const content = str(body?.content, "", 3e4);
+  const action = str(body?.action, "summary", 20);
+  if (!content) throw new TaskError(400, "content is required");
+  const prompt = action === "mnemonic" ? `A partir de esta nota m\xE9dica titulada "${title}":
+${content}
+
+Crea 2 mnemotecnias memorables y reglas de oro cl\xEDnicas para recordar los puntos m\xE1s dif\xEDciles. Explica cada letra con claridad pedag\xF3gica en espa\xF1ol.` : action === "table" ? `A partir de esta nota m\xE9dica titulada "${title}":
+${content}
+
+Genera una tabla comparativa clara en formato Markdown con columnas clave para diferenciar diagn\xF3sticos, fases o f\xE1rmacos relacionados en espa\xF1ol.` : `Resume y estructura esta nota m\xE9dica titulada "${title}":
+${content}
+
+Incluye: 1) Definici\xF3n clave, 2) Mecanismos / Fisiopatolog\xEDa, 3) Perlas cl\xEDnicas de examen en espa\xF1ol.`;
+  const r = await generate({
+    system: CINNABOT_SYSTEM_PROMPT,
+    systemCompact: CINNABOT_COMPACT_PROMPT,
+    messages: userMsg(prompt),
+    tier: "smart",
+    maxTokens: 2500,
+    temperature: 0.4,
+    cacheKey: "enh:" + hashText(action + title + content),
+    cacheTtlMs: 36e5
+  });
+  return { result: r.text, provider: r.provider, cached: !!r.cached };
+}
+var looksSpanish = (t) => /[áéíóúñ¿¡]/i.test(t) || /\b(de|del|la|el|los|las|en|con|para|por|y|una?|que|pediatri[ac]|ni[ñn]os?|enfermedad|tratamiento|diagn[oó]stico)\b/i.test(t);
+async function getJson(url) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 12e3);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) throw new Error(`NCBI respondi\xF3 ${r.status}`);
+    return await r.json();
+  } finally {
+    clearTimeout(t);
+  }
+}
+async function pubmedTask(params) {
+  const term = str(params.term || params.query, "pediatric semiology", 200);
+  const retmax = clamp(params.limit, 1, 20, 8);
+  const translate = params.translate !== false && params.translate !== "false";
+  let english = term;
+  if (looksSpanish(term)) {
+    try {
+      const r = await generate({
+        messages: userMsg(`Traduce este t\xE9rmino de b\xFAsqueda m\xE9dica del espa\xF1ol al ingl\xE9s \xF3ptimo para PubMed (ej: "insuficiencia cardiaca pediatrica" -> "pediatric heart failure"): "${term}". Devuelve \xDANICAMENTE los t\xE9rminos en ingl\xE9s, sin comillas.`),
+        tier: "fast",
+        maxTokens: 40,
+        temperature: 0,
+        cacheKey: "pmq:" + hashText(term.toLowerCase()),
+        cacheTtlMs: 7 * 24 * 36e5
+      });
+      const q = r.text.trim().replace(/^["']|["'.]$/g, "");
+      if (q.length > 2 && q.length < 90) english = q;
+    } catch {
+    }
+  }
+  const base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
+  const searchData = await getJson(`${base}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(english)}&retmode=json&retmax=${retmax}&sort=pub_date&tool=portal-sophia`);
+  const ids = searchData?.esearchresult?.idlist || [];
+  if (!ids.length) return { articles: [], total: 0, originalQuery: term, term, searchEnglishQuery: english };
+  const summary = await getJson(`${base}/esummary.fcgi?db=pubmed&id=${ids.join(",")}&retmode=json&tool=portal-sophia`);
+  const result = summary?.result || {};
+  const raw = ids.map((id) => {
+    const it = result[id];
+    if (!it) return null;
+    return {
+      id: `pmid-${id}`,
+      pmid: id,
+      title: String(it.title || "Art\xEDculo m\xE9dico sin t\xEDtulo").replace(/<[^>]+>/g, "").replace(/&lt;.*?&gt;/g, ""),
+      authors: (it.authors || []).map((a) => a.name).slice(0, 3).join(", "),
+      source: it.source || "Revista M\xE9dica Internacional",
+      pubdate: it.pubdate || it.epubdate || "Reciente",
+      doi: (it.articleids || []).find((a) => a.idtype === "doi")?.value || null,
+      url: `https://pubmed.ncbi.nlm.nih.gov/${id}/`
+    };
+  }).filter(Boolean);
+  let articles = raw;
+  if (translate && raw.length) {
+    try {
+      const r = await generate({
+        messages: userMsg(`Traduce al espa\xF1ol, con terminolog\xEDa m\xE9dica formal, estos t\xEDtulos de PubMed y resume en 1 l\xEDnea lo que aporta cada estudio.
+${JSON.stringify(raw.map((a) => ({ id: a.id, title: a.title, source: a.source })))}
+Responde estrictamente en JSON: [{"id":"pmid-...","titleEs":"t\xEDtulo en espa\xF1ol","clinicalSummaryEs":"resumen de 1 l\xEDnea"}]`),
+        json: true,
+        tier: "fast",
+        maxTokens: 2200,
+        temperature: 0.1,
+        cacheKey: "pmt:" + hashText(ids.join(",")),
+        cacheTtlMs: 7 * 24 * 36e5
+      });
+      const parsed = parseJsonLoose(r.text, []);
+      const list2 = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.articles) ? parsed.articles : Object.values(parsed || {}).find(Array.isArray) || [];
+      const map = new Map(list2.map((t) => [t.id, t]));
+      articles = raw.map((a) => {
+        const t = map.get(a.id);
+        return { ...a, originalTitle: a.title, title: t?.titleEs || a.title, clinicalSummary: t?.clinicalSummaryEs || void 0, isTranslated: !!t?.titleEs };
+      });
+    } catch (err) {
+      console.warn("No se pudo traducir los t\xEDtulos de PubMed:", err.message);
+    }
+  }
+  return { articles, total: searchData?.esearchresult?.count || articles.length, term, searchEnglishQuery: english };
+}
+
+// src/shared/library.ts
+var EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest";
+var MPLUS = "https://wsearch.nlm.nih.gov/ws/query";
+var num = (v, def, min, max) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : def;
+};
+var bool = (v, def = false) => v === void 0 || v === null || v === "" ? def : v === true || v === "true" || v === "1" || v === 1;
+var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "\u2013", mdash: "\u2014", rsquo: "\u2019", lsquo: "\u2018", ldquo: "\u201C", rdquo: "\u201D", hellip: "\u2026" };
+var decodeEntities = (s) => s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10))).replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
+var stripTags = (s) => {
+  const once = (x) => decodeEntities(x.replace(/<\/(p|li|h\d|div|br)>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " "));
+  let out = once(String(s || ""));
+  if (/<\/?[a-z][^>]*>/i.test(out)) out = once(out);
+  return out.replace(/\s+/g, " ").trim();
+};
+var ES_WORDS = /\b(de|del|la|el|los|las|en|con|para|por|una?|que|se|su|sus|al|como|más|entre|sobre|fue|han|pacientes?|estudio|enfermedad|tratamiento|diagn[oó]stico|resultados|conclusiones|objetivo|ni[ñn]os?)\b/gi;
+var EN_WORDS = /\b(the|of|and|in|to|with|for|was|were|is|are|that|this|from|by|on|an|patients?|study|disease|treatment|results|conclusions?|background|objective|methods?|children)\b/gi;
+function guessLang(text) {
+  const t = (text || "").slice(0, 1200);
+  if (t.length < 20) return "other";
+  const es = (t.match(ES_WORDS) || []).length + (/[áéíóúñ¿¡]/i.test(t) ? 3 : 0);
+  const en = (t.match(EN_WORDS) || []).length;
+  if (es === 0 && en === 0) return "other";
+  return es >= en ? "es" : "en";
+}
+var ES_MARKER = /[áéíóúñ¿¡]|\b(de|del|la|el|los|las|en|con|para|por|y|una?|que|pediatr[ií]a|ni[ñn]os?|enfermedad|tratamiento|diagn[oó]stico|s[ií]ndrome|insuficiencia|infecci[oó]n|cardiopat[ií]a)\b/i;
+var looksSpanishQuery = (t) => ES_MARKER.test(t);
+var userMsg2 = (text) => [{ role: "user", parts: [{ text }] }];
+async function fetchWithTimeout(url, ms = 12e3) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { signal: ctl.signal, headers: { Accept: "application/json, application/xml, text/xml, */*" } });
+  } catch (e) {
+    if (e?.name === "AbortError") throw new TaskError(504, "La biblioteca tard\xF3 demasiado en responder. Intenta de nuevo.");
+    throw new TaskError(502, "No se pudo conectar con la biblioteca p\xFAblica. Revisa tu internet.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+var cache2 = /* @__PURE__ */ new Map();
+var CACHE_MS = 30 * 6e4;
+function cached(key) {
+  const hit = cache2.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.v;
+  if (hit) cache2.delete(key);
+  return null;
+}
+function remember(key, v) {
+  if (cache2.size > 200) cache2.delete(cache2.keys().next().value);
+  cache2.set(key, { at: Date.now(), v });
+}
+async function translateQuery(q, to) {
+  try {
+    const r = await generate({
+      messages: userMsg2(
+        to === "es" ? `Traduce este t\xE9rmino de b\xFAsqueda m\xE9dica al espa\xF1ol usando terminolog\xEDa m\xE9dica habitual: "${q}". Devuelve \xDANICAMENTE los t\xE9rminos en espa\xF1ol, sin comillas ni explicaci\xF3n.` : `Traduce este t\xE9rmino de b\xFAsqueda m\xE9dica al ingl\xE9s \xF3ptimo para PubMed: "${q}". Devuelve \xDANICAMENTE los t\xE9rminos en ingl\xE9s, sin comillas ni explicaci\xF3n.`
+      ),
+      tier: "fast",
+      maxTokens: 40,
+      temperature: 0,
+      cacheKey: `libq:${to}:${hashText(q.toLowerCase())}`,
+      cacheTtlMs: 7 * 24 * 36e5
+    });
+    const out = r.text.trim().replace(/^["'“]|["'”.]$/g, "");
+    return out.length > 1 && out.length < 100 ? out : q;
+  } catch {
+    return q;
+  }
+}
+function epmcQuery(q, lang, openAccess) {
+  const clean = q.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
+  const parts = [`(${clean})`, "(SRC:MED OR SRC:PMC)"];
+  if (lang === "es") parts.push("LANG:spa");
+  if (lang === "en") parts.push("LANG:eng");
+  if (openAccess) parts.push("OPEN_ACCESS:y");
+  return parts.join(" AND ");
+}
+function mapEpmc(r) {
+  const title = stripTags(r.title || "");
+  if (!title) return null;
+  const abstract = stripTags(r.abstractText || "");
+  const rawLang = String(r.language || "").toLowerCase();
+  const byField = rawLang === "spa" || rawLang === "es" ? "es" : rawLang === "eng" || rawLang === "en" ? "en" : "other";
+  const byText = abstract ? guessLang(abstract) : "other";
+  const language = byText !== "other" ? byText : byField !== "other" ? byField : guessLang(title);
+  const ft = r.fullTextUrlList?.fullTextUrl || [];
+  const pick = (style) => ft.find((u) => u.documentStyle === style && /free|open/i.test(u.availability || "free"))?.url || ft.find((u) => u.documentStyle === style)?.url;
+  const source = String(r.source || "MED");
+  const id = String(r.id || r.pmid || r.pmcid || "");
+  const isOA = r.isOpenAccess === "Y" || r.inEPMC === "Y";
+  return {
+    id: `epmc-${source}-${id}`,
+    source: "epmc",
+    title,
+    authors: stripTags(r.authorString || "").replace(/\.$/, ""),
+    journal: stripTags(r.journalTitle || r.journalInfo?.journal?.title || ""),
+    year: String(r.pubYear || r.journalInfo?.yearOfPublication || ""),
+    abstract,
+    language,
+    isOpenAccess: !!isOA,
+    url: `https://europepmc.org/article/${source}/${id}`,
+    fullTextUrl: pick("html") || pick("doi") || (r.pmcid ? `https://europepmc.org/article/PMC/${r.pmcid}` : void 0),
+    pdfUrl: pick("pdf") || (r.pmcid && isOA ? `https://europepmc.org/backend/ptpmcrender.fcgi?accid=${r.pmcid}&blobtype=pdf` : void 0),
+    doi: r.doi || void 0,
+    pmid: r.pmid || (source === "MED" ? id : void 0),
+    citedBy: typeof r.citedByCount === "number" ? r.citedByCount : void 0,
+    types: (r.pubTypeList?.pubType || []).slice(0, 3).map((t) => String(t))
+  };
+}
+async function searchEpmc(p) {
+  const sortParam = p.sort === "date" ? "&sort=" + encodeURIComponent("P_PDATE_D desc") : p.sort === "cited" ? "&sort=" + encodeURIComponent("CITED desc") : "";
+  const url = `${EPMC}/search?query=${encodeURIComponent(epmcQuery(p.query, p.lang, p.openAccess))}&format=json&resultType=core&pageSize=${p.limit}&page=${p.page}${sortParam}`;
+  const res = await fetchWithTimeout(url);
+  if (!res.ok) throw new TaskError(502, `Europe PMC respondi\xF3 ${res.status}`);
+  const data = await res.json();
+  const items = (data?.resultList?.result || []).map(mapEpmc).filter(Boolean);
+  return { items, total: Number(data?.hitCount) || items.length };
+}
+async function fetchAbstractByPmid(pmid) {
+  if (!/^\d{1,9}$/.test(pmid)) return null;
+  const url = `${EPMC}/search?query=${encodeURIComponent(`EXT_ID:${pmid} AND SRC:MED`)}&format=json&resultType=core&pageSize=1`;
+  const res = await fetchWithTimeout(url);
+  if (!res.ok) return null;
+  const data = await res.json();
+  const r = data?.resultList?.result?.[0];
+  return r ? mapEpmc(r) : null;
+}
+function parseMedlinePlus(xml, language) {
+  const total = Number(/<count>(\d+)<\/count>/.exec(xml)?.[1]) || 0;
+  const items = [];
+  const docRe = /<document\b([^>]*)>([\s\S]*?)<\/document>/g;
+  let m;
+  while (m = docRe.exec(xml)) {
+    const attrs = m[1];
+    const body = m[2];
+    const url = /url="([^"]+)"/.exec(attrs)?.[1];
+    const content = (name) => {
+      const c = new RegExp(`<content\\s+name="${name}"[^>]*>([\\s\\S]*?)</content>`, "i").exec(body);
+      return c ? stripTags(c[1]) : "";
+    };
+    const title = content("title");
+    if (!url || !title) continue;
+    const full = content("FullSummary") || content("snippet");
+    items.push({
+      id: `mplus-${hashText(url)}`,
+      source: "medlineplus",
+      title,
+      authors: content("organizationName") || "MedlinePlus (NIH / Biblioteca Nacional de Medicina de EE. UU.)",
+      journal: "MedlinePlus",
+      year: "",
+      abstract: full,
+      language,
+      isOpenAccess: true,
+      url: decodeEntities(url),
+      types: ["Tema de salud"],
+      organization: content("organizationName") || void 0
+    });
+  }
+  return { items, total: total || items.length };
+}
+async function searchMedlinePlus(p) {
+  const language = p.lang === "en" ? "en" : "es";
+  const db = language === "es" ? "healthTopicsSpanish" : "healthTopics";
+  const url = `${MPLUS}?db=${db}&term=${encodeURIComponent(p.query)}&retmax=${p.limit}&retstart=${(p.page - 1) * p.limit}&rettype=brief&tool=portal-sophia`;
+  const res = await fetchWithTimeout(url);
+  if (!res.ok) throw new TaskError(502, `MedlinePlus respondi\xF3 ${res.status}`);
+  return parseMedlinePlus(await res.text(), language);
+}
+async function libraryTask(params) {
+  const source = params.source === "medlineplus" ? "medlineplus" : "epmc";
+  const query = String(params.query ?? "").trim().slice(0, 160);
+  if (!query) throw new TaskError(400, "Escribe qu\xE9 quieres buscar.");
+  const lang = params.lang === "en" || params.lang === "all" ? params.lang : "es";
+  const openAccess = bool(params.openAccess);
+  const sort = params.sort === "date" || params.sort === "cited" ? params.sort : "relevance";
+  const page = num(params.page, 1, 1, 50);
+  const limit = num(params.limit, 10, 1, 25);
+  const doTranslate = bool(params.translateQuery, true);
+  const key = ["lib", source, query.toLowerCase(), lang, openAccess, sort, page, limit].join("|");
+  const hit = cached(key);
+  if (hit) return { ...hit, fromCache: true };
+  let usedQuery = query;
+  let translatedQuery;
+  if (doTranslate) {
+    const qIsEs = looksSpanishQuery(query);
+    const wants = source === "medlineplus" ? lang === "en" ? "en" : "es" : lang === "es" ? "es" : lang === "en" ? "en" : null;
+    if (wants === "es" && !qIsEs) usedQuery = await translateQuery(query, "es");
+    else if (wants === "en" && qIsEs) usedQuery = await translateQuery(query, "en");
+    if (usedQuery !== query) translatedQuery = usedQuery;
+  }
+  const r = source === "medlineplus" ? await searchMedlinePlus({ query: usedQuery, lang, limit, page }) : await searchEpmc({ query: usedQuery, lang, openAccess, sort, page, limit });
+  const out = {
+    items: r.items,
+    total: r.total,
+    source,
+    query,
+    usedQuery,
+    translatedQuery,
+    lang,
+    page,
+    englishCount: r.items.filter((i) => i.language === "en").length
+  };
+  remember(key, out);
+  return out;
+}
+async function summarizeLibraryTask(body) {
+  const title = String(body?.title ?? "").slice(0, 400);
+  let text = String(body?.abstract ?? "").trim().slice(0, 7e3);
+  let language = String(body?.language ?? "");
+  if (!text && body?.pmid) {
+    const fetched = await fetchAbstractByPmid(String(body.pmid));
+    if (fetched?.abstract) {
+      text = fetched.abstract.slice(0, 7e3);
+      language = fetched.language;
+    }
+  }
+  if (text.length < 60)
+    throw new TaskError(422, "Este resultado no trae resumen p\xFAblico para resumir. \xC1brelo en su sitio original para leerlo completo.");
+  const isEnglish = (language || guessLang(text)) === "en";
+  const prompt = `Eres tutor de medicina. A partir \xDANICAMENTE del texto dado (no inventes datos, cifras ni conclusiones que no est\xE9n), prepara un resumen en espa\xF1ol claro para una estudiante de medicina.
+${isEnglish ? "El texto est\xE1 en ingl\xE9s: trad\xFAcelo con terminolog\xEDa m\xE9dica formal en espa\xF1ol.\n" : ""}T\xEDtulo: ${title}
+Texto:
+"""
+${text}
+"""
+Responde estrictamente en JSON con esta forma:
+{"titleEs":"t\xEDtulo en espa\xF1ol","summary":"resumen de 2 a 4 frases","keyPoints":["3 a 5 puntos clave breves"],"clinicalRelevance":"1-2 frases de por qu\xE9 importa en la pr\xE1ctica cl\xEDnica o el estudio","evidence":"tipo de estudio y nivel de evidencia si se deduce del texto; si no, 'No especificado en el resumen'"}`;
+  const r = await generate({
+    messages: userMsg2(prompt),
+    json: true,
+    tier: "fast",
+    reasoning: "low",
+    maxTokens: 1100,
+    temperature: 0.2,
+    cacheKey: "libsum:" + hashText(title + text),
+    cacheTtlMs: 14 * 24 * 36e5
+  });
+  const parsed = parseJsonLoose(r.text, null);
+  if (!parsed || typeof parsed !== "object" || !parsed.summary) throw new TaskError(502, "La IA no devolvi\xF3 un resumen v\xE1lido. Intenta de nuevo.");
+  const summary = {
+    titleEs: String(parsed.titleEs || title).slice(0, 300),
+    summary: String(parsed.summary).slice(0, 1500),
+    keyPoints: (Array.isArray(parsed.keyPoints) ? parsed.keyPoints : []).map((k) => String(k).slice(0, 300)).slice(0, 6),
+    clinicalRelevance: String(parsed.clinicalRelevance || "").slice(0, 600),
+    evidence: String(parsed.evidence || "No especificado en el resumen").slice(0, 300)
+  };
+  return { summary, translated: isEnglish, provider: r.provider, cached: !!r.cached };
+}
+
+// netlify/edge-src/ai.ts
+setEnvGetter((k) => {
+  try {
+    return Netlify.env.get(k) || "";
+  } catch {
+    return "";
+  }
+});
+var json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra } });
+var hits = /* @__PURE__ */ new Map();
+function limited(ip, weight) {
+  const max = Number(Netlify.env.get("AI_RATE_LIMIT")) >= 5 ? Number(Netlify.env.get("AI_RATE_LIMIT")) : 80;
+  const now = Date.now();
+  let h = hits.get(ip);
+  if (!h || h.reset < now) h = { n: 0, reset: now + 6e5 };
+  h.n += weight;
+  hits.set(ip, h);
+  return h.n > max ? Math.ceil((h.reset - now) / 1e3) : 0;
+}
+function fail(err, msg) {
+  if (err instanceof TaskError) return json({ error: err.message }, err.status);
+  if (err instanceof AiUnavailableError) {
+    console.warn("IA no disponible:", err.attempts.join(" | "));
+    return json(
+      { error: msg, details: err.message, retryAfterSec: err.retryAfterSec, tried: err.attempts },
+      503,
+      err.retryAfterSec ? { "retry-after": String(err.retryAfterSec) } : {}
+    );
+  }
+  console.error(msg, err);
+  return json({ error: msg, details: err?.message || String(err) }, 500);
+}
+var POST = {
+  "/api/gemini/chat": [1, "Error procesando la consulta con Cinnabot", chatTask],
+  "/api/gemini/flashcards": [1, "Error generando flashcards", flashcardsTask],
+  "/api/gemini/quiz": [1, "Error generando quiz", quizTask],
+  "/api/gemini/comprehensive-test": [3, "Error generando examen", comprehensiveTestTask],
+  "/api/gemini/transcribe-note-images": [2, "Error transcribiendo las im\xE1genes del apunte", transcribeTask],
+  "/api/gemini/generate-image": [1, "Error generando imagen m\xE9dica", generateImageTask],
+  "/api/gemini/generate-full-note": [1, "Error generando apunte completo", fullNoteTask],
+  "/api/gemini/enhance-note": [1, "Error mejorando apunte", enhanceNoteTask],
+  "/api/library/summarize": [1, "Error resumiendo el art\xEDculo", summarizeLibraryTask]
+};
+async function handler(req, context) {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/\/+$/, "");
+  const ip = context?.ip || "x";
+  try {
+    if (req.method === "GET") {
+      if (path === "/api/health") return json({ ok: true, time: (/* @__PURE__ */ new Date()).toISOString(), runtime: "edge" });
+      if (path === "/api/ai/status") return json({ ...aiStatus(), runtime: "edge" });
+      const q = Object.fromEntries(url.searchParams);
+      if (path === "/api/medical/pubmed-search" || path === "/api/library/search") {
+        const wait = limited(ip, 1);
+        if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+        try {
+          return json(path === "/api/library/search" ? await libraryTask(q) : await pubmedTask({ term: q.term, query: q.query, limit: q.limit, translate: q.translate }));
+        } catch (e) {
+          return fail(e, path === "/api/library/search" ? "Error consultando la biblioteca m\xE9dica" : "Error consultando PubMed");
+        }
+      }
+    }
+    if (req.method === "POST" && POST[path]) {
+      const len = Number(req.headers.get("content-length") || 0);
+      if (len > 4e6) return context.next();
+      const [weight, msg, task] = POST[path];
+      const wait = limited(ip, weight);
+      if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inv\xE1lido" }, 400);
+      }
+      try {
+        return json(await task(body));
+      } catch (e) {
+        return fail(e, msg);
+      }
+    }
+  } catch (e) {
+    return fail(e, "Error en el servidor de IA");
+  }
+  return context.next();
+}
+var config2 = { path: "/api/*" };
+export {
+  config2 as config,
+  handler as default
+};
