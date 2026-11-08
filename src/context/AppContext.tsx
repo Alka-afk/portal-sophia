@@ -340,8 +340,8 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
         return extra.length ? [...extra, ...prev] : prev;
       });
     }
-    if (Array.isArray(cloud.studySessions) && cloud.studySessions.length) setStudySessions(cloud.studySessions);
-    if (Array.isArray(cloud.medicalNotes) && cloud.medicalNotes.length) setNotes(cloud.medicalNotes);
+    if (Array.isArray(cloud.studySessions) && (force || cloud.studySessions.length)) setStudySessions(cloud.studySessions);
+    if (Array.isArray(cloud.medicalNotes) && (force || cloud.medicalNotes.length)) setNotes(cloud.medicalNotes);
     return { classes, notesCount };
   }, []);
 
@@ -354,8 +354,15 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
         const cloud = await fetchFromFirestoreSpace(spaceCode);
         if (cancelled) return;
         const hasUnsynced = localStorage.getItem(LS.spaceDirty) === "1";
+        const restoreSeen = localStorage.getItem("sophia_space_restore_seen") || "";
+        if (cloud && cloud.restoredAt && cloud.restoredAt > restoreSeen) {
+          // Se restauró un respaldo desde el panel de admin: la nube manda, aunque aquí hubiera cambios sin subir
+          applyCloudSpace(cloud, { force: true });
+          localStorage.setItem(LS.spaceDirty, "0");
+          localStorage.setItem("sophia_space_restore_seen", cloud.restoredAt);
+        }
         // Si tienes cambios sin subir (por ejemplo, hechos sin internet), tus datos locales ganan y se suben después.
-        if (cloud && !hasUnsynced) applyCloudSpace(cloud);
+        else if (cloud && !hasUnsynced) applyCloudSpace(cloud);
       } catch (err) {
         console.warn("Sincronización de fondo con la nube:", err);
       } finally {

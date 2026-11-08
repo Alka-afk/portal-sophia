@@ -26,6 +26,7 @@ async function sha256Hex(text: string) {
 }
 
 const AppPublisher = React.lazy(() => import("./AppPublisher"));
+const BackupPanel = React.lazy(() => import("./BackupPanel"));
 
 export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
   const { openSurpriseMessage } = useApp(),
@@ -179,6 +180,13 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
                     className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1 ${d === "apps" ? "bg-[color:var(--b-white)] text-[color:var(--t-x9333ea)] shadow-xs" : "text-[color:var(--t-slate-500)] hover:text-[color:var(--t-slate-800)]"}`}
                   >
                     <span>🧩 Apps</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => p("respaldos")}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1 ${d === "respaldos" ? "bg-[color:var(--b-white)] text-[color:var(--t-x0284c7)] shadow-xs" : "text-[color:var(--t-slate-500)] hover:text-[color:var(--t-slate-700)]"}`}
+                  >
+                    <span>🛟 Respaldos</span>
                   </button>
                 </div>
               </div>
@@ -430,6 +438,11 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
                     )}
                   </div>
                 </div>
+              )}
+              {d === "respaldos" && (
+                <React.Suspense fallback={<p className="text-sm font-semibold text-[color:var(--t-slate-500)]">Cargando…</p>}>
+                  <BackupPanel />
+                </React.Suspense>
               )}
               {d === "apps" && (
                 <React.Suspense fallback={<p className="text-sm font-semibold text-[color:var(--t-slate-500)]">Cargando…</p>}>

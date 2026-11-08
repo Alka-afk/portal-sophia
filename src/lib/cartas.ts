@@ -58,6 +58,17 @@ export function isLetterActive(t14, e) {
 export const DELETED_STORAGE_KEY = "sophia_cartas_borradas_v1";
 const CLOUD_LETTERS = "cartas-sorpresa-v1";
 const CLOUD_DELETED = "cartas-borradas-v1";
+const RESTORE_SEEN = "sophia_cartas_restore_seen";
+/** Fecha de la última restauración desde un respaldo ("" si nunca). */
+async function fetchRestoredAt() {
+  try {
+    const r = await fetch(`https://firestore.googleapis.com/v1/projects/${SPACE_FIREBASE_CONFIG.projectId}/databases/(default)/documents/spaces/${LETTERS_SPACE_CODE}?key=${SPACE_FIREBASE_CONFIG.apiKey}&mask.fieldPaths=restauradoEn`);
+    if (!r.ok) return "";
+    return ((await r.json()).fields?.restauradoEn?.stringValue as string) || "";
+  } catch {
+    return "";
+  }
+}
 
 /* ------------------------------------------------------------------
  * Las cartas viven en 3 lugares (este navegador, la nube "space" y Firestore).
@@ -132,9 +143,16 @@ async function pushCloud(deleted) {
 
 /** Trae la nube, junta con lo local y, si hay diferencias, sube el resultado. */
 async function syncCloud() {
-  const [cloudLetters, cloudDeleted] = await Promise.all([fetchSpaceField(CLOUD_LETTERS), fetchSpaceField(CLOUD_DELETED)]);
+  const [cloudLetters, cloudDeleted, restoredAt] = await Promise.all([fetchSpaceField(CLOUD_LETTERS), fetchSpaceField(CLOUD_DELETED), fetchRestoredAt()]);
   // Sin conexión con la nube: no se sube nada (podría borrar cartas que este dispositivo aún no tiene)
   if (cloudLetters === undefined || cloudDeleted === undefined) return getLocalDeleted();
+  // Se restauró un respaldo: lo de la nube reemplaza lo de este dispositivo (incluidas las cartas marcadas como borradas)
+  if (restoredAt && restoredAt > (localStorage.getItem(RESTORE_SEEN) || "")) {
+    saveLocalDeleted(new Set(Array.isArray(cloudDeleted) ? cloudDeleted : []));
+    saveLocalLetters(Array.isArray(cloudLetters) ? cloudLetters : []);
+    current = [];
+    localStorage.setItem(RESTORE_SEEN, restoredAt);
+  }
   const deleted = getLocalDeleted();
   (Array.isArray(cloudDeleted) ? cloudDeleted : []).forEach((id) => deleted.add(id));
   const local = getLocalLetters();
