@@ -251,6 +251,7 @@ ${bt}`));
       console.warn("Fuentes de Cinnabot:", e);
     }
     try {
+      let answeredBy;
       const bt = [
         chatWithCinnabotStream({
           messages: Xe.map((tr, ix) => ({
@@ -267,7 +268,7 @@ ${bt}`));
           topic: (de == null ? void 0 : de.topic) || "Medicina y Semiolog\xEDa Pedi\xE1trica",
           // "@lector resúmeme…": pregunta amplia sobre fuentes nombradas → Claude lee esas fuentes completas
           reference: rf && rf.broad && rf.mentioned && rf.mentioned.length ? fuentes.fullText(rf.mentioned) || void 0 : void 0,
-        }, (full) => full && setLive(full)),
+        }, (full) => full && setLive(full), (meta) => (answeredBy = meta.provider)),
       ];
       const [et] = await Promise.all(bt),
         Xt =
@@ -283,6 +284,7 @@ ${bt}`));
 3. **\u{1F4A1} Perla M\xE9dica:**
    - *\xABTodo hallazgo semiol\xF3gico debe correlacionarse con el estado cl\xEDnico integral del paciente\xBB*.`,
         xn = {
+          provider: answeredBy,
           id: "msg-" + (Date.now() + 1),
           role: "assistant",
           content: Xt,

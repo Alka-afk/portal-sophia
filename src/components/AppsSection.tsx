@@ -162,6 +162,7 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
       // La respuesta aparece mientras Cinnabot la escribe
       const liveId = "m-" + (Date.now() + 1);
       let shown = false;
+      let provider: string | undefined;
       const showLive = (content: string, extra: any = {}) => {
         if (!shown) {
           shown = true;
@@ -175,8 +176,9 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
           reference,
         },
         (full) => full && showLive(full),
+        (meta) => (provider = meta.provider),
       );
-      showLive(reply || "No pude responder ahora.", { streaming: false, citations: rf.citations.length ? rf.citations : undefined, searched: rf.searched });
+      showLive(reply || "No pude responder ahora.", { streaming: false, provider, citations: rf.citations.length ? rf.citations : undefined, searched: rf.searched });
     } catch (e: any) {
       setMessages((prev) => [...prev.filter((m: any) => !m.streaming), { id: "m-err-" + Date.now(), role: "assistant", content: `⚠️ ${e?.message || "No se pudo consultar a Cinnabot."}`, timestamp: now() }]);
     } finally {

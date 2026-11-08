@@ -33,6 +33,13 @@ const mock = http.createServer((req, res) => {
       if (groqMode === "500") return reply(500, { error: "boom" });
       const wantsJson = json.response_format?.type === "json_object";
       const txt = wantsJson ? '```json\n{"flashcards":[{"id":"1","question":"Q","answer":"A"}],"quiz":[],"questions":[{"id":"1","question":"¿P1?","options":["A) a","B) b"],"correctIndex":0,"explanation":"x"}]}\n```' : "respuesta de groq";
+      if (json.stream) {
+        // en vivo, con un bloque <think> que no debe verse
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        for (const d of ["<think>pensando", "…</think>", "respuesta ", "de groq"]) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: d } }] })}\n\n`);
+        res.write("data: [DONE]\n\n");
+        return res.end();
+      }
       return reply(200, { choices: [{ message: { content: txt } }] });
     }
     if (url.includes("/v1beta/models/")) {
@@ -240,8 +247,22 @@ assert.equal(last, 429); ok("límite por IP corta el abuso antes de gastar tu cu
   ok("chat en vivo: Claude entrega la respuesta en trozos mientras la escribe");
   _resetAiState(); calls.length = 0; anthMode = "credit"; pieces.length = 0;
   r = await generateStream({ prefer: "anthropic", messages: [U("hola")] }, (t) => pieces.push(t));
-  assert.equal(r.provider, "groq"); assert.deepEqual(pieces, ["respuesta de groq"]); assert.equal(calls.filter((c) => c.startsWith("anthropic")).length, 1);
-  ok("chat en vivo sin créditos en Claude → responde Groq de una vez (sin reintentar Claude)");
+  assert.equal(r.provider, "groq"); assert.equal(pieces.join(""), "respuesta de groq"); assert.equal(r.text, "respuesta de groq"); assert.equal(calls.filter((c) => c.startsWith("anthropic")).length, 1);
+  ok("chat en vivo sin créditos en Claude → sigue Groq, también en vivo y sin mostrar su <think>");
+  // ¿Quién responde?
+  const { pickBrain } = await import("../src/shared/ai/tasks.ts");
+  const who = (text: string, o: any = {}) => pickBrain({ text, ...o }).prefer;
+  assert.equal(who("¿Qué es la albúmina?"), "groq");
+  assert.equal(who("¿Cuál es la dosis de amoxicilina en niños?"), "groq");
+  assert.equal(who("gracias!"), "groq");
+  assert.equal(who("Explícame el síndrome nefrótico"), "anthropic");
+  assert.equal(who("¿Por qué se produce edema en el nefrótico?"), "anthropic");
+  assert.equal(who("diferencias entre nefrítico y nefrótico"), "anthropic");
+  assert.equal(who("muéstrame un ECG con fibrilación auricular"), "anthropic");
+  assert.equal(who("¿qué es esto?", { attachment: true }), "anthropic");
+  assert.equal(who("hola", { thinking: true }), "anthropic");
+  assert.equal(who("¿qué entra en la prueba?", { reference: true }), "anthropic");
+  ok("reparto: preguntas simples → Groq (gratis); explicar, comparar, mostrar, adjuntos, app completa o pensar a fondo → Haiku");
   delete process.env.ANTHROPIC_API_KEY; _resetAiState();
 }
 

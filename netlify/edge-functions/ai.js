@@ -194,25 +194,29 @@ async function ensureOk(res) {
   const ra = Number(res.headers.get("retry-after"));
   throw new AiHttpError(res.status, body, Number.isFinite(ra) && ra > 0 ? ra : void 0);
 }
-async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}) {
+function openaiBody(model, req, system) {
   const msgs = [];
   if (system) msgs.push({ role: "system", content: system });
   for (const m of req.messages) {
     const imgs = m.parts.filter((p) => "inline" in p && p.inline.mime.startsWith("image/"));
-    const text2 = m.parts.filter((p) => "text" in p).map((p) => p.text).join("\n");
+    const text = m.parts.filter((p) => "text" in p).map((p) => p.text).join("\n");
     if (imgs.length && m.role === "user") {
       msgs.push({
         role: "user",
-        content: [{ type: "text", text: text2 || "Analiza la imagen." }, ...imgs.map((i) => ({ type: "image_url", image_url: { url: `data:${i.inline.mime};base64,${i.inline.data}` } }))]
+        content: [{ type: "text", text: text || "Analiza la imagen." }, ...imgs.map((i) => ({ type: "image_url", image_url: { url: `data:${i.inline.mime};base64,${i.inline.data}` } }))]
       });
     } else {
-      msgs.push({ role: m.role, content: text2 });
+      msgs.push({ role: m.role, content: text });
     }
   }
   const reasoning = /gpt-oss/i.test(model);
   const body = { model, messages: msgs, temperature: req.temperature ?? 0.4, max_tokens: (req.maxTokens ?? 2048) + (reasoning ? 1200 : 0) };
   if (reasoning) body.reasoning_effort = req.reasoning ?? (req.thinking ? "high" : req.tier === "fast" ? "low" : "medium");
   if (req.json) body.response_format = { type: "json_object" };
+  return body;
+}
+async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}) {
+  const body = openaiBody(model, req, system);
   const send = (b) => timedFetch(
     `${base}/chat/completions`,
     { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(b) },
@@ -231,6 +235,79 @@ async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}
   const text = data?.choices?.[0]?.message?.content;
   if (typeof text !== "string" || !text.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa del modelo");
   return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+}
+async function readSse(res, onEvent, ctl, arm) {
+  if (!res.body) throw new AiHttpError(502, "Sin respuesta en vivo");
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (; ; ) {
+    arm(3e4);
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") return;
+      let ev;
+      try {
+        ev = JSON.parse(data);
+      } catch {
+        continue;
+      }
+      onEvent(ev);
+    }
+  }
+  void ctl;
+}
+function idleTimer() {
+  const ctl = new AbortController();
+  let t;
+  return { ctl, arm: (ms) => (clearTimeout(t), t = setTimeout(() => ctl.abort(), ms)), stop: () => clearTimeout(t) };
+}
+async function streamOpenAICompat(base, key, model, req, system, onText, extraHeaders = {}) {
+  const body = { ...openaiBody(model, req, system), stream: true };
+  delete body.response_format;
+  const { ctl, arm, stop } = idleTimer();
+  arm(req.timeoutMs || 2e4);
+  try {
+    const res = await fetch(`${base}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(body), signal: ctl.signal });
+    await ensureOk(res);
+    let raw = "", shown = "", sent = 0;
+    await readSse(
+      res,
+      (ev) => {
+        if (ev.error) throw new AiHttpError(500, JSON.stringify(ev.error));
+        const d = ev.choices?.[0]?.delta?.content;
+        if (typeof d !== "string" || !d) return;
+        raw += d;
+        let vis = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
+        const open = vis.indexOf("<think>");
+        if (open >= 0) vis = vis.slice(0, open);
+        else if ("<think>".startsWith(vis.trimStart().slice(0, 7)) && vis.trim().length < 7) return;
+        const lead = sent === 0 ? vis.replace(/^\s+/, "") : vis;
+        const offset = vis.length - lead.length;
+        if (offset + sent < vis.length) {
+          const piece = vis.slice(offset + sent);
+          shown += piece;
+          onText(piece);
+          sent = vis.length - offset;
+        }
+      },
+      ctl,
+      arm
+    );
+    const out = raw.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    if (!out) throw new AiHttpError(502, "Respuesta vac\xEDa del modelo");
+    if (out.startsWith(shown.trim()) && out.length > shown.trim().length) onText(out.slice(shown.trim().length));
+    return out;
+  } finally {
+    stop();
+  }
 }
 function anthropicBody(model, req, system) {
   const messages = req.messages.map((m) => ({
@@ -286,12 +363,7 @@ async function callAnthropic(base, key, model, req, system) {
 }
 async function streamAnthropic(base, key, model, req, system, onText) {
   const body = { ...anthropicBody(model, req, system), stream: true };
-  const ctl = new AbortController();
-  let idle;
-  const arm = (ms) => {
-    clearTimeout(idle);
-    idle = setTimeout(() => ctl.abort(), ms);
-  };
+  const { ctl, arm, stop } = idleTimer();
   const post = () => fetch(`${base}/v1/messages`, { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body), signal: ctl.signal });
   arm(req.timeoutMs || 2e4);
   try {
@@ -304,69 +376,26 @@ async function streamAnthropic(base, key, model, req, system, onText) {
       }
     }
     await ensureOk(res);
-    if (!res.body) throw new AiHttpError(502, "Sin respuesta en vivo");
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = "", out = "";
-    for (; ; ) {
-      arm(3e4);
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let nl;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
-        if (!line.startsWith("data:")) continue;
-        let ev;
-        try {
-          ev = JSON.parse(line.slice(5).trim());
-        } catch {
-          continue;
-        }
+    let out = "";
+    await readSse(
+      res,
+      (ev) => {
         if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) {
           out += ev.delta.text;
           onText(ev.delta.text);
-        } else if (ev.type === "error") {
-          throw new AiHttpError(ev.error?.type === "overloaded_error" ? 529 : 500, JSON.stringify(ev.error || ev));
-        }
-      }
-    }
+        } else if (ev.type === "error") throw new AiHttpError(ev.error?.type === "overloaded_error" ? 529 : 500, JSON.stringify(ev.error || ev));
+      },
+      ctl,
+      arm
+    );
     if (!out.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa");
     return out.trim();
   } finally {
-    clearTimeout(idle);
+    stop();
   }
 }
-async function generateStream(req, onText) {
-  const cfg = config();
-  for (const slot of getSlots("anthropic")) {
-    if (isCooling(slot.id)) continue;
-    for (const model of cfg.models.anthropic[req.tier || "smart"]) {
-      if (isCooling(`anthropic:${model}`)) continue;
-      let wrote = false;
-      try {
-        const text = await streamAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system, (t) => {
-          wrote = true;
-          onText(t);
-        });
-        bump("anthropic", true);
-        return { text, provider: "anthropic", model };
-      } catch (err) {
-        const status = err instanceof AiHttpError ? err.status : 0;
-        const body = err instanceof AiHttpError ? err.body.toLowerCase() : "";
-        bump("anthropic", false, `${status || "red"}`);
-        if (/credit balance|billing|insufficient/.test(body)) cool(slot.id, 36e5, "sin cr\xE9ditos");
-        else if (status === 401 || status === 403) cool(slot.id, 36e5, "key inv\xE1lida o sin permiso");
-        else if (status === 404) cool(`anthropic:${model}`, 6 * 36e5, "modelo no disponible");
-        else if (status !== 400) cool(`anthropic:${model}`, status === 429 ? Math.max(5, err.retryAfterSec ?? 30) * 1e3 : 6e4, status === 429 ? "l\xEDmite por minuto" : "saturado");
-        if (wrote) throw err;
-      }
-    }
-  }
-  const r = await generate({ ...req, prefer: void 0, exclude: [...req.exclude || [], "anthropic"] });
-  onText(r.text);
-  return r;
+function generateStream(req, onText) {
+  return generate(req, onText);
 }
 async function callGemini(base, key, model, req, system) {
   const contents = req.messages.map((m) => ({
@@ -473,7 +502,7 @@ function pickModels(provider, req) {
   }
   return geminiModels(tier);
 }
-async function generate(req) {
+async function generate(req, onText) {
   if (req.cacheKey) {
     const hit = cache.get(req.cacheKey);
     if (hit && hit.exp > Date.now()) return { ...hit.val, cached: true };
@@ -514,15 +543,23 @@ async function generate(req) {
           attempts.push(`${model}: en pausa (${c.reason})`);
           continue;
         }
+        let wrote = false;
+        const emit = onText ? (t) => {
+          wrote = true;
+          onText(t);
+        } : void 0;
         try {
           let text;
           const withRef = (sys) => req.reference ? `${sys || ""}
 
 ${req.reference}`.trim() : sys;
           if (provider === "gemini") text = await callGemini(cfg.urls.gemini, slot.key, model, req, withRef(req.system));
-          else if (provider === "anthropic") text = await callAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system);
-          else if (provider === "groq") text = await callOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system);
+          else if (provider === "anthropic")
+            text = emit ? await streamAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system, emit) : await callAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system);
+          else if (provider === "groq")
+            text = emit ? await streamOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system, emit) : await callOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system);
           else text = await callOpenAICompat(cfg.urls.openrouter, slot.key, model, req, req.systemCompact || req.system, { "X-Title": "Portal Medico Sophia" });
+          if (onText && !wrote) onText(text);
           bump(provider, true);
           const result = { text, provider, model };
           if (req.cacheKey) {
@@ -535,6 +572,7 @@ ${req.reference}`.trim() : sys;
           const body = err instanceof AiHttpError ? err.body.toLowerCase() : String(err?.message || err).toLowerCase();
           bump(provider, false, `${status || "red"}`);
           attempts.push(`${slot.label} (${model}): ${status || "sin respuesta"}`);
+          if (wrote) throw new AiUnavailableError("La respuesta se cort\xF3 a la mitad. Intenta de nuevo.", attempts, 5);
           if (status === 404 || /model_not_found|does not exist|decommissioned|no longer supported/.test(body)) {
             cool(mid, 6 * 36e5, "modelo no disponible");
             console.warn(`\u26A0\uFE0F ${provider}: el modelo "${model}" ya no est\xE1 disponible; se prueba el siguiente.`);
@@ -572,6 +610,7 @@ ${req.reference}`.trim() : sys;
         if (isCooling(`groq:${model}`) || isCooling(`${slot.id}:${model}`)) continue;
         try {
           const text = await callOpenAICompat(cfg.urls.groq, slot.key, model, fitted, fitted.systemCompact || fitted.system);
+          onText?.(text);
           bump("groq", true);
           return { text, provider: "groq", model };
         } catch (err) {
@@ -864,6 +903,26 @@ ${text}`;
   return out;
 }
 var userMsg = (text) => [{ role: "user", parts: [{ text }] }];
+var sinTildes = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+var NEEDS_HAIKU = /\b(explica\w*|por ?que|mecanismo\w*|fisiopat\w*|patogen\w*|como (funciona|se produce|actua|se forma|se regula|ocurre)|compar\w*|diferencia\w*|relacion\w*|esquema\w*|diagrama\w*|muestra\w*|imagen\w*|caso clinico|casos clinicos|diagnostico diferencial|algoritmo|paso a paso|resum\w*|integr\w*|analiz\w*|desarroll\w*|en detalle|profundiz\w*|interpret\w*|razona\w*|justifica\w*)\b/;
+function pickBrain(opts) {
+  const t = sinTildes(opts.text || "");
+  if (opts.thinking) return { prefer: "anthropic", why: "modo pensar a fondo" };
+  if (opts.reference) return { prefer: "anthropic", why: "lee la app completa" };
+  if (opts.attachment) return { prefer: "anthropic", why: "trae imagen o PDF" };
+  const m = t.match(NEEDS_HAIKU);
+  if (m) return { prefer: "anthropic", why: `pide \xAB${m[0]}\xBB` };
+  if (t.length > 220) return { prefer: "anthropic", why: "pregunta larga" };
+  return { prefer: "groq", why: "pregunta simple" };
+}
+var lastUserText = (msgs) => {
+  const u = [...msgs].reverse().find((m) => m?.role !== "assistant");
+  return String(u?.content || "");
+};
+var hasAttachment = (msgs) => {
+  const u = [...msgs].reverse().find((m) => m?.role !== "assistant") || {};
+  return !!(u.imageBase64 || u.pdfBase64 || u.fileBase64 || u.fileName || u.extractedText || Array.isArray(u.attachments) && u.attachments.length);
+};
 function chatRequest(body) {
   const { messages, highThinking = false, topic = "Medicina General" } = body || {};
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
@@ -877,8 +936,7 @@ Tema de la sesi\xF3n actual: ${str(topic, "Medicina General", 120)}`;
 ${ref}
 [FIN DEL MATERIAL]
 Responde bas\xE1ndote en este material; nombra la secci\xF3n de donde sale cada dato. Si algo no est\xE1, dilo y completa con conocimiento m\xE9dico general.` : void 0,
-    prefer: "anthropic",
-    // Claude Haiku es el cerebro del chat; si no responde, siguen Groq y Gemini (gratis)
+    prefer: pickBrain({ text: lastUserText(messages), thinking: !!highThinking, reference: !!ref, attachment: hasAttachment(messages) }).prefer,
     messages: buildChatMessages(messages),
     tier: "smart",
     thinking: !!highThinking,
@@ -1209,8 +1267,8 @@ Tema actual: ${str(topic, "Medicina", 160)}`;
     messages: buildChatMessages(messages.slice(-10)),
     tier: "fast",
     // en voz manda la rapidez: con pantalla van primero los Gemini Lite (leen bien y responden en segundos)
-    prefer: "anthropic",
-    // sin clave de Claude: con captura salta Groq (no ve imágenes) y va a Gemini
+    // Con captura de pantalla o pregunta de explicar → Haiku; si es simple → Groq (gratis). Groq no ve imágenes: con captura se lo salta.
+    prefer: pickBrain({ text: lastUserText(messages), attachment: hasAttachment(messages) }).prefer,
     reasoning: "low",
     maxTokens: 450,
     temperature: 0.6,
