@@ -651,7 +651,7 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
         )}
         {phase !== "setup" && (
           <div className="flex items-center gap-1 rounded-full bg-white/70 p-0.5 dark:bg-white/10" title="Velocidad de la voz">
-            {[1, 1.25, 1.5].map((v) => (
+            {[0.85, 1, 1.25].map((v) => (
               <button
                 key={v}
                 type="button"

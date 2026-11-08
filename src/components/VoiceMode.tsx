@@ -366,6 +366,7 @@ export default function VoiceMode({
                   <p className="px-2 pb-1 text-[10px] font-black uppercase tracking-wider opacity-50">Velocidad · {Math.round(rate * 100)}%</p>
                   <div className="flex gap-1 px-1 pb-1">
                     {[
+                      [0.85, "Lento"],
                       [1, "Normal"],
                       [1.25, "Rápido"],
                       [1.5, "Muy rápido"],
@@ -385,7 +386,7 @@ export default function VoiceMode({
                   </div>
                   <input
                     type="range"
-                    min={0.8}
+                    min={0.6}
                     max={1.75}
                     step={0.05}
                     value={rate}

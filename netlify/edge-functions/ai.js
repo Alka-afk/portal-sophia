@@ -673,7 +673,7 @@ async function synthesizeSpeech(text, voice = "Leda", style = "", startSlot = 0)
   const v = TTS_VOICES.includes(voice) ? voice : "Leda";
   const models = modelList("GEMINI_MODEL_TTS", ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]);
   const attempts = [];
-  const prompt = `${style || "Habla en espa\xF1ol latinoamericano, con voz femenina c\xE1lida, dulce y cercana, a ritmo natural y alegre, como una amiga que explica con cari\xF1o"}:
+  const prompt = `${style || "Habla en espa\xF1ol latinoamericano, con voz femenina c\xE1lida, dulce y cercana, a ritmo PAUSADO y tranquilo, sin apurarte, con peque\xF1as pausas entre frases, como una amiga que explica con calma y cari\xF1o"}:
 ${text.slice(0, 1800)}`;
   for (const slot of slots)
     for (const model of models) {
