@@ -320,7 +320,7 @@ async function callGemini(base: string, key: string, model: string, req: AiReque
     timedFetch(
       `${base}/v1beta/models/${model}:generateContent`,
       { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
-      req.timeoutMs || config().timeoutMs,
+      req.timeoutMs || (req.thinking ? config().timeoutMs : Math.min(config().timeoutMs, 20000)),
     );
   let res = await post();
   // Si el modelo no acepta ese nivel de razonamiento: se prueba "low" y, si tampoco, sin indicarlo
@@ -366,7 +366,7 @@ async function discoverGemini(): Promise<void> {
     const rank = (a: string, b: string) => verOf(b) - verOf(a) || Number(/preview/.test(a)) - Number(/preview/.test(b)) || a.length - b.length;
     const lite = ids.filter((id) => /lite/.test(id)).sort(rank);
     const full = ids.filter((id) => !/lite/.test(id)).sort(rank);
-    discovered.gemini = { smart: [...full.slice(0, 2), "gemini-flash-latest"], fast: [...lite.slice(0, 2), "gemini-flash-lite-latest", ...full.slice(0, 1)], at: Date.now() };
+    discovered.gemini = { smart: [...full.slice(0, 2), "gemini-flash-latest", ...lite.slice(0, 1), "gemini-flash-lite-latest"], fast: [...lite.slice(0, 2), "gemini-flash-lite-latest", ...full.slice(0, 1)], at: Date.now() };
   } catch {
     discovered.gemini = { smart: ["gemini-flash-latest", "gemini-flash-lite-latest"], fast: ["gemini-flash-lite-latest", "gemini-flash-latest"], at: Date.now() - 5 * 3600_000 };
   }
@@ -502,7 +502,10 @@ export async function generate(req: AiRequest): Promise<AiResult> {
             // no cabe / pedido no válido para este modelo: probar el siguiente modelo o proveedor sin penalizar
             continue;
           } else {
-            cool(slot.id, 20_000, status >= 500 ? "servicio caído" : "sin respuesta");
+            // Modelo saturado (503), caído o lento: se pausa SOLO ese modelo y se prueba el siguiente de la misma key
+            const slow = err?.name === "AbortError" || status === 0;
+            cool(mid, slow ? 20 * 60_000 : status === 503 ? 2 * 60_000 : 60_000, slow ? "lento" : status >= 500 ? "saturado" : "sin respuesta");
+            continue;
           }
           break; // la key quedó en pausa o falló: pasar a la siguiente key/proveedor
         }

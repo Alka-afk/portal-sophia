@@ -237,7 +237,7 @@ async function callGemini(base, key, model, req, system) {
   const post = () => timedFetch(
     `${base}/v1beta/models/${model}:generateContent`,
     { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
-    req.timeoutMs || config().timeoutMs
+    req.timeoutMs || (req.thinking ? config().timeoutMs : Math.min(config().timeoutMs, 2e4))
   );
   let res = await post();
   for (const next of ["low", null]) {
@@ -273,7 +273,7 @@ async function discoverGemini() {
     const rank = (a, b) => verOf(b) - verOf(a) || Number(/preview/.test(a)) - Number(/preview/.test(b)) || a.length - b.length;
     const lite = ids.filter((id) => /lite/.test(id)).sort(rank);
     const full = ids.filter((id) => !/lite/.test(id)).sort(rank);
-    discovered.gemini = { smart: [...full.slice(0, 2), "gemini-flash-latest"], fast: [...lite.slice(0, 2), "gemini-flash-lite-latest", ...full.slice(0, 1)], at: Date.now() };
+    discovered.gemini = { smart: [...full.slice(0, 2), "gemini-flash-latest", ...lite.slice(0, 1), "gemini-flash-lite-latest"], fast: [...lite.slice(0, 2), "gemini-flash-lite-latest", ...full.slice(0, 1)], at: Date.now() };
   } catch {
     discovered.gemini = { smart: ["gemini-flash-latest", "gemini-flash-lite-latest"], fast: ["gemini-flash-lite-latest", "gemini-flash-latest"], at: Date.now() - 5 * 36e5 };
   }
@@ -400,7 +400,9 @@ async function generate(req) {
           } else if (status === 413 || status === 400 || /too large|reduce your message|context length|maximum context/.test(body)) {
             continue;
           } else {
-            cool(slot.id, 2e4, status >= 500 ? "servicio ca\xEDdo" : "sin respuesta");
+            const slow = err?.name === "AbortError" || status === 0;
+            cool(mid, slow ? 20 * 6e4 : status === 503 ? 2 * 6e4 : 6e4, slow ? "lento" : status >= 500 ? "saturado" : "sin respuesta");
+            continue;
           }
           break;
         }
