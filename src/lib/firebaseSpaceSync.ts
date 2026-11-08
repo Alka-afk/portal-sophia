@@ -282,7 +282,8 @@ export async function fetchFromFirestoreSpace(t14) {
             });
           });
       }),
-      { schedule: g, notesMap: h, tasks: y, studySessions: d, medicalNotes: p }
+      // restoredAt: fecha de la última restauración desde un respaldo (los dispositivos la respetan)
+      { schedule: g, notesMap: h, tasks: y, studySessions: d, medicalNotes: p, restoredAt: (l["restauradoEn"] && l["restauradoEn"].stringValue) || "" }
     );
   } catch (a) {
     return (console.error("Error in fetchFromFirestoreSpace:", a), null);
