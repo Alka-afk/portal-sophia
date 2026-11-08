@@ -26,6 +26,8 @@ export interface AiRequest {
   cacheTtlMs?: number;
   /** Proveedor que se prueba primero (ej. "gemini" para leer capturas de pantalla, que lee mucho mejor). */
   prefer?: ProviderId;
+  /** Tiempo máximo por modelo: si uno tarda más, se pasa al siguiente (el modo voz necesita rapidez). */
+  timeoutMs?: number;
 }
 export interface AiResult {
   text: string;
@@ -282,7 +284,7 @@ async function callOpenAICompat(base: string, key: string, model: string, req: A
     timedFetch(
       `${base}/chat/completions`,
       { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(b) },
-      config().timeoutMs
+      req.timeoutMs || config().timeoutMs
     );
   let res = await send(body);
   if (res.status === 400 && body.response_format) {
@@ -306,26 +308,29 @@ async function callGemini(base: string, key: string, model: string, req: AiReque
     role: m.role === "assistant" ? "model" : "user",
     parts: m.parts.map((p) => ("text" in p ? { text: p.text } : { inlineData: { mimeType: p.inline.mime, data: p.inline.data } })),
   }));
-  const generationConfig: any = { temperature: req.temperature ?? 0.4, maxOutputTokens: req.maxTokens ?? 4096 };
+  const g3 = !/2\.5/.test(model) && /gemini-(\d|flash-latest|flash-lite-latest)/.test(model) && !/gemini-[12]\./.test(model);
+  // Gemini 3+ cuenta lo que "piensa" dentro del límite de la respuesta: se deja margen para que no se corte
+  const generationConfig: any = { temperature: req.temperature ?? 0.4, maxOutputTokens: (req.maxTokens ?? 4096) + (g3 ? (req.thinking ? 4096 : 1024) : 0) };
   if (req.json) generationConfig.responseMimeType = "application/json";
   if (/2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: req.thinking ? 2048 : 0 };
-  else if (/gemini-(\d|flash-latest|flash-lite-latest)/.test(model) && !/gemini-[12]\./.test(model))
-    generationConfig.thinkingConfig = { thinkingLevel: req.thinking ? "high" : "low" }; // Gemini 3+: pensar poco = respuesta rápida
+  else if (g3) generationConfig.thinkingConfig = { thinkingLevel: req.thinking ? "high" : "minimal" }; // Gemini 3+: pensar lo mínimo = respuesta rápida
   const body: any = { contents, generationConfig };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   const post = () =>
     timedFetch(
       `${base}/v1beta/models/${model}:generateContent`,
       { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
-      config().timeoutMs,
+      req.timeoutMs || config().timeoutMs,
     );
   let res = await post();
-  if (res.status === 400 && generationConfig.thinkingConfig) {
+  // Si el modelo no acepta ese nivel de razonamiento: se prueba "low" y, si tampoco, sin indicarlo
+  for (const next of ["low", null] as const) {
+    if (res.status !== 400 || !generationConfig.thinkingConfig) break;
     const txt = await res.clone().text().catch(() => "");
-    if (/think/i.test(txt)) {
-      delete generationConfig.thinkingConfig;
-      res = await post();
-    }
+    if (!/think/i.test(txt)) break;
+    if (next && generationConfig.thinkingConfig.thinkingLevel && generationConfig.thinkingConfig.thinkingLevel !== next) generationConfig.thinkingConfig = { thinkingLevel: next };
+    else delete generationConfig.thinkingConfig;
+    res = await post();
   }
   await ensureOk(res);
   const data: any = await res.json();
@@ -630,8 +635,8 @@ const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8
 export async function diagnoseAi(opts: { tts?: boolean } = {}) {
   const cfg = config();
   const out: { provider: string; model: string; kind: string; status: string; ms: number }[] = [];
-  const textReq: AiRequest = { messages: [{ role: "user", parts: [{ text: "Responde solo: ok" }] }], maxTokens: 20, temperature: 0 };
-  const imgReq: AiRequest = { messages: [{ role: "user", parts: [{ text: "¿De qué color es la imagen? Una palabra." }, { inline: { mime: "image/png", data: TINY_PNG } }] }], maxTokens: 20, temperature: 0 };
+  const textReq: AiRequest = { messages: [{ role: "user", parts: [{ text: "Responde solo: ok" }] }], maxTokens: 200, temperature: 0, timeoutMs: 11000 };
+  const imgReq: AiRequest = { messages: [{ role: "user", parts: [{ text: "¿De qué color es la imagen? Una palabra." }, { inline: { mime: "image/png", data: TINY_PNG } }] }], maxTokens: 200, temperature: 0, timeoutMs: 11000 };
   const run = async (provider: string, model: string, kind: string, fn: () => Promise<unknown>) => {
     const t0 = Date.now();
     try {

@@ -206,7 +206,7 @@ async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}
   const send = (b) => timedFetch(
     `${base}/chat/completions`,
     { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(b) },
-    config().timeoutMs
+    req.timeoutMs || config().timeoutMs
   );
   let res = await send(body);
   if (res.status === 400 && body.response_format) {
@@ -227,25 +227,26 @@ async function callGemini(base, key, model, req, system) {
     role: m.role === "assistant" ? "model" : "user",
     parts: m.parts.map((p) => "text" in p ? { text: p.text } : { inlineData: { mimeType: p.inline.mime, data: p.inline.data } })
   }));
-  const generationConfig = { temperature: req.temperature ?? 0.4, maxOutputTokens: req.maxTokens ?? 4096 };
+  const g3 = !/2\.5/.test(model) && /gemini-(\d|flash-latest|flash-lite-latest)/.test(model) && !/gemini-[12]\./.test(model);
+  const generationConfig = { temperature: req.temperature ?? 0.4, maxOutputTokens: (req.maxTokens ?? 4096) + (g3 ? req.thinking ? 4096 : 1024 : 0) };
   if (req.json) generationConfig.responseMimeType = "application/json";
   if (/2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: req.thinking ? 2048 : 0 };
-  else if (/gemini-(\d|flash-latest|flash-lite-latest)/.test(model) && !/gemini-[12]\./.test(model))
-    generationConfig.thinkingConfig = { thinkingLevel: req.thinking ? "high" : "low" };
+  else if (g3) generationConfig.thinkingConfig = { thinkingLevel: req.thinking ? "high" : "minimal" };
   const body = { contents, generationConfig };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   const post = () => timedFetch(
     `${base}/v1beta/models/${model}:generateContent`,
     { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
-    config().timeoutMs
+    req.timeoutMs || config().timeoutMs
   );
   let res = await post();
-  if (res.status === 400 && generationConfig.thinkingConfig) {
+  for (const next of ["low", null]) {
+    if (res.status !== 400 || !generationConfig.thinkingConfig) break;
     const txt = await res.clone().text().catch(() => "");
-    if (/think/i.test(txt)) {
-      delete generationConfig.thinkingConfig;
-      res = await post();
-    }
+    if (!/think/i.test(txt)) break;
+    if (next && generationConfig.thinkingConfig.thinkingLevel && generationConfig.thinkingConfig.thinkingLevel !== next) generationConfig.thinkingConfig = { thinkingLevel: next };
+    else delete generationConfig.thinkingConfig;
+    res = await post();
   }
   await ensureOk(res);
   const data = await res.json();
@@ -516,8 +517,8 @@ var TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CA
 async function diagnoseAi(opts = {}) {
   const cfg = config();
   const out = [];
-  const textReq = { messages: [{ role: "user", parts: [{ text: "Responde solo: ok" }] }], maxTokens: 20, temperature: 0 };
-  const imgReq = { messages: [{ role: "user", parts: [{ text: "\xBFDe qu\xE9 color es la imagen? Una palabra." }, { inline: { mime: "image/png", data: TINY_PNG } }] }], maxTokens: 20, temperature: 0 };
+  const textReq = { messages: [{ role: "user", parts: [{ text: "Responde solo: ok" }] }], maxTokens: 200, temperature: 0, timeoutMs: 11e3 };
+  const imgReq = { messages: [{ role: "user", parts: [{ text: "\xBFDe qu\xE9 color es la imagen? Una palabra." }, { inline: { mime: "image/png", data: TINY_PNG } }] }], maxTokens: 200, temperature: 0, timeoutMs: 11e3 };
   const run = async (provider, model, kind, fn) => {
     const t0 = Date.now();
     try {
@@ -1013,11 +1014,13 @@ Tema actual: ${str(topic, "Medicina", 160)}`;
     system: sys,
     systemCompact: sys,
     messages: buildChatMessages(messages.slice(-10)),
-    tier: seesScreen ? "smart" : "fast",
+    tier: "fast",
+    // en voz manda la rapidez: con pantalla van primero los Gemini Lite (leen bien y responden en segundos)
     prefer: seesScreen ? "gemini" : void 0,
     reasoning: "low",
     maxTokens: 450,
-    temperature: 0.6
+    temperature: 0.6,
+    timeoutMs: 15e3
   });
   const clean = (r.text || "").replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
   return { text: clean || "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?", model: r.model, provider: r.provider };

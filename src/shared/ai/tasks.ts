@@ -443,11 +443,12 @@ export async function voiceChatTask(body: any) {
     system: sys,
     systemCompact: sys,
     messages: buildChatMessages(messages.slice(-10)),
-    tier: seesScreen ? "smart" : "fast",
+    tier: "fast", // en voz manda la rapidez: con pantalla van primero los Gemini Lite (leen bien y responden en segundos)
     prefer: seesScreen ? "gemini" : undefined,
     reasoning: "low",
     maxTokens: 450,
     temperature: 0.6,
+    timeoutMs: 15000,
   });
   const clean = (r.text || "")
     .replace(/[*_#`>|]/g, "")
