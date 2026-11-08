@@ -1372,7 +1372,7 @@ async function claseTurnTask(body) {
   const outline = Array.isArray(body?.outline) ? body.outline.map((x) => str2(x, "", 120)).filter(Boolean).slice(0, 8) : [];
   const step = Math.max(0, Math.min(outline.length, Number(body?.step) || 0));
   const history = (Array.isArray(body?.history) ? body.history : []).slice(-8).map((m) => `${m?.role === "user" ? "Sophia" : "Cinnabot"}: ${str2(m?.content, "", 600)}`).join("\n");
-  const material = str2(body?.context, "", 6e3);
+  const material = str2(body?.context, "", body?.abrir ? 9e3 : 6e3);
   let task = "";
   let maxTokens = 900;
   if (mode === "start")
@@ -1381,6 +1381,10 @@ Devuelve {"outline":["5 a 7 t\xEDtulos cortos de las partes de la clase, en orde
   else if (mode === "next")
     task = step < outline.length ? `Plan de la clase: ${outline.map((t, i) => `${i + 1}. ${t}`).join(" \xB7 ")}.
 Ahora explica la parte ${step + 1}: \xAB${outline[step]}\xBB. Devuelve {"say":"...","board":[...]}` : `Ya se vieron todas las partes (${outline.join(", ")}). Haz un cierre: resume en 3 ideas y ofrece hacerle preguntas para practicar. Devuelve {"say":"...","board":[{"type":"card",...}],"done":true}`;
+  else if (mode === "ask" && body?.abrir?.nombre)
+    task = `Sophia te pidi\xF3: \xAB${str2(body?.question, "", 600)}\xBB. Ya abriste en la pizarra la app \xAB${str2(body.abrir.nombre, "", 120)}\xBB en la parte \xAB${str2(body.abrir.seccion, "", 200)}\xBB (el MATERIAL DE ESTUDIO es exactamente el texto de esa parte).
+Expl\xEDcale esa parte con tus palabras, siguiendo el material: lo m\xE1s importante primero, con un ejemplo cl\xEDnico breve (m\xE1ximo 120 palabras en "say"). Menciona que lo est\xE1 viendo en la app ("como ves ah\xED en el lector\u2026").
+En "board" pon como m\xE1ximo 1 cosa que complemente (una imagen real o un diagrama); la app ya ocupa la pizarra. ${outline.length ? `Al final ofrece seguir con la clase.` : ""} Devuelve {"say":"...","board":[...]}`;
   else if (mode === "ask")
     task = `Sophia te interrumpe y dice: \xAB${str2(body?.question, "", 600)}\xBB.
 Resp\xF3ndele (si pide algo concreto como una imagen, un video o una animaci\xF3n, mu\xE9stralo en la pizarra). ${outline.length ? `Despu\xE9s ofrece seguir con la parte ${step + 1} del plan (\xAB${outline[Math.min(step, outline.length - 1)] || ""}\xBB).` : ""} Devuelve {"say":"...","board":[...]}`;

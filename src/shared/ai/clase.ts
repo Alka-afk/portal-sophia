@@ -9,6 +9,7 @@ import { TaskError } from "./tasks";
 const str = (v: unknown, def = "", max = 4000) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def);
 
 export type BoardItem =
+  | { type: "app"; slug: string; nombre: string; icono?: string; partes: string[]; resumen?: boolean; caption: string }
   | { type: "image"; query: string; caption: string }
   | { type: "diagram"; mermaid: string; caption: string }
   | { type: "video"; query: string; caption: string }
@@ -69,7 +70,7 @@ export async function claseTurnTask(body: any) {
     .slice(-8)
     .map((m: any) => `${m?.role === "user" ? "Sophia" : "Cinnabot"}: ${str(m?.content, "", 600)}`)
     .join("\n");
-  const material = str(body?.context, "", 6000);
+  const material = str(body?.context, "", body?.abrir ? 9000 : 6000);
 
   let task = "";
   let maxTokens = 900;
@@ -81,6 +82,10 @@ Devuelve {"outline":["5 a 7 títulos cortos de las partes de la clase, en orden"
       ? `Plan de la clase: ${outline.map((t, i) => `${i + 1}. ${t}`).join(" · ")}.
 Ahora explica la parte ${step + 1}: «${outline[step]}». Devuelve {"say":"...","board":[...]}`
       : `Ya se vieron todas las partes (${outline.join(", ")}). Haz un cierre: resume en 3 ideas y ofrece hacerle preguntas para practicar. Devuelve {"say":"...","board":[{"type":"card",...}],"done":true}`;
+  else if (mode === "ask" && body?.abrir?.nombre)
+    task = `Sophia te pidió: «${str(body?.question, "", 600)}». Ya abriste en la pizarra la app «${str(body.abrir.nombre, "", 120)}» en la parte «${str(body.abrir.seccion, "", 200)}» (el MATERIAL DE ESTUDIO es exactamente el texto de esa parte).
+Explícale esa parte con tus palabras, siguiendo el material: lo más importante primero, con un ejemplo clínico breve (máximo 120 palabras en "say"). Menciona que lo está viendo en la app ("como ves ahí en el lector…").
+En "board" pon como máximo 1 cosa que complemente (una imagen real o un diagrama); la app ya ocupa la pizarra. ${outline.length ? `Al final ofrece seguir con la clase.` : ""} Devuelve {"say":"...","board":[...]}`;
   else if (mode === "ask")
     task = `Sophia te interrumpe y dice: «${str(body?.question, "", 600)}».
 Respóndele (si pide algo concreto como una imagen, un video o una animación, muéstralo en la pizarra). ${outline.length ? `Después ofrece seguir con la parte ${step + 1} del plan («${outline[Math.min(step, outline.length - 1)] || ""}»).` : ""} Devuelve {"say":"...","board":[...]}`;

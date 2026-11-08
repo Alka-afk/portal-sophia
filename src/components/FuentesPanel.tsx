@@ -132,6 +132,12 @@ export function useFuentes() {
     [index, sources, disabled, all],
   );
 
+  /** Fragmentos de esas fuentes, en orden (título, sección y texto). */
+  const fragmentsOf = React.useCallback((ids: string[]) => {
+    const want = new Set(ids);
+    return all.filter((f) => want.has(f.sourceId)).map((f) => ({ sourceId: f.sourceId, title: f.title, section: f.section || "", text: f.text }));
+  }, [all]);
+
   /** Secciones (temas) de esas fuentes, sin repetir: sirven para sugerir temas de clase. */
   const sectionsOf = React.useCallback(
     (ids: string[]) => {
@@ -178,7 +184,7 @@ export function useFuentes() {
   }, []);
 
   const active = sources.filter((s) => !disabled.has(s.id) && s.status !== "error").length;
-  return { sources, disabled, toggle, retrieve, fullText, sectionsOf, refresh, importLector, active, total: index.size };
+  return { sources, disabled, toggle, retrieve, fullText, sectionsOf, fragmentsOf, refresh, importLector, active, total: index.size };
 }
 
 export type FuentesApi = ReturnType<typeof useFuentes>;

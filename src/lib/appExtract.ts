@@ -133,6 +133,14 @@ export function ensureCharset(html: string): string {
   return m ? html.slice(0, m.index + m[0].length) + '<meta charset="utf-8">' + html.slice(m.index + m[0].length) : '<meta charset="utf-8">' + html;
 }
 
+/** Agrega la guía de Cinnabot (para que en las clases pueda abrir la app en la sección pedida). */
+export function withCinnabotGuide(html: string): string {
+  if (html.includes("_cinnabot.js")) return html;
+  const tag = '<script src="../_cinnabot.js" defer></script>';
+  const i = html.toLowerCase().lastIndexOf("</body>");
+  return i >= 0 ? html.slice(0, i) + tag + "\n" + html.slice(i) : html + "\n" + tag + "\n";
+}
+
 /** Lee el texto de la página: primero con su JavaScript funcionando; si falla, solo el HTML. */
 export function extractFromHtml(html: string, waitMs = 1500, timeoutMs = 12000): Promise<Extraccion> {
   const fallback = (): Extraccion => {
