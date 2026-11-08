@@ -117,7 +117,12 @@ function aiStatus() {
         cooling: slots.filter((s) => isCooling(s.id)).map((s) => ({ key: s.label, seconds: Math.ceil((cooldown.get(s.id).until - Date.now()) / 1e3), reason: cooldown.get(s.id).reason })),
         usage: usage.get(p) || { ok: 0, fail: 0 }
       };
-    })
+    }),
+    // voz: Google Cloud (Chirp 3 HD, 1 M de caracteres gratis al mes) primero; si no, Gemini
+    voz: {
+      google: { configured: !!env("GOOGLE_TTS_API_KEY"), cooling: isCooling("google-tts") ? cooldown.get("google-tts").reason : null, usage: usage.get("google-tts") || { ok: 0, fail: 0 } },
+      gemini: { keys: getSlots("gemini").length }
+    }
   };
 }
 function estimateTokens(req) {
@@ -664,8 +669,43 @@ async function transcribeAudio(bytes, mime = "audio/wav", opts = {}) {
   throw new AiUnavailableError("No pude escuchar el audio ahora. Intenta de nuevo en un momento.", attempts, 5);
 }
 var TTS_VOICES = ["Leda", "Aoede", "Achernar", "Sulafat", "Despina", "Callirrhoe", "Kore", "Vindemiatrix"];
+async function googleCloudTts(text, voice, key) {
+  const res = await timedFetch(
+    `${env("GOOGLE_TTS_BASE_URL") || "https://texttospeech.googleapis.com"}/v1/text:synthesize?key=${encodeURIComponent(key)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        input: { text: text.slice(0, 4500) },
+        voice: { languageCode: "es-US", name: `es-US-Chirp3-HD-${voice}` },
+        audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24e3 }
+      })
+    },
+    2e4
+  );
+  if (!res.ok) throw new AiHttpError(res.status, await res.text().catch(() => ""));
+  const data = await res.json();
+  if (!data?.audioContent) throw new AiHttpError(502, "sin audio");
+  const bin = atob(data.audioContent);
+  const at = bin.slice(0, 200).indexOf("data");
+  const pcm = bin.startsWith("RIFF") && at >= 0 ? bin.slice(at + 8) : bin;
+  return btoa(pcm);
+}
 async function synthesizeSpeech(text, voice = "Leda", style = "", startSlot = 0) {
   const cfg = config();
+  const gkey = env("GOOGLE_TTS_API_KEY");
+  if (gkey && !isCooling("google-tts")) {
+    const v2 = TTS_VOICES.includes(voice) ? voice : "Leda";
+    try {
+      const audio = await googleCloudTts(text, v2, gkey);
+      bump("google-tts", true);
+      return { audio, mime: "audio/L16;rate=24000", model: "chirp3-hd", voice: v2 };
+    } catch (e) {
+      const st = e instanceof AiHttpError ? e.status : 0;
+      cool("google-tts", st === 403 || st === 401 || st === 429 ? 30 * 6e4 : 6e4, `voz Google ${st || "sin respuesta"}`);
+      console.warn("Voz de Google Cloud no disponible:", st, e instanceof AiHttpError ? e.body.slice(0, 200) : e?.message);
+    }
+  }
   const all = getSlots("gemini").filter((s) => !isCooling(s.id));
   const k = all.length ? (startSlot % all.length + all.length) % all.length : 0;
   const slots = [...all.slice(k), ...all.slice(0, k)];
