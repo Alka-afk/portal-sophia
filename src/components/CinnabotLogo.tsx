@@ -5,7 +5,7 @@
 import React from "react";
 
 export type LogoVariant = "cielo" | "rosa" | "noche" | "menta" | "auto";
-export type LogoMood = "idle" | "thinking" | "happy";
+export type LogoMood = "idle" | "thinking" | "happy" | "listening" | "talking";
 
 const PALETTES: Record<Exclude<LogoVariant, "auto">, Record<string, string>> = {
   cielo: { line: "#6a9fe3", fill: "#fbfdff", shade: "#d7e8fb", visor: "#2e3b5b", eye: "#93ecfb", glow: "#7ee8ff", bulb: "#b7d9fb", spark: "#eef7ff" },
@@ -23,6 +23,7 @@ export function CinnabotLogo({
   className = "",
   title = "Cinnabot",
   animated = true,
+  svgRef,
 }: {
   variant?: LogoVariant;
   mood?: LogoMood;
@@ -31,6 +32,8 @@ export function CinnabotLogo({
   className?: string;
   title?: string;
   animated?: boolean;
+  /** Para animar desde fuera con variables CSS: --cb-talk (boca, 0..1) y --cb-level (voz, 0..1) */
+  svgRef?: React.Ref<SVGSVGElement>;
 }) {
   const id = React.useMemo(() => `cb${++uid}`, []);
   const vars =
@@ -40,6 +43,7 @@ export function CinnabotLogo({
   const viewBox = crop === "face" ? "330 180 876 600" : "100 190 1336 580";
   return (
     <svg
+      ref={svgRef}
       viewBox={viewBox}
       className={`cinnabot-logo ${animated ? "cb-anim" : ""} cb-${mood} ${className}`}
       style={vars}
@@ -101,6 +105,11 @@ export function CinnabotLogo({
         <rect className="cb-eye" x="882" y="540" width="54" height="92" rx="27" fill="var(--cb-eye)" />
       </g>
       <path className="cb-mouth" d="M722 606 C 722 640 762 636 772 610 C 782 636 822 640 822 606" fill="none" stroke="var(--cb-eye)" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" />
+      <g className="cb-mouth-open">
+        <ellipse cx="772" cy="630" rx="50" ry="42" fill="var(--cb-eye)" />
+        <ellipse cx="772" cy="634" rx="36" ry="30" fill="#14203f" />
+        <ellipse cx="772" cy="652" rx="24" ry="13" fill="#ff8fb8" />
+      </g>
     </svg>
   );
 }

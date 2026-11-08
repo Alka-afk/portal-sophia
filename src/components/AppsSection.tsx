@@ -11,6 +11,8 @@ import { CinnabotAvatar, CinnabotLogo } from "./CinnabotLogo";
 import { ChatMessage as ChatMessageRaw } from "./ChatMessage";
 const ChatMessage = ChatMessageRaw as unknown as React.ComponentType<any>;
 import { useFuentes } from "./FuentesPanel";
+import { ColorBurst } from "./VoiceMode";
+const VoiceMode = React.lazy(() => import("./VoiceMode"));
 
 const ease = [0.22, 1, 0.36, 1] as const;
 const Icon = ({ name, className = "" }: { name: string; className?: string }) => (
@@ -108,7 +110,7 @@ function ChatResizeHandle() {
       onPointerDown={start}
       onDoubleClick={reset}
       onKeyDown={nudge}
-      className="group absolute left-0 top-0 bottom-0 z-10 hidden w-3 cursor-col-resize touch-none lg:block focus:outline-none"
+      className="group absolute left-0 top-0 bottom-0 z-[45] hidden w-3 cursor-col-resize touch-none lg:block focus:outline-none"
     >
       <span className="absolute left-1 top-1/2 h-16 w-1.5 -translate-y-1/2 rounded-full bg-sky-400/0 transition group-hover:bg-sky-400/70 group-focus-visible:bg-sky-400/70 group-active:bg-sky-500" />
     </div>
@@ -129,6 +131,7 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
   });
   const [input, setInput] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [voice, setVoice] = React.useState(false);
   const endRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const only = [app.fuente, ...(app.fuentesExtra || [])].filter(Boolean) as string[];
@@ -196,6 +199,29 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
             aria-label={`Cinnabot sobre ${app.nombre}`}
           >
             <ChatResizeHandle />
+            {voice ? (
+              <React.Suspense fallback={<ColorBurst onDone={() => {}} />}>
+                <VoiceMode
+                  topic={`${app.nombre} (${app.materia || "Medicina"})`}
+                  focusEl={() => document.querySelector("[data-app-frame]")}
+                  getContext={(q) => fuentes.retrieve(q, { only }).context || ""}
+                  onExit={(turns) => {
+                    setVoice(false);
+                    if (turns.length)
+                      setMessages((prev) => [
+                        ...prev,
+                        ...turns.map((t, i) => ({
+                          id: `v-${Date.now()}-${i}`,
+                          role: t.role,
+                          content: t.role === "user" ? `🎙️ ${t.content}${t.sawScreen ? " _(viendo tu pantalla)_" : ""}` : t.content,
+                          timestamp: now(),
+                        })),
+                      ]);
+                  }}
+                />
+              </React.Suspense>
+            ) : (
+            <>
             <header className="flex items-center gap-3 px-4 py-3 border-b border-[color:var(--ink)]/10">
               <CinnabotAvatar size={42} mood={busy ? "thinking" : "idle"} />
               <div className="min-w-0 flex-1">
@@ -204,6 +230,17 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
                   Preguntando sobre {app.icono} {app.nombre}
                 </p>
               </div>
+              <motion.button
+                type="button"
+                onClick={() => setVoice(true)}
+                whileHover={{ scale: 1.06 }}
+                whileTap={{ scale: 0.92 }}
+                className="relative h-9 px-3 rounded-full text-[11px] font-extrabold cursor-pointer text-white shadow-md shadow-pink-400/30 bg-[linear-gradient(120deg,#4db6f2,#b69cff,#ff8fc3)] bg-[length:200%_100%] hover:bg-right transition-[background-position] duration-500"
+                title="Hablar con Cinnabot (modo voz)"
+                aria-label="Hablar con Cinnabot"
+              >
+                <Icon name="graphic_eq" className="!text-[16px] align-middle" /> <span className="hidden sm:inline">Hablar</span>
+              </motion.button>
               <button type="button" onClick={continueInCinnabot} className="glass-pill-btn h-9 px-3 rounded-full text-[11px] font-extrabold cursor-pointer" title="Abrir esta conversación en la página de Cinnabot">
                 <Icon name="open_in_full" className="!text-[16px] align-middle" /> <span className="hidden sm:inline">Continuar</span>
               </button>
@@ -264,6 +301,8 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
                 <Icon name="send" className="!text-[20px]" />
               </button>
             </form>
+            </>
+            )}
           </motion.aside>
         </>
       )}
@@ -331,6 +370,7 @@ function AppViewer({ app }: { app: StudyApp }) {
           </div>
         )}
         <iframe
+          data-app-frame
           key={app.slug}
           src={appUrl(app.slug)}
           title={app.nombre}

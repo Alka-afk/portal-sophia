@@ -718,3 +718,17 @@ html.nav-collapsed [data-focus-wide] { max-width: 1760px; }
 html.chat-resizing, html.chat-resizing * { cursor: col-resize !important; user-select: none !important; }
 html.chat-resizing [data-portal-main], html.chat-resizing aside[role=dialog] { transition: none !important; }
 html.chat-resizing iframe { pointer-events: none; }
+
+/* ===== Cinnabot hablando / escuchando (modo voz) ===== */
+.cinnabot-logo .cb-mouth-open { transform-box: fill-box; transform-origin: 50% 0%; transform: scaleY(0); opacity: 0; }
+.cinnabot-logo.cb-talking .cb-mouth { opacity: 0; }
+.cinnabot-logo.cb-talking .cb-mouth-open { opacity: 1; transform: scaleY(calc(.12 + var(--cb-talk, 0) * .88)) scaleX(calc(.9 + var(--cb-talk, 0) * .15)); transition: transform 80ms linear; }
+.cinnabot-logo.cb-talking .cb-bulb-glow { animation: none; opacity: calc(.35 + var(--cb-talk, 0) * .65); }
+.cinnabot-logo.cb-listening .cb-bulb-glow { animation: none; opacity: calc(.2 + var(--cb-level, 0) * .8); transition: opacity 90ms linear; }
+.cinnabot-logo.cb-listening .cb-ear-l { transform: rotate(calc(var(--cb-level, 0) * -7deg)); transition: transform 120ms ease-out; }
+.cinnabot-logo.cb-listening .cb-ear-r { transform: rotate(calc(var(--cb-level, 0) * 7deg)); transition: transform 120ms ease-out; }
+.cinnabot-logo.cb-talking .cb-ear-l { animation: cb-ear-l 1.6s ease-in-out infinite; }
+.cinnabot-logo.cb-talking .cb-ear-r { animation: cb-ear-r 1.6s ease-in-out infinite; }
+@keyframes voz-aurora { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(180deg) scale(1.12); } 100% { transform: rotate(360deg) scale(1); } }
+.voz-aurora { animation: voz-aurora 18s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .voz-aurora { animation: none; } }

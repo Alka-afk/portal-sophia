@@ -34,11 +34,12 @@ var config = () => ({
     groq: {
       fast: modelList("GROQ_MODEL_FAST", ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]),
       smart: modelList("GROQ_MODEL_SMART", ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "qwen/qwen3.6-27b"]),
-      vision: modelList("GROQ_MODEL_VISION", ["meta-llama/llama-4-scout-17b-16e-instruct"])
+      vision: modelList("GROQ_MODEL_VISION", [])
+      // se descubren (Groq retiró Llama 4 Scout)
     },
     gemini: {
-      fast: modelList("GEMINI_MODEL_FAST", ["gemini-2.5-flash-lite", "gemini-flash-lite-latest"]),
-      smart: modelList("GEMINI_MODEL_SMART", ["gemini-2.5-flash", "gemini-flash-latest"])
+      fast: modelList("GEMINI_MODEL_FAST", ["gemini-flash-lite-latest", "gemini-flash-latest"]),
+      smart: modelList("GEMINI_MODEL_SMART", ["gemini-flash-latest", "gemini-flash-lite-latest"])
     },
     openrouter: {
       fast: modelList("OPENROUTER_MODEL", ["openrouter/free"]),
@@ -205,7 +206,7 @@ async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}
   const send = (b) => timedFetch(
     `${base}/chat/completions`,
     { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(b) },
-    config().timeoutMs
+    req.timeoutMs || config().timeoutMs
   );
   let res = await send(body);
   if (res.status === 400 && body.response_format) {
@@ -226,16 +227,27 @@ async function callGemini(base, key, model, req, system) {
     role: m.role === "assistant" ? "model" : "user",
     parts: m.parts.map((p) => "text" in p ? { text: p.text } : { inlineData: { mimeType: p.inline.mime, data: p.inline.data } })
   }));
-  const generationConfig = { temperature: req.temperature ?? 0.4, maxOutputTokens: req.maxTokens ?? 4096 };
+  const g3 = !/2\.5/.test(model) && /gemini-(\d|flash-latest|flash-lite-latest)/.test(model) && !/gemini-[12]\./.test(model);
+  const generationConfig = { temperature: req.temperature ?? 0.4, maxOutputTokens: (req.maxTokens ?? 4096) + (g3 ? req.thinking ? 4096 : 1024 : 0) };
   if (req.json) generationConfig.responseMimeType = "application/json";
   if (/2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: req.thinking ? 2048 : 0 };
+  else if (g3) generationConfig.thinkingConfig = { thinkingLevel: req.thinking ? "high" : "minimal" };
   const body = { contents, generationConfig };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
-  const res = await timedFetch(
+  const post = () => timedFetch(
     `${base}/v1beta/models/${model}:generateContent`,
     { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
-    config().timeoutMs
+    req.timeoutMs || (req.thinking ? config().timeoutMs : Math.min(config().timeoutMs, 2e4))
   );
+  let res = await post();
+  for (const next of ["low", null]) {
+    if (res.status !== 400 || !generationConfig.thinkingConfig) break;
+    const txt = await res.clone().text().catch(() => "");
+    if (!/think/i.test(txt)) break;
+    if (next && generationConfig.thinkingConfig.thinkingLevel && generationConfig.thinkingConfig.thinkingLevel !== next) generationConfig.thinkingConfig = { thinkingLevel: next };
+    else delete generationConfig.thinkingConfig;
+    res = await post();
+  }
   await ensureOk(res);
   const data = await res.json();
   const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -246,6 +258,52 @@ async function callGemini(base, key, model, req, system) {
   }
   return text.trim();
 }
+var discovered = {};
+var verOf = (id) => id.match(/(\d+(?:\.\d+)?)/)?.[1] ? parseFloat(id.match(/(\d+(?:\.\d+)?)/)[1]) : 0;
+async function discoverGemini() {
+  const d = discovered.gemini;
+  if (d && Date.now() - d.at < 6 * 36e5) return;
+  const slot = getSlots("gemini")[0];
+  if (!slot) return;
+  try {
+    const res = await timedFetch(`${config().urls.gemini}/v1beta/models?pageSize=200`, { headers: { "x-goog-api-key": slot.key } }, 6e3);
+    if (!res.ok) throw new Error(String(res.status));
+    const j = await res.json();
+    const ids = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => String(m.name).replace(/^models\//, "")).filter((id) => /^gemini-[\d.]+-flash/.test(id) && !/tts|image|live|audio|embedding|robotics|computer|thinking-exp|exp-\d/i.test(id));
+    const rank = (a, b) => verOf(b) - verOf(a) || Number(/preview/.test(a)) - Number(/preview/.test(b)) || a.length - b.length;
+    const lite = ids.filter((id) => /lite/.test(id)).sort(rank);
+    const full = ids.filter((id) => !/lite/.test(id)).sort(rank);
+    discovered.gemini = { smart: [...full.slice(0, 2), "gemini-flash-latest", ...lite.slice(0, 1), "gemini-flash-lite-latest"], fast: [...lite.slice(0, 2), "gemini-flash-lite-latest", ...full.slice(0, 1)], at: Date.now() };
+  } catch {
+    discovered.gemini = { smart: ["gemini-flash-latest", "gemini-flash-lite-latest"], fast: ["gemini-flash-lite-latest", "gemini-flash-latest"], at: Date.now() - 5 * 36e5 };
+  }
+}
+async function discoverGroqVision() {
+  const d = discovered.groqVision;
+  if (d && Date.now() - d.at < 6 * 36e5) return;
+  const slot = getSlots("groq")[0];
+  if (!slot) return;
+  try {
+    const res = await timedFetch(`${config().urls.groq}/models`, { headers: { Authorization: `Bearer ${slot.key}` } }, 6e3);
+    if (!res.ok) throw new Error(String(res.status));
+    const j = await res.json();
+    const ids = (j.data || []).filter((m) => m.active !== false).map((m) => String(m.id));
+    const vision = ids.filter((id) => /vision|scout|maverick|llama-4|-vl\b|vl-|gemma-?3|llava|pixtral/i.test(id) && !/guard|whisper|tts|orpheus/i.test(id)).sort((a, b) => verOf(b) - verOf(a));
+    discovered.groqVision = { list: vision, at: Date.now() };
+  } catch {
+    discovered.groqVision = { list: [], at: Date.now() - 5 * 36e5 };
+  }
+}
+function geminiModels(tier) {
+  const custom = list(tier === "fast" ? "GEMINI_MODEL_FAST" : "GEMINI_MODEL_SMART");
+  if (custom.length) return custom;
+  return discovered.gemini?.[tier]?.length ? Array.from(new Set(discovered.gemini[tier])) : config().models.gemini[tier];
+}
+function groqVisionModels() {
+  const custom = list("GROQ_MODEL_VISION");
+  if (custom.length) return custom;
+  return discovered.groqVision ? discovered.groqVision.list : config().models.groq.vision;
+}
 function pickModels(provider, req) {
   const cfg = config();
   const tier = req.tier || "smart";
@@ -255,7 +313,8 @@ function pickModels(provider, req) {
     if (imgs.length) {
       const bytes = imgs.reduce((n, i) => n + i.inline.data.length * 0.75, 0);
       if (imgs.length > 5 || bytes > 35e5) return null;
-      return cfg.models.groq.vision;
+      const vm = groqVisionModels();
+      return vm.length ? vm : null;
     }
     if (estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) return null;
     return cfg.models.groq[tier];
@@ -265,7 +324,7 @@ function pickModels(provider, req) {
     if (estimateTokens(req) > 2e4) return null;
     return cfg.models.openrouter[tier];
   }
-  return cfg.models.gemini[tier];
+  return geminiModels(tier);
 }
 async function generate(req) {
   if (req.cacheKey) {
@@ -276,7 +335,9 @@ async function generate(req) {
   const attempts = [];
   let anyConfigured = false;
   let soonest = 60;
-  for (const provider of cfg.order) {
+  await Promise.all([getSlots("gemini").length ? discoverGemini() : null, getSlots("groq").length && images(req).length ? discoverGroqVision() : null]);
+  const order = req.prefer && cfg.order.includes(req.prefer) ? [req.prefer, ...cfg.order.filter((p) => p !== req.prefer)] : cfg.order;
+  for (const provider of order) {
     const slots = getSlots(provider);
     if (!slots.length) continue;
     anyConfigured = true;
@@ -339,7 +400,9 @@ async function generate(req) {
           } else if (status === 413 || status === 400 || /too large|reduce your message|context length|maximum context/.test(body)) {
             continue;
           } else {
-            cool(slot.id, 2e4, status >= 500 ? "servicio ca\xEDdo" : "sin respuesta");
+            const slow = err?.name === "AbortError" || status === 0;
+            cool(mid, slow ? 20 * 6e4 : status === 503 ? 2 * 6e4 : 6e4, slow ? "lento" : status >= 500 ? "saturado" : "sin respuesta");
+            continue;
           }
           break;
         }
@@ -368,6 +431,125 @@ async function generate(req) {
   if (!anyConfigured)
     throw new AiUnavailableError("No hay ninguna IA configurada. Agrega GROQ_API_KEY y/o GEMINI_API_KEY (ambas tienen plan gratis).", attempts, 0);
   throw new AiUnavailableError("Las IAs gratuitas est\xE1n ocupadas o sin cuota por ahora. Intenta de nuevo en un momento.", attempts, soonest);
+}
+async function transcribeAudio(bytes, mime = "audio/wav", opts = {}) {
+  const cfg = config();
+  const slots = getSlots("groq").filter((s) => !isCooling(s.id));
+  if (!slots.length) throw new AiUnavailableError("Para hablar con Cinnabot hace falta la clave de Groq (GROQ_API_KEY).", ["groq: sin clave"], 0);
+  const models = modelList("GROQ_MODEL_STT", ["whisper-large-v3-turbo", "whisper-large-v3"]);
+  const attempts = [];
+  for (const slot of slots)
+    for (const model of models) {
+      if (isCooling(`${slot.id}:${model}`)) continue;
+      try {
+        const fd = new FormData();
+        const ext = mime.includes("webm") ? "webm" : mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "wav";
+        fd.append("file", new Blob([bytes], { type: mime }), `voz.${ext}`);
+        fd.append("model", model);
+        fd.append("language", opts.language || "es");
+        fd.append("temperature", "0");
+        fd.append("response_format", "json");
+        if (opts.prompt) fd.append("prompt", opts.prompt.slice(0, 600));
+        const res = await timedFetch(`${cfg.urls.groq}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${slot.key}` }, body: fd }, 3e4);
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          attempts.push(`${slot.label} (${model}): ${res.status}`);
+          if (res.status === 429) cool(`${slot.id}:${model}`, 3e4, "l\xEDmite de voz");
+          if (res.status === 401 || res.status === 403) break;
+          if (res.status === 400 && /audio|file|short/i.test(txt)) return { text: "", model };
+          continue;
+        }
+        const j = await res.json();
+        bump("groq", true);
+        return { text: String(j.text || "").trim(), model };
+      } catch (e) {
+        attempts.push(`${slot.label} (${model}): ${e?.name === "AbortError" ? "tard\xF3 demasiado" : "sin respuesta"}`);
+      }
+    }
+  throw new AiUnavailableError("No pude escuchar el audio ahora. Intenta de nuevo en un momento.", attempts, 5);
+}
+var TTS_VOICES = ["Leda", "Aoede", "Achernar", "Sulafat", "Despina", "Callirrhoe", "Kore", "Vindemiatrix"];
+async function synthesizeSpeech(text, voice = "Leda", style = "") {
+  const cfg = config();
+  const slots = getSlots("gemini").filter((s) => !isCooling(s.id));
+  if (!slots.length) throw new AiUnavailableError("Sin clave de Gemini para la voz.", ["gemini: sin clave"], 0);
+  const v = TTS_VOICES.includes(voice) ? voice : "Leda";
+  const models = modelList("GEMINI_MODEL_TTS", ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]);
+  const attempts = [];
+  const prompt = `${style || "Habla en espa\xF1ol latinoamericano, con voz femenina c\xE1lida, dulce y cercana, a ritmo natural y alegre, como una amiga que explica con cari\xF1o"}:
+${text.slice(0, 1800)}`;
+  for (const slot of slots)
+    for (const model of models) {
+      if (isCooling(`${slot.id}:${model}`)) continue;
+      try {
+        const res = await timedFetch(
+          `${cfg.urls.gemini}/v1beta/models/${model}:generateContent`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": slot.key },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v } } } }
+            })
+          },
+          3e4
+        );
+        if (!res.ok) {
+          attempts.push(`${slot.label} (${model}): ${res.status}`);
+          if (res.status === 429) {
+            const txt = await res.text().catch(() => "");
+            cool(`${slot.id}:${model}`, /per day|daily|quota/i.test(txt) ? 30 * 6e4 : 6e4, "l\xEDmite de voz");
+          }
+          if (res.status === 404) cool(`${slot.id}:${model}`, 6 * 36e5, "modelo no disponible");
+          if (res.status === 401 || res.status === 403) break;
+          continue;
+        }
+        const data = await res.json();
+        const part = (data?.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data);
+        if (!part) {
+          attempts.push(`${slot.label} (${model}): sin audio`);
+          continue;
+        }
+        bump("gemini", true);
+        return { audio: part.inlineData.data, mime: part.inlineData.mimeType || "audio/L16;rate=24000", model, voice: v };
+      } catch (e) {
+        attempts.push(`${slot.label} (${model}): ${e?.name === "AbortError" ? "tard\xF3 demasiado" : "sin respuesta"}`);
+      }
+    }
+  throw new AiUnavailableError("La voz natural no est\xE1 disponible ahora.", attempts, 30);
+}
+var TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC";
+async function diagnoseAi(opts = {}) {
+  const cfg = config();
+  const out = [];
+  const textReq = { messages: [{ role: "user", parts: [{ text: "Responde solo: ok" }] }], maxTokens: 200, temperature: 0, timeoutMs: 11e3 };
+  const imgReq = { messages: [{ role: "user", parts: [{ text: "\xBFDe qu\xE9 color es la imagen? Una palabra." }, { inline: { mime: "image/png", data: TINY_PNG } }] }], maxTokens: 200, temperature: 0, timeoutMs: 11e3 };
+  const run = async (provider, model, kind, fn) => {
+    const t0 = Date.now();
+    try {
+      await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("tard\xF3 m\xE1s de 12 s"), { name: "Timeout" })), 12e3))]);
+      out.push({ provider, model, kind, status: "ok", ms: Date.now() - t0 });
+    } catch (e) {
+      const st = e instanceof AiHttpError ? `${e.status}: ${e.body.replace(/\s+/g, " ").slice(0, 160)}` : e?.name === "AbortError" ? "tard\xF3 demasiado" : String(e?.message || e).slice(0, 160);
+      out.push({ provider, model, kind, status: st, ms: Date.now() - t0 });
+    }
+  };
+  discovered.gemini = void 0;
+  discovered.groqVision = void 0;
+  await Promise.all([discoverGemini(), discoverGroqVision()]);
+  const jobs = [];
+  const g = getSlots("groq")[0];
+  if (g) {
+    jobs.push(run("groq", cfg.models.groq.smart[0], "texto", () => callOpenAICompat(cfg.urls.groq, g.key, cfg.models.groq.smart[0], textReq, void 0)));
+    for (const m of groqVisionModels()) jobs.push(run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, void 0)));
+  }
+  const ge = getSlots("gemini")[0];
+  if (ge) {
+    for (const m of Array.from(/* @__PURE__ */ new Set([...geminiModels("smart"), ...geminiModels("fast")]))) jobs.push(run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, void 0)));
+    if (opts.tts) jobs.push(run("gemini", "tts", "voz", () => synthesizeSpeech("Hola.")));
+  }
+  await Promise.all(jobs);
+  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length }, discovered: { gemini: discovered.gemini, groqVision: discovered.groqVision?.list } };
 }
 
 // src/shared/ai/prompts.ts
@@ -798,6 +980,61 @@ Responde estrictamente en JSON: [{"id":"pmid-...","titleEs":"t\xEDtulo en espa\x
   }
   return { articles, total: searchData?.esearchresult?.count || articles.length, term, searchEnglishQuery: english };
 }
+var VOICE_PROMPT = `Eres Cinnabot, el tutor de medicina de Sophia (estudiante de medicina), y ahora est\xE1s HABLANDO con ella en voz alta.
+Reglas para hablar:
+- Responde en espa\xF1ol, c\xE1lido y natural, como un compa\xF1ero que explica bien. Tut\xE9ala.
+- S\xE9 breve: 2 a 5 oraciones (m\xE1ximo ~90 palabras), salvo que te pida expl\xEDcitamente m\xE1s detalle.
+- Tu texto se leer\xE1 en voz alta: NADA de markdown, listas, vi\xF1etas, tablas, emojis, asteriscos ni t\xEDtulos. Usa oraciones completas.
+- Escribe como se pronuncia cuando ayude (por ejemplo "linfocitos T", "C D cuatro" para CD4 si es ambiguo, "miligramos por kilo").
+- Si te llega una IMAGEN, es una captura de lo que Sophia tiene en pantalla AHORA MISMO. Es tu fuente principal: cuando diga "mira esto", "esto", "esta parte", "aqu\xED" o pregunte por algo puntual, b\xFAscalo EN LA IMAGEN (lee sus t\xEDtulos, textos, tablas, figuras, flechas). Si hay texto seleccionado o resaltado, eso es lo que te se\xF1ala. Nombra lo que ves ("en la figura de la derecha\u2026", "donde dice\u2026") para que sepa que lo est\xE1s mirando. Los fragmentos de apuntes son solo apoyo: no respondas con ellos si la pregunta es sobre lo que se ve. Si la imagen no alcanza a leerse, dile que acerque o agrande esa parte.
+- Si te pasa fragmentos de sus apuntes o p\xE1ginas, \xFAsalos y menciona de d\xF3nde salen de forma natural ("en tu clase dice que\u2026").
+- Si no entendiste lo que dijo, p\xEDdele con amabilidad que lo repita.
+- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversaci\xF3n.`;
+function dataUrlBytes(d) {
+  const m = /^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/s.exec(d || "");
+  if (!m) throw new TaskError(400, "Audio inv\xE1lido");
+  const bin = typeof atob === "function" ? atob(m[2]) : Buffer.from(m[2], "base64").toString("binary");
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { bytes, mime: m[1] };
+}
+async function voiceTranscribeTask(body) {
+  const audio = typeof body?.audio === "string" ? body.audio : "";
+  if (audio.length < 200) throw new TaskError(400, "No lleg\xF3 audio");
+  if (audio.length > 8e6) throw new TaskError(413, "El audio es demasiado largo (m\xE1ximo ~2 minutos)");
+  const { bytes, mime } = dataUrlBytes(audio);
+  const r = await transcribeAudio(bytes, mime, { language: "es", prompt: str(body?.prompt, "", 600) || "Conversaci\xF3n de estudio de medicina en espa\xF1ol: linfocitos, quimiocinas, ganglio, receptores, citoquinas." });
+  const t = r.text.replace(/^[\s.,¡!¿?]+|[\s]+$/g, "");
+  if (/^(gracias( por ver)?|subtítulos|suscríbete|música|\[.*\])\.?$/i.test(t) || t.length < 2) return { text: "" };
+  return { text: r.text };
+}
+async function voiceChatTask(body) {
+  const { messages, topic = "Medicina" } = body || {};
+  if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
+  const sys = VOICE_PROMPT + `
+Tema actual: ${str(topic, "Medicina", 160)}`;
+  const last = messages[messages.length - 1] || {};
+  const seesScreen = typeof last.imageBase64 === "string" && last.imageBase64.startsWith("data:image");
+  const r = await generate({
+    system: sys,
+    systemCompact: sys,
+    messages: buildChatMessages(messages.slice(-10)),
+    tier: "fast",
+    // en voz manda la rapidez: con pantalla van primero los Gemini Lite (leen bien y responden en segundos)
+    prefer: seesScreen ? "gemini" : void 0,
+    reasoning: "low",
+    maxTokens: 450,
+    temperature: 0.6,
+    timeoutMs: 15e3
+  });
+  const clean = (r.text || "").replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
+  return { text: clean || "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?", model: r.model, provider: r.provider };
+}
+async function voiceSpeakTask(body) {
+  const text = str(body?.text, "", 1800);
+  if (!text.trim()) throw new TaskError(400, "Falta el texto");
+  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300));
+}
 
 // src/shared/library.ts
 var EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest";
@@ -1091,7 +1328,10 @@ var POST = {
   "/api/gemini/generate-image": [1, "Error generando imagen m\xE9dica", generateImageTask],
   "/api/gemini/generate-full-note": [1, "Error generando apunte completo", fullNoteTask],
   "/api/gemini/enhance-note": [1, "Error mejorando apunte", enhanceNoteTask],
-  "/api/library/summarize": [1, "Error resumiendo el art\xEDculo", summarizeLibraryTask]
+  "/api/library/summarize": [1, "Error resumiendo el art\xEDculo", summarizeLibraryTask],
+  "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
+  "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
+  "/api/voice/speak": [0.5, "No pude generar la voz", voiceSpeakTask]
 };
 async function handler(req, context) {
   const url = new URL(req.url);
@@ -1101,6 +1341,11 @@ async function handler(req, context) {
     if (req.method === "GET") {
       if (path === "/api/health") return json({ ok: true, time: (/* @__PURE__ */ new Date()).toISOString(), runtime: "edge" });
       if (path === "/api/ai/status") return json({ ...aiStatus(), runtime: "edge" });
+      if (path === "/api/ai/diag") {
+        const wait = limited(ip + ":diag", 4);
+        if (wait) return json({ error: "Espera unos minutos para volver a diagnosticar", retryAfterSec: wait }, 429);
+        return json(await diagnoseAi({ tts: url.searchParams.get("tts") === "1" }));
+      }
       const q = Object.fromEntries(url.searchParams);
       if (path === "/api/medical/pubmed-search" || path === "/api/library/search") {
         const wait = limited(ip, 1);

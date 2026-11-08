@@ -8,7 +8,7 @@
  * Este archivo se empaqueta en `netlify/edge-functions/ai.js` con `npm run build:edge`
  * (se hace solo en `npm run build:web`). Usa exactamente el mismo código de IA que el servidor de tu PC.
  */
-import { aiStatus, AiUnavailableError, setEnvGetter } from "../../src/shared/ai/ai";
+import { aiStatus, AiUnavailableError, diagnoseAi, setEnvGetter } from "../../src/shared/ai/ai";
 import {
   TaskError,
   chatTask,
@@ -20,6 +20,9 @@ import {
   pubmedTask,
   quizTask,
   transcribeTask,
+  voiceChatTask,
+  voiceTranscribeTask,
+  voiceSpeakTask,
 } from "../../src/shared/ai/tasks";
 import { libraryTask, summarizeLibraryTask } from "../../src/shared/library";
 
@@ -71,6 +74,9 @@ const POST: Record<string, [number, string, (b: any) => Promise<unknown>]> = {
   "/api/gemini/generate-full-note": [1, "Error generando apunte completo", fullNoteTask],
   "/api/gemini/enhance-note": [1, "Error mejorando apunte", enhanceNoteTask],
   "/api/library/summarize": [1, "Error resumiendo el artículo", summarizeLibraryTask],
+  "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
+  "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
+  "/api/voice/speak": [0.5, "No pude generar la voz", voiceSpeakTask],
 };
 
 export default async function handler(req: Request, context: any) {
@@ -81,6 +87,11 @@ export default async function handler(req: Request, context: any) {
     if (req.method === "GET") {
       if (path === "/api/health") return json({ ok: true, time: new Date().toISOString(), runtime: "edge" });
       if (path === "/api/ai/status") return json({ ...aiStatus(), runtime: "edge" });
+      if (path === "/api/ai/diag") {
+        const wait = limited(ip + ":diag", 4);
+        if (wait) return json({ error: "Espera unos minutos para volver a diagnosticar", retryAfterSec: wait }, 429);
+        return json(await diagnoseAi({ tts: url.searchParams.get("tts") === "1" }));
+      }
       const q = Object.fromEntries(url.searchParams);
       if (path === "/api/medical/pubmed-search" || path === "/api/library/search") {
         const wait = limited(ip, 1);

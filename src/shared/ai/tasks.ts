@@ -2,7 +2,7 @@
  * Tareas de IA del portal (chat, flashcards, quiz, examen, transcripción, apuntes, PubMed, imágenes).
  * Es código "puro": se ejecuta igual en el servidor (Express / Netlify Function) y en el navegador.
  */
-import { generate, parseJsonLoose, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
+import { generate, parseJsonLoose, transcribeAudio, synthesizeSpeech, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
 import { CINNABOT_SYSTEM_PROMPT, CINNABOT_COMPACT_PROMPT } from "./prompts";
 
 export class TaskError extends Error {
@@ -393,4 +393,74 @@ Responde estrictamente en JSON: [{"id":"pmid-...","titleEs":"título en español
     }
   }
   return { articles, total: searchData?.esearchresult?.count || articles.length, term, searchEnglishQuery: english };
+}
+
+
+/* ============================================================================
+ * MODO VOZ
+ * ========================================================================== */
+const VOICE_PROMPT = `Eres Cinnabot, el tutor de medicina de Sophia (estudiante de medicina), y ahora estás HABLANDO con ella en voz alta.
+Reglas para hablar:
+- Responde en español, cálido y natural, como un compañero que explica bien. Tutéala.
+- Sé breve: 2 a 5 oraciones (máximo ~90 palabras), salvo que te pida explícitamente más detalle.
+- Tu texto se leerá en voz alta: NADA de markdown, listas, viñetas, tablas, emojis, asteriscos ni títulos. Usa oraciones completas.
+- Escribe como se pronuncia cuando ayude (por ejemplo "linfocitos T", "C D cuatro" para CD4 si es ambiguo, "miligramos por kilo").
+- Si te llega una IMAGEN, es una captura de lo que Sophia tiene en pantalla AHORA MISMO. Es tu fuente principal: cuando diga "mira esto", "esto", "esta parte", "aquí" o pregunte por algo puntual, búscalo EN LA IMAGEN (lee sus títulos, textos, tablas, figuras, flechas). Si hay texto seleccionado o resaltado, eso es lo que te señala. Nombra lo que ves ("en la figura de la derecha…", "donde dice…") para que sepa que lo estás mirando. Los fragmentos de apuntes son solo apoyo: no respondas con ellos si la pregunta es sobre lo que se ve. Si la imagen no alcanza a leerse, dile que acerque o agrande esa parte.
+- Si te pasa fragmentos de sus apuntes o páginas, úsalos y menciona de dónde salen de forma natural ("en tu clase dice que…").
+- Si no entendiste lo que dijo, pídele con amabilidad que lo repita.
+- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversación.`;
+
+/** Convierte "data:audio/wav;base64,..." en bytes. */
+function dataUrlBytes(d: string): { bytes: Uint8Array; mime: string } {
+  const m = /^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/s.exec(d || "");
+  if (!m) throw new TaskError(400, "Audio inválido");
+  const bin = typeof atob === "function" ? atob(m[2]) : Buffer.from(m[2], "base64").toString("binary");
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { bytes, mime: m[1] };
+}
+
+export async function voiceTranscribeTask(body: any) {
+  const audio = typeof body?.audio === "string" ? body.audio : "";
+  if (audio.length < 200) throw new TaskError(400, "No llegó audio");
+  if (audio.length > 8_000_000) throw new TaskError(413, "El audio es demasiado largo (máximo ~2 minutos)");
+  const { bytes, mime } = dataUrlBytes(audio);
+  const r = await transcribeAudio(bytes, mime, { language: "es", prompt: str(body?.prompt, "", 600) || "Conversación de estudio de medicina en español: linfocitos, quimiocinas, ganglio, receptores, citoquinas." });
+  // Whisper a veces "alucina" frases típicas de subtítulos cuando solo hay ruido
+  const t = r.text.replace(/^[\s.,¡!¿?]+|[\s]+$/g, "");
+  if (/^(gracias( por ver)?|subtítulos|suscríbete|música|\[.*\])\.?$/i.test(t) || t.length < 2) return { text: "" };
+  return { text: r.text };
+}
+
+export async function voiceChatTask(body: any) {
+  const { messages, topic = "Medicina" } = body || {};
+  if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
+  const sys = VOICE_PROMPT + `\nTema actual: ${str(topic, "Medicina", 160)}`;
+  const last = messages[messages.length - 1] || {};
+  const seesScreen = typeof last.imageBase64 === "string" && last.imageBase64.startsWith("data:image");
+  // Con captura de pantalla va primero a Gemini (lee mucho mejor el texto de una imagen); si no, Groq (más rápido)
+  const r = await generate({
+    system: sys,
+    systemCompact: sys,
+    messages: buildChatMessages(messages.slice(-10)),
+    tier: "fast", // en voz manda la rapidez: con pantalla van primero los Gemini Lite (leen bien y responden en segundos)
+    prefer: seesScreen ? "gemini" : undefined,
+    reasoning: "low",
+    maxTokens: 450,
+    temperature: 0.6,
+    timeoutMs: 15000,
+  });
+  const clean = (r.text || "")
+    .replace(/[*_#`>|]/g, "")
+    .replace(/^\s*[-•]\s+/gm, "")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
+  return { text: clean || "Perdón, no alcancé a responder. ¿Me lo repites?", model: r.model, provider: r.provider };
+}
+
+
+export async function voiceSpeakTask(body: any) {
+  const text = str(body?.text, "", 1800);
+  if (!text.trim()) throw new TaskError(400, "Falta el texto");
+  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300));
 }

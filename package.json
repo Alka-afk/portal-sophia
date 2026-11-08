@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap=external --outfile=server-dist/server.cjs",
+    "build": "npm run build:edge && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap=external --outfile=server-dist/server.cjs",
     "build:web": "vite build && npm run build:edge",
     "start": "NODE_ENV=production node server-dist/server.cjs",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "tsx test/ai.test.ts && tsx test/library.test.ts && tsx test/fuentes.test.ts && tsx test/apps.test.ts",
+    "test": "tsx test/ai.test.ts && tsx test/library.test.ts && tsx test/fuentes.test.ts && tsx test/apps.test.ts && tsx test/voice.test.ts",
     "build:edge": "esbuild netlify/edge-src/ai.ts --bundle --format=esm --platform=neutral --main-fields=module,main --target=es2022 --outfile=netlify/edge-functions/ai.js"
   },
   "dependencies": {

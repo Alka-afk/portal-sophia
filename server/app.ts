@@ -1,5 +1,5 @@
 import express, { type Request, type Response, type NextFunction } from "express";
-import { aiStatus, AiUnavailableError } from "../src/shared/ai/ai";
+import { aiStatus, AiUnavailableError, diagnoseAi } from "../src/shared/ai/ai";
 import {
   TaskError,
   chatTask,
@@ -11,6 +11,9 @@ import {
   pubmedTask,
   quizTask,
   transcribeTask,
+  voiceChatTask,
+  voiceTranscribeTask,
+  voiceSpeakTask,
 } from "../src/shared/ai/tasks";
 import { libraryTask, summarizeLibraryTask } from "../src/shared/library";
 
@@ -83,6 +86,7 @@ export function createApp() {
 
   app.get("/api/health", (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
   app.get("/api/ai/status", (_req, res) => res.json(aiStatus()));
+  app.get("/api/ai/diag", rateLimit(4), async (req, res) => res.json(await diagnoseAi({ tts: req.query.tts === "1" })));
 
   post(app, "/api/gemini/chat", 1, "Error procesando la consulta con Cinnabot", chatTask);
   post(app, "/api/gemini/flashcards", 1, "Error generando flashcards", flashcardsTask);
@@ -110,6 +114,9 @@ export function createApp() {
     }
   });
   post(app, "/api/library/summarize", 1, "Error resumiendo el artículo", summarizeLibraryTask);
+  post(app, "/api/voice/transcribe", 0.5, "No pude escuchar el audio", voiceTranscribeTask);
+  post(app, "/api/voice/chat", 1, "Cinnabot no pudo responder", voiceChatTask);
+  post(app, "/api/voice/speak", 0.5, "No pude generar la voz", voiceSpeakTask);
 
   return app;
 }

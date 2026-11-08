@@ -16,6 +16,12 @@ const mock = http.createServer((req, res) => {
     const url = req.url || "";
     const json = body ? JSON.parse(body) : {};
     const reply = (code: number, data: any, headers: any = {}) => { res.writeHead(code, { "Content-Type": "application/json", ...headers }); res.end(JSON.stringify(data)); };
+    // listas de modelos que existen hoy (el portal elige los más nuevos)
+    if (req.method === "GET" && url.startsWith("/groq/models")) return reply(200, { data: [{ id: "openai/gpt-oss-120b" }, { id: "meta-llama/llama-5-vision-11b" }, { id: "whisper-large-v3-turbo" }, { id: "meta-llama/llama-guard-4-12b" }] });
+    if (req.method === "GET" && url.startsWith("/v1beta/models?"))
+      return reply(200, {
+        models: ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.8-flash-preview-tts", "gemini-3.8-flash-image"].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ["generateContent"] })),
+      });
     if (url.startsWith("/groq/")) {
       calls.push("groq:" + json.model);
       lastGroqBody = json;
@@ -65,7 +71,7 @@ _resetAiState(); calls.length = 0; groqMode = "429";
 r = await generate({ messages: [U("hola")] });
 assert.equal(r.provider, "gemini");
 calls.length = 0; r = await generate({ messages: [U("otra")] });
-assert.deepEqual(calls, ["gemini:gemini-2.5-flash"]); ok("429 en Groq → pasa a Gemini y Groq queda en pausa (no se reintenta)");
+assert.deepEqual(calls, ["gemini:gemini-3.8-flash"]); ok("429 en Groq → pasa a Gemini (el modelo más nuevo que ofrece Google) y Groq queda en pausa");
 
 // 4 — Groq 500 → Gemini
 _resetAiState(); groqMode = "500"; r = await generate({ messages: [U("hola")] });
@@ -94,7 +100,7 @@ assert.equal(r.provider, "gemini"); ok("PDF → Gemini (Groq no lee PDFs)");
 // 9 — imagen pequeña → modelo de visión de Groq
 _resetAiState(); calls.length = 0;
 r = await generate({ messages: [{ role: "user", parts: [{ inline: { mime: "image/jpeg", data: "A".repeat(4000) } }, { text: "qué ves" }] }] });
-assert.equal(calls[0], "groq:meta-llama/llama-4-scout-17b-16e-instruct"); ok("imagen pequeña → modelo de visión gratuito de Groq");
+assert.equal(calls[0], "groq:meta-llama/llama-5-vision-11b"); ok("imagen pequeña → modelo de visión de Groq que existe hoy (descubierto, sin el retirado)");
 
 // 10 — caché
 _resetAiState(); calls.length = 0;
