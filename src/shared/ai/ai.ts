@@ -24,6 +24,8 @@ export interface AiRequest {
   reasoning?: "low" | "medium" | "high";
   cacheKey?: string;
   cacheTtlMs?: number;
+  /** Proveedor que se prueba primero (ej. "gemini" para leer capturas de pantalla, que lee mucho mejor). */
+  prefer?: ProviderId;
 }
 export interface AiResult {
   text: string;
@@ -357,7 +359,8 @@ export async function generate(req: AiRequest): Promise<AiResult> {
   let anyConfigured = false;
   let soonest = 60;
 
-  for (const provider of cfg.order) {
+  const order = req.prefer && cfg.order.includes(req.prefer) ? [req.prefer, ...cfg.order.filter((p) => p !== req.prefer)] : cfg.order;
+  for (const provider of order) {
     const slots = getSlots(provider);
     if (!slots.length) continue;
     anyConfigured = true;
@@ -493,4 +496,56 @@ export async function transcribeAudio(bytes: Uint8Array, mime = "audio/wav", opt
       }
     }
   throw new AiUnavailableError("No pude escuchar el audio ahora. Intenta de nuevo en un momento.", attempts, 5);
+}
+
+
+/* ============================================================================
+ * VOZ: Cinnabot habla con una voz humana (Gemini TTS). Devuelve PCM 16 bits mono.
+ * Si no hay clave de Gemini o se acabó la cuota, el navegador usa su voz de sistema.
+ * ========================================================================== */
+export const TTS_VOICES = ["Leda", "Aoede", "Achernar", "Sulafat", "Despina", "Callirrhoe", "Kore", "Vindemiatrix"];
+export async function synthesizeSpeech(text: string, voice = "Leda", style = ""): Promise<{ audio: string; mime: string; model: string; voice: string }> {
+  const cfg = config();
+  const slots = getSlots("gemini").filter((s) => !isCooling(s.id));
+  if (!slots.length) throw new AiUnavailableError("Sin clave de Gemini para la voz.", ["gemini: sin clave"], 0);
+  const v = TTS_VOICES.includes(voice) ? voice : "Leda";
+  const models = modelList("GEMINI_MODEL_TTS", ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]);
+  const attempts: string[] = [];
+  const prompt = `${style || "Habla en español latinoamericano, con voz femenina cálida, dulce y cercana, a ritmo natural y alegre, como una amiga que explica con cariño"}:\n${text.slice(0, 1800)}`;
+  for (const slot of slots)
+    for (const model of models) {
+      if (isCooling(`${slot.id}:${model}`)) continue;
+      try {
+        const res = await timedFetch(
+          `${cfg.urls.gemini}/v1beta/models/${model}:generateContent`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": slot.key },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v } } } },
+            }),
+          },
+          30000,
+        );
+        if (!res.ok) {
+          attempts.push(`${slot.label} (${model}): ${res.status}`);
+          if (res.status === 429) cool(`${slot.id}:${model}`, 60000, "límite de voz");
+          if (res.status === 404) cool(`${slot.id}:${model}`, 6 * 3600_000, "modelo no disponible");
+          if (res.status === 401 || res.status === 403) break;
+          continue;
+        }
+        const data: any = await res.json();
+        const part = (data?.candidates?.[0]?.content?.parts || []).find((p: any) => p.inlineData?.data);
+        if (!part) {
+          attempts.push(`${slot.label} (${model}): sin audio`);
+          continue;
+        }
+        bump("gemini", true);
+        return { audio: part.inlineData.data, mime: part.inlineData.mimeType || "audio/L16;rate=24000", model, voice: v };
+      } catch (e: any) {
+        attempts.push(`${slot.label} (${model}): ${e?.name === "AbortError" ? "tardó demasiado" : "sin respuesta"}`);
+      }
+    }
+  throw new AiUnavailableError("La voz natural no está disponible ahora.", attempts, 30);
 }

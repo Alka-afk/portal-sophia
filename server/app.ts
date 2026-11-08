@@ -13,6 +13,7 @@ import {
   transcribeTask,
   voiceChatTask,
   voiceTranscribeTask,
+  voiceSpeakTask,
 } from "../src/shared/ai/tasks";
 import { libraryTask, summarizeLibraryTask } from "../src/shared/library";
 
@@ -114,6 +115,7 @@ export function createApp() {
   post(app, "/api/library/summarize", 1, "Error resumiendo el artículo", summarizeLibraryTask);
   post(app, "/api/voice/transcribe", 0.5, "No pude escuchar el audio", voiceTranscribeTask);
   post(app, "/api/voice/chat", 1, "Cinnabot no pudo responder", voiceChatTask);
+  post(app, "/api/voice/speak", 0.5, "No pude generar la voz", voiceSpeakTask);
 
   return app;
 }

@@ -2,7 +2,7 @@
  * Tareas de IA del portal (chat, flashcards, quiz, examen, transcripción, apuntes, PubMed, imágenes).
  * Es código "puro": se ejecuta igual en el servidor (Express / Netlify Function) y en el navegador.
  */
-import { generate, parseJsonLoose, transcribeAudio, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
+import { generate, parseJsonLoose, transcribeAudio, synthesizeSpeech, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
 import { CINNABOT_SYSTEM_PROMPT, CINNABOT_COMPACT_PROMPT } from "./prompts";
 
 export class TaskError extends Error {
@@ -405,7 +405,7 @@ Reglas para hablar:
 - Sé breve: 2 a 5 oraciones (máximo ~90 palabras), salvo que te pida explícitamente más detalle.
 - Tu texto se leerá en voz alta: NADA de markdown, listas, viñetas, tablas, emojis, asteriscos ni títulos. Usa oraciones completas.
 - Escribe como se pronuncia cuando ayude (por ejemplo "linfocitos T", "C D cuatro" para CD4 si es ambiguo, "miligramos por kilo").
-- Si te llega una imagen, es lo que Sophia tiene en pantalla ahora: cuando diga "mira esto", "esto" o "aquí", se refiere a eso. Explica lo relevante de la imagen para su pregunta; si no se lee bien, díselo.
+- Si te llega una IMAGEN, es una captura de lo que Sophia tiene en pantalla AHORA MISMO. Es tu fuente principal: cuando diga "mira esto", "esto", "esta parte", "aquí" o pregunte por algo puntual, búscalo EN LA IMAGEN (lee sus títulos, textos, tablas, figuras, flechas). Si hay texto seleccionado o resaltado, eso es lo que te señala. Nombra lo que ves ("en la figura de la derecha…", "donde dice…") para que sepa que lo estás mirando. Los fragmentos de apuntes son solo apoyo: no respondas con ellos si la pregunta es sobre lo que se ve. Si la imagen no alcanza a leerse, dile que acerque o agrande esa parte.
 - Si te pasa fragmentos de sus apuntes o páginas, úsalos y menciona de dónde salen de forma natural ("en tu clase dice que…").
 - Si no entendiste lo que dijo, pídele con amabilidad que lo repita.
 - Termina, cuando tenga sentido, con una pregunta corta para seguir la conversación.`;
@@ -436,11 +436,30 @@ export async function voiceChatTask(body: any) {
   const { messages, topic = "Medicina" } = body || {};
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
   const sys = VOICE_PROMPT + `\nTema actual: ${str(topic, "Medicina", 160)}`;
-  const r = await generate({ system: sys, systemCompact: sys, messages: buildChatMessages(messages.slice(-10)), tier: "fast", reasoning: "low", maxTokens: 450, temperature: 0.6 });
+  const last = messages[messages.length - 1] || {};
+  const seesScreen = typeof last.imageBase64 === "string" && last.imageBase64.startsWith("data:image");
+  // Con captura de pantalla va primero a Gemini (lee mucho mejor el texto de una imagen); si no, Groq (más rápido)
+  const r = await generate({
+    system: sys,
+    systemCompact: sys,
+    messages: buildChatMessages(messages.slice(-10)),
+    tier: seesScreen ? "smart" : "fast",
+    prefer: seesScreen ? "gemini" : undefined,
+    reasoning: "low",
+    maxTokens: 450,
+    temperature: 0.6,
+  });
   const clean = (r.text || "")
     .replace(/[*_#`>|]/g, "")
     .replace(/^\s*[-•]\s+/gm, "")
     .replace(/\n{2,}/g, "\n")
     .trim();
   return { text: clean || "Perdón, no alcancé a responder. ¿Me lo repites?", model: r.model, provider: r.provider };
+}
+
+
+export async function voiceSpeakTask(body: any) {
+  const text = str(body?.text, "", 1800);
+  if (!text.trim()) throw new TaskError(400, "Falta el texto");
+  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300));
 }

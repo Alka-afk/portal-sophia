@@ -190,7 +190,7 @@ export class ScreenEyes {
   }
 
   async start() {
-    const opts: any = { video: { frameRate: 4 }, audio: false, preferCurrentTab: true, selfBrowserSurface: "include", surfaceSwitching: "include" };
+    const opts: any = { video: { frameRate: 4, cursor: "always" }, audio: false, preferCurrentTab: true, selfBrowserSurface: "include", surfaceSwitching: "include" };
     this.stream = await navigator.mediaDevices.getDisplayMedia(opts);
     this.video = document.createElement("video");
     this.video.muted = true;
@@ -207,7 +207,7 @@ export class ScreenEyes {
    * Foto de lo que se ve. Si compartiste esta misma pestaña, se recorta al área de la app
    * (lo que estás estudiando), sin el chat ni el menú.
    */
-  snapshot(focus?: Element | null, maxSide = 1280): string | null {
+  snapshot(focus?: Element | null, maxSide = 1600): string | null {
     const v = this.video;
     if (!v || !this.active || !v.videoWidth) return null;
     let sx = 0,
@@ -229,7 +229,7 @@ export class ScreenEyes {
     c.width = Math.round(sw * k);
     c.height = Math.round(sh * k);
     c.getContext("2d")!.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.72);
+    return c.toDataURL("image/jpeg", 0.82);
   }
 
   stop() {
@@ -303,6 +303,86 @@ export function speak(text: string, onMouth: (v: number) => void): { done: Promi
       clearInterval(timer);
       speechSynthesis.cancel();
       onMouth(0);
+    },
+  };
+}
+
+
+/* ============================== voz natural (Gemini) ============================== */
+export const NATURAL_VOICES: { id: string; desc: string }[] = [
+  { id: "Leda", desc: "juvenil y dulce" },
+  { id: "Achernar", desc: "suave" },
+  { id: "Sulafat", desc: "cálida" },
+  { id: "Vindemiatrix", desc: "tierna" },
+  { id: "Aoede", desc: "fresca y alegre" },
+  { id: "Despina", desc: "serena" },
+  { id: "Callirrhoe", desc: "relajada" },
+  { id: "Kore", desc: "segura" },
+];
+export const voicePrefs = {
+  get engine(): "natural" | "system" {
+    return (localStorage.getItem("sophia_voice_engine") as any) || "natural";
+  },
+  set engine(v) {
+    localStorage.setItem("sophia_voice_engine", v);
+  },
+  get natural() {
+    return localStorage.getItem("sophia_voice_natural") || "Leda";
+  },
+  set natural(v: string) {
+    localStorage.setItem("sophia_voice_natural", v);
+  },
+};
+
+let audioCtx: AudioContext | null = null;
+const getCtx = () => (audioCtx ||= new ((window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext)());
+
+/** Reproduce PCM 16 bits (base64) y mueve la boca según el volumen real de la voz. */
+export function playPcm(b64: string, mime: string, onMouth: (v: number) => void): { done: Promise<void>; stop: () => void } {
+  const ctx = getCtx();
+  const rate = Number(/rate=(\d+)/.exec(mime)?.[1]) || 24000;
+  const bin = atob(b64);
+  const n = Math.floor(bin.length / 2);
+  const f = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if (v >= 0x8000) v -= 0x10000;
+    f[i] = v / 0x8000;
+  }
+  const buf = ctx.createBuffer(1, n, rate);
+  buf.copyToChannel(f, 0);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const an = ctx.createAnalyser();
+  an.fftSize = 512;
+  src.connect(an);
+  an.connect(ctx.destination);
+  const data = new Uint8Array(an.fftSize);
+  let raf = 0;
+  const tick = () => {
+    an.getByteTimeDomainData(data);
+    let s = 0;
+    for (let i = 0; i < data.length; i++) s += ((data[i] - 128) / 128) ** 2;
+    onMouth(Math.min(1, Math.sqrt(s / data.length) * 5.5));
+    raf = requestAnimationFrame(tick);
+  };
+  let finish!: () => void;
+  const done = new Promise<void>((res) => (finish = res));
+  src.onended = () => {
+    cancelAnimationFrame(raf);
+    onMouth(0);
+    finish();
+  };
+  ctx.resume().then(() => {
+    src.start();
+    tick();
+  });
+  return {
+    done,
+    stop: () => {
+      try {
+        src.stop();
+      } catch {}
     },
   };
 }

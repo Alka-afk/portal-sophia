@@ -13,6 +13,7 @@ import {
   TaskError,
   chatTask,
   voiceChatTask,
+  voiceSpeakTask,
   voiceTranscribeTask,
   comprehensiveTestTask,
   enhanceNoteTask,
@@ -403,4 +404,8 @@ export async function voiceChat({ messages, topic }: { messages: any[]; topic: s
   const body = { messages, topic };
   const r: any = await run("/api/voice/chat", jsonPost(body), () => voiceChatTask(body));
   return r.text || "";
+}
+export async function voiceSpeak(text: string, voice: string): Promise<{ audio: string; mime: string }> {
+  const body = { text, voice };
+  return (await run("/api/voice/speak", jsonPost(body), () => voiceSpeakTask(body))) as any;
 }

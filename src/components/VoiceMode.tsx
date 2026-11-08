@@ -1,8 +1,8 @@
 import React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo } from "./CinnabotLogo";
-import { ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, speak, spanishVoices } from "../lib/voice";
-import { transcribeVoice, voiceChat } from "../lib/geminiClient";
+import { NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, voicePrefs } from "../lib/voice";
+import { transcribeVoice, voiceChat, voiceSpeak } from "../lib/geminiClient";
 
 /**
  * Modo voz: hablas con Cinnabot en vez de escribirle.
@@ -83,6 +83,10 @@ export default function VoiceMode({
   const [voiceName, setVoiceName] = React.useState("");
   const [voices, setVoices] = React.useState<SpeechSynthesisVoice[]>([]);
   const [showVoices, setShowVoices] = React.useState(false);
+  const [engine, setEngine] = React.useState(voicePrefs.engine);
+  const [natural, setNatural] = React.useState(voicePrefs.natural);
+  const [seen, setSeen] = React.useState<string | null>(null);
+  const [voiceNote, setVoiceNote] = React.useState("");
 
   const logoRef = React.useRef<SVGSVGElement>(null);
   const ringRef = React.useRef<HTMLDivElement>(null);
@@ -128,7 +132,9 @@ export default function VoiceMode({
       setHeard(text);
       setSaid("");
       const shot = eyes.current.active ? eyes.current.snapshot(focusEl?.()) : null;
-      const ctx = getContext?.(text) || "";
+      setSeen(shot);
+      // con captura, menos texto de apuntes: la pregunta es sobre lo que se ve
+      const ctx = (getContext?.(text) || "").slice(0, shot ? 2200 : 6000);
       turns.current.push({ role: "user", content: text, sawScreen: !!shot });
       const msgs = turns.current.slice(-8).map((t, i, arr) => ({
         role: t.role,
@@ -139,10 +145,7 @@ export default function VoiceMode({
       const reply = await voiceChat({ messages: msgs, topic });
       turns.current.push({ role: "assistant", content: reply });
       setSaid(reply);
-      setP("talking");
-      const s = speak(reply, setMouth);
-      speech.current = s;
-      await s.done;
+      await say(reply);
     } catch (e: any) {
       setSaid(`⚠️ ${e?.message || "No pude responder."}`);
     } finally {
@@ -152,6 +155,27 @@ export default function VoiceMode({
         mic.current?.setMuted(false);
       }
     }
+  };
+
+  /** Habla con la voz natural (Gemini); si no está disponible, con la voz del navegador. */
+  const say = async (text: string) => {
+    if (voicePrefs.engine === "natural") {
+      try {
+        const a = await voiceSpeak(text, voicePrefs.natural);
+        setP("talking");
+        const s = playPcm(a.audio, a.mime, setMouth);
+        speech.current = s;
+        await s.done;
+        setVoiceNote("");
+        return;
+      } catch {
+        setVoiceNote("La voz natural no respondió (límite gratis por minuto o por día): uso la voz del navegador por ahora.");
+      }
+    }
+    setP("talking");
+    const s = speak(text, setMouth);
+    speech.current = s;
+    await s.done;
   };
 
   /* arrancar micrófono al terminar la explosión */
@@ -293,7 +317,27 @@ export default function VoiceMode({
                   exit={{ opacity: 0, y: -6 }}
                   className="liquid-glass absolute right-0 top-12 z-20 max-h-72 w-72 overflow-y-auto p-2 shadow-xl"
                 >
-                  <p className="px-2 pb-1 text-[10px] font-black uppercase tracking-wider opacity-50">Voz de Cinnabot</p>
+                  <p className="px-2 pb-1 text-[10px] font-black uppercase tracking-wider opacity-50">Voz natural (Gemini)</p>
+                  {NATURAL_VOICES.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={async () => {
+                        voicePrefs.engine = "natural";
+                        voicePrefs.natural = v.id;
+                        setEngine("natural");
+                        setNatural(v.id);
+                        setShowVoices(false);
+                        await say("Hola, Sophia. Así sueno ahora. ¿Te gusta?");
+                        if (phaseRef.current === "talking") setP(mic.current?.isMuted ? "paused" : "listening");
+                      }}
+                      className={`block w-full cursor-pointer rounded-xl px-2.5 py-2 text-left text-[12px] font-bold hover:bg-white/50 dark:hover:bg-white/10 ${engine === "natural" && natural === v.id ? "text-pink-500" : ""}`}
+                    >
+                      {engine === "natural" && natural === v.id ? "♥ " : ""}
+                      {v.id} <span className="opacity-50">· {v.desc}</span>
+                    </button>
+                  ))}
+                  <p className="px-2 pb-1 pt-2 text-[10px] font-black uppercase tracking-wider opacity-50">Voz del navegador (sin límite)</p>
                   {voices.length === 0 && <p className="px-2 py-1.5 text-[12px] font-semibold opacity-70">Tu navegador no tiene voces en español.</p>}
                   {voices.map((v) => (
                     <button
@@ -301,11 +345,13 @@ export default function VoiceMode({
                       type="button"
                       onClick={() => {
                         localStorage.setItem("sophia_voice_name", v.name);
+                        voicePrefs.engine = "system";
+                        setEngine("system");
                         setVoiceName(v.name);
                         setShowVoices(false);
                         speak("Hola, así sueno ahora.", setMouth);
                       }}
-                      className={`block w-full cursor-pointer rounded-xl px-2.5 py-2 text-left text-[12px] font-bold hover:bg-white/50 dark:hover:bg-white/10 ${voiceName === v.name ? "text-sky-600" : ""}`}
+                      className={`block w-full cursor-pointer rounded-xl px-2.5 py-2 text-left text-[12px] font-bold hover:bg-white/50 dark:hover:bg-white/10 ${engine === "system" && voiceName === v.name ? "text-sky-600" : ""}`}
                     >
                       {v.name} <span className="opacity-50">· {v.lang}</span>
                     </button>
@@ -362,6 +408,15 @@ export default function VoiceMode({
         </motion.p>
 
         {err && <p className="mt-3 max-w-sm text-center text-[13px] font-semibold text-rose-600">{err}</p>}
+
+        {voiceNote && <p className="mt-3 max-w-sm text-center text-[11.5px] font-semibold opacity-60">{voiceNote}</p>}
+
+        {eyesOn && seen && (
+          <figure className="mt-4 flex items-center gap-2 rounded-2xl bg-white/50 p-1.5 pr-3 shadow-sm dark:bg-white/10" title="Esto es lo que Cinnabot miró en tu pantalla">
+            <img src={seen} alt="Lo que Cinnabot vio en tu pantalla" className="h-14 w-24 rounded-xl object-cover object-top" />
+            <figcaption className="text-[11px] font-bold opacity-70">👀 Lo que vi</figcaption>
+          </figure>
+        )}
 
         {subs && (heard || said) && (
           <div className="mt-5 w-full max-w-lg space-y-2 text-center">

@@ -22,6 +22,7 @@ import {
   transcribeTask,
   voiceChatTask,
   voiceTranscribeTask,
+  voiceSpeakTask,
 } from "../../src/shared/ai/tasks";
 import { libraryTask, summarizeLibraryTask } from "../../src/shared/library";
 
@@ -75,6 +76,7 @@ const POST: Record<string, [number, string, (b: any) => Promise<unknown>]> = {
   "/api/library/summarize": [1, "Error resumiendo el artículo", summarizeLibraryTask],
   "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
+  "/api/voice/speak": [0.5, "No pude generar la voz", voiceSpeakTask],
 };
 
 export default async function handler(req: Request, context: any) {
