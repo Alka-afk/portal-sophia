@@ -110,7 +110,7 @@ function ChatResizeHandle() {
       onPointerDown={start}
       onDoubleClick={reset}
       onKeyDown={nudge}
-      className="group absolute left-0 top-0 bottom-0 z-10 hidden w-3 cursor-col-resize touch-none lg:block focus:outline-none"
+      className="group absolute left-0 top-0 bottom-0 z-[45] hidden w-3 cursor-col-resize touch-none lg:block focus:outline-none"
     >
       <span className="absolute left-1 top-1/2 h-16 w-1.5 -translate-y-1/2 rounded-full bg-sky-400/0 transition group-hover:bg-sky-400/70 group-focus-visible:bg-sky-400/70 group-active:bg-sky-500" />
     </div>

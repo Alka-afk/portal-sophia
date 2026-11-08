@@ -610,7 +610,11 @@ export async function synthesizeSpeech(text: string, voice = "Leda", style = "")
         );
         if (!res.ok) {
           attempts.push(`${slot.label} (${model}): ${res.status}`);
-          if (res.status === 429) cool(`${slot.id}:${model}`, 60000, "límite de voz");
+          if (res.status === 429) {
+            const txt = await res.text().catch(() => "");
+            // cuota diaria agotada en esta clave → se pausa 30 min y se usa la otra clave
+            cool(`${slot.id}:${model}`, /per day|daily|quota/i.test(txt) ? 30 * 60_000 : 60_000, "límite de voz");
+          }
           if (res.status === 404) cool(`${slot.id}:${model}`, 6 * 3600_000, "modelo no disponible");
           if (res.status === 401 || res.status === 403) break;
           continue;

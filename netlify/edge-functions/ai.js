@@ -496,7 +496,10 @@ ${text.slice(0, 1800)}`;
         );
         if (!res.ok) {
           attempts.push(`${slot.label} (${model}): ${res.status}`);
-          if (res.status === 429) cool(`${slot.id}:${model}`, 6e4, "l\xEDmite de voz");
+          if (res.status === 429) {
+            const txt = await res.text().catch(() => "");
+            cool(`${slot.id}:${model}`, /per day|daily|quota/i.test(txt) ? 30 * 6e4 : 6e4, "l\xEDmite de voz");
+          }
           if (res.status === 404) cool(`${slot.id}:${model}`, 6 * 36e5, "modelo no disponible");
           if (res.status === 401 || res.status === 403) break;
           continue;
