@@ -453,3 +453,44 @@ export async function generate(req: AiRequest): Promise<AiResult> {
     throw new AiUnavailableError("No hay ninguna IA configurada. Agrega GROQ_API_KEY y/o GEMINI_API_KEY (ambas tienen plan gratis).", attempts, 0);
   throw new AiUnavailableError("Las IAs gratuitas están ocupadas o sin cuota por ahora. Intenta de nuevo en un momento.", attempts, soonest);
 }
+
+
+/* ============================================================================
+ * VOZ: transcripción con Whisper de Groq (gratis y muy rápido)
+ * ========================================================================== */
+export async function transcribeAudio(bytes: Uint8Array, mime = "audio/wav", opts: { language?: string; prompt?: string } = {}): Promise<{ text: string; model: string }> {
+  const cfg = config();
+  const slots = getSlots("groq").filter((s) => !isCooling(s.id));
+  if (!slots.length) throw new AiUnavailableError("Para hablar con Cinnabot hace falta la clave de Groq (GROQ_API_KEY).", ["groq: sin clave"], 0);
+  const models = modelList("GROQ_MODEL_STT", ["whisper-large-v3-turbo", "whisper-large-v3"]);
+  const attempts: string[] = [];
+  for (const slot of slots)
+    for (const model of models) {
+      if (isCooling(`${slot.id}:${model}`)) continue;
+      try {
+        const fd = new FormData();
+        const ext = mime.includes("webm") ? "webm" : mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "wav";
+        fd.append("file", new Blob([bytes], { type: mime }), `voz.${ext}`);
+        fd.append("model", model);
+        fd.append("language", opts.language || "es");
+        fd.append("temperature", "0");
+        fd.append("response_format", "json");
+        if (opts.prompt) fd.append("prompt", opts.prompt.slice(0, 600));
+        const res = await timedFetch(`${cfg.urls.groq}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${slot.key}` }, body: fd }, 30000);
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          attempts.push(`${slot.label} (${model}): ${res.status}`);
+          if (res.status === 429) cool(`${slot.id}:${model}`, 30000, "límite de voz");
+          if (res.status === 401 || res.status === 403) break;
+          if (res.status === 400 && /audio|file|short/i.test(txt)) return { text: "", model };
+          continue;
+        }
+        const j: any = await res.json();
+        bump("groq", true);
+        return { text: String(j.text || "").trim(), model };
+      } catch (e: any) {
+        attempts.push(`${slot.label} (${model}): ${e?.name === "AbortError" ? "tardó demasiado" : "sin respuesta"}`);
+      }
+    }
+  throw new AiUnavailableError("No pude escuchar el audio ahora. Intenta de nuevo en un momento.", attempts, 5);
+}
