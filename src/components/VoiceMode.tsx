@@ -314,7 +314,7 @@ export default function VoiceMode({
       {burst && <ColorBurst onDone={() => (setBurst(false), startMic())} />}
 
       {/* barra superior */}
-      <div className="relative z-10 flex items-center justify-between gap-2 p-3">
+      <div className="relative z-40 flex items-center justify-between gap-2 p-3">
         <button type="button" onClick={exit} className="glass-pill-btn grid h-10 w-10 cursor-pointer place-items-center rounded-full" aria-label="Volver al chat escrito" title="Volver (Esc)">
           <span className="material-symbols-outlined text-[20px]">arrow_back</span>
         </button>
