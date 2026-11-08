@@ -563,22 +563,24 @@ export async function diagnoseAi(opts: { tts?: boolean } = {}) {
   const run = async (provider: string, model: string, kind: string, fn: () => Promise<unknown>) => {
     const t0 = Date.now();
     try {
-      await fn();
+      await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("tardó más de 12 s"), { name: "Timeout" })), 12000))]);
       out.push({ provider, model, kind, status: "ok", ms: Date.now() - t0 });
     } catch (e: any) {
       const st = e instanceof AiHttpError ? `${e.status}: ${e.body.replace(/\s+/g, " ").slice(0, 160)}` : e?.name === "AbortError" ? "tardó demasiado" : String(e?.message || e).slice(0, 160);
       out.push({ provider, model, kind, status: st, ms: Date.now() - t0 });
     }
   };
+  const jobs: Promise<void>[] = [];
   const g = getSlots("groq")[0];
   if (g) {
-    await run("groq", cfg.models.groq.smart[0], "texto", () => callOpenAICompat(cfg.urls.groq, g.key, cfg.models.groq.smart[0], textReq, undefined));
-    for (const m of cfg.models.groq.vision) await run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, undefined));
+    jobs.push(run("groq", cfg.models.groq.smart[0], "texto", () => callOpenAICompat(cfg.urls.groq, g.key, cfg.models.groq.smart[0], textReq, undefined)));
+    for (const m of cfg.models.groq.vision) jobs.push(run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, undefined)));
   }
   const ge = getSlots("gemini")[0];
   if (ge) {
-    for (const m of [...cfg.models.gemini.smart, ...cfg.models.gemini.fast]) await run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, undefined));
-    if (opts.tts) await run("gemini", "tts", "voz", () => synthesizeSpeech("Hola."));
+    for (const m of [...cfg.models.gemini.smart, ...cfg.models.gemini.fast]) jobs.push(run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, undefined)));
+    if (opts.tts) jobs.push(run("gemini", "tts", "voz", () => synthesizeSpeech("Hola.")));
   }
+  await Promise.all(jobs);
   return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length } };
 }
