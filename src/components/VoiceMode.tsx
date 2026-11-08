@@ -1,7 +1,7 @@
 import React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo } from "./CinnabotLogo";
-import { NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, splitForSpeech, voicePrefs, wantsToLook } from "../lib/voice";
+import { NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, chunkForSpeech, cleanForSpeech, speechRate, voicePrefs, wantsToLook } from "../lib/voice";
 import { transcribeVoice, voiceChat, voiceSpeak } from "../lib/geminiClient";
 
 /**
@@ -87,6 +87,7 @@ export default function VoiceMode({
   const [natural, setNatural] = React.useState(voicePrefs.natural);
   const [seen, setSeen] = React.useState<string | null>(null);
   const [voiceNote, setVoiceNote] = React.useState("");
+  const [rate, setRate] = React.useState(() => speechRate.value);
   const [lookNext, setLookNext] = React.useState(false);
   const lookNextRef = React.useRef(false);
   const [looking, setLooking] = React.useState(false);
@@ -152,7 +153,7 @@ export default function VoiceMode({
       }));
       const reply = await voiceChat({ messages: msgs, topic });
       turns.current.push({ role: "assistant", content: reply });
-      setSaid(reply);
+      setSaid(cleanForSpeech(reply));
       await say(reply);
     } catch (e: any) {
       setSaid(`⚠️ ${e?.message || "No pude responder."}`);
@@ -165,8 +166,12 @@ export default function VoiceMode({
     }
   };
 
-  /** Habla con la voz natural (Gemini); si no está disponible, con la voz del navegador. */
-  const say = async (text: string) => {
+  /**
+   * Habla con la voz natural (Gemini) en trozos: el 1.º es corto y suena en ~1 s; mientras suena,
+   * los siguientes ya se están generando (alternando tus claves). Si la voz natural falla, usa la del navegador.
+   */
+  const say = async (raw: string) => {
+    const text = cleanForSpeech(raw);
     let stopped = false;
     const playSystem = async (t: string) => {
       setP("talking");
@@ -175,20 +180,23 @@ export default function VoiceMode({
       await s.done;
     };
     if (voicePrefs.engine !== "natural") return playSystem(text);
-    // los trozos se piden a la vez; el primero (una frase) llega rápido y empieza a sonar
-    const parts = splitForSpeech(text);
-    const audios = parts.map((p) => voiceSpeak(p, voicePrefs.natural).catch(() => null));
+    const parts = chunkForSpeech(text);
+    const reqs: Promise<{ audio: string; mime: string } | null>[] = [];
+    const fetchPart = (i: number) => (reqs[i] ??= voiceSpeak(parts[i], voicePrefs.natural, i).catch(() => null));
+    fetchPart(0);
+    if (parts.length > 1) fetchPart(1);
     for (let i = 0; i < parts.length && !stopped; i++) {
-      const a = await audios[i];
+      const a = await fetchPart(i);
       if (stopped) break;
       if (!a) {
-        setVoiceNote("La voz natural no respondió (límite gratis por minuto o por día): uso la voz del navegador por ahora.");
+        setVoiceNote("La voz natural no respondió (límite gratis): sigo con la voz del navegador.");
         await playSystem(parts.slice(i).join(" "));
         return;
       }
+      if (i + 2 < parts.length) fetchPart(i + 2); // mientras suena este, se prepara el subsiguiente
       setVoiceNote("");
       setP("talking");
-      const s = playPcm(a.audio, a.mime, setMouth);
+      const s = playPcm(a.audio, a.mime, setMouth, speechRate.value);
       speech.current = { stop: () => ((stopped = true), s.stop()) };
       await s.done;
     }
@@ -351,7 +359,41 @@ export default function VoiceMode({
                   exit={{ opacity: 0, y: -6 }}
                   className="liquid-glass absolute right-0 top-12 z-20 max-h-72 w-72 overflow-y-auto p-2 shadow-xl"
                 >
-                  <p className="px-2 pb-1 text-[10px] font-black uppercase tracking-wider opacity-50">Voz natural (Gemini)</p>
+                  <p className="px-2 pb-1 text-[10px] font-black uppercase tracking-wider opacity-50">Velocidad · {Math.round(rate * 100)}%</p>
+                  <div className="flex gap-1 px-1 pb-1">
+                    {[
+                      [1, "Normal"],
+                      [1.25, "Rápido"],
+                      [1.5, "Muy rápido"],
+                    ].map(([v, l]) => (
+                      <button
+                        key={l}
+                        type="button"
+                        onClick={() => {
+                          speechRate.value = v as number;
+                          setRate(v as number);
+                        }}
+                        className={`flex-1 cursor-pointer rounded-xl px-1.5 py-1.5 text-[11px] font-extrabold transition ${Math.abs(rate - (v as number)) < 0.01 ? "bg-sky-500 text-white shadow" : "bg-white/50 hover:bg-white/80 dark:bg-white/10"}`}
+                      >
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="range"
+                    min={0.8}
+                    max={1.75}
+                    step={0.05}
+                    value={rate}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      speechRate.value = v;
+                      setRate(v);
+                    }}
+                    className="mx-2 mb-2 w-[calc(100%-1rem)] accent-sky-500"
+                    aria-label="Velocidad del habla"
+                  />
+                  <p className="px-2 pb-1 pt-1 text-[10px] font-black uppercase tracking-wider opacity-50">Voz natural (Gemini)</p>
                   {NATURAL_VOICES.map((v) => (
                     <button
                       key={v.id}

@@ -469,9 +469,11 @@ async function transcribeAudio(bytes, mime = "audio/wav", opts = {}) {
   throw new AiUnavailableError("No pude escuchar el audio ahora. Intenta de nuevo en un momento.", attempts, 5);
 }
 var TTS_VOICES = ["Leda", "Aoede", "Achernar", "Sulafat", "Despina", "Callirrhoe", "Kore", "Vindemiatrix"];
-async function synthesizeSpeech(text, voice = "Leda", style = "") {
+async function synthesizeSpeech(text, voice = "Leda", style = "", startSlot = 0) {
   const cfg = config();
-  const slots = getSlots("gemini").filter((s) => !isCooling(s.id));
+  const all = getSlots("gemini").filter((s) => !isCooling(s.id));
+  const k = all.length ? (startSlot % all.length + all.length) % all.length : 0;
+  const slots = [...all.slice(k), ...all.slice(0, k)];
   if (!slots.length) throw new AiUnavailableError("Sin clave de Gemini para la voz.", ["gemini: sin clave"], 0);
   const v = TTS_VOICES.includes(voice) ? voice : "Leda";
   const models = modelList("GEMINI_MODEL_TTS", ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]);
@@ -1033,7 +1035,7 @@ Tema actual: ${str(topic, "Medicina", 160)}`;
 async function voiceSpeakTask(body) {
   const text = str(body?.text, "", 1800);
   if (!text.trim()) throw new TaskError(400, "Falta el texto");
-  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300));
+  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0);
 }
 
 // src/shared/library.ts

@@ -584,9 +584,12 @@ export async function transcribeAudio(bytes: Uint8Array, mime = "audio/wav", opt
  * Si no hay clave de Gemini o se acabó la cuota, el navegador usa su voz de sistema.
  * ========================================================================== */
 export const TTS_VOICES = ["Leda", "Aoede", "Achernar", "Sulafat", "Despina", "Callirrhoe", "Kore", "Vindemiatrix"];
-export async function synthesizeSpeech(text: string, voice = "Leda", style = ""): Promise<{ audio: string; mime: string; model: string; voice: string }> {
+export async function synthesizeSpeech(text: string, voice = "Leda", style = "", startSlot = 0): Promise<{ audio: string; mime: string; model: string; voice: string }> {
   const cfg = config();
-  const slots = getSlots("gemini").filter((s) => !isCooling(s.id));
+  const all = getSlots("gemini").filter((s) => !isCooling(s.id));
+  // cada trozo empieza por una clave distinta: así dos trozos se generan a la vez sin pelear por el mismo límite
+  const k = all.length ? ((startSlot % all.length) + all.length) % all.length : 0;
+  const slots = [...all.slice(k), ...all.slice(0, k)];
   if (!slots.length) throw new AiUnavailableError("Sin clave de Gemini para la voz.", ["gemini: sin clave"], 0);
   const v = TTS_VOICES.includes(voice) ? voice : "Leda";
   const models = modelList("GEMINI_MODEL_TTS", ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]);
