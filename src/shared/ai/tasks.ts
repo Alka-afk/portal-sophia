@@ -99,6 +99,36 @@ const userMsg = (text: string): AiMessage[] => [{ role: "user", parts: [{ text }
 /* ============================================================================
  * TAREAS
  * ========================================================================== */
+/* ------------------------------------------------------------------
+ * ¿Quién responde? Las preguntas simples las responde Groq (gratis y rapidísimo);
+ * las que piden explicar, comparar, diagramas, imágenes o leer la app completa, Claude Haiku (de pago, mejor).
+ * Si la elegida falla, siguen las demás.
+ * ------------------------------------------------------------------ */
+const sinTildes = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const NEEDS_HAIKU =
+  /\b(explica\w*|por ?que|mecanismo\w*|fisiopat\w*|patogen\w*|como (funciona|se produce|actua|se forma|se regula|ocurre)|compar\w*|diferencia\w*|relacion\w*|esquema\w*|diagrama\w*|muestra\w*|imagen\w*|caso clinico|casos clinicos|diagnostico diferencial|algoritmo|paso a paso|resum\w*|integr\w*|analiz\w*|desarroll\w*|en detalle|profundiz\w*|interpret\w*|razona\w*|justifica\w*)\b/;
+
+export type Brain = { prefer: "anthropic" | "groq"; why: string };
+export function pickBrain(opts: { text: string; thinking?: boolean; reference?: boolean; attachment?: boolean }): Brain {
+  const t = sinTildes(opts.text || "");
+  if (opts.thinking) return { prefer: "anthropic", why: "modo pensar a fondo" };
+  if (opts.reference) return { prefer: "anthropic", why: "lee la app completa" };
+  if (opts.attachment) return { prefer: "anthropic", why: "trae imagen o PDF" };
+  const m = t.match(NEEDS_HAIKU);
+  if (m) return { prefer: "anthropic", why: `pide «${m[0]}»` };
+  if (t.length > 220) return { prefer: "anthropic", why: "pregunta larga" };
+  return { prefer: "groq", why: "pregunta simple" };
+}
+
+const lastUserText = (msgs: any[]) => {
+  const u = [...msgs].reverse().find((m) => m?.role !== "assistant");
+  return String(u?.content || "");
+};
+const hasAttachment = (msgs: any[]) => {
+  const u = [...msgs].reverse().find((m) => m?.role !== "assistant") || {};
+  return !!(u.imageBase64 || u.pdfBase64 || u.fileBase64 || u.fileName || u.extractedText || (Array.isArray(u.attachments) && u.attachments.length));
+};
+
 /** Arma el pedido del chat (lo usan la respuesta normal y la "en vivo"). */
 export function chatRequest(body: any): AiRequest {
   const { messages, highThinking = false, topic = "Medicina General" } = body || {};
@@ -112,7 +142,7 @@ export function chatRequest(body: any): AiRequest {
     reference: ref
       ? `[MATERIAL COMPLETO DE LA APP DE ESTUDIO "${str(topic, "", 120)}"]\n${ref}\n[FIN DEL MATERIAL]\nResponde basándote en este material; nombra la sección de donde sale cada dato. Si algo no está, dilo y completa con conocimiento médico general.`
       : undefined,
-    prefer: "anthropic", // Claude Haiku es el cerebro del chat; si no responde, siguen Groq y Gemini (gratis)
+    prefer: pickBrain({ text: lastUserText(messages), thinking: !!highThinking, reference: !!ref, attachment: hasAttachment(messages) }).prefer,
     messages: buildChatMessages(messages),
     tier: "smart",
     thinking: !!highThinking,
@@ -460,7 +490,8 @@ export async function voiceChatTask(body: any) {
     systemCompact: sys,
     messages: buildChatMessages(messages.slice(-10)),
     tier: "fast", // en voz manda la rapidez: con pantalla van primero los Gemini Lite (leen bien y responden en segundos)
-    prefer: "anthropic", // sin clave de Claude: con captura salta Groq (no ve imágenes) y va a Gemini
+    // Con captura de pantalla o pregunta de explicar → Haiku; si es simple → Groq (gratis). Groq no ve imágenes: con captura se lo salta.
+    prefer: pickBrain({ text: lastUserText(messages), attachment: hasAttachment(messages) }).prefer,
     reasoning: "low",
     maxTokens: 450,
     temperature: 0.6,

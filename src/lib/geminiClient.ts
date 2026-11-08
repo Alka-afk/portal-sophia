@@ -173,6 +173,7 @@ export async function chatWithCinnabot({ messages, highThinking = false, topic =
 export async function chatWithCinnabotStream(
   params: { messages: any[]; highThinking?: boolean; topic?: string; reference?: string },
   onText: (full: string) => void,
+  onMeta?: (meta: { provider?: string; model?: string }) => void,
 ): Promise<string> {
   const body = { highThinking: false, topic: "Medicina General", ...params };
   let res: Response | null = null;
@@ -221,6 +222,7 @@ export async function chatWithCinnabotStream(
         full += ev.d;
         if (!timer) timer = setTimeout(flush, 60);
       } else if (ev.error) error = ev.error;
+      else if (ev.done) onMeta?.({ provider: ev.provider, model: ev.model });
     }
   }
   if (timer) clearTimeout(timer);

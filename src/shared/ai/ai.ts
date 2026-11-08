@@ -274,7 +274,7 @@ async function ensureOk(res: Response) {
 }
 
 /* ------------------------------ llamadas por proveedor ------------------------------ */
-async function callOpenAICompat(base: string, key: string, model: string, req: AiRequest, system: string | undefined, extraHeaders: Record<string, string> = {}) {
+function openaiBody(model: string, req: AiRequest, system: string | undefined) {
   const msgs: any[] = [];
   if (system) msgs.push({ role: "system", content: system });
   for (const m of req.messages) {
@@ -294,6 +294,11 @@ async function callOpenAICompat(base: string, key: string, model: string, req: A
   const body: any = { model, messages: msgs, temperature: req.temperature ?? 0.4, max_tokens: (req.maxTokens ?? 2048) + (reasoning ? 1200 : 0) };
   if (reasoning) body.reasoning_effort = req.reasoning ?? (req.thinking ? "high" : req.tier === "fast" ? "low" : "medium");
   if (req.json) body.response_format = { type: "json_object" };
+  return body;
+}
+
+async function callOpenAICompat(base: string, key: string, model: string, req: AiRequest, system: string | undefined, extraHeaders: Record<string, string> = {}) {
+  const body = openaiBody(model, req, system);
   const send = (b: any) =>
     timedFetch(
       `${base}/chat/completions`,
@@ -315,6 +320,87 @@ async function callOpenAICompat(base: string, key: string, model: string, req: A
   if (typeof text !== "string" || !text.trim()) throw new AiHttpError(502, "Respuesta vacía del modelo");
   // Algunos modelos de razonamiento devuelven <think>…</think>
   return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+}
+
+/** Lee un flujo SSE ("data: …" por línea) y entrega cada evento JSON. */
+async function readSse(res: Response, onEvent: (ev: any) => void, ctl: AbortController, arm: (ms: number) => void) {
+  if (!res.body) throw new AiHttpError(502, "Sin respuesta en vivo");
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    arm(30000); // si se queda 30 s sin enviar nada, se corta
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") return;
+      let ev: any;
+      try {
+        ev = JSON.parse(data);
+      } catch {
+        continue;
+      }
+      onEvent(ev);
+    }
+  }
+  void ctl;
+}
+
+function idleTimer() {
+  const ctl = new AbortController();
+  let t: any;
+  return { ctl, arm: (ms: number) => (clearTimeout(t), (t = setTimeout(() => ctl.abort(), ms))), stop: () => clearTimeout(t) };
+}
+
+/** Groq/OpenRouter "en vivo". Oculta los bloques <think>…</think> de algunos modelos. */
+async function streamOpenAICompat(base: string, key: string, model: string, req: AiRequest, system: string | undefined, onText: (t: string) => void, extraHeaders: Record<string, string> = {}) {
+  const body = { ...openaiBody(model, req, system), stream: true };
+  delete body.response_format;
+  const { ctl, arm, stop } = idleTimer();
+  arm(req.timeoutMs || 20000);
+  try {
+    const res = await fetch(`${base}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(body), signal: ctl.signal });
+    await ensureOk(res);
+    let raw = "",
+      shown = "",
+      sent = 0;
+    await readSse(
+      res,
+      (ev) => {
+        if (ev.error) throw new AiHttpError(500, JSON.stringify(ev.error));
+        const d = ev.choices?.[0]?.delta?.content;
+        if (typeof d !== "string" || !d) return;
+        raw += d;
+        // lo visible = sin bloques <think>; si hay uno abierto, se espera a que cierre
+        let vis = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
+        const open = vis.indexOf("<think>");
+        if (open >= 0) vis = vis.slice(0, open);
+        else if ("<think>".startsWith(vis.trimStart().slice(0, 7)) && vis.trim().length < 7) return; // podría empezar un <think>
+        const lead = sent === 0 ? vis.replace(/^\s+/, "") : vis;
+        const offset = vis.length - lead.length;
+        if (offset + sent < vis.length) {
+          const piece = vis.slice(offset + sent);
+          shown += piece;
+          onText(piece);
+          sent = vis.length - offset;
+        }
+      },
+      ctl,
+      arm,
+    );
+    const out = raw.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    if (!out) throw new AiHttpError(502, "Respuesta vacía del modelo");
+    if (out.startsWith(shown.trim()) && out.length > shown.trim().length) onText(out.slice(shown.trim().length)); // lo que quedó retenido
+    return out;
+  } finally {
+    stop();
+  }
 }
 
 function anthropicBody(model: string, req: AiRequest, system: string | undefined) {
@@ -386,12 +472,7 @@ async function callAnthropic(base: string, key: string, model: string, req: AiRe
  */
 async function streamAnthropic(base: string, key: string, model: string, req: AiRequest, system: string | undefined, onText: (t: string) => void) {
   const body = { ...anthropicBody(model, req, system), stream: true };
-  const ctl = new AbortController();
-  let idle: any;
-  const arm = (ms: number) => {
-    clearTimeout(idle);
-    idle = setTimeout(() => ctl.abort(), ms);
-  };
+  const { ctl, arm, stop } = idleTimer();
   const post = () => fetch(`${base}/v1/messages`, { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body), signal: ctl.signal });
   arm(req.timeoutMs || 20000); // hasta que empiece a responder
   try {
@@ -404,75 +485,31 @@ async function streamAnthropic(base: string, key: string, model: string, req: Ai
       }
     }
     await ensureOk(res);
-    if (!res.body) throw new AiHttpError(502, "Sin respuesta en vivo");
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = "",
-      out = "";
-    for (;;) {
-      arm(30000); // si se queda 30 s sin enviar nada, se corta
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let nl: number;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
-        if (!line.startsWith("data:")) continue;
-        let ev: any;
-        try {
-          ev = JSON.parse(line.slice(5).trim());
-        } catch {
-          continue;
-        }
+    let out = "";
+    await readSse(
+      res,
+      (ev) => {
         if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) {
           out += ev.delta.text;
           onText(ev.delta.text);
-        } else if (ev.type === "error") {
-          throw new AiHttpError(ev.error?.type === "overloaded_error" ? 529 : 500, JSON.stringify(ev.error || ev));
-        }
-      }
-    }
+        } else if (ev.type === "error") throw new AiHttpError(ev.error?.type === "overloaded_error" ? 529 : 500, JSON.stringify(ev.error || ev));
+      },
+      ctl,
+      arm,
+    );
     if (!out.trim()) throw new AiHttpError(502, "Respuesta vacía");
     return out.trim();
   } finally {
-    clearTimeout(idle);
+    stop();
   }
 }
 
 /**
- * Como generate(), pero con Claude "en vivo" (el texto aparece mientras se escribe).
- * Si Claude no está o falla antes de escribir, responde otra IA de la forma normal y se entrega de una vez.
+ * Como generate(), pero "en vivo": Claude y Groq entregan el texto a medida que lo escriben (Gemini, de una vez).
+ * Si una IA falla antes de escribir, se prueba la siguiente; si ya escribió parte, no se mezcla con otra.
  */
-export async function generateStream(req: AiRequest, onText: (t: string) => void): Promise<AiResult> {
-  const cfg = config();
-  for (const slot of getSlots("anthropic")) {
-    if (isCooling(slot.id)) continue;
-    for (const model of cfg.models.anthropic[req.tier || "smart"]) {
-      if (isCooling(`anthropic:${model}`)) continue;
-      let wrote = false;
-      try {
-        const text = await streamAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system, (t) => {
-          wrote = true;
-          onText(t);
-        });
-        bump("anthropic", true);
-        return { text, provider: "anthropic", model };
-      } catch (err: any) {
-        const status = err instanceof AiHttpError ? err.status : 0;
-        const body = err instanceof AiHttpError ? err.body.toLowerCase() : "";
-        bump("anthropic", false, `${status || "red"}`);
-        if (/credit balance|billing|insufficient/.test(body)) cool(slot.id, 3600_000, "sin créditos");
-        else if (status === 401 || status === 403) cool(slot.id, 3600_000, "key inválida o sin permiso");
-        else if (status === 404) cool(`anthropic:${model}`, 6 * 3600_000, "modelo no disponible");
-        else if (status !== 400) cool(`anthropic:${model}`, status === 429 ? Math.max(5, err.retryAfterSec ?? 30) * 1000 : 60_000, status === 429 ? "límite por minuto" : "saturado");
-        if (wrote) throw err; // ya se mostró parte de la respuesta: no se mezcla con otra IA
-      }
-    }
-  }
-  const r = await generate({ ...req, prefer: undefined, exclude: [...(req.exclude || []), "anthropic"] });
-  onText(r.text);
-  return r;
+export function generateStream(req: AiRequest, onText: (t: string) => void): Promise<AiResult> {
+  return generate(req, onText);
 }
 
 async function callGemini(base: string, key: string, model: string, req: AiRequest, system: string | undefined) {
@@ -598,7 +635,7 @@ function pickModels(provider: ProviderId, req: AiRequest): string[] | null {
 }
 
 /* ------------------------------ generación con failover ------------------------------ */
-export async function generate(req: AiRequest): Promise<AiResult> {
+export async function generate(req: AiRequest, onText?: (t: string) => void): Promise<AiResult> {
   if (req.cacheKey) {
     const hit = cache.get(req.cacheKey);
     if (hit && hit.exp > Date.now()) return { ...hit.val, cached: true };
@@ -640,13 +677,25 @@ export async function generate(req: AiRequest): Promise<AiResult> {
           attempts.push(`${model}: en pausa (${c.reason})`);
           continue;
         }
+        let wrote = false;
+        const emit = onText
+          ? (t: string) => {
+              wrote = true;
+              onText(t);
+            }
+          : undefined;
         try {
           let text: string;
           const withRef = (sys?: string) => (req.reference ? `${sys || ""}\n\n${req.reference}`.trim() : sys);
           if (provider === "gemini") text = await callGemini(cfg.urls.gemini, slot.key, model, req, withRef(req.system));
-          else if (provider === "anthropic") text = await callAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system);
-          else if (provider === "groq") text = await callOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system);
+          else if (provider === "anthropic")
+            text = emit ? await streamAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system, emit) : await callAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system);
+          else if (provider === "groq")
+            text = emit
+              ? await streamOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system, emit)
+              : await callOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system);
           else text = await callOpenAICompat(cfg.urls.openrouter, slot.key, model, req, req.systemCompact || req.system, { "X-Title": "Portal Medico Sophia" });
+          if (onText && !wrote) onText(text);
           bump(provider, true);
           const result: AiResult = { text, provider, model };
           if (req.cacheKey) {
@@ -659,6 +708,7 @@ export async function generate(req: AiRequest): Promise<AiResult> {
           const body = err instanceof AiHttpError ? err.body.toLowerCase() : String(err?.message || err).toLowerCase();
           bump(provider, false, `${status || "red"}`);
           attempts.push(`${slot.label} (${model}): ${status || "sin respuesta"}`);
+          if (wrote) throw new AiUnavailableError("La respuesta se cortó a la mitad. Intenta de nuevo.", attempts, 5);
           if (status === 404 || /model_not_found|does not exist|decommissioned|no longer supported/.test(body)) {
             cool(mid, 6 * 3600_000, "modelo no disponible");
             console.warn(`⚠️ ${provider}: el modelo "${model}" ya no está disponible; se prueba el siguiente.`);
@@ -700,6 +750,7 @@ export async function generate(req: AiRequest): Promise<AiResult> {
         if (isCooling(`groq:${model}`) || isCooling(`${slot.id}:${model}`)) continue;
         try {
           const text = await callOpenAICompat(cfg.urls.groq, slot.key, model, fitted, fitted.systemCompact || fitted.system);
+          onText?.(text);
           bump("groq", true);
           return { text, provider: "groq", model };
         } catch (err: any) {

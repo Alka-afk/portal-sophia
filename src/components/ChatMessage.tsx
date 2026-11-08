@@ -478,6 +478,14 @@ export const ChatMessage = React.memo(
           >
             <span className="material-symbols-outlined text-xs">schedule</span>
             <span>{msg.timestamp}</span>
+            {!a && msg.provider && (
+              <span
+                className="ml-1.5 rounded-full bg-sky-100/80 px-1.5 py-px text-[9.5px] font-extrabold text-sky-800 dark:bg-white/10 dark:text-sky-100"
+                title="IA que escribió esta respuesta"
+              >
+                {msg.provider === "anthropic" ? "🧠 Haiku" : msg.provider === "groq" ? "⚡ Groq · gratis" : msg.provider === "gemini" ? "✨ Gemini · gratis" : "🤖 " + msg.provider}
+              </span>
+            )}
           </div>
         </div>
       </div>
