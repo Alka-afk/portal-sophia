@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap=external --outfile=server-dist/server.cjs",
+    "build": "npm run build:edge && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap=external --outfile=server-dist/server.cjs",
     "build:web": "vite build && npm run build:edge",
     "start": "NODE_ENV=production node server-dist/server.cjs",
     "preview": "vite preview",
