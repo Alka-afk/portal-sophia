@@ -1,7 +1,7 @@
 import React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo } from "./CinnabotLogo";
-import { NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, splitForSpeech, voicePrefs } from "../lib/voice";
+import { NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, splitForSpeech, voicePrefs, wantsToLook } from "../lib/voice";
 import { transcribeVoice, voiceChat, voiceSpeak } from "../lib/geminiClient";
 
 /**
@@ -87,6 +87,9 @@ export default function VoiceMode({
   const [natural, setNatural] = React.useState(voicePrefs.natural);
   const [seen, setSeen] = React.useState<string | null>(null);
   const [voiceNote, setVoiceNote] = React.useState("");
+  const [lookNext, setLookNext] = React.useState(false);
+  const lookNextRef = React.useRef(false);
+  const [looking, setLooking] = React.useState(false);
 
   const logoRef = React.useRef<SVGSVGElement>(null);
   const ringRef = React.useRef<HTMLDivElement>(null);
@@ -131,8 +134,13 @@ export default function VoiceMode({
       }
       setHeard(text);
       setSaid("");
-      const shot = eyes.current.active ? eyes.current.snapshot(focusEl?.()) : null;
-      setSeen(shot);
+      // Solo mira la pantalla cuando se lo pides ("mira esto", "esta parte"…) o tocaste 📸
+      const look = eyes.current.active && (lookNextRef.current || wantsToLook(text));
+      const shot = look ? eyes.current.snapshot(focusEl?.()) : null;
+      lookNextRef.current = false;
+      setLookNext(false);
+      setLooking(!!shot);
+      if (shot) setSeen(shot);
       // con captura, menos texto de apuntes: la pregunta es sobre lo que se ve
       const ctx = (getContext?.(text) || "").slice(0, shot ? 2200 : 6000);
       turns.current.push({ role: "user", content: text, sawScreen: !!shot });
@@ -273,9 +281,9 @@ export default function VoiceMode({
   const mood = phase === "talking" ? "talking" : phase === "thinking" ? "thinking" : phase === "listening" || phase === "hearing" ? "listening" : "idle";
   const status: Record<Phase, string> = {
     starting: "Preparando el micrófono…",
-    listening: eyesOn ? "Te escucho… y veo tu pantalla 👀" : "Te escucho… háblame cuando quieras",
+    listening: eyesOn ? (lookNext ? "Te escucho… y en tu próxima pregunta miro la pantalla 📸" : "Te escucho… di «mira esto» cuando quieras que mire") : "Te escucho… háblame cuando quieras",
     hearing: "Escuchando…",
-    thinking: "Pensando…",
+    thinking: looking ? "Mirando tu pantalla… 👀" : "Pensando…",
     talking: "Hablando · toca a Cinnabot para interrumpir",
     paused: "Micrófono en pausa · toca a Cinnabot para seguir",
     error: "No puedo escucharte",
@@ -307,12 +315,30 @@ export default function VoiceMode({
             type="button"
             onClick={toggleEyes}
             className={`flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[12px] font-extrabold transition ${eyesOn ? "bg-emerald-500 text-white shadow-md shadow-emerald-500/30" : "glass-pill-btn"}`}
-            title={eyesOn ? "Dejar de mostrar mi pantalla" : "Mostrarle mi pantalla a Cinnabot (elige «Esta pestaña»)"}
+            title={eyesOn ? "Desconectar la pantalla" : "Conectar mi pantalla (elige «Esta pestaña»). Cinnabot solo mira cuando le dices «mira esto»"}
             aria-pressed={eyesOn}
           >
             <span className="material-symbols-outlined text-[18px]">{eyesOn ? "visibility" : "screen_share"}</span>
-            {eyesOn ? "Viendo tu pantalla" : "Ver mi pantalla"}
+            {eyesOn ? "Pantalla conectada" : "Ver mi pantalla"}
           </button>
+          {eyesOn && (
+            <motion.button
+              type="button"
+              initial={{ scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              onClick={() => {
+                const v = !lookNextRef.current;
+                lookNextRef.current = v;
+                setLookNext(v);
+              }}
+              className={`grid h-10 w-10 cursor-pointer place-items-center rounded-full transition ${lookNext ? "bg-pink-400 text-white shadow-md shadow-pink-400/40" : "glass-pill-btn"}`}
+              aria-pressed={lookNext}
+              aria-label="Mirar la pantalla en mi próxima pregunta"
+              title="Mirar la pantalla en mi próxima pregunta"
+            >
+              <span className="material-symbols-outlined text-[19px]">photo_camera</span>
+            </motion.button>
+          )}
           <div className="relative">
             <button type="button" onClick={() => setShowVoices((v) => !v)} className="glass-pill-btn grid h-10 w-10 cursor-pointer place-items-center rounded-full" aria-label="Elegir voz" title="Elegir la voz de Cinnabot">
               <span className="material-symbols-outlined text-[19px]">record_voice_over</span>
@@ -419,7 +445,7 @@ export default function VoiceMode({
 
         {voiceNote && <p className="mt-3 max-w-sm text-center text-[11.5px] font-semibold opacity-60">{voiceNote}</p>}
 
-        {eyesOn && seen && (
+        {eyesOn && seen && looking && (
           <figure className="mt-4 flex items-center gap-2 rounded-2xl bg-white/50 p-1.5 pr-3 shadow-sm dark:bg-white/10" title="Esto es lo que Cinnabot miró en tu pantalla">
             <img src={seen} alt="Lo que Cinnabot vio en tu pantalla" className="h-14 w-24 rounded-xl object-cover object-top" />
             <figcaption className="text-[11px] font-bold opacity-70">👀 Lo que vi</figcaption>
@@ -435,7 +461,7 @@ export default function VoiceMode({
       </div>
 
       <p className="relative z-10 px-4 pb-4 text-center text-[11px] font-semibold opacity-50">
-        Habla con naturalidad: “mira esto”, “explícame esta parte”… · Espacio = pausar/interrumpir · Esc = volver
+        Con la pantalla conectada, Cinnabot mira solo si dices “mira esto”, “esta parte”, “aquí”… o tocas 📸 · Espacio = pausar/interrumpir · Esc = volver
       </p>
     </div>
   );

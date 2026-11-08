@@ -397,3 +397,20 @@ export function splitForSpeech(text: string): string[] {
   const m = /^(.{12,180}?[.!?…])(\s+)([\s\S]{15,})$/.exec(t);
   return m ? [m[1].trim(), m[3].trim()] : [t];
 }
+
+
+/** ¿Le está pidiendo que mire la pantalla? ("mira esto", "explícame esto", "esta parte", "aquí", "qué dice la tabla"…) */
+export function wantsToLook(text: string): boolean {
+  const t = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[¿?¡!.,;:]/g, " ");
+  return (
+    /\b(mira|mire|miralo|mirala|fijate|observa|ves|veas|viendo|pantalla|imagen|foto|figura|dibujo|esquema|grafico|tabla|diagrama|flecha|aqui|aca|subrayado|resaltado|seleccionado)\b/.test(t) ||
+    /\b(esta|este) (parte|seccion|parrafo|frase|linea|pagina|cuadro|recuadro|slide|diapositiva)\b/.test(t) ||
+    /\b(explica(me|lo|la)?|que es|que son|que significa|que dice|lee(me|lo)?|traduce(me|lo)?|resume(me)?|que pasa (en|con))\s+(esto|eso|esta|este|estos|estas|aqui|aca|lo que)\b/.test(t) ||
+    /\b(esto|eso) de (aqui|aca|arriba|abajo|la derecha|la izquierda)\b/.test(t) ||
+    /\b(de|a) la (derecha|izquierda)\b|\b(arriba|abajo) (de|del|a la)\b/.test(t)
+  );
+}
