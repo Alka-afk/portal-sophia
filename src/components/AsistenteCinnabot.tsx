@@ -270,6 +270,8 @@ ${bt}`));
           })),
           highThinking: g,
           topic: (de == null ? void 0 : de.topic) || "Medicina y Semiolog\xEDa Pedi\xE1trica",
+          // "@lector resúmeme…": pregunta amplia sobre fuentes nombradas → Claude lee esas fuentes completas
+          reference: rf && rf.broad && rf.mentioned && rf.mentioned.length ? fuentes.fullText(rf.mentioned) || void 0 : void 0,
         }),
       ];
       Bt &&

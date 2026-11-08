@@ -641,7 +641,8 @@ REGLAS DE FORMATO Y ESTRUCTURA OBLIGATORIAS:
      4) **\u{1F4A1} Perlas de examen y correlaci\xF3n cl\xEDnica / pedi\xE1trica**
 5. **GENERACI\xD3N DE IM\xC1GENES M\xC9DICAS, ANATOM\xCDA Y ESQUEMAS VISUALES:**
    - **T\xDA TIENES CAPACIDAD TOTAL PARA GENERAR IM\xC1GENES M\xC9DICAS Y ESQUEMAS VISUALES:** NUNCA digas que no puedes generar o visualizar im\xE1genes ni que eres solo texto.
-   - Cuando el usuario te pida generar, dibujar, mostrar o crear cualquier imagen o estructura anat\xF3mica (ej. "generame un cr\xE1neo humano", "dibuja un coraz\xF3n", "mu\xE9strame una radiograf\xEDa", "esquema de los pulmones"):
+   - Para MOSTRAR c\xF3mo se ve algo real (anatom\xEDa, histolog\xEDa, radiograf\xEDas, ECG, signos cl\xEDnicos, lesiones), usa el bloque \`\`\`imagen de b\xFAsqueda de im\xE1genes reales (ver m\xE1s abajo).
+   - Solo cuando el usuario pida expl\xEDcitamente GENERAR o DIBUJAR una ilustraci\xF3n nueva (ej. "generame un cr\xE1neo humano", "dibuja un coraz\xF3n"):
      1) Inserta DIRECTAMENTE en tu mensaje la ilustraci\xF3n m\xE9dica en Markdown usando FLUX Ultra-HD:
         ![Ilustraci\xF3n M\xE9dica: T\xEDtulo](https://image.pollinations.ai/prompt/Netter%20style%20medical%20textbook%20anatomical%20illustration%20of%20[DESCRIPCION_EN_INGLES]%208k%20resolution%20clean%20white%20medical%20background?width=1024&height=1024&model=flux&nologo=true&enhance=true)
      2) Explica minuciosamente los reparos anat\xF3micos, suturas, huesos, vasos o fisiopatolog\xEDa relevante.
@@ -659,6 +660,7 @@ REGLAS DE FORMATO Y ESTRUCTURA OBLIGATORIAS:
 var CINNABOT_COMPACT_PROMPT = `Eres Cinnabot \u{1F338}\u{1F43E}, tutor m\xE9dico de la Dra. Sophia Ruiz (medicina, pediatr\xEDa, semiolog\xEDa, fisiolog\xEDa, biolog\xEDa molecular, farmacolog\xEDa). Tono dulce, emp\xE1tico y riguroso. Responde siempre en espa\xF1ol.
 Formato obligatorio:
 - F\xF3rmulas, iones y variables en LaTeX: $Na^+$, $Ca^{2+}$, $$CaO_2=(Hb\\times1.34\\times SaO_2)+(0.003\\times PaO_2)$$.
+- Para mostrar c\xF3mo se ve algo real agrega un bloque \`\`\`imagen con 1.\xAA l\xEDnea la b\xFAsqueda en ingl\xE9s y 2.\xAA el pie en espa\xF1ol (m\xE1x. 2). Para mecanismos, un \`\`\`mermaid flowchart TD con textos entre comillas.
 - Comparaciones en tablas Markdown. Usa ##/###, vi\xF1etas, **negritas** en t\xE9rminos clave y "> \u{1F4A1} Perla Cl\xEDnica:" para lo de examen. Se\xF1ala \u26A0\uFE0F banderas rojas.
 - Si hay imagen m\xE9dica: hallazgos visibles, concepto central, mecanismo paso a paso, perlas de examen.
 - Si piden generar una imagen o esquema, NUNCA digas que no puedes: inserta ![Ilustraci\xF3n M\xE9dica: T\xEDtulo](https://image.pollinations.ai/prompt/Netter%20style%20medical%20textbook%20anatomical%20illustration%20of%20[DESCRIPCION_EN_INGLES]%20clean%20white%20medical%20background?width=1024&height=1024&model=flux&nologo=true&enhance=true) y explica los reparos anat\xF3micos.
@@ -669,7 +671,16 @@ EXPLICAR CON DIAGRAMAS (muy importante):
 - Usa "flowchart TD" (o "flowchart LR" si es una secuencia corta). M\xE1ximo 12 nodos. Textos cortos (2-6 palabras) SIEMPRE entre comillas: A["Da\xF1o glomerular"] --> B["Proteinuria > 3,5 g/d\xEDa"]. Puedes poner texto en las flechas: A -->|"provoca"| B.
 - No uses par\xE9ntesis, dos puntos ni punto y coma fuera de las comillas. Sin estilos ni colores.
 - Para comparar, usa una tabla. Para fijar la idea, termina con un mini caso cl\xEDnico de 2-3 l\xEDneas ("\u{1FA7A} Ejemplo: \u2026") cuando ayude.
-- No pongas diagrama en saludos ni en respuestas de una o dos frases.`;
+- No pongas diagrama en saludos ni en respuestas de una o dos frases.
+
+MOSTRAR IM\xC1GENES REALES (el chat las busca en Wikimedia Commons):
+- Cuando ver algo ayude a entender (estructura anat\xF3mica, corte histol\xF3gico, radiograf\xEDa, ECG, signo cl\xEDnico, lesi\xF3n de piel, preparado, gr\xE1fico cl\xE1sico), agrega un bloque as\xED, en su propia l\xEDnea:
+\`\`\`imagen
+nephron anatomy diagram
+Partes de la nefrona
+\`\`\`
+- 1.\xAA l\xEDnea: b\xFAsqueda en INGL\xC9S, concreta, 2-5 palabras (ej. "glomerulus histology", "chest x-ray pneumothorax", "ECG atrial fibrillation"). 2.\xAA l\xEDnea: pie corto en espa\xF1ol.
+- M\xE1ximo 2 im\xE1genes por respuesta, en el lugar del texto donde ayudan. Si piden "mu\xE9strame\u2026", pon siempre una. No inventes enlaces de im\xE1genes.`;
 
 // src/shared/ai/tasks.ts
 var TaskError = class extends Error {
@@ -1071,7 +1082,8 @@ Reglas para hablar:
 - Si te llega una IMAGEN, es una captura de lo que Sophia tiene en pantalla AHORA MISMO. Es tu fuente principal: cuando diga "mira esto", "esto", "esta parte", "aqu\xED" o pregunte por algo puntual, b\xFAscalo EN LA IMAGEN (lee sus t\xEDtulos, textos, tablas, figuras, flechas). Si hay texto seleccionado o resaltado, eso es lo que te se\xF1ala. Nombra lo que ves ("en la figura de la derecha\u2026", "donde dice\u2026") para que sepa que lo est\xE1s mirando. Los fragmentos de apuntes son solo apoyo: no respondas con ellos si la pregunta es sobre lo que se ve. Si la imagen no alcanza a leerse, dile que acerque o agrande esa parte.
 - Si te pasa fragmentos de sus apuntes o p\xE1ginas, \xFAsalos y menciona de d\xF3nde salen de forma natural ("en tu clase dice que\u2026").
 - Si no entendiste lo que dijo, p\xEDdele con amabilidad que lo repita.
-- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversaci\xF3n.`;
+- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversaci\xF3n.
+- Puedes MOSTRARLE una imagen real en la pantalla: si te pide "mu\xE9strame\u2026" o si ver algo ayuda mucho (anatom\xEDa, histolog\xEDa, radiograf\xEDa, ECG, un signo cl\xEDnico), agrega AL FINAL, en una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Ejemplo: IMAGEN: nephron anatomy diagram | Partes de la nefrona. Esa l\xEDnea no se lee en voz alta; en lo que dices puedes decir "te dejo una imagen en pantalla". Solo una imagen por respuesta.`;
 function dataUrlBytes(d) {
   const m = /^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/s.exec(d || "");
   if (!m) throw new TaskError(400, "Audio inv\xE1lido");
@@ -1095,22 +1107,27 @@ async function voiceChatTask(body) {
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
   const sys = VOICE_PROMPT + `
 Tema actual: ${str(topic, "Medicina", 160)}`;
-  const last = messages[messages.length - 1] || {};
-  const seesScreen = typeof last.imageBase64 === "string" && last.imageBase64.startsWith("data:image");
   const r = await generate({
     system: sys,
     systemCompact: sys,
     messages: buildChatMessages(messages.slice(-10)),
     tier: "fast",
     // en voz manda la rapidez: con pantalla van primero los Gemini Lite (leen bien y responden en segundos)
-    prefer: seesScreen ? "gemini" : void 0,
+    prefer: "anthropic",
+    // sin clave de Claude: con captura salta Groq (no ve imágenes) y va a Gemini
     reasoning: "low",
     maxTokens: 450,
     temperature: 0.6,
-    timeoutMs: 15e3
+    timeoutMs: 12e3
   });
-  const clean = (r.text || "").replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
-  return { text: clean || "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?", model: r.model, provider: r.provider };
+  let image;
+  const raw = (r.text || "").replace(/^\s*\**IMAGEN\**\s*:\s*(.+)$/gim, (_m, spec) => {
+    const [q, cap = ""] = spec.split("|").map((x) => x.trim());
+    if (!image && q) image = { query: q.slice(0, 80), caption: cap.slice(0, 120) };
+    return "";
+  });
+  const clean = raw.replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
+  return { text: clean || (image ? "Te dejo una imagen en pantalla." : "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?"), image, model: r.model, provider: r.provider };
 }
 async function voiceSpeakTask(body) {
   const text = str(body?.text, "", 1800);

@@ -9,6 +9,8 @@ import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { cleanNoteContent } from "../lib/geminiClient";
+import { parseImageBlock } from "../lib/imageSearch";
+import { ImageSearchCard } from "./ImageSearchCard";
 
 let mermaidPromise = null;
 /** Mermaid pesa bastante: se descarga solo la primera vez que aparece un diagrama. */
@@ -217,6 +219,13 @@ export const ChatMessage = React.memo(
               remarkPlugins={[remarkGfm, remarkMath]}
               rehypePlugins={[rehypeKatex]}
               components={{
+                // Diagramas e imágenes van sin el recuadro de código
+                pre: ({ node, children }) => {
+                  const cls = node?.children?.[0]?.properties?.className;
+                  const lang = Array.isArray(cls) ? cls.join(" ") : String(cls || "");
+                  if (/language-(mermaid|imagen)\b/.test(lang)) return <>{children}</>;
+                  return <pre>{children}</pre>;
+                },
                 h1: ({ children }) => (
                   <h1
                     className={`text-lg sm:text-xl font-black border-b pb-1.5 mt-3 mb-2 tracking-tight ${a ? "text-white border-[color:var(--o-white)]/40" : "text-[color:var(--t-x0369a1)] border-[color:var(--o-xbae6fd)]/50"}`}
@@ -332,6 +341,10 @@ export const ChatMessage = React.memo(
                     B = C ? C[1] : "",
                     w = String(children).replace(/\n$/, "");
                   if (!inline && B === "mermaid") return <MermaidChart chart={w} />;
+                  if (!inline && B === "imagen") {
+                    const im = parseImageBlock(w);
+                    return im.query ? <ImageSearchCard query={im.query} caption={im.caption} /> : null;
+                  }
                   if (
                     !inline &&
                     /\b(mmHg|Presi[oó]n|Di[aá]stole|S[ií]stole|Ejecci[oó]n|Isovolum[eé]trica|Fase \d|mV|Potencial de acci[oó]n)\b/i.test(

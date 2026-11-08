@@ -400,10 +400,10 @@ export async function transcribeVoice(audioDataUrl: string, prompt?: string): Pr
   const r: any = await run("/api/voice/transcribe", jsonPost(body), () => voiceTranscribeTask(body));
   return r.text || "";
 }
-export async function voiceChat({ messages, topic }: { messages: any[]; topic: string }): Promise<string> {
+export async function voiceChat({ messages, topic }: { messages: any[]; topic: string }): Promise<{ text: string; image?: { query: string; caption: string } }> {
   const body = { messages, topic };
   const r: any = await run("/api/voice/chat", jsonPost(body), () => voiceChatTask(body));
-  return r.text || "";
+  return { text: r.text || "", image: r.image?.query ? r.image : undefined };
 }
 export async function voiceSpeak(text: string, voice: string, slot = 0): Promise<{ audio: string; mime: string }> {
   const body = { text, voice, slot };

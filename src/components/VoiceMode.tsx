@@ -1,4 +1,5 @@
 import React from "react";
+import { ImageSearchCard } from "./ImageSearchCard";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo } from "./CinnabotLogo";
 import { NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, chunkForSpeech, cleanForSpeech, speechRate, voicePrefs, wantsToLook } from "../lib/voice";
@@ -86,6 +87,7 @@ export default function VoiceMode({
   const [engine, setEngine] = React.useState(voicePrefs.engine);
   const [natural, setNatural] = React.useState(voicePrefs.natural);
   const [seen, setSeen] = React.useState<string | null>(null);
+  const [picture, setPicture] = React.useState<{ query: string; caption: string } | null>(null);
   const [voiceNote, setVoiceNote] = React.useState("");
   const [rate, setRate] = React.useState(() => speechRate.value);
   const [lookNext, setLookNext] = React.useState(false);
@@ -151,8 +153,10 @@ export default function VoiceMode({
         ...(i === arr.length - 1 && shot ? { imageBase64: shot, imageMime: "image/jpeg" } : {}),
         ...(i === arr.length - 1 && ctx ? { sourcesContext: ctx } : {}),
       }));
-      const reply = await voiceChat({ messages: msgs, topic });
-      turns.current.push({ role: "assistant", content: reply });
+      const { text: reply, image } = await voiceChat({ messages: msgs, topic });
+      setPicture(image || null);
+      // en el chat escrito queda también la imagen (bloque que el chat busca y muestra)
+      turns.current.push({ role: "assistant", content: image ? `${reply}\n\n\`\`\`imagen\n${image.query}\n${image.caption}\n\`\`\`` : reply });
       setSaid(cleanForSpeech(reply));
       await say(reply);
     } catch (e: any) {
@@ -451,7 +455,7 @@ export default function VoiceMode({
       </div>
 
       {/* Cinnabot */}
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-6">
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-6 py-2">
         <motion.button
           type="button"
           onClick={tapLogo}
@@ -492,6 +496,20 @@ export default function VoiceMode({
             <img src={seen} alt="Lo que Cinnabot vio en tu pantalla" className="h-14 w-24 rounded-xl object-cover object-top" />
             <figcaption className="text-[11px] font-bold opacity-70">👀 Lo que vi</figcaption>
           </figure>
+        )}
+
+        {picture && (
+          <div className="relative mt-4 w-full max-w-md">
+            <ImageSearchCard query={picture.query} caption={picture.caption} compact />
+            <button
+              type="button"
+              onClick={() => setPicture(null)}
+              className="absolute right-2 top-5 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/70"
+              aria-label="Cerrar imagen"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
         )}
 
         {subs && (heard || said) && (
