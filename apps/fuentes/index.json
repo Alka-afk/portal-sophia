@@ -1,6 +1,6 @@
 {
  "version": 1,
- "actualizado": "2026-11-06",
+ "actualizado": "2026-11-08",
  "fuentes": [
   {
    "id": "clase-inmuno",
@@ -112,6 +112,20 @@
    "total": 1,
    "app": "quiz-urinario",
    "url": "https://hubsophh.pages.dev/quiz-urinario/"
+  },
+  {
+   "id": "lector2",
+   "nombre": "LECTOR 2",
+   "icono": "😣",
+   "descripcion": "lector de cuarto documento español y original",
+   "tags": [
+    "fisiologia",
+    "lector2"
+   ],
+   "archivo": "fuentes/lector2.json",
+   "total": 4,
+   "app": "lector2",
+   "url": "https://hubsophh.pages.dev/lector2/"
   }
  ]
 }

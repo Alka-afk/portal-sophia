@@ -1,0 +1,37 @@
+{
+ "id": "lector2",
+ "nombre": "LECTOR 2",
+ "icono": "😣",
+ "url": "https://hubsophh.pages.dev/lector2/",
+ "descripcion": "lector de cuarto documento español y original",
+ "tags": [
+  "fisiologia",
+  "lector2"
+ ],
+ "fragmentos": [
+  {
+   "id": "lector2-0",
+   "titulo": "Inflamación y reparación · lector comparado",
+   "seccion": "Inflamación y reparación · lector comparado",
+   "texto": "Lector comparado\nInflamación y reparación\nOriginal encima o doble toque en la página Espacio\nTraducido\n100%\n/ 45\nTablero\nAnotaciones 0\n1 / 45\n2 / 45\n3 / 45\n4 / 45\n5 / 45\n6 / 45\n7 / 45\n8 / 45\n9 / 45\n10 / 45\n11 / 45\n12 / 45\n13 / 45\n14 / 45\n15 / 45\n16 / 45\n17 / 45\n18 / 45\n19 / 45\n20 / 45\n21 / 45\n22 / 45\n23 / 45\n24 / 45\n25 / 45\n26 / 45\n27 / 45\n28 / 45\n29 / 45\n30 / 45\n31 / 45\n32 / 45\n33 / 45\n34 / 45\n35 / 45\n36 / 45\n37 / 45\n38 / 45\n39 / 45\n40 / 45\n41 / 45\n42 / 45\n43 / 45\n44 / 45\n45 / 45\nCargando Inflamación y reparación…\nS Línea\nNota"
+  },
+  {
+   "id": "lector2-1",
+   "titulo": "Anotaciones",
+   "seccion": "Anotaciones",
+   "texto": "Este documento\nTodos\nAún no hay subrayados\nSelecciona texto en la página y elige un color. Lo que subrayes aparecerá aquí.\nAbrir tablero de ideas\nCopiar todo\nBorrar del doc.\nSubrayar\nMarcador\nDeshacer\nVolver al lector\nTablero de ideas\nBorrar todo\nDestacar\nColor\nA−\nA+\nListo"
+  },
+  {
+   "id": "lector2-2",
+   "titulo": "Anotaciones › Tus anotaciones",
+   "seccion": "Anotaciones",
+   "texto": "Arrástralas al tablero o toca + para pegarlas.\nPegar todas\nResumen"
+  },
+  {
+   "id": "lector2-3",
+   "titulo": "Contenido interno de la página",
+   "seccion": "Resumen · Inflamación y reparación · Contenido interno de la página",
+   "texto": "Anotaciones del documento borradas\nPasa el dedo sobre el texto · dos dedos para desplazarte\nArrastra sobre el texto para subrayar\nAnotaciones ocultas · vuelve a mostrarlas con el botón de arriba\nen la página para ver el original\nTodavía no subrayaste nada. Vuelve al lector, subraya y aparecerá aquí.\nAnotación pegada en el tablero"
+  }
+ ]
+}

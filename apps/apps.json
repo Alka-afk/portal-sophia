@@ -84,6 +84,17 @@
    "fuente": "quiz-urinario",
    "rev": "6gvs3qcf",
    "actualizado": "2026-11-06"
+  },
+  {
+   "slug": "lector2",
+   "nombre": "LECTOR 2",
+   "icono": "😣",
+   "color": "#b69cff",
+   "descripcion": "lector de cuarto documento español y original",
+   "materia": "Fisiologia",
+   "fuente": "lector2",
+   "rev": "8gpfxr4r",
+   "actualizado": "2026-11-08"
   }
  ]
 }
