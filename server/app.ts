@@ -2,7 +2,7 @@ import express, { type Request, type Response, type NextFunction } from "express
 import { aiStatus, AiUnavailableError, diagnoseAi } from "../src/shared/ai/ai";
 import {
   TaskError,
-  chatTask,
+  chatTask, chatStreamTask,
   comprehensiveTestTask,
   enhanceNoteTask,
   flashcardsTask,
@@ -89,6 +89,20 @@ export function createApp() {
   app.get("/api/ai/diag", rateLimit(4), async (req, res) => res.json(await diagnoseAi({ tts: req.query.tts === "1" })));
 
   post(app, "/api/gemini/chat", 1, "Error procesando la consulta con Cinnabot", chatTask);
+  // Chat "en vivo": una línea JSON por cada trozo de texto ({d}), y al final {done} o {error}
+  app.post("/api/gemini/chat/stream", rateLimit(1), async (req, res) => {
+    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Accel-Buffering", "no");
+    const send = (o: unknown) => res.write(JSON.stringify(o) + "\n");
+    try {
+      const meta = await chatStreamTask(req.body, (t) => send({ d: t }));
+      send({ done: true, ...meta });
+    } catch (e: any) {
+      send({ error: e?.message || "Error procesando la consulta con Cinnabot", retryAfterSec: e?.retryAfterSec });
+    }
+    res.end();
+  });
   post(app, "/api/gemini/flashcards", 1, "Error generando flashcards", flashcardsTask);
   post(app, "/api/gemini/quiz", 1, "Error generando quiz", quizTask);
   post(app, "/api/gemini/comprehensive-test", 3, "Error generando examen", comprehensiveTestTask);

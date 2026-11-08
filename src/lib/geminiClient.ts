@@ -160,10 +160,74 @@ async function run<T>(path: string, init: RequestInit | undefined, local: () => 
 const jsonPost = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /* ------------------------------ API pública (mismos nombres y formatos que antes) ------------------------------ */
-export async function chatWithCinnabot({ messages, highThinking = false, topic = "Medicina General" }) {
-  const body = { messages, highThinking, topic };
+export async function chatWithCinnabot({ messages, highThinking = false, topic = "Medicina General", reference = undefined as string | undefined }) {
+  const body = { messages, highThinking, topic, reference };
   const r: any = await run("/api/gemini/chat", jsonPost(body), () => chatTask(body));
   return r.text;
+}
+
+/**
+ * Chat "en vivo": onText recibe el texto acumulado mientras Cinnabot escribe (como máximo ~16 veces por segundo).
+ * Si el servidor en vivo no está disponible, responde de la forma normal (todo de una vez).
+ */
+export async function chatWithCinnabotStream(
+  params: { messages: any[]; highThinking?: boolean; topic?: string; reference?: string },
+  onText: (full: string) => void,
+): Promise<string> {
+  const body = { highThinking: false, topic: "Medicina General", ...params };
+  let res: Response | null = null;
+  if (await serverAvailable()) {
+    try {
+      res = await fetch(API_BASE + "/api/gemini/chat/stream", jsonPost(body));
+    } catch {
+      res = null;
+    }
+  }
+  if (!res || !res.ok || !res.body || !(res.headers.get("content-type") || "").includes("ndjson")) {
+    if (res && res.status === 429) {
+      const d: any = await res.json().catch(() => null);
+      throw new Error(d?.error || "Demasiadas consultas seguidas. Espera un momento 🌸");
+    }
+    const text = await chatWithCinnabot(body as any);
+    onText(text);
+    return text;
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "",
+    full = "",
+    timer: any = null,
+    error = "";
+  const flush = () => {
+    timer = null;
+    onText(full);
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      let ev: any;
+      try {
+        ev = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (typeof ev.d === "string") {
+        full += ev.d;
+        if (!timer) timer = setTimeout(flush, 60);
+      } else if (ev.error) error = ev.error;
+    }
+  }
+  if (timer) clearTimeout(timer);
+  onText(full);
+  if (!full.trim()) throw new Error(error || "Cinnabot no pudo responder ahora.");
+  if (error) return `${full}\n\n⚠️ La respuesta se cortó: ${error}`;
+  return full;
 }
 
 export async function generateFlashcards({ topic = "Farmacología y Fisiología", count = 4 }) {
@@ -400,12 +464,12 @@ export async function transcribeVoice(audioDataUrl: string, prompt?: string): Pr
   const r: any = await run("/api/voice/transcribe", jsonPost(body), () => voiceTranscribeTask(body));
   return r.text || "";
 }
-export async function voiceChat({ messages, topic }: { messages: any[]; topic: string }): Promise<string> {
+export async function voiceChat({ messages, topic }: { messages: any[]; topic: string }): Promise<{ text: string; image?: { query: string; caption: string } }> {
   const body = { messages, topic };
   const r: any = await run("/api/voice/chat", jsonPost(body), () => voiceChatTask(body));
-  return r.text || "";
+  return { text: r.text || "", image: r.image?.query ? r.image : undefined };
 }
-export async function voiceSpeak(text: string, voice: string): Promise<{ audio: string; mime: string }> {
-  const body = { text, voice };
+export async function voiceSpeak(text: string, voice: string, slot = 0): Promise<{ audio: string; mime: string }> {
+  const body = { text, voice, slot };
   return (await run("/api/voice/speak", jsonPost(body), () => voiceSpeakTask(body))) as any;
 }

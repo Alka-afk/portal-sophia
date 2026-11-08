@@ -277,7 +277,7 @@ export function speak(text: string, onMouth: (v: number) => void): { done: Promi
           u.voice = voice;
           u.lang = voice.lang;
         } else u.lang = "es-CL";
-        u.rate = 1.04;
+        u.rate = 1.04 * speechRate.value;
         u.pitch = 1.08;
         u.onstart = () => {
           clearInterval(timer);
@@ -337,22 +337,35 @@ export const voicePrefs = {
 let audioCtx: AudioContext | null = null;
 const getCtx = () => (audioCtx ||= new ((window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext)());
 
-/** Reproduce PCM 16 bits (base64) y mueve la boca según el volumen real de la voz. */
-export function playPcm(b64: string, mime: string, onMouth: (v: number) => void): { done: Promise<void>; stop: () => void } {
+/** Reproduce PCM 16 bits (base64) a la velocidad elegida, sin cambiar el tono, y mueve la boca con el volumen real. */
+export function playPcm(b64: string, mime: string, onMouth: (v: number) => void, rate = 1): { done: Promise<void>; stop: () => void } {
   const ctx = getCtx();
-  const rate = Number(/rate=(\d+)/.exec(mime)?.[1]) || 24000;
+  const sr = Number(/rate=(\d+)/.exec(mime)?.[1]) || 24000;
   const bin = atob(b64);
-  const n = Math.floor(bin.length / 2);
-  const f = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
-    if (v >= 0x8000) v -= 0x10000;
-    f[i] = v / 0x8000;
-  }
-  const buf = ctx.createBuffer(1, n, rate);
-  buf.copyToChannel(f, 0);
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
+  const pcmLen = bin.length - (bin.length % 2);
+  const buf = new ArrayBuffer(44 + pcmLen);
+  const dv = new DataView(buf);
+  const w = (p: number, x: string) => [...x].forEach((ch, i) => dv.setUint8(p + i, ch.charCodeAt(0)));
+  w(0, "RIFF");
+  dv.setUint32(4, 36 + pcmLen, true);
+  w(8, "WAVE");
+  w(12, "fmt ");
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true);
+  dv.setUint16(22, 1, true);
+  dv.setUint32(24, sr, true);
+  dv.setUint32(28, sr * 2, true);
+  dv.setUint16(32, 2, true);
+  dv.setUint16(34, 16, true);
+  w(36, "data");
+  dv.setUint32(40, pcmLen, true);
+  const bytes = new Uint8Array(buf, 44);
+  for (let i = 0; i < pcmLen; i++) bytes[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  const audio = new Audio(url);
+  (audio as any).preservesPitch = true;
+  audio.playbackRate = rate;
+  const src = ctx.createMediaElementSource(audio);
   const an = ctx.createAnalyser();
   an.fftSize = 512;
   src.connect(an);
@@ -361,43 +374,77 @@ export function playPcm(b64: string, mime: string, onMouth: (v: number) => void)
   let raf = 0;
   const tick = () => {
     an.getByteTimeDomainData(data);
-    let s = 0;
-    for (let i = 0; i < data.length; i++) s += ((data[i] - 128) / 128) ** 2;
-    onMouth(Math.min(1, Math.sqrt(s / data.length) * 5.5));
+    let s2 = 0;
+    for (let i = 0; i < data.length; i++) s2 += ((data[i] - 128) / 128) ** 2;
+    onMouth(Math.min(1, Math.sqrt(s2 / data.length) * 5.5));
     raf = requestAnimationFrame(tick);
   };
   let finish!: () => void;
   const done = new Promise<void>((res) => (finish = res));
-  src.onended = () => {
+  const end = () => {
     cancelAnimationFrame(raf);
     onMouth(0);
+    URL.revokeObjectURL(url);
+    src.disconnect();
     finish();
   };
-  ctx.resume().then(() => {
-    src.start();
-    tick();
-  });
+  audio.onended = end;
+  audio.onerror = end;
+  ctx.resume().then(() => audio.play().then(tick).catch(end));
   return {
     done,
     stop: () => {
-      try {
-        src.stop();
-      } catch {}
+      audio.pause();
+      end();
     },
   };
 }
 
 
+/** Quita lo que no se debe leer en voz alta (citas [2], asteriscos…). */
+export const cleanForSpeech = (t: string) =>
+  t
+    .replace(/\s*\[\d+(?:\s*[,–-]\s*\d+)*\]/g, "")
+    .replace(/[*_#`>|]/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
 /**
- * Divide la respuesta para hablar antes: la 1.ª frase sola (corta → su audio llega en ~1,5 s)
- * y el resto junto (se genera mientras suena la primera). Máximo 2 pedidos por respuesta.
+ * Trozos para hablar rápido: el 1.º es corto (hasta la primera coma o pausa) para que suene en ~1 s;
+ * los siguientes son frases agrupadas (~260 caracteres) que se generan mientras suena el anterior.
  */
-export function splitForSpeech(text: string): string[] {
-  const t = text.trim();
-  const m = /^(.{12,180}?[.!?…])(\s+)([\s\S]{15,})$/.exec(t);
-  return m ? [m[1].trim(), m[3].trim()] : [t];
+export function chunkForSpeech(text: string): string[] {
+  const sentences = text.split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter(Boolean);
+  if (!sentences.length) return [];
+  const out: string[] = [];
+  let first = sentences.shift()!;
+  if (first.length > 110) {
+    const cut = /^(.{30,105}?[,:;])\s+(.+)$/.exec(first) || /^(.{40,100})\s+(.+)$/.exec(first);
+    if (cut) {
+      out.push(cut[1]);
+      sentences.unshift(cut[2]);
+    } else out.push(first);
+  } else out.push(first);
+  let cur = "";
+  for (const sen of sentences) {
+    if (cur && cur.length + sen.length > 260) {
+      out.push(cur);
+      cur = sen;
+    } else cur = cur ? `${cur} ${sen}` : sen;
+  }
+  if (cur) out.push(cur);
+  return out;
 }
 
+/** Velocidad del habla (1 = normal). */
+export const speechRate = {
+  get value() {
+    return Math.min(2, Math.max(0.7, Number(localStorage.getItem("sophia_voice_rate")) || 1));
+  },
+  set value(v: number) {
+    localStorage.setItem("sophia_voice_rate", String(v));
+  },
+};
 
 /** ¿Le está pidiendo que mire la pantalla? ("mira esto", "explícame esto", "esta parte", "aquí", "qué dice la tabla"…) */
 export function wantsToLook(text: string): boolean {

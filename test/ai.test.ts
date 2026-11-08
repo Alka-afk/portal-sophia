@@ -8,6 +8,8 @@ let groq404First = false;
 let groq429Model: string | null = null;
 let lastGroqBody: any = null;
 let geminiMode: "ok" | "429" = "ok";
+let anthMode: "ok" | "credit" = "ok";
+let lastAnth: { body: any; headers: any } | null = null;
 
 const mock = http.createServer((req, res) => {
   let body = "";
@@ -37,6 +39,28 @@ const mock = http.createServer((req, res) => {
       calls.push("gemini:" + url.split("/models/")[1].split(":")[0]);
       if (geminiMode === "429") return reply(429, { error: { message: "You exceeded your current quota, per day" } });
       return reply(200, { candidates: [{ content: { parts: [{ text: "respuesta de gemini" }] } }] });
+    }
+    if (url.startsWith("/anth/v1/messages")) {
+      calls.push("anthropic:" + json.model);
+      lastAnth = { body: json, headers: req.headers };
+      if (anthMode === "credit") return reply(400, { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } });
+      if (json.stream) {
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        const parts = ["Hola ", "Sophia, ", "el glomérulo ", "filtra."];
+        res.write(`event: message_start\ndata: {"type":"message_start"}\n\n`);
+        let k = 0;
+        const tick = () => {
+          if (k < parts.length) {
+            res.write(`event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: parts[k++] } })}\n\n`);
+            setTimeout(tick, 15);
+          } else {
+            res.write(`event: message_stop\ndata: {"type":"message_stop"}\n\n`);
+            res.end();
+          }
+        };
+        return tick();
+      }
+      return reply(200, { content: [{ type: "text", text: "respuesta de claude" }], stop_reason: "end_turn" });
     }
     if (url.startsWith("/or/")) { calls.push("openrouter:" + json.model); return reply(200, { choices: [{ message: { content: "respuesta de openrouter" } }] }); }
     reply(404, {});
@@ -188,6 +212,37 @@ assert.equal(last, 429); ok("límite por IP corta el abuso antes de gastar tu cu
   if (r2.provider !== "groq") throw new Error("no respondió Groq");
   ok("solo Groq + pedido largo → se achica y responde Groq (antes: error)");
   process.env.GEMINI_API_KEY = saved.g; process.env.OPENROUTER_API_KEY = saved.o; reset();
+}
+
+/* Claude Haiku: cerebro del chat (prefer), respaldo de las gratis y sin créditos → sigue con las gratis */
+{
+  process.env.ANTHROPIC_BASE_URL = `http://localhost:${port}/anth`;
+  process.env.ANTHROPIC_API_KEY = "sk-ant-test";
+  _resetAiState(); calls.length = 0; groqMode = "ok"; geminiMode = "ok"; anthMode = "ok";
+  let r = await generate({ system: "Eres Cinnabot.", reference: "MATERIAL ".repeat(2000), prefer: "anthropic", messages: [U("resúmeme la unidad")] });
+  assert.equal(r.provider, "anthropic"); assert.equal(calls[0], "anthropic:claude-haiku-5-5");
+  assert.equal(lastAnth!.headers["x-api-key"], "sk-ant-test"); assert.equal(lastAnth!.headers["anthropic-version"], "2023-06-01");
+  assert.equal(lastAnth!.body.thinking.type, "disabled"); assert.ok(lastAnth!.body.system.some((b: any) => b.cache_control && b.text.startsWith("MATERIAL")));
+  ok("Claude Haiku responde primero en el chat y guarda la app completa en caché");
+  _resetAiState(); calls.length = 0; groqMode = "429"; geminiMode = "429";
+  r = await generate({ messages: [U("hola")] });
+  assert.equal(r.provider, "anthropic"); assert.ok(!calls.some((c) => c.startsWith("openrouter"))); ok("Groq y Gemini sin cuota → responde Claude (antes que OpenRouter)");
+  _resetAiState(); calls.length = 0; groqMode = "ok"; geminiMode = "ok"; anthMode = "credit";
+  r = await generate({ prefer: "anthropic", messages: [U("hola")] });
+  assert.equal(r.provider, "groq"); assert.ok(aiStatus().providers.find((p: any) => p.provider === "anthropic")!.cooling[0].reason === "sin créditos");
+  ok("sin créditos en Claude → sigue gratis con Groq y avisa «sin créditos»");
+  // en vivo: el texto llega en trozos
+  _resetAiState(); calls.length = 0; groqMode = "ok"; geminiMode = "ok"; anthMode = "ok";
+  const { generateStream } = await import("../src/shared/ai/ai.ts");
+  const pieces: string[] = [];
+  r = await generateStream({ prefer: "anthropic", messages: [U("¿qué hace el glomérulo?")] }, (t) => pieces.push(t));
+  assert.equal(r.provider, "anthropic"); assert.equal(pieces.length, 4); assert.equal(r.text, "Hola Sophia, el glomérulo filtra."); assert.equal(lastAnth!.body.stream, true);
+  ok("chat en vivo: Claude entrega la respuesta en trozos mientras la escribe");
+  _resetAiState(); calls.length = 0; anthMode = "credit"; pieces.length = 0;
+  r = await generateStream({ prefer: "anthropic", messages: [U("hola")] }, (t) => pieces.push(t));
+  assert.equal(r.provider, "groq"); assert.deepEqual(pieces, ["respuesta de groq"]); assert.equal(calls.filter((c) => c.startsWith("anthropic")).length, 1);
+  ok("chat en vivo sin créditos en Claude → responde Groq de una vez (sin reintentar Claude)");
+  delete process.env.ANTHROPIC_API_KEY; _resetAiState();
 }
 
 console.log(`\n✔ ${n} pruebas OK`);

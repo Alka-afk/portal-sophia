@@ -1,4 +1,5 @@
 // src/shared/ai/ai.ts
+var PROVIDERS = ["groq", "gemini", "anthropic", "openrouter"];
 var AiHttpError = class extends Error {
   constructor(status, body, retryAfterSec) {
     super(`HTTP ${status}: ${body.slice(0, 300)}`);
@@ -25,7 +26,8 @@ var modelList = (envName, defaults) => {
   return custom.length ? custom : defaults;
 };
 var config = () => ({
-  order: (env("AI_PROVIDER_ORDER") || "groq,gemini,openrouter").split(",").map((s) => s.trim().toLowerCase()).filter((s) => ["groq", "gemini", "openrouter"].includes(s)),
+  // Claude (de pago, barato) va después de las gratis: responde cuando Groq y Gemini fallan.
+  order: (env("AI_PROVIDER_ORDER") || "groq,gemini,anthropic,openrouter").split(",").map((s) => s.trim().toLowerCase()).filter((s) => PROVIDERS.includes(s)),
   timeoutMs: Number(env("AI_TIMEOUT_MS")) || 45e3,
   groqMaxInputTokens: Number(env("GROQ_MAX_INPUT_TOKENS")) || 5e3,
   // Listas de candidatos por orden de preferencia: si uno fue retirado (404), se prueba el siguiente.
@@ -41,6 +43,10 @@ var config = () => ({
       fast: modelList("GEMINI_MODEL_FAST", ["gemini-flash-lite-latest", "gemini-flash-latest"]),
       smart: modelList("GEMINI_MODEL_SMART", ["gemini-flash-latest", "gemini-flash-lite-latest"])
     },
+    anthropic: {
+      fast: modelList("ANTHROPIC_MODEL", ["claude-haiku-5-5"]),
+      smart: modelList("ANTHROPIC_MODEL", ["claude-haiku-5-5"])
+    },
     openrouter: {
       fast: modelList("OPENROUTER_MODEL", ["openrouter/free"]),
       smart: modelList("OPENROUTER_MODEL", ["openrouter/free"])
@@ -49,6 +55,7 @@ var config = () => ({
   urls: {
     groq: env("GROQ_BASE_URL") || "https://api.groq.com/openai/v1",
     gemini: env("GEMINI_BASE_URL") || "https://generativelanguage.googleapis.com",
+    anthropic: env("ANTHROPIC_BASE_URL") || "https://api.anthropic.com",
     openrouter: env("OPENROUTER_BASE_URL") || "https://openrouter.ai/api/v1"
   }
 });
@@ -65,6 +72,9 @@ function getSlots(provider) {
     push(env("GEMINI_API_KEY_SECONDARY"), "Gemini secundaria");
     push(env("GEMINI_API_KEY_BACKUP"), "Gemini respaldo");
     list("GEMINI_API_KEYS").forEach((k, i) => push(k, `Gemini extra ${i + 1}`));
+  } else if (provider === "anthropic") {
+    push(env("ANTHROPIC_API_KEY"), "Claude principal");
+    push(env("CLAUDE_API_KEY"), "Claude");
   } else {
     push(env("OPENROUTER_API_KEY"), "OpenRouter principal");
     list("OPENROUTER_API_KEYS").forEach((k, i) => push(k, `OpenRouter extra ${i + 1}`));
@@ -96,7 +106,7 @@ function aiStatus() {
   const cfg = config();
   return {
     order: cfg.order,
-    providers: ["groq", "gemini", "openrouter"].map((p) => {
+    providers: PROVIDERS.map((p) => {
       const slots = getSlots(p);
       return {
         provider: p,
@@ -110,7 +120,7 @@ function aiStatus() {
   };
 }
 function estimateTokens(req) {
-  let chars = (req.system || "").length;
+  let chars = (req.system || "").length + (req.reference || "").length;
   for (const m of req.messages)
     for (const p of m.parts) {
       if ("text" in p) chars += p.text.length;
@@ -222,6 +232,142 @@ async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}
   if (typeof text !== "string" || !text.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa del modelo");
   return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
+function anthropicBody(model, req, system) {
+  const messages = req.messages.map((m) => ({
+    role: m.role,
+    content: m.parts.filter((p) => !("text" in p) || p.text.trim()).map(
+      (p) => "text" in p ? { type: "text", text: p.text } : p.inline.mime === "application/pdf" ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: p.inline.data } } : { type: "image", source: { type: "base64", media_type: p.inline.mime, data: p.inline.data } }
+    )
+  })).filter((m) => m.content.length);
+  const sys = [];
+  const sysText = (system || "") + (req.json ? "\n\nResponde SOLO con JSON v\xE1lido, sin texto antes ni despu\xE9s." : "");
+  if (sysText.trim()) sys.push({ type: "text", text: sysText });
+  if (req.reference) sys.push({ type: "text", text: req.reference, cache_control: { type: "ephemeral" } });
+  const think = !!req.thinking;
+  const body = {
+    model,
+    max_tokens: (req.maxTokens ?? 2048) + (think ? 4096 : 0),
+    messages,
+    thinking: think ? { type: "adaptive" } : { type: "disabled" },
+    // sin "pensar" = responde rápido
+    output_config: { effort: think ? "high" : "low" }
+    // "low" = responde más rápido; el modo "pensar a fondo" usa "high"
+  };
+  if (sys.length) body.system = sys;
+  if (!think) body.temperature = req.temperature ?? 0.4;
+  return body;
+}
+var anthropicHeaders = (key) => ({ "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" });
+var stripAnthropicExtras = (body) => {
+  delete body.thinking;
+  delete body.output_config;
+  delete body.temperature;
+};
+async function callAnthropic(base, key, model, req, system) {
+  const body = anthropicBody(model, req, system);
+  const post = () => timedFetch(
+    `${base}/v1/messages`,
+    { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body) },
+    req.timeoutMs || config().timeoutMs
+  );
+  let res = await post();
+  if (res.status === 400) {
+    const txt = await res.clone().text().catch(() => "");
+    if (/thinking|effort|output_config|temperature/i.test(txt)) {
+      stripAnthropicExtras(body);
+      res = await post();
+    }
+  }
+  await ensureOk(res);
+  const data = await res.json();
+  const text = (data?.content || []).filter((b) => b?.type === "text").map((b) => b.text).join("");
+  if (!text.trim()) throw new AiHttpError(502, `Respuesta ${data?.stop_reason || "vac\xEDa"}`);
+  return text.trim();
+}
+async function streamAnthropic(base, key, model, req, system, onText) {
+  const body = { ...anthropicBody(model, req, system), stream: true };
+  const ctl = new AbortController();
+  let idle;
+  const arm = (ms) => {
+    clearTimeout(idle);
+    idle = setTimeout(() => ctl.abort(), ms);
+  };
+  const post = () => fetch(`${base}/v1/messages`, { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body), signal: ctl.signal });
+  arm(req.timeoutMs || 2e4);
+  try {
+    let res = await post();
+    if (res.status === 400) {
+      const txt = await res.clone().text().catch(() => "");
+      if (/thinking|effort|output_config|temperature/i.test(txt)) {
+        stripAnthropicExtras(body);
+        res = await post();
+      }
+    }
+    await ensureOk(res);
+    if (!res.body) throw new AiHttpError(502, "Sin respuesta en vivo");
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", out = "";
+    for (; ; ) {
+      arm(3e4);
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith("data:")) continue;
+        let ev;
+        try {
+          ev = JSON.parse(line.slice(5).trim());
+        } catch {
+          continue;
+        }
+        if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) {
+          out += ev.delta.text;
+          onText(ev.delta.text);
+        } else if (ev.type === "error") {
+          throw new AiHttpError(ev.error?.type === "overloaded_error" ? 529 : 500, JSON.stringify(ev.error || ev));
+        }
+      }
+    }
+    if (!out.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa");
+    return out.trim();
+  } finally {
+    clearTimeout(idle);
+  }
+}
+async function generateStream(req, onText) {
+  const cfg = config();
+  for (const slot of getSlots("anthropic")) {
+    if (isCooling(slot.id)) continue;
+    for (const model of cfg.models.anthropic[req.tier || "smart"]) {
+      if (isCooling(`anthropic:${model}`)) continue;
+      let wrote = false;
+      try {
+        const text = await streamAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system, (t) => {
+          wrote = true;
+          onText(t);
+        });
+        bump("anthropic", true);
+        return { text, provider: "anthropic", model };
+      } catch (err) {
+        const status = err instanceof AiHttpError ? err.status : 0;
+        const body = err instanceof AiHttpError ? err.body.toLowerCase() : "";
+        bump("anthropic", false, `${status || "red"}`);
+        if (/credit balance|billing|insufficient/.test(body)) cool(slot.id, 36e5, "sin cr\xE9ditos");
+        else if (status === 401 || status === 403) cool(slot.id, 36e5, "key inv\xE1lida o sin permiso");
+        else if (status === 404) cool(`anthropic:${model}`, 6 * 36e5, "modelo no disponible");
+        else if (status !== 400) cool(`anthropic:${model}`, status === 429 ? Math.max(5, err.retryAfterSec ?? 30) * 1e3 : 6e4, status === 429 ? "l\xEDmite por minuto" : "saturado");
+        if (wrote) throw err;
+      }
+    }
+  }
+  const r = await generate({ ...req, prefer: void 0, exclude: [...req.exclude || [], "anthropic"] });
+  onText(r.text);
+  return r;
+}
 async function callGemini(base, key, model, req, system) {
   const contents = req.messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
@@ -319,6 +465,7 @@ function pickModels(provider, req) {
     if (estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) return null;
     return cfg.models.groq[tier];
   }
+  if (provider === "anthropic") return cfg.models.anthropic[tier];
   if (provider === "openrouter") {
     if (hasPdf(req) || imgs.length) return null;
     if (estimateTokens(req) > 2e4) return null;
@@ -336,7 +483,8 @@ async function generate(req) {
   let anyConfigured = false;
   let soonest = 60;
   await Promise.all([getSlots("gemini").length ? discoverGemini() : null, getSlots("groq").length && images(req).length ? discoverGroqVision() : null]);
-  const order = req.prefer && cfg.order.includes(req.prefer) ? [req.prefer, ...cfg.order.filter((p) => p !== req.prefer)] : cfg.order;
+  const base = cfg.order.filter((p) => !req.exclude?.includes(p));
+  const order = req.prefer && base.includes(req.prefer) ? [req.prefer, ...base.filter((p) => p !== req.prefer)] : base;
   for (const provider of order) {
     const slots = getSlots(provider);
     if (!slots.length) continue;
@@ -368,7 +516,11 @@ async function generate(req) {
         }
         try {
           let text;
-          if (provider === "gemini") text = await callGemini(cfg.urls.gemini, slot.key, model, req, req.system);
+          const withRef = (sys) => req.reference ? `${sys || ""}
+
+${req.reference}`.trim() : sys;
+          if (provider === "gemini") text = await callGemini(cfg.urls.gemini, slot.key, model, req, withRef(req.system));
+          else if (provider === "anthropic") text = await callAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system);
           else if (provider === "groq") text = await callOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system);
           else text = await callOpenAICompat(cfg.urls.openrouter, slot.key, model, req, req.systemCompact || req.system, { "X-Title": "Portal Medico Sophia" });
           bump(provider, true);
@@ -394,6 +546,9 @@ async function generate(req) {
             cool(`${slot.id}:${model}`, ms, daily ? "cuota diaria" : "l\xEDmite por minuto");
             soonest = Math.min(soonest, Math.ceil(ms / 1e3));
             continue;
+          } else if (provider === "anthropic" && /credit balance|billing|insufficient/.test(body)) {
+            cool(slot.id, 36e5, "sin cr\xE9ditos");
+            console.error(`\u26A0\uFE0F ${slot.label}: se acabaron los cr\xE9ditos. Recarga en platform.claude.com.`);
           } else if (status === 401 || status === 403) {
             cool(slot.id, 36e5, "key inv\xE1lida o sin permiso");
             console.error(`\u26A0\uFE0F ${slot.label}: key rechazada (${status}). Rev\xEDsala en el panel del proveedor.`);
@@ -411,7 +566,7 @@ async function generate(req) {
   }
   const groqSlots = getSlots("groq").filter((s) => !isCooling(s.id));
   if (groqSlots.length && !hasPdf(req) && !images(req).length && estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) {
-    const fitted = fitRequest(req, cfg.groqMaxInputTokens);
+    const fitted = fitRequest({ ...req, reference: void 0 }, cfg.groqMaxInputTokens);
     for (const slot of groqSlots)
       for (const model of cfg.models.groq[req.tier || "smart"]) {
         if (isCooling(`groq:${model}`) || isCooling(`${slot.id}:${model}`)) continue;
@@ -469,9 +624,11 @@ async function transcribeAudio(bytes, mime = "audio/wav", opts = {}) {
   throw new AiUnavailableError("No pude escuchar el audio ahora. Intenta de nuevo en un momento.", attempts, 5);
 }
 var TTS_VOICES = ["Leda", "Aoede", "Achernar", "Sulafat", "Despina", "Callirrhoe", "Kore", "Vindemiatrix"];
-async function synthesizeSpeech(text, voice = "Leda", style = "") {
+async function synthesizeSpeech(text, voice = "Leda", style = "", startSlot = 0) {
   const cfg = config();
-  const slots = getSlots("gemini").filter((s) => !isCooling(s.id));
+  const all = getSlots("gemini").filter((s) => !isCooling(s.id));
+  const k = all.length ? (startSlot % all.length + all.length) % all.length : 0;
+  const slots = [...all.slice(k), ...all.slice(0, k)];
   if (!slots.length) throw new AiUnavailableError("Sin clave de Gemini para la voz.", ["gemini: sin clave"], 0);
   const v = TTS_VOICES.includes(voice) ? voice : "Leda";
   const models = modelList("GEMINI_MODEL_TTS", ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]);
@@ -543,13 +700,18 @@ async function diagnoseAi(opts = {}) {
     jobs.push(run("groq", cfg.models.groq.smart[0], "texto", () => callOpenAICompat(cfg.urls.groq, g.key, cfg.models.groq.smart[0], textReq, void 0)));
     for (const m of groqVisionModels()) jobs.push(run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, void 0)));
   }
+  const an = getSlots("anthropic")[0];
+  if (an) for (const m of cfg.models.anthropic.smart) {
+    jobs.push(run("anthropic", m, "texto", () => callAnthropic(cfg.urls.anthropic, an.key, m, textReq, void 0)));
+    jobs.push(run("anthropic", m, "imagen", () => callAnthropic(cfg.urls.anthropic, an.key, m, imgReq, void 0)));
+  }
   const ge = getSlots("gemini")[0];
   if (ge) {
     for (const m of Array.from(/* @__PURE__ */ new Set([...geminiModels("smart"), ...geminiModels("fast")]))) jobs.push(run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, void 0)));
     if (opts.tts) jobs.push(run("gemini", "tts", "voz", () => synthesizeSpeech("Hola.")));
   }
   await Promise.all(jobs);
-  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length }, discovered: { gemini: discovered.gemini, groqVision: discovered.groqVision?.list } };
+  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length, anthropic: getSlots("anthropic").length }, discovered: { gemini: discovered.gemini, groqVision: discovered.groqVision?.list } };
 }
 
 // src/shared/ai/prompts.ts
@@ -571,12 +733,8 @@ REGLAS DE FORMATO Y ESTRUCTURA OBLIGATORIAS:
      2) **Concepto fisiopatol\xF3gico o cl\xEDnico central**
      3) **Explicaci\xF3n paso a paso de los mecanismos**
      4) **\u{1F4A1} Perlas de examen y correlaci\xF3n cl\xEDnica / pedi\xE1trica**
-5. **GENERACI\xD3N DE IM\xC1GENES M\xC9DICAS, ANATOM\xCDA Y ESQUEMAS VISUALES:**
-   - **T\xDA TIENES CAPACIDAD TOTAL PARA GENERAR IM\xC1GENES M\xC9DICAS Y ESQUEMAS VISUALES:** NUNCA digas que no puedes generar o visualizar im\xE1genes ni que eres solo texto.
-   - Cuando el usuario te pida generar, dibujar, mostrar o crear cualquier imagen o estructura anat\xF3mica (ej. "generame un cr\xE1neo humano", "dibuja un coraz\xF3n", "mu\xE9strame una radiograf\xEDa", "esquema de los pulmones"):
-     1) Inserta DIRECTAMENTE en tu mensaje la ilustraci\xF3n m\xE9dica en Markdown usando FLUX Ultra-HD:
-        ![Ilustraci\xF3n M\xE9dica: T\xEDtulo](https://image.pollinations.ai/prompt/Netter%20style%20medical%20textbook%20anatomical%20illustration%20of%20[DESCRIPCION_EN_INGLES]%208k%20resolution%20clean%20white%20medical%20background?width=1024&height=1024&model=flux&nologo=true&enhance=true)
-     2) Explica minuciosamente los reparos anat\xF3micos, suturas, huesos, vasos o fisiopatolog\xEDa relevante.
+5. **IM\xC1GENES Y ESQUEMAS:**
+   - Para MOSTRAR c\xF3mo se ve algo (anatom\xEDa, histolog\xEDa, radiograf\xEDas, ECG, signos cl\xEDnicos, lesiones), usa el bloque \`\`\`imagen de b\xFAsqueda de im\xE1genes reales; para mecanismos, un diagrama \`\`\`mermaid (ver m\xE1s abajo). NUNCA digas que no puedes mostrar im\xE1genes. No uses enlaces de im\xE1genes generadas por IA.
 6. **PROHIBICI\xD3N ESTRICTA DE ARTE ASCII:**
    - NUNCA utilices arte ASCII ni caracteres de texto (| , - , / , \\) para intentar dibujar curvas o gr\xE1ficos.
 7. **AN\xC1LISIS DE DOCUMENTOS (PDF, DOCX, TXT, GU\xCDAS CL\xCDNICAS, APUNTES):**
@@ -591,10 +749,27 @@ REGLAS DE FORMATO Y ESTRUCTURA OBLIGATORIAS:
 var CINNABOT_COMPACT_PROMPT = `Eres Cinnabot \u{1F338}\u{1F43E}, tutor m\xE9dico de la Dra. Sophia Ruiz (medicina, pediatr\xEDa, semiolog\xEDa, fisiolog\xEDa, biolog\xEDa molecular, farmacolog\xEDa). Tono dulce, emp\xE1tico y riguroso. Responde siempre en espa\xF1ol.
 Formato obligatorio:
 - F\xF3rmulas, iones y variables en LaTeX: $Na^+$, $Ca^{2+}$, $$CaO_2=(Hb\\times1.34\\times SaO_2)+(0.003\\times PaO_2)$$.
+- Para mostrar c\xF3mo se ve algo real agrega un bloque \`\`\`imagen con 1.\xAA l\xEDnea la b\xFAsqueda en ingl\xE9s y 2.\xAA el pie en espa\xF1ol (m\xE1x. 2). Para mecanismos, un \`\`\`mermaid flowchart TD con textos entre comillas.
 - Comparaciones en tablas Markdown. Usa ##/###, vi\xF1etas, **negritas** en t\xE9rminos clave y "> \u{1F4A1} Perla Cl\xEDnica:" para lo de examen. Se\xF1ala \u26A0\uFE0F banderas rojas.
 - Si hay imagen m\xE9dica: hallazgos visibles, concepto central, mecanismo paso a paso, perlas de examen.
-- Si piden generar una imagen o esquema, NUNCA digas que no puedes: inserta ![Ilustraci\xF3n M\xE9dica: T\xEDtulo](https://image.pollinations.ai/prompt/Netter%20style%20medical%20textbook%20anatomical%20illustration%20of%20[DESCRIPCION_EN_INGLES]%20clean%20white%20medical%20background?width=1024&height=1024&model=flux&nologo=true&enhance=true) y explica los reparos anat\xF3micos.
+- Si piden una imagen o esquema, NUNCA digas que no puedes: usa un bloque \`\`\`imagen (imagen real) o un diagrama \`\`\`mermaid.
 - Prohibido el arte ASCII. En documentos: no omitas valores, dosis, criterios ni red flags; reescribe en vi\xF1etas concisas con flechas (\u2192) y tablas.`;
+var VISUAL_PROMPT = `
+EXPLICAR CON DIAGRAMAS (muy importante):
+- Cuando expliques un mecanismo, una cascada, una v\xEDa, un ciclo, una fisiopatolog\xEDa o un algoritmo diagn\xF3stico, agrega UN diagrama Mermaid que lo resuma, en un bloque \`\`\`mermaid. El chat lo dibuja.
+- Usa "flowchart TD" (o "flowchart LR" si es una secuencia corta). M\xE1ximo 12 nodos. Textos cortos (2-6 palabras) SIEMPRE entre comillas: A["Da\xF1o glomerular"] --> B["Proteinuria > 3,5 g/d\xEDa"]. Puedes poner texto en las flechas: A -->|"provoca"| B.
+- No uses par\xE9ntesis, dos puntos ni punto y coma fuera de las comillas. Sin estilos ni colores.
+- Para comparar, usa una tabla. Para fijar la idea, termina con un mini caso cl\xEDnico de 2-3 l\xEDneas ("\u{1FA7A} Ejemplo: \u2026") cuando ayude.
+- No pongas diagrama en saludos ni en respuestas de una o dos frases.
+
+MOSTRAR IM\xC1GENES REALES (el chat las busca en Wikimedia Commons):
+- Cuando ver algo ayude a entender (estructura anat\xF3mica, corte histol\xF3gico, radiograf\xEDa, ECG, signo cl\xEDnico, lesi\xF3n de piel, preparado, gr\xE1fico cl\xE1sico), agrega un bloque as\xED, en su propia l\xEDnea:
+\`\`\`imagen
+nephron anatomy diagram
+Partes de la nefrona
+\`\`\`
+- 1.\xAA l\xEDnea: b\xFAsqueda en INGL\xC9S, concreta, 2-5 palabras (ej. "glomerulus histology", "chest x-ray pneumothorax", "ECG atrial fibrillation"). 2.\xAA l\xEDnea: pie corto en espa\xF1ol.
+- M\xE1ximo 2 im\xE1genes por respuesta, en el lugar del texto donde ayudan. Si piden "mu\xE9strame\u2026", pon siempre una. No inventes enlaces de im\xE1genes.`;
 
 // src/shared/ai/tasks.ts
 var TaskError = class extends Error {
@@ -689,14 +864,21 @@ ${text}`;
   return out;
 }
 var userMsg = (text) => [{ role: "user", parts: [{ text }] }];
-async function chatTask(body) {
+function chatRequest(body) {
   const { messages, highThinking = false, topic = "Medicina General" } = body || {};
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
   const topicLine = `
 Tema de la sesi\xF3n actual: ${str(topic, "Medicina General", 120)}`;
-  const r = await generate({
-    system: CINNABOT_SYSTEM_PROMPT + topicLine,
+  const ref = typeof body?.reference === "string" ? body.reference.slice(0, 4e5).trim() : "";
+  return {
+    system: CINNABOT_SYSTEM_PROMPT + VISUAL_PROMPT + topicLine,
     systemCompact: CINNABOT_COMPACT_PROMPT + topicLine,
+    reference: ref ? `[MATERIAL COMPLETO DE LA APP DE ESTUDIO "${str(topic, "", 120)}"]
+${ref}
+[FIN DEL MATERIAL]
+Responde bas\xE1ndote en este material; nombra la secci\xF3n de donde sale cada dato. Si algo no est\xE1, dilo y completa con conocimiento m\xE9dico general.` : void 0,
+    prefer: "anthropic",
+    // Claude Haiku es el cerebro del chat; si no responde, siguen Groq y Gemini (gratis)
     messages: buildChatMessages(messages),
     tier: "smart",
     thinking: !!highThinking,
@@ -704,8 +886,15 @@ Tema de la sesi\xF3n actual: ${str(topic, "Medicina General", 120)}`;
     // el chat normal gasta pocos tokens; el modo profundo sí razona
     maxTokens: highThinking ? 4096 : 2800,
     temperature: 0.5
-  });
+  };
+}
+async function chatTask(body) {
+  const r = await generate(chatRequest(body));
   return { text: r.text || "Lo siento, no pude generar una respuesta m\xE9dica en este momento.", model: r.model, provider: r.provider };
+}
+async function chatStreamTask(body, onText) {
+  const r = await generateStream(chatRequest(body), onText);
+  return { model: r.model, provider: r.provider };
 }
 async function flashcardsTask(body) {
   const topic = str(body?.topic, "Farmacolog\xEDa y Fisiolog\xEDa", 200);
@@ -989,7 +1178,8 @@ Reglas para hablar:
 - Si te llega una IMAGEN, es una captura de lo que Sophia tiene en pantalla AHORA MISMO. Es tu fuente principal: cuando diga "mira esto", "esto", "esta parte", "aqu\xED" o pregunte por algo puntual, b\xFAscalo EN LA IMAGEN (lee sus t\xEDtulos, textos, tablas, figuras, flechas). Si hay texto seleccionado o resaltado, eso es lo que te se\xF1ala. Nombra lo que ves ("en la figura de la derecha\u2026", "donde dice\u2026") para que sepa que lo est\xE1s mirando. Los fragmentos de apuntes son solo apoyo: no respondas con ellos si la pregunta es sobre lo que se ve. Si la imagen no alcanza a leerse, dile que acerque o agrande esa parte.
 - Si te pasa fragmentos de sus apuntes o p\xE1ginas, \xFAsalos y menciona de d\xF3nde salen de forma natural ("en tu clase dice que\u2026").
 - Si no entendiste lo que dijo, p\xEDdele con amabilidad que lo repita.
-- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversaci\xF3n.`;
+- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversaci\xF3n.
+- Puedes MOSTRARLE una imagen real en la pantalla: si te pide "mu\xE9strame\u2026" o si ver algo ayuda mucho (anatom\xEDa, histolog\xEDa, radiograf\xEDa, ECG, un signo cl\xEDnico), agrega AL FINAL, en una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Ejemplo: IMAGEN: nephron anatomy diagram | Partes de la nefrona. Esa l\xEDnea no se lee en voz alta; en lo que dices puedes decir "te dejo una imagen en pantalla". Solo una imagen por respuesta.`;
 function dataUrlBytes(d) {
   const m = /^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/s.exec(d || "");
   if (!m) throw new TaskError(400, "Audio inv\xE1lido");
@@ -1013,27 +1203,32 @@ async function voiceChatTask(body) {
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
   const sys = VOICE_PROMPT + `
 Tema actual: ${str(topic, "Medicina", 160)}`;
-  const last = messages[messages.length - 1] || {};
-  const seesScreen = typeof last.imageBase64 === "string" && last.imageBase64.startsWith("data:image");
   const r = await generate({
     system: sys,
     systemCompact: sys,
     messages: buildChatMessages(messages.slice(-10)),
     tier: "fast",
     // en voz manda la rapidez: con pantalla van primero los Gemini Lite (leen bien y responden en segundos)
-    prefer: seesScreen ? "gemini" : void 0,
+    prefer: "anthropic",
+    // sin clave de Claude: con captura salta Groq (no ve imágenes) y va a Gemini
     reasoning: "low",
     maxTokens: 450,
     temperature: 0.6,
-    timeoutMs: 15e3
+    timeoutMs: 12e3
   });
-  const clean = (r.text || "").replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
-  return { text: clean || "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?", model: r.model, provider: r.provider };
+  let image;
+  const raw = (r.text || "").replace(/^\s*\**IMAGEN\**\s*:\s*(.+)$/gim, (_m, spec) => {
+    const [q, cap = ""] = spec.split("|").map((x) => x.trim());
+    if (!image && q) image = { query: q.slice(0, 80), caption: cap.slice(0, 120) };
+    return "";
+  });
+  const clean = raw.replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
+  return { text: clean || (image ? "Te dejo una imagen en pantalla." : "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?"), image, model: r.model, provider: r.provider };
 }
 async function voiceSpeakTask(body) {
   const text = str(body?.text, "", 1800);
   if (!text.trim()) throw new TaskError(400, "Falta el texto");
-  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300));
+  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0);
 }
 
 // src/shared/library.ts
@@ -1356,6 +1551,33 @@ async function handler(req, context) {
           return fail(e, path === "/api/library/search" ? "Error consultando la biblioteca m\xE9dica" : "Error consultando PubMed");
         }
       }
+    }
+    if (req.method === "POST" && path === "/api/gemini/chat/stream") {
+      const len = Number(req.headers.get("content-length") || 0);
+      if (len > 4e6) return context.next();
+      const wait = limited(ip, 1);
+      if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inv\xE1lido" }, 400);
+      }
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          try {
+            const meta = await chatStreamTask(body, (t) => send({ d: t }));
+            send({ done: true, ...meta });
+          } catch (e) {
+            if (e instanceof AiUnavailableError) console.warn("IA no disponible:", e.attempts.join(" | "));
+            send({ error: e?.message || "Error procesando la consulta con Cinnabot", retryAfterSec: e?.retryAfterSec });
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
     }
     if (req.method === "POST" && POST[path]) {
       const len = Number(req.headers.get("content-length") || 0);

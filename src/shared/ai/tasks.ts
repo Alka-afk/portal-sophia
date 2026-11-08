@@ -2,8 +2,8 @@
  * Tareas de IA del portal (chat, flashcards, quiz, examen, transcripción, apuntes, PubMed, imágenes).
  * Es código "puro": se ejecuta igual en el servidor (Express / Netlify Function) y en el navegador.
  */
-import { generate, parseJsonLoose, transcribeAudio, synthesizeSpeech, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
-import { CINNABOT_SYSTEM_PROMPT, CINNABOT_COMPACT_PROMPT } from "./prompts";
+import { generate, generateStream, type AiRequest, parseJsonLoose, transcribeAudio, synthesizeSpeech, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
+import { CINNABOT_SYSTEM_PROMPT, CINNABOT_COMPACT_PROMPT, VISUAL_PROMPT } from "./prompts";
 
 export class TaskError extends Error {
   constructor(public status: number, message: string) {
@@ -99,21 +99,38 @@ const userMsg = (text: string): AiMessage[] => [{ role: "user", parts: [{ text }
 /* ============================================================================
  * TAREAS
  * ========================================================================== */
-export async function chatTask(body: any) {
+/** Arma el pedido del chat (lo usan la respuesta normal y la "en vivo"). */
+export function chatRequest(body: any): AiRequest {
   const { messages, highThinking = false, topic = "Medicina General" } = body || {};
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
   const topicLine = `\nTema de la sesión actual: ${str(topic, "Medicina General", 120)}`;
-  const r = await generate({
-    system: CINNABOT_SYSTEM_PROMPT + topicLine,
+  // Material completo de la app abierta (preguntas amplias o cuando la búsqueda no encontró bastante)
+  const ref = typeof body?.reference === "string" ? body.reference.slice(0, 400_000).trim() : "";
+  return {
+    system: CINNABOT_SYSTEM_PROMPT + VISUAL_PROMPT + topicLine,
     systemCompact: CINNABOT_COMPACT_PROMPT + topicLine,
+    reference: ref
+      ? `[MATERIAL COMPLETO DE LA APP DE ESTUDIO "${str(topic, "", 120)}"]\n${ref}\n[FIN DEL MATERIAL]\nResponde basándote en este material; nombra la sección de donde sale cada dato. Si algo no está, dilo y completa con conocimiento médico general.`
+      : undefined,
+    prefer: "anthropic", // Claude Haiku es el cerebro del chat; si no responde, siguen Groq y Gemini (gratis)
     messages: buildChatMessages(messages),
     tier: "smart",
     thinking: !!highThinking,
     reasoning: highThinking ? "high" : "low", // el chat normal gasta pocos tokens; el modo profundo sí razona
     maxTokens: highThinking ? 4096 : 2800,
     temperature: 0.5,
-  });
+  };
+}
+
+export async function chatTask(body: any) {
+  const r = await generate(chatRequest(body));
   return { text: r.text || "Lo siento, no pude generar una respuesta médica en este momento.", model: r.model, provider: r.provider };
+}
+
+/** Chat "en vivo": onText recibe cada trozo de texto a medida que Cinnabot lo escribe. */
+export async function chatStreamTask(body: any, onText: (t: string) => void) {
+  const r = await generateStream(chatRequest(body), onText);
+  return { model: r.model, provider: r.provider };
 }
 
 export async function flashcardsTask(body: any) {
@@ -408,7 +425,8 @@ Reglas para hablar:
 - Si te llega una IMAGEN, es una captura de lo que Sophia tiene en pantalla AHORA MISMO. Es tu fuente principal: cuando diga "mira esto", "esto", "esta parte", "aquí" o pregunte por algo puntual, búscalo EN LA IMAGEN (lee sus títulos, textos, tablas, figuras, flechas). Si hay texto seleccionado o resaltado, eso es lo que te señala. Nombra lo que ves ("en la figura de la derecha…", "donde dice…") para que sepa que lo estás mirando. Los fragmentos de apuntes son solo apoyo: no respondas con ellos si la pregunta es sobre lo que se ve. Si la imagen no alcanza a leerse, dile que acerque o agrande esa parte.
 - Si te pasa fragmentos de sus apuntes o páginas, úsalos y menciona de dónde salen de forma natural ("en tu clase dice que…").
 - Si no entendiste lo que dijo, pídele con amabilidad que lo repita.
-- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversación.`;
+- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversación.
+- Puedes MOSTRARLE una imagen real en la pantalla: si te pide "muéstrame…" o si ver algo ayuda mucho (anatomía, histología, radiografía, ECG, un signo clínico), agrega AL FINAL, en una línea aparte: IMAGEN: búsqueda en inglés de 2 a 5 palabras | pie corto en español. Ejemplo: IMAGEN: nephron anatomy diagram | Partes de la nefrona. Esa línea no se lee en voz alta; en lo que dices puedes decir "te dejo una imagen en pantalla". Solo una imagen por respuesta.`;
 
 /** Convierte "data:audio/wav;base64,..." en bytes. */
 function dataUrlBytes(d: string): { bytes: Uint8Array; mime: string } {
@@ -436,31 +454,36 @@ export async function voiceChatTask(body: any) {
   const { messages, topic = "Medicina" } = body || {};
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
   const sys = VOICE_PROMPT + `\nTema actual: ${str(topic, "Medicina", 160)}`;
-  const last = messages[messages.length - 1] || {};
-  const seesScreen = typeof last.imageBase64 === "string" && last.imageBase64.startsWith("data:image");
-  // Con captura de pantalla va primero a Gemini (lee mucho mejor el texto de una imagen); si no, Groq (más rápido)
+  // Claude Haiku es el cerebro también en voz (rápido y ve la pantalla); si no responde, siguen Gemini y Groq
   const r = await generate({
     system: sys,
     systemCompact: sys,
     messages: buildChatMessages(messages.slice(-10)),
     tier: "fast", // en voz manda la rapidez: con pantalla van primero los Gemini Lite (leen bien y responden en segundos)
-    prefer: seesScreen ? "gemini" : undefined,
+    prefer: "anthropic", // sin clave de Claude: con captura salta Groq (no ve imágenes) y va a Gemini
     reasoning: "low",
     maxTokens: 450,
     temperature: 0.6,
-    timeoutMs: 15000,
+    timeoutMs: 12000,
   });
-  const clean = (r.text || "")
+  // "IMAGEN: búsqueda | pie" → se muestra en pantalla y no se lee
+  let image: { query: string; caption: string } | undefined;
+  const raw = (r.text || "").replace(/^\s*\**IMAGEN\**\s*:\s*(.+)$/gim, (_m, spec: string) => {
+    const [q, cap = ""] = spec.split("|").map((x) => x.trim());
+    if (!image && q) image = { query: q.slice(0, 80), caption: cap.slice(0, 120) };
+    return "";
+  });
+  const clean = raw
     .replace(/[*_#`>|]/g, "")
     .replace(/^\s*[-•]\s+/gm, "")
     .replace(/\n{2,}/g, "\n")
     .trim();
-  return { text: clean || "Perdón, no alcancé a responder. ¿Me lo repites?", model: r.model, provider: r.provider };
+  return { text: clean || (image ? "Te dejo una imagen en pantalla." : "Perdón, no alcancé a responder. ¿Me lo repites?"), image, model: r.model, provider: r.provider };
 }
 
 
 export async function voiceSpeakTask(body: any) {
   const text = str(body?.text, "", 1800);
   if (!text.trim()) throw new TaskError(400, "Falta el texto");
-  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300));
+  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0);
 }

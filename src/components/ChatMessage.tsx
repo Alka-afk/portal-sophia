@@ -9,6 +9,29 @@ import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { cleanNoteContent } from "../lib/geminiClient";
+import { parseImageBlock } from "../lib/imageSearch";
+import { ImageSearchCard } from "./ImageSearchCard";
+
+let mermaidPromise = null;
+/** Mermaid pesa bastante: se descarga solo la primera vez que aparece un diagrama. */
+function loadMermaid() {
+  if (!mermaidPromise)
+    mermaidPromise = import("mermaid").then(({ default: m }) => {
+      const dark = document.documentElement.classList.contains("dark");
+      m.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        theme: "base",
+        fontFamily: "inherit",
+        flowchart: { htmlLabels: true, curve: "basis", useMaxWidth: true },
+        themeVariables: dark
+          ? { primaryColor: "#1e3a5f", primaryTextColor: "#e0f2fe", primaryBorderColor: "#38bdf8", lineColor: "#7dd3fc", edgeLabelBackground: "#0f172a", fontSize: "14px" }
+          : { primaryColor: "#e0f2fe", primaryTextColor: "#0c4a6e", primaryBorderColor: "#7dd3fc", lineColor: "#f472b6", edgeLabelBackground: "#ffffff", fontSize: "14px" },
+      });
+      return m;
+    });
+  return mermaidPromise;
+}
 
 export const MermaidChart = ({ chart }) => {
   const [e, n] = React.useState(""),
@@ -19,6 +42,7 @@ export const MermaidChart = ({ chart }) => {
       let s = true;
       async function o() {
         try {
+          const mermaid = await loadMermaid();
           const l = chart.trim(),
             { svg } = await mermaid.render(a, l);
           s && n(svg);
@@ -64,7 +88,10 @@ export function preprocessChatMarkdown(t14) {
           .trim();
         return `
 
-![Gr\xE1fico Fisiol\xF3gico: Curva de Presi\xF3n y Ciclo Card\xEDaco](https://image.pollinations.ai/prompt/${encodeURIComponent(`Medical textbook scientific curve diagram of ${i || "cardiac cycle Wiggers pressure volume"} clean white background labeled axes physiological graph high resolution`)}?width=800&height=450&nologo=true)
+\`\`\`imagen
+Wiggers diagram cardiac cycle
+Ciclo card\xEDaco (diagrama de Wiggers)
+\`\`\`
 
 `;
       })),
@@ -159,7 +186,7 @@ export const ChatMessage = React.memo(
               </div>
             </div>
           ) : null}
-          {msg.generatedImageUrl && (
+          {false && msg.generatedImageUrl && (
             <div className="mb-4 rounded-2xl overflow-hidden border-2 border-[color:var(--o-xbae6fd)] shadow-md max-w-md bg-[color:var(--b-white)]">
               <div className="bg-gradient-to-r from-[var(--b-xe0f2fe)] to-[var(--b-xfdf2f8)] px-3.5 py-2 border-b border-[color:var(--o-xbae6fd)] flex items-center justify-between">
                 <span className="text-[11px] font-black text-[color:var(--t-x0369a1)] flex items-center gap-1.5">
@@ -195,6 +222,13 @@ export const ChatMessage = React.memo(
               remarkPlugins={[remarkGfm, remarkMath]}
               rehypePlugins={[rehypeKatex]}
               components={{
+                // Diagramas e imágenes van sin el recuadro de código
+                pre: ({ node, children }) => {
+                  const cls = node?.children?.[0]?.properties?.className;
+                  const lang = Array.isArray(cls) ? cls.join(" ") : String(cls || "");
+                  if (/language-(mermaid|imagen)\b/.test(lang)) return <>{children}</>;
+                  return <pre>{children}</pre>;
+                },
                 h1: ({ children }) => (
                   <h1
                     className={`text-lg sm:text-xl font-black border-b pb-1.5 mt-3 mb-2 tracking-tight ${a ? "text-white border-[color:var(--o-white)]/40" : "text-[color:var(--t-x0369a1)] border-[color:var(--o-xbae6fd)]/50"}`}
@@ -309,7 +343,17 @@ export const ChatMessage = React.memo(
                   const C = /language-(\w+)/.exec(className || ""),
                     B = C ? C[1] : "",
                     w = String(children).replace(/\n$/, "");
+                  if (msg.streaming && (B === "mermaid" || B === "imagen"))
+                    return (
+                      <div className="my-3 rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/60 p-4 text-center text-xs font-bold text-sky-700 animate-pulse dark:border-sky-400/30 dark:bg-white/5 dark:text-sky-200">
+                        {B === "mermaid" ? "🌸 Dibujando el diagrama…" : "🔎 Preparando una imagen…"}
+                      </div>
+                    );
                   if (!inline && B === "mermaid") return <MermaidChart chart={w} />;
+                  if (!inline && B === "imagen") {
+                    const im = parseImageBlock(w);
+                    return im.query ? <ImageSearchCard query={im.query} caption={im.caption} /> : null;
+                  }
                   if (
                     !inline &&
                     /\b(mmHg|Presi[oó]n|Di[aá]stole|S[ií]stole|Ejecci[oó]n|Isovolum[eé]trica|Fase \d|mV|Potencial de acci[oó]n)\b/i.test(
@@ -317,41 +361,7 @@ export const ChatMessage = React.memo(
                     ) &&
                     /(\|\s*-|---\/|\/--|\|\s*\/|\/\s*\\)/.test(w)
                   ) {
-                    const k = w
-                        .slice(0, 120)
-                        .replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ ]/g, " ")
-                        .trim(),
-                      N = `https://image.pollinations.ai/prompt/${encodeURIComponent(`Medical textbook scientific curve diagram of ${k || "cardiac pressure volume cycle"} clean white background labeled axes physiological graph high resolution`)}?width=800&height=450&nologo=true`;
-                    return (
-                      <div className="my-4 rounded-2xl overflow-hidden border-2 border-[color:var(--o-xbae6fd)] shadow-md bg-[color:var(--b-white)] max-w-xl mx-auto">
-                        <div className="bg-gradient-to-r from-[var(--b-xe0f2fe)] to-[var(--b-xfdf2f8)] px-3.5 py-2 border-b border-[color:var(--o-xbae6fd)] flex items-center justify-between">
-                          <span className="text-[11px] font-black text-[color:var(--t-x0369a1)] flex items-center gap-1.5">
-                            <span>📊</span>
-                            <span>Gráfico Fisiológico Ilustrado</span>
-                          </span>
-                          <span className="text-[9px] font-extrabold bg-[color:var(--b-x0369a1)] text-white px-2 py-0.5 rounded-full">HD</span>
-                        </div>
-                        <div className="relative group bg-[color:var(--b-slate-50)] p-1">
-                          <img
-                            src={N}
-                            alt="Gráfico Fisiológico"
-                            className="w-full max-h-80 object-contain rounded-xl mx-auto cursor-pointer group-hover:scale-102 transition-transform"
-                            onClick={() => window.open(N, "_blank")}
-                            loading="lazy"
-                          />
-                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded-xl">
-                            <button
-                              type="button"
-                              onClick={() => window.open(N, "_blank")}
-                              className="px-3.5 py-2 rounded-xl bg-[color:var(--b-white)] text-[color:var(--t-x0369a1)] text-xs font-black flex items-center gap-1.5 shadow-md hover:bg-[color:var(--b-xe0f2fe)] cursor-pointer"
-                            >
-                              <span className="material-symbols-outlined text-base">open_in_new</span>
-                              <span>Abrir Gráfico en HD</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
+                    return <ImageSearchCard query="Wiggers diagram cardiac cycle" caption="Ciclo cardíaco (diagrama de Wiggers)" />;
                   }
                   return inline ? (
                     <code className="px-1.5 py-0.5 rounded-md bg-[color:var(--b-xe0f2fe)] text-[color:var(--t-x0369a1)] font-mono text-xs font-bold border border-[color:var(--o-xbae6fd)]/60">

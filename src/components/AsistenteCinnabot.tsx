@@ -11,6 +11,7 @@ import { extractFileContent } from "../lib/fileExtract";
 import { notify } from "../lib/toast";
 import {
   chatWithCinnabot,
+  chatWithCinnabotStream,
   cleanNoteContent,
   generateComprehensiveTest,
   generateFlashcards,
@@ -32,6 +33,7 @@ export const AsistenteCinnabot = () => {
     } = useApp(),
     [c, h] = React.useState(""),
     [d, p] = React.useState(false),
+    [live, setLive] = React.useState(null), // respuesta que Cinnabot está escribiendo
     g = true,
     [y, b] = React.useState(""),
     [C, B] = React.useState(false),
@@ -125,7 +127,7 @@ ${fe.content.slice(0, 3e3)}`
     };
   React.useEffect(() => {
     ye();
-  }, [de == null ? void 0 : de.messages, d]);
+  }, [de == null ? void 0 : de.messages, d, live]);
   React.useEffect(() => {
     try {
       localStorage.setItem("sophia_cinna_history_hidden", w ? "1" : "0");
@@ -241,13 +243,6 @@ ${bt}`));
       },
       Xe = [...((de == null ? void 0 : de.messages) || []), ht];
     (saveStudySession({ ...de, messages: Xe }), h(""), _(null), I(null), R.current && (R.current.value = ""), p(true));
-    const Bt =
-      /\b(imagen|foto|dibujo|ilustra(ci[oó]n)?|esquema visual|diagrama|gr[aá]fico|render|figura)\b/i.test(K) ||
-      /\b(genera|generame|genérame|crea|creame|créame|dibuja|dibujame|dibújame|mu[eé]strame|haz|hazme|quiero ver|dise[ñn]a)\b/i.test(
-        K,
-      ) ||
-      K.toLowerCase().startsWith("/imagen") ||
-      K.toLowerCase().startsWith("/dibuja");
     // Cinnabot conectado: busca en las fuentes de Sophia (solo si no hay archivo ni apunte adjunto)
     let rf = null;
     try {
@@ -257,7 +252,7 @@ ${bt}`));
     }
     try {
       const bt = [
-        chatWithCinnabot({
+        chatWithCinnabotStream({
           messages: Xe.map((tr, ix) => ({
             sourcesContext: ix === Xe.length - 1 && rf && rf.context ? rf.context : void 0,
             role: tr.role,
@@ -270,15 +265,11 @@ ${bt}`));
           })),
           highThinking: g,
           topic: (de == null ? void 0 : de.topic) || "Medicina y Semiolog\xEDa Pedi\xE1trica",
-        }),
+          // "@lector resúmeme…": pregunta amplia sobre fuentes nombradas → Claude lee esas fuentes completas
+          reference: rf && rf.broad && rf.mentioned && rf.mentioned.length ? fuentes.fullText(rf.mentioned) || void 0 : void 0,
+        }, (full) => full && setLive(full)),
       ];
-      Bt &&
-        bt.push(
-          generateMedicalImage(K.trim(), (de == null ? void 0 : de.topic) || "Medicina y Semiolog\xEDa").catch((tr) => {
-            console.warn("AI Image generation fallback failed:", tr);
-          }),
-        );
-      const [et, It] = await Promise.all(bt),
+      const [et] = await Promise.all(bt),
         Xt =
           et && et.length > 5
             ? et
@@ -297,11 +288,10 @@ ${bt}`));
           content: Xt,
           timestamp: /* @__PURE__ */ new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           thinkingMode: g,
-          generatedImageUrl: It || void 0,
           citations: rf && rf.citations.length ? rf.citations : void 0,
           searched: rf ? rf.searched : void 0,
         };
-      (saveStudySession({ ...de, messages: [...Xe, xn] }), triggerCelebration());
+      (saveStudySession({ ...de, messages: [...Xe, xn] }), setLive(null), triggerCelebration());
     } catch (bt) {
       console.error("Error chatting with Cinnabot:", bt);
       const et = {
@@ -312,6 +302,7 @@ ${bt}`));
       };
       saveStudySession({ ...de, messages: [...Xe, et] });
     } finally {
+      setLive(null);
       p(false);
     }
   };
@@ -800,14 +791,14 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
             <button
               onClick={() =>
                 st(
-                  `Genera una ilustraci\xF3n m\xE9dica y un esquema visual detallado sobre: ${(de == null ? void 0 : de.topic) || "el tema actual de estudio"}.`,
+                  `Mu\xE9strame im\xE1genes reales y expl\xEDcame con un diagrama: ${(de == null ? void 0 : de.topic) || "el tema actual de estudio"}.`,
                 )
               }
               disabled={d}
               className="flex-shrink-0 text-xs font-black bg-gradient-to-r from-[var(--b-xfdf2f8)] to-[var(--b-xfce7f3)] text-[color:var(--t-xdb2777)] border border-[color:var(--o-xfbcfe8)] hover:from-[var(--b-xfce7f3)] hover:to-[var(--b-xfbcfe8)] px-3.5 py-1.5 rounded-full transition-all flex items-center gap-1.5 shadow-xs cursor-pointer hover:scale-105"
             >
-              <span>🎨</span>
-              <span>Generar Ilustración IA</span>
+              <span>🖼️</span>
+              <span>Muéstrame imágenes</span>
             </button>
             <button
               onClick={me}
@@ -873,7 +864,16 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
                 </div>
               </div>
             )}
-            {d && (
+            {d && live && (
+              <ChatMessage
+                msg={{ id: "live", role: "assistant", content: live, streaming: true, timestamp: "escribiendo…" }}
+                activeQuizAnswer={nt}
+                setActiveQuizAnswer={xt}
+                revealedQuiz={kt}
+                setRevealedQuiz={V}
+              />
+            )}
+            {d && !live && (
               <div className="flex gap-3 justify-start">
                 <CinnabotAvatar size={34} mood="thinking" />
                 <div className="bg-[color:var(--b-xf0f9ff)] text-[color:var(--t-x0369a1)] border-2 border-[color:var(--o-xbae6fd)] rounded-3xl rounded-tl-xs p-4 text-xs font-bold flex items-center gap-3">

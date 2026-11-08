@@ -6,7 +6,7 @@ import React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "../context/AppContext";
 import { appUrl, loadCatalog, APPS_ORIGIN, type StudyApp } from "../lib/apps";
-import { chatWithCinnabot } from "../lib/geminiClient";
+import { chatWithCinnabotStream } from "../lib/geminiClient";
 import { CinnabotAvatar, CinnabotLogo } from "./CinnabotLogo";
 import { ChatMessage as ChatMessageRaw } from "./ChatMessage";
 const ChatMessage = ChatMessageRaw as unknown as React.ComponentType<any>;
@@ -124,7 +124,8 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
   const key = `sophia_app_chat_${app.slug}`;
   const [messages, setMessages] = React.useState<any[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(key) || "[]");
+      // si se cerró a mitad de una respuesta, queda como terminada
+      return JSON.parse(localStorage.getItem(key) || "[]").map((m: any) => (m?.streaming ? { ...m, streaming: false } : m));
     } catch {
       return [];
     }
@@ -156,16 +157,28 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
     setBusy(true);
     try {
       const rf = fuentes.retrieve(q, { only });
-      const reply = await chatWithCinnabot({
-        messages: history.map((m, i) => ({ role: m.role, content: m.content, sourcesContext: i === history.length - 1 && rf.context ? rf.context : undefined })),
-        topic: `${app.nombre} (${app.materia || "Medicina"})`,
-      });
-      setMessages((prev) => [
-        ...prev,
-        { id: "m-" + (Date.now() + 1), role: "assistant", content: reply || "No pude responder ahora.", timestamp: now(), citations: rf.citations.length ? rf.citations : undefined, searched: rf.searched },
-      ]);
+      // Pregunta amplia o búsqueda pobre → Claude lee la app completa (cabe entera en su memoria)
+      const reference = rf.broad ? fuentes.fullText(only) || undefined : undefined;
+      // La respuesta aparece mientras Cinnabot la escribe
+      const liveId = "m-" + (Date.now() + 1);
+      let shown = false;
+      const showLive = (content: string, extra: any = {}) => {
+        if (!shown) {
+          shown = true;
+          setMessages((prev) => [...prev, { id: liveId, role: "assistant", content, timestamp: now(), streaming: true, ...extra }]);
+        } else setMessages((prev) => prev.map((m) => (m.id === liveId ? { ...m, content, ...extra } : m)));
+      };
+      const reply = await chatWithCinnabotStream(
+        {
+          messages: history.map((m, i) => ({ role: m.role, content: m.content, sourcesContext: i === history.length - 1 && rf.context ? rf.context : undefined })),
+          topic: `${app.nombre} (${app.materia || "Medicina"})`,
+          reference,
+        },
+        (full) => full && showLive(full),
+      );
+      showLive(reply || "No pude responder ahora.", { streaming: false, citations: rf.citations.length ? rf.citations : undefined, searched: rf.searched });
     } catch (e: any) {
-      setMessages((prev) => [...prev, { id: "m-err-" + Date.now(), role: "assistant", content: `⚠️ ${e?.message || "No se pudo consultar a Cinnabot."}`, timestamp: now() }]);
+      setMessages((prev) => [...prev.filter((m: any) => !m.streaming), { id: "m-err-" + Date.now(), role: "assistant", content: `⚠️ ${e?.message || "No se pudo consultar a Cinnabot."}`, timestamp: now() }]);
     } finally {
       setBusy(false);
     }
@@ -267,7 +280,7 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
               {messages.map((m) => (
                 <ChatMessage key={m.id} msg={m} activeQuizAnswer={{}} setActiveQuizAnswer={() => {}} revealedQuiz={{}} setRevealedQuiz={() => {}} />
               ))}
-              {busy && (
+              {busy && !messages.some((m: any) => m.streaming) && (
                 <div className="flex items-center gap-2 text-[12px] font-bold opacity-75 pl-1">
                   <CinnabotAvatar size={30} mood="thinking" /> Cinnabot está pensando…
                 </div>
