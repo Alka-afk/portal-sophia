@@ -2,7 +2,7 @@ import React from "react";
 import { ImageSearchCard } from "./ImageSearchCard";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo } from "./CinnabotLogo";
-import { NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, chunkForSpeech, cleanForSpeech, speechRate, voicePrefs, wantsToLook } from "../lib/voice";
+import { DG_VOICES, NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, chunkForSpeech, cleanForSpeech, speechRate, voicePrefs, wantsToLook } from "../lib/voice";
 import { transcribeVoice, voiceChat, voiceSpeak } from "../lib/geminiClient";
 
 /**
@@ -86,6 +86,7 @@ export default function VoiceMode({
   const [showVoices, setShowVoices] = React.useState(false);
   const [engine, setEngine] = React.useState(voicePrefs.engine);
   const [natural, setNatural] = React.useState(voicePrefs.natural);
+  const [dg, setDg] = React.useState(() => voicePrefs.dg);
   const [seen, setSeen] = React.useState<string | null>(null);
   const [picture, setPicture] = React.useState<{ query: string; caption: string } | null>(null);
   const [voiceNote, setVoiceNote] = React.useState("");
@@ -397,7 +398,27 @@ export default function VoiceMode({
                     className="mx-2 mb-2 w-[calc(100%-1rem)] accent-sky-500"
                     aria-label="Velocidad del habla"
                   />
-                  <p className="px-2 pb-1 pt-1 text-[10px] font-black uppercase tracking-wider opacity-50">Voz natural (Gemini)</p>
+                  <p className="px-2 pb-1 pt-1 text-[10px] font-black uppercase tracking-wider opacity-50">Voz natural principal (Deepgram)</p>
+                  {DG_VOICES.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={async () => {
+                        voicePrefs.engine = "natural";
+                        voicePrefs.dg = v.id;
+                        setEngine("natural");
+                        setDg(v.id);
+                        setShowVoices(false);
+                        await say("Hola, Sophia. Así sueno ahora. ¿Te gusta?");
+                        if (phaseRef.current === "talking") setP(mic.current?.isMuted ? "paused" : "listening");
+                      }}
+                      className={`block w-full cursor-pointer rounded-xl px-2.5 py-2 text-left text-[12px] font-bold capitalize hover:bg-white/50 dark:hover:bg-white/10 ${engine === "natural" && dg === v.id ? "text-pink-500" : ""}`}
+                    >
+                      {engine === "natural" && dg === v.id ? "♥ " : ""}
+                      {v.id} <span className="normal-case opacity-50">· {v.desc}</span>
+                    </button>
+                  ))}
+                  <p className="px-2 pb-1 pt-2 text-[10px] font-black uppercase tracking-wider opacity-50">Voz de respaldo (Gemini)</p>
                   {NATURAL_VOICES.map((v) => (
                     <button
                       key={v.id}
@@ -411,9 +432,9 @@ export default function VoiceMode({
                         await say("Hola, Sophia. Así sueno ahora. ¿Te gusta?");
                         if (phaseRef.current === "talking") setP(mic.current?.isMuted ? "paused" : "listening");
                       }}
-                      className={`block w-full cursor-pointer rounded-xl px-2.5 py-2 text-left text-[12px] font-bold hover:bg-white/50 dark:hover:bg-white/10 ${engine === "natural" && natural === v.id ? "text-pink-500" : ""}`}
+                      className={`block w-full cursor-pointer rounded-xl px-2.5 py-2 text-left text-[12px] font-bold hover:bg-white/50 dark:hover:bg-white/10 ${engine === "natural" && natural === v.id ? "text-sky-600" : ""}`}
                     >
-                      {engine === "natural" && natural === v.id ? "♥ " : ""}
+                      {engine === "natural" && natural === v.id ? "✓ " : ""}
                       {v.id} <span className="opacity-50">· {v.desc}</span>
                     </button>
                   ))}

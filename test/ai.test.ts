@@ -10,6 +10,8 @@ let lastGroqBody: any = null;
 let geminiMode: "ok" | "429" = "ok";
 let anthMode: "ok" | "credit" = "ok";
 let gttsMode: "ok" | "403" = "ok";
+let dgMode: "ok" | "402" = "ok";
+let lastDg: { url: string; body: any; auth: any } | null = null;
 let lastGtts: any = null;
 let lastAnth: { body: any; headers: any } | null = null;
 
@@ -43,6 +45,13 @@ const mock = http.createServer((req, res) => {
         return res.end();
       }
       return reply(200, { choices: [{ message: { content: txt } }] });
+    }
+    if (url.startsWith("/dg/v1/speak")) {
+      calls.push("deepgram");
+      lastDg = { url, body: json, auth: req.headers.authorization };
+      if (dgMode === "402") return reply(402, { err_msg: "Insufficient credits" });
+      res.writeHead(200, { "Content-Type": "audio/l16" });
+      return res.end(Buffer.alloc(480, 7)); // 10 ms de "audio"
     }
     if (url.startsWith("/gtts/v1/text:synthesize")) {
       calls.push("google-tts");
@@ -295,6 +304,25 @@ assert.equal(last, 429); ok("límite por IP corta el abuso antes de gastar tu cu
   assert.ok((st() as any).voz.google.cooling);
   ok("si Google no deja (sin facturación o sin permiso), sigue la voz de Gemini y no insiste");
   delete process.env.GOOGLE_TTS_API_KEY; _resetAiState();
+
+  // Deepgram primero (voz elegida), y si se acaban los créditos, sigue Gemini
+  process.env.DEEPGRAM_BASE_URL = `http://localhost:${port}/dg`;
+  process.env.DEEPGRAM_API_KEY = "dg-test";
+  _resetAiState(); calls.length = 0; dgMode = "ok";
+  let d = await synthesizeSpeech("Hola Sophia", "Leda", "", 0, "estrella");
+  assert.equal(d.model, "aura-2"); assert.equal(d.voice, "estrella"); assert.equal(Buffer.from(d.audio, "base64").length, 480);
+  assert.match(lastDg!.url, /model=aura-2-estrella-es/); assert.match(lastDg!.url, /container=none/); assert.equal(lastDg!.auth, "Token dg-test"); assert.equal(lastDg!.body.text, "Hola Sophia");
+  d = await synthesizeSpeech("Hola", "Leda", "", 0, "inventada");
+  assert.equal(d.voice, "selena");
+  ok("voz con Deepgram (Aura-2 en español, voz elegida; si no existe, Selena)");
+  _resetAiState(); calls.length = 0; dgMode = "402";
+  d = await synthesizeSpeech("Hola", "Leda", "", 0, "selena");
+  assert.notEqual(d.model, "aura-2"); assert.equal(Buffer.from(d.audio, "base64").toString(), "GEMI");
+  await synthesizeSpeech("Hola de nuevo", "Leda");
+  assert.equal(calls.filter((c) => c === "deepgram").length, 1, "sin créditos no insiste");
+  assert.equal((st() as any).voz.deepgram.cooling, "sin créditos");
+  ok("sin créditos en Deepgram → sigue la voz de Gemini y avisa «sin créditos»");
+  delete process.env.DEEPGRAM_API_KEY; _resetAiState();
 }
 
 console.log(`\n✔ ${n} pruebas OK`);

@@ -319,6 +319,17 @@ export const NATURAL_VOICES: { id: string; desc: string }[] = [
   { id: "Callirrhoe", desc: "relajada" },
   { id: "Kore", desc: "segura" },
 ];
+/** Voces de Deepgram (principales, si hay DEEPGRAM_API_KEY). */
+export const DG_VOICES: { id: string; desc: string }[] = [
+  { id: "selena", desc: "latina · cercana y tranquila" },
+  { id: "olivia", desc: "mexicana · cálida" },
+  { id: "estrella", desc: "mexicana · natural y serena" },
+  { id: "celeste", desc: "colombiana · alegre" },
+  { id: "gloria", desc: "colombiana · suave" },
+  { id: "antonia", desc: "argentina · amigable" },
+  { id: "diana", desc: "española · expresiva" },
+  { id: "silvia", desc: "española · cálida" },
+];
 export const voicePrefs = {
   get engine(): "natural" | "system" {
     return (localStorage.getItem("sophia_voice_engine") as any) || "natural";
@@ -331,6 +342,12 @@ export const voicePrefs = {
   },
   set natural(v: string) {
     localStorage.setItem("sophia_voice_natural", v);
+  },
+  get dg() {
+    return localStorage.getItem("sophia_voice_dg") || "selena";
+  },
+  set dg(v: string) {
+    localStorage.setItem("sophia_voice_dg", v);
   },
 };
 
