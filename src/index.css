@@ -703,7 +703,9 @@ html.nav-collapsed [data-focus-wide] { max-width: 1760px; }
    Al abrir el menú (pasar el cursor), la app vuelve al centro y el chat recupera su tamaño normal. */
 :root { --chat-w: 420px; }
 @media (min-width: 1024px) {
-  html.app-chat-open:not(.nav-expanded):not(.nav-docked) { --chat-w: clamp(440px, 42vw, 780px); }
+  html.app-chat-open:not(.nav-expanded):not(.nav-docked) { --chat-w: var(--chat-w-user, clamp(440px, 42vw, 780px)); }
+  /* con el menú abierto el chat vuelve a su tamaño chico: no se puede ajustar en ese momento */
+  html.nav-expanded [data-chat-resize], html.nav-docked [data-chat-resize] { display: none; }
   html.app-chat-open:not(.nav-expanded):not(.nav-docked):not(.focus-mode) [data-portal-main] {
     margin-left: 6.25rem !important;
     margin-right: calc(var(--chat-w) + 1.5rem) !important;
@@ -711,3 +713,8 @@ html.nav-collapsed [data-focus-wide] { max-width: 1760px; }
   }
   html.app-chat-open.focus-mode:not(.nav-expanded) [data-portal-main] { margin-right: calc(var(--chat-w) + 1.5rem) !important; }
 }
+
+/* mientras se arrastra el borde del chat, sin animaciones (sigue al cursor al instante) */
+html.chat-resizing, html.chat-resizing * { cursor: col-resize !important; user-select: none !important; }
+html.chat-resizing [data-portal-main], html.chat-resizing aside[role=dialog] { transition: none !important; }
+html.chat-resizing iframe { pointer-events: none; }

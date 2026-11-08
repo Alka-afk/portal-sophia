@@ -42,6 +42,79 @@ function useCatalog() {
   return { apps, error, reload: () => load(true) };
 }
 
+/* ------------------------------ ancho ajustable del chat ------------------------------ */
+const CHAT_W_KEY = "sophia_chat_w";
+const clampChatW = (w: number) => Math.round(Math.min(Math.max(w, 360), window.innerWidth * 0.7));
+const applyChatW = (w: number | null) => {
+  if (w) document.documentElement.style.setProperty("--chat-w-user", `${clampChatW(w)}px`);
+  else document.documentElement.style.removeProperty("--chat-w-user");
+};
+try {
+  const saved = Number(localStorage.getItem(CHAT_W_KEY));
+  if (saved && typeof window !== "undefined") applyChatW(saved);
+} catch {}
+
+/** Borde izquierdo del chat: se arrastra para cambiar el ancho (doble clic = tamaño automático). */
+function ChatResizeHandle() {
+  const start = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const root = document.documentElement;
+    root.classList.add("chat-resizing");
+    let w = 0;
+    const move = (ev: PointerEvent) => {
+      w = clampChatW(window.innerWidth - ev.clientX - 12);
+      applyChatW(w);
+    };
+    const up = () => {
+      root.classList.remove("chat-resizing");
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      if (w)
+        try {
+          localStorage.setItem(CHAT_W_KEY, String(w));
+        } catch {}
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
+  const reset = () => {
+    applyChatW(null);
+    try {
+      localStorage.removeItem(CHAT_W_KEY);
+    } catch {}
+  };
+  const nudge = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const cur = (document.querySelector("aside[role=dialog]") as HTMLElement | null)?.getBoundingClientRect().width || 600;
+    const w = clampChatW(cur + (e.key === "ArrowLeft" ? 40 : -40));
+    applyChatW(w);
+    try {
+      localStorage.setItem(CHAT_W_KEY, String(w));
+    } catch {}
+  };
+  return (
+    <div
+      data-chat-resize
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Cambiar el ancho del chat (arrastra, o usa las flechas; doble clic para volver al tamaño automático)"
+      title="Arrastra para cambiar el ancho · doble clic: tamaño automático"
+      tabIndex={0}
+      onPointerDown={start}
+      onDoubleClick={reset}
+      onKeyDown={nudge}
+      className="group absolute left-0 top-0 bottom-0 z-10 hidden w-3 cursor-col-resize touch-none lg:block focus:outline-none"
+    >
+      <span className="absolute left-1 top-1/2 h-16 w-1.5 -translate-y-1/2 rounded-full bg-sky-400/0 transition group-hover:bg-sky-400/70 group-focus-visible:bg-sky-400/70 group-active:bg-sky-500" />
+    </div>
+  );
+}
+
 /* ------------------------------ cajón de Cinnabot ------------------------------ */
 export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: boolean; onClose: () => void }) {
   const { saveStudySession, setActiveSessionId, setActiveTab } = useApp() as any;
@@ -122,6 +195,7 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
             role="dialog"
             aria-label={`Cinnabot sobre ${app.nombre}`}
           >
+            <ChatResizeHandle />
             <header className="flex items-center gap-3 px-4 py-3 border-b border-[color:var(--ink)]/10">
               <CinnabotAvatar size={42} mood={busy ? "thinking" : "idle"} />
               <div className="min-w-0 flex-1">
