@@ -10,7 +10,7 @@
     "start": "NODE_ENV=production node server-dist/server.cjs",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "tsx test/ai.test.ts && tsx test/library.test.ts && tsx test/fuentes.test.ts && tsx test/apps.test.ts && tsx test/voice.test.ts && tsx test/clase.test.ts && tsx test/backup.test.ts",
+    "test": "tsx test/ai.test.ts && tsx test/library.test.ts && tsx test/fuentes.test.ts && tsx test/apps.test.ts && tsx test/voice.test.ts && tsx test/clase.test.ts && tsx test/backup.test.ts && tsx test/claseApps.test.ts",
     "build:edge": "esbuild netlify/edge-src/ai.ts --bundle --format=esm --platform=neutral --main-fields=module,main --target=es2022 --outfile=netlify/edge-functions/ai.js"
   },
   "dependencies": {

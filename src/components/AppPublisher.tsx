@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "../context/AppContext";
 import { loadCatalog } from "../lib/apps";
 import { resetPagesCache } from "../lib/fuentes";
-import { chunkBlocks, extractFromHtml, slugify, withStorageShim, ensureCharset, type Fragmento } from "../lib/appExtract";
+import { chunkBlocks, extractFromHtml, slugify, withStorageShim, ensureCharset, withCinnabotGuide, type Fragmento } from "../lib/appExtract";
 import {
   DEFAULT_REPO,
   PROD_APPS_ORIGIN,
@@ -298,7 +298,7 @@ export default function AppPublisher({ onClose }: { onClose?: () => void }) {
     try {
       const fragmentos = html ? analysis.frags.map((x, i) => ({ ...x, id: `${fuenteId}-${i}` })) : undefined;
       const ex = await Promise.all(extras.map(async (x) => ({ name: x.name, bytes: new Uint8Array(await x.arrayBuffer()) })));
-      await publishApp({ app, html: html ? ensureCharset(html.text) : undefined, extras: ex, fragmentos, isNew: !editing }, (m) => setPhase({ step: "github", msg: m }));
+      await publishApp({ app, html: html ? withCinnabotGuide(ensureCharset(html.text)) : undefined, extras: ex, fragmentos, isNew: !editing }, (m) => setPhase({ step: "github", msg: m }));
       setPhase({ step: "cloudflare", msg: "GitHub ya tiene la app. Esperando a que Cloudflare la publique (suele tardar 30–60 s)…" });
       abort.current = new AbortController();
       const ok = await waitForCloudflare((apps) => apps.some((a: any) => a.slug === app.slug && a.rev === rev), 240000, abort.current.signal);

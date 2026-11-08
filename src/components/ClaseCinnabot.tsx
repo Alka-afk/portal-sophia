@@ -13,12 +13,14 @@ import { ImageSearchCard } from "./ImageSearchCard";
 import { MermaidChart } from "./ChatMessage";
 import { useFuentes } from "./FuentesPanel";
 import { useApp } from "../context/AppContext";
-import { loadCatalog, type StudyApp } from "../lib/apps";
+import { appUrl, loadCatalog, type StudyApp } from "../lib/apps";
+import { findApp, resolveSection } from "../lib/claseApps";
 import { claseAnimation, claseTurn, claseVideo, transcribeVoice } from "../lib/geminiClient";
 import { createSpeaker, classIntent, matchOption, type Speaker } from "../lib/speaker";
 import { VoiceMic, blobToDataUrl, speechRate } from "../lib/voice";
 
 type Board =
+  | { type: "app"; slug: string; nombre: string; icono?: string; partes: string[]; resumen?: boolean; caption: string }
   | { type: "image"; query: string; caption: string }
   | { type: "diagram"; mermaid: string; caption: string }
   | { type: "video"; query: string; caption: string }
@@ -38,6 +40,7 @@ const LETTERS = ["A", "B", "C", "D", "E"];
 /* ============================== pizarra ============================== */
 
 function BoardCard({ item, tema }: { item: Board; tema: string }) {
+  if (item.type === "app") return <AppFrame item={item} />;
   if (item.type === "image") return <ImageSearchCard query={item.query} caption={item.caption} />;
   if (item.type === "diagram")
     return (
@@ -60,6 +63,73 @@ function BoardCard({ item, tema }: { item: Board; tema: string }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Una de tus apps de estudio abierta en la pizarra, en la sección pedida (la guía de la app la busca y la resalta). */
+function AppFrame({ item }: { item: Extract<Board, { type: "app" }> }) {
+  const ref = React.useRef<HTMLIFrameElement>(null);
+  const [state, setState] = React.useState<"cargando" | "buscando" | "aqui" | "no">("cargando");
+  const [big, setBig] = React.useState(false);
+  const [tries, setTries] = React.useState(0);
+  const go = React.useCallback(() => {
+    const id = Math.random().toString(36).slice(2);
+    let n = 0,
+      acked = false;
+    setState("buscando");
+    const onMsg = (e: MessageEvent) => {
+      if (e.source !== ref.current?.contentWindow || e.data?.type !== "cinnabot:ir:ok" || e.data.id !== id) return;
+      acked = true;
+      setState(e.data.found ? "aqui" : "no");
+      window.removeEventListener("message", onMsg);
+    };
+    window.addEventListener("message", onMsg);
+    const send = () => {
+      if (acked) return;
+      if (n++ > 12) {
+        window.removeEventListener("message", onMsg);
+        return setState("no");
+      }
+      ref.current?.contentWindow?.postMessage({ type: "cinnabot:ir", partes: item.partes, resumen: item.resumen, id }, "*");
+      setTimeout(send, 800);
+    };
+    setTimeout(send, 600); // la app necesita un momento para dibujarse
+  }, [item.partes, item.resumen]);
+  React.useEffect(() => {
+    if (tries) go();
+  }, [tries, go]);
+  const label = item.caption || item.partes[0] || "";
+  return (
+    <figure className={`flex flex-col overflow-hidden rounded-2xl border-2 border-emerald-200/80 bg-white shadow-sm dark:border-emerald-400/20 dark:bg-slate-900 ${big ? "fixed inset-3 z-[300] sm:inset-6" : ""}`}>
+      <figcaption className="flex items-center gap-2 border-b border-emerald-100 px-3 py-2 dark:border-white/10">
+        <span className="text-lg">{item.icono || "📚"}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[12.5px] font-extrabold text-slate-800 dark:text-slate-100">{item.nombre}</p>
+          {item.partes.length > 0 && (
+            <p className="truncate text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+              {state === "aqui" ? "📍 Aquí: " : state === "no" ? "🔎 No encontré la parte exacta (búscala en la app): " : "🔎 Buscando: "}
+              {label}
+            </p>
+          )}
+        </div>
+        {item.partes.length > 0 && (
+          <button type="button" onClick={() => setTries((t) => t + 1)} className="shrink-0 cursor-pointer rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-700 hover:bg-emerald-100 dark:bg-white/10 dark:text-emerald-200" title="Volver a esa parte">
+            Ir ahí ↻
+          </button>
+        )}
+        <button type="button" onClick={() => setBig(!big)} className="shrink-0 cursor-pointer rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold text-slate-700 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-100">
+          {big ? "Achicar ✕" : "Agrandar ⤢"}
+        </button>
+      </figcaption>
+      <iframe
+        ref={ref}
+        src={appUrl(item.slug)}
+        title={item.nombre}
+        onLoad={() => setTries((t) => t + 1)}
+        className={`w-full border-0 bg-white ${big ? "flex-1" : "h-[60vh] min-h-[340px]"}`}
+        allow="fullscreen; clipboard-write"
+      />
+    </figure>
   );
 }
 
@@ -448,10 +518,29 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
     speaker.current?.stop();
     history.current.push({ role: "user", content: q });
     setThinking(true);
+    const app = findApp(q, apps);
+    if (app) return openApp(q, app);
     try {
       const r = await call({ mode: "ask", question: q, step: st.current.step, context: contextFor(q) });
       setThinking(false);
       show(r.board);
+      await speak(r.say);
+    } catch (e) {
+      await fail(e);
+    }
+  };
+
+  /** «Revisa lector comparado, el resumen del capítulo 1»: abre la app en esa parte y la explica. */
+  const openApp = async (q: string, app: StudyApp) => {
+    const sec = resolveSection(q, app, fuentes.fragmentsOf([app.fuente, ...(app.fuentesExtra || [])].filter(Boolean) as string[]), fuentes.retrieve);
+    const appItem: Board = { type: "app", slug: app.slug, nombre: app.nombre, icono: app.icono, partes: sec.partes, resumen: sec.resumen, caption: sec.seccion };
+    show([appItem]); // se abre altiro, mientras Cinnabot prepara la explicación
+    try {
+      const r = await call({ mode: "ask", question: q, step: st.current.step, context: sec.context, abrir: { nombre: app.nombre, seccion: sec.seccion } });
+      setThinking(false);
+      if (r.board?.length) {
+        setBoard([appItem, ...r.board.slice(0, 1)]);
+      }
       await speak(r.say);
     } catch (e) {
       await fail(e);
