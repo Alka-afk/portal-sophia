@@ -102,6 +102,10 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
     setActiveTab("cinnabot");
   };
 
+  React.useEffect(() => {
+    document.documentElement.classList.toggle("app-chat-open", open);
+    return () => document.documentElement.classList.remove("app-chat-open");
+  }, [open]);
   const suggestions = ["Resúmeme lo más importante de esta app", "Hazme 3 preguntas de repaso con su respuesta", "Explícame lo más difícil con una analogía"];
 
   return (
@@ -114,7 +118,7 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: "105%", opacity: 0.6 }}
             transition={{ duration: 0.38, ease }}
-            className="fixed z-[61] right-2 left-2 bottom-2 top-[18vh] md:left-auto md:top-3 md:bottom-3 md:right-3 md:w-[420px] liquid-glass flex flex-col overflow-hidden"
+            className="fixed z-[61] right-2 left-2 bottom-2 top-[18vh] md:left-auto md:top-3 md:bottom-3 md:right-3 md:w-[var(--chat-w)] transition-[width] duration-500 ease-[cubic-bezier(.22,1,.36,1)] liquid-glass flex flex-col overflow-hidden"
             role="dialog"
             aria-label={`Cinnabot sobre ${app.nombre}`}
           >

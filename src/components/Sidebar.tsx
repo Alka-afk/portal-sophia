@@ -84,6 +84,12 @@ export const Sidebar: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Avisa al resto del portal si el menú está abierto (el chat de las apps se achica mientras tanto)
+  useEffect(() => {
+    document.documentElement.classList.toggle("nav-expanded", expanded);
+    return () => document.documentElement.classList.remove("nav-expanded");
+  }, [expanded]);
+
   // El contenido se corre a la derecha solo mientras está anclado.
   useEffect(() => {
     document.documentElement.classList.toggle("nav-docked", docked);

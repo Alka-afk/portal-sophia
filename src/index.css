@@ -683,7 +683,7 @@ html.focus-mode [data-focus-wide] { max-width: none !important; }
 
 /* Menú lateral plegable (botón "minimizar" de Cinnabot): se desliza hacia la izquierda y el contenido se expande */
 [data-portal-sidebar] { transition: transform .55s cubic-bezier(.22,1,.36,1), opacity .4s ease; }
-[data-portal-main] { transition: margin-left .55s cubic-bezier(.22,1,.36,1), max-width .55s cubic-bezier(.22,1,.36,1); }
+[data-portal-main] { transition: margin-left .55s cubic-bezier(.22,1,.36,1), margin-right .55s cubic-bezier(.22,1,.36,1), max-width .55s cubic-bezier(.22,1,.36,1); }
 html.nav-collapsed [data-portal-sidebar] { transform: translateX(-110%); opacity: 0; pointer-events: none; }
 html.nav-collapsed [data-portal-main] { margin-left: 0 !important; max-width: 100vw; }
 html.nav-collapsed [data-focus-wide] { max-width: 1760px; }
@@ -696,3 +696,18 @@ html.nav-collapsed [data-focus-wide] { max-width: 1760px; }
   html:not(.nav-docked):not(.nav-collapsed):not(.focus-mode) [data-portal-main] { max-width: min(80rem, calc(100vw - 11rem)); }
 }
 @media (min-width: 1280px) { html.nav-docked [data-portal-main] { margin-left: max(18rem, calc((100vw - 80rem) / 2)); } }
+
+
+/* ===== Chat de Cinnabot en las apps =====
+   Con el menú encogido, la app se corre a la izquierda y el chat se agranda.
+   Al abrir el menú (pasar el cursor), la app vuelve al centro y el chat recupera su tamaño normal. */
+:root { --chat-w: 420px; }
+@media (min-width: 1024px) {
+  html.app-chat-open:not(.nav-expanded):not(.nav-docked) { --chat-w: clamp(440px, 42vw, 780px); }
+  html.app-chat-open:not(.nav-expanded):not(.nav-docked):not(.focus-mode) [data-portal-main] {
+    margin-left: 6.25rem !important;
+    margin-right: calc(var(--chat-w) + 1.5rem) !important;
+    max-width: none !important;
+  }
+  html.app-chat-open.focus-mode:not(.nav-expanded) [data-portal-main] { margin-right: calc(var(--chat-w) + 1.5rem) !important; }
+}
