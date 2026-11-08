@@ -30,6 +30,8 @@ export interface AiRequest {
   timeoutMs?: number;
   /** Material de estudio completo (ej. toda la app abierta). En Claude se guarda en caché: preguntas seguidas cuestan ~10 %. */
   reference?: string;
+  /** Proveedores que no se prueban (ej. ya se intentó Claude en modo "en vivo"). */
+  exclude?: ProviderId[];
 }
 export interface AiResult {
   text: string;
@@ -315,7 +317,7 @@ async function callOpenAICompat(base: string, key: string, model: string, req: A
   return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
 
-async function callAnthropic(base: string, key: string, model: string, req: AiRequest, system: string | undefined) {
+function anthropicBody(model: string, req: AiRequest, system: string | undefined) {
   const messages = req.messages
     .map((m) => ({
       role: m.role,
@@ -345,10 +347,21 @@ async function callAnthropic(base: string, key: string, model: string, req: AiRe
   };
   if (sys.length) body.system = sys;
   if (!think) body.temperature = req.temperature ?? 0.4;
+  return body;
+}
+const anthropicHeaders = (key: string) => ({ "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" });
+const stripAnthropicExtras = (body: any) => {
+  delete body.thinking;
+  delete body.output_config;
+  delete body.temperature;
+};
+
+async function callAnthropic(base: string, key: string, model: string, req: AiRequest, system: string | undefined) {
+  const body = anthropicBody(model, req, system);
   const post = () =>
     timedFetch(
       `${base}/v1/messages`,
-      { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(body) },
+      { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body) },
       req.timeoutMs || config().timeoutMs,
     );
   let res = await post();
@@ -356,9 +369,7 @@ async function callAnthropic(base: string, key: string, model: string, req: AiRe
     // Si el modelo no acepta alguno de los ajustes, se reintenta con lo básico
     const txt = await res.clone().text().catch(() => "");
     if (/thinking|effort|output_config|temperature/i.test(txt)) {
-      delete body.thinking;
-      delete body.output_config;
-      delete body.temperature;
+      stripAnthropicExtras(body);
       res = await post();
     }
   }
@@ -367,6 +378,101 @@ async function callAnthropic(base: string, key: string, model: string, req: AiRe
   const text = (data?.content || []).filter((b: any) => b?.type === "text").map((b: any) => b.text).join("");
   if (!text.trim()) throw new AiHttpError(502, `Respuesta ${data?.stop_reason || "vacía"}`);
   return text.trim();
+}
+
+/**
+ * Claude "en vivo": va entregando el texto a medida que lo escribe (onText recibe cada trozo nuevo).
+ * Si se corta antes de escribir nada, lanza el error para que se pruebe otra IA.
+ */
+async function streamAnthropic(base: string, key: string, model: string, req: AiRequest, system: string | undefined, onText: (t: string) => void) {
+  const body = { ...anthropicBody(model, req, system), stream: true };
+  const ctl = new AbortController();
+  let idle: any;
+  const arm = (ms: number) => {
+    clearTimeout(idle);
+    idle = setTimeout(() => ctl.abort(), ms);
+  };
+  const post = () => fetch(`${base}/v1/messages`, { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body), signal: ctl.signal });
+  arm(req.timeoutMs || 20000); // hasta que empiece a responder
+  try {
+    let res = await post();
+    if (res.status === 400) {
+      const txt = await res.clone().text().catch(() => "");
+      if (/thinking|effort|output_config|temperature/i.test(txt)) {
+        stripAnthropicExtras(body);
+        res = await post();
+      }
+    }
+    await ensureOk(res);
+    if (!res.body) throw new AiHttpError(502, "Sin respuesta en vivo");
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "",
+      out = "";
+    for (;;) {
+      arm(30000); // si se queda 30 s sin enviar nada, se corta
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith("data:")) continue;
+        let ev: any;
+        try {
+          ev = JSON.parse(line.slice(5).trim());
+        } catch {
+          continue;
+        }
+        if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) {
+          out += ev.delta.text;
+          onText(ev.delta.text);
+        } else if (ev.type === "error") {
+          throw new AiHttpError(ev.error?.type === "overloaded_error" ? 529 : 500, JSON.stringify(ev.error || ev));
+        }
+      }
+    }
+    if (!out.trim()) throw new AiHttpError(502, "Respuesta vacía");
+    return out.trim();
+  } finally {
+    clearTimeout(idle);
+  }
+}
+
+/**
+ * Como generate(), pero con Claude "en vivo" (el texto aparece mientras se escribe).
+ * Si Claude no está o falla antes de escribir, responde otra IA de la forma normal y se entrega de una vez.
+ */
+export async function generateStream(req: AiRequest, onText: (t: string) => void): Promise<AiResult> {
+  const cfg = config();
+  for (const slot of getSlots("anthropic")) {
+    if (isCooling(slot.id)) continue;
+    for (const model of cfg.models.anthropic[req.tier || "smart"]) {
+      if (isCooling(`anthropic:${model}`)) continue;
+      let wrote = false;
+      try {
+        const text = await streamAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system, (t) => {
+          wrote = true;
+          onText(t);
+        });
+        bump("anthropic", true);
+        return { text, provider: "anthropic", model };
+      } catch (err: any) {
+        const status = err instanceof AiHttpError ? err.status : 0;
+        const body = err instanceof AiHttpError ? err.body.toLowerCase() : "";
+        bump("anthropic", false, `${status || "red"}`);
+        if (/credit balance|billing|insufficient/.test(body)) cool(slot.id, 3600_000, "sin créditos");
+        else if (status === 401 || status === 403) cool(slot.id, 3600_000, "key inválida o sin permiso");
+        else if (status === 404) cool(`anthropic:${model}`, 6 * 3600_000, "modelo no disponible");
+        else if (status !== 400) cool(`anthropic:${model}`, status === 429 ? Math.max(5, err.retryAfterSec ?? 30) * 1000 : 60_000, status === 429 ? "límite por minuto" : "saturado");
+        if (wrote) throw err; // ya se mostró parte de la respuesta: no se mezcla con otra IA
+      }
+    }
+  }
+  const r = await generate({ ...req, prefer: undefined, exclude: [...(req.exclude || []), "anthropic"] });
+  onText(r.text);
+  return r;
 }
 
 async function callGemini(base: string, key: string, model: string, req: AiRequest, system: string | undefined) {
@@ -503,7 +609,8 @@ export async function generate(req: AiRequest): Promise<AiResult> {
   let soonest = 60;
   await Promise.all([getSlots("gemini").length ? discoverGemini() : null, getSlots("groq").length && images(req).length ? discoverGroqVision() : null]);
 
-  const order = req.prefer && cfg.order.includes(req.prefer) ? [req.prefer, ...cfg.order.filter((p) => p !== req.prefer)] : cfg.order;
+  const base = cfg.order.filter((p) => !req.exclude?.includes(p));
+  const order = req.prefer && base.includes(req.prefer) ? [req.prefer, ...base.filter((p) => p !== req.prefer)] : base;
   for (const provider of order) {
     const slots = getSlots(provider);
     if (!slots.length) continue;

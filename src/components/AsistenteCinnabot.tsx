@@ -11,6 +11,7 @@ import { extractFileContent } from "../lib/fileExtract";
 import { notify } from "../lib/toast";
 import {
   chatWithCinnabot,
+  chatWithCinnabotStream,
   cleanNoteContent,
   generateComprehensiveTest,
   generateFlashcards,
@@ -32,6 +33,7 @@ export const AsistenteCinnabot = () => {
     } = useApp(),
     [c, h] = React.useState(""),
     [d, p] = React.useState(false),
+    [live, setLive] = React.useState(null), // respuesta que Cinnabot está escribiendo
     g = true,
     [y, b] = React.useState(""),
     [C, B] = React.useState(false),
@@ -125,7 +127,7 @@ ${fe.content.slice(0, 3e3)}`
     };
   React.useEffect(() => {
     ye();
-  }, [de == null ? void 0 : de.messages, d]);
+  }, [de == null ? void 0 : de.messages, d, live]);
   React.useEffect(() => {
     try {
       localStorage.setItem("sophia_cinna_history_hidden", w ? "1" : "0");
@@ -250,7 +252,7 @@ ${bt}`));
     }
     try {
       const bt = [
-        chatWithCinnabot({
+        chatWithCinnabotStream({
           messages: Xe.map((tr, ix) => ({
             sourcesContext: ix === Xe.length - 1 && rf && rf.context ? rf.context : void 0,
             role: tr.role,
@@ -265,7 +267,7 @@ ${bt}`));
           topic: (de == null ? void 0 : de.topic) || "Medicina y Semiolog\xEDa Pedi\xE1trica",
           // "@lector resúmeme…": pregunta amplia sobre fuentes nombradas → Claude lee esas fuentes completas
           reference: rf && rf.broad && rf.mentioned && rf.mentioned.length ? fuentes.fullText(rf.mentioned) || void 0 : void 0,
-        }),
+        }, (full) => full && setLive(full)),
       ];
       const [et] = await Promise.all(bt),
         Xt =
@@ -289,7 +291,7 @@ ${bt}`));
           citations: rf && rf.citations.length ? rf.citations : void 0,
           searched: rf ? rf.searched : void 0,
         };
-      (saveStudySession({ ...de, messages: [...Xe, xn] }), triggerCelebration());
+      (saveStudySession({ ...de, messages: [...Xe, xn] }), setLive(null), triggerCelebration());
     } catch (bt) {
       console.error("Error chatting with Cinnabot:", bt);
       const et = {
@@ -300,6 +302,7 @@ ${bt}`));
       };
       saveStudySession({ ...de, messages: [...Xe, et] });
     } finally {
+      setLive(null);
       p(false);
     }
   };
@@ -861,7 +864,16 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
                 </div>
               </div>
             )}
-            {d && (
+            {d && live && (
+              <ChatMessage
+                msg={{ id: "live", role: "assistant", content: live, streaming: true, timestamp: "escribiendo…" }}
+                activeQuizAnswer={nt}
+                setActiveQuizAnswer={xt}
+                revealedQuiz={kt}
+                setRevealedQuiz={V}
+              />
+            )}
+            {d && !live && (
               <div className="flex gap-3 justify-start">
                 <CinnabotAvatar size={34} mood="thinking" />
                 <div className="bg-[color:var(--b-xf0f9ff)] text-[color:var(--t-x0369a1)] border-2 border-[color:var(--o-xbae6fd)] rounded-3xl rounded-tl-xs p-4 text-xs font-bold flex items-center gap-3">

@@ -232,7 +232,7 @@ async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}
   if (typeof text !== "string" || !text.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa del modelo");
   return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
-async function callAnthropic(base, key, model, req, system) {
+function anthropicBody(model, req, system) {
   const messages = req.messages.map((m) => ({
     role: m.role,
     content: m.parts.filter((p) => !("text" in p) || p.text.trim()).map(
@@ -255,18 +255,26 @@ async function callAnthropic(base, key, model, req, system) {
   };
   if (sys.length) body.system = sys;
   if (!think) body.temperature = req.temperature ?? 0.4;
+  return body;
+}
+var anthropicHeaders = (key) => ({ "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" });
+var stripAnthropicExtras = (body) => {
+  delete body.thinking;
+  delete body.output_config;
+  delete body.temperature;
+};
+async function callAnthropic(base, key, model, req, system) {
+  const body = anthropicBody(model, req, system);
   const post = () => timedFetch(
     `${base}/v1/messages`,
-    { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(body) },
+    { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body) },
     req.timeoutMs || config().timeoutMs
   );
   let res = await post();
   if (res.status === 400) {
     const txt = await res.clone().text().catch(() => "");
     if (/thinking|effort|output_config|temperature/i.test(txt)) {
-      delete body.thinking;
-      delete body.output_config;
-      delete body.temperature;
+      stripAnthropicExtras(body);
       res = await post();
     }
   }
@@ -275,6 +283,90 @@ async function callAnthropic(base, key, model, req, system) {
   const text = (data?.content || []).filter((b) => b?.type === "text").map((b) => b.text).join("");
   if (!text.trim()) throw new AiHttpError(502, `Respuesta ${data?.stop_reason || "vac\xEDa"}`);
   return text.trim();
+}
+async function streamAnthropic(base, key, model, req, system, onText) {
+  const body = { ...anthropicBody(model, req, system), stream: true };
+  const ctl = new AbortController();
+  let idle;
+  const arm = (ms) => {
+    clearTimeout(idle);
+    idle = setTimeout(() => ctl.abort(), ms);
+  };
+  const post = () => fetch(`${base}/v1/messages`, { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body), signal: ctl.signal });
+  arm(req.timeoutMs || 2e4);
+  try {
+    let res = await post();
+    if (res.status === 400) {
+      const txt = await res.clone().text().catch(() => "");
+      if (/thinking|effort|output_config|temperature/i.test(txt)) {
+        stripAnthropicExtras(body);
+        res = await post();
+      }
+    }
+    await ensureOk(res);
+    if (!res.body) throw new AiHttpError(502, "Sin respuesta en vivo");
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", out = "";
+    for (; ; ) {
+      arm(3e4);
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith("data:")) continue;
+        let ev;
+        try {
+          ev = JSON.parse(line.slice(5).trim());
+        } catch {
+          continue;
+        }
+        if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) {
+          out += ev.delta.text;
+          onText(ev.delta.text);
+        } else if (ev.type === "error") {
+          throw new AiHttpError(ev.error?.type === "overloaded_error" ? 529 : 500, JSON.stringify(ev.error || ev));
+        }
+      }
+    }
+    if (!out.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa");
+    return out.trim();
+  } finally {
+    clearTimeout(idle);
+  }
+}
+async function generateStream(req, onText) {
+  const cfg = config();
+  for (const slot of getSlots("anthropic")) {
+    if (isCooling(slot.id)) continue;
+    for (const model of cfg.models.anthropic[req.tier || "smart"]) {
+      if (isCooling(`anthropic:${model}`)) continue;
+      let wrote = false;
+      try {
+        const text = await streamAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system, (t) => {
+          wrote = true;
+          onText(t);
+        });
+        bump("anthropic", true);
+        return { text, provider: "anthropic", model };
+      } catch (err) {
+        const status = err instanceof AiHttpError ? err.status : 0;
+        const body = err instanceof AiHttpError ? err.body.toLowerCase() : "";
+        bump("anthropic", false, `${status || "red"}`);
+        if (/credit balance|billing|insufficient/.test(body)) cool(slot.id, 36e5, "sin cr\xE9ditos");
+        else if (status === 401 || status === 403) cool(slot.id, 36e5, "key inv\xE1lida o sin permiso");
+        else if (status === 404) cool(`anthropic:${model}`, 6 * 36e5, "modelo no disponible");
+        else if (status !== 400) cool(`anthropic:${model}`, status === 429 ? Math.max(5, err.retryAfterSec ?? 30) * 1e3 : 6e4, status === 429 ? "l\xEDmite por minuto" : "saturado");
+        if (wrote) throw err;
+      }
+    }
+  }
+  const r = await generate({ ...req, prefer: void 0, exclude: [...req.exclude || [], "anthropic"] });
+  onText(r.text);
+  return r;
 }
 async function callGemini(base, key, model, req, system) {
   const contents = req.messages.map((m) => ({
@@ -391,7 +483,8 @@ async function generate(req) {
   let anyConfigured = false;
   let soonest = 60;
   await Promise.all([getSlots("gemini").length ? discoverGemini() : null, getSlots("groq").length && images(req).length ? discoverGroqVision() : null]);
-  const order = req.prefer && cfg.order.includes(req.prefer) ? [req.prefer, ...cfg.order.filter((p) => p !== req.prefer)] : cfg.order;
+  const base = cfg.order.filter((p) => !req.exclude?.includes(p));
+  const order = req.prefer && base.includes(req.prefer) ? [req.prefer, ...base.filter((p) => p !== req.prefer)] : base;
   for (const provider of order) {
     const slots = getSlots(provider);
     if (!slots.length) continue;
@@ -771,13 +864,13 @@ ${text}`;
   return out;
 }
 var userMsg = (text) => [{ role: "user", parts: [{ text }] }];
-async function chatTask(body) {
+function chatRequest(body) {
   const { messages, highThinking = false, topic = "Medicina General" } = body || {};
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
   const topicLine = `
 Tema de la sesi\xF3n actual: ${str(topic, "Medicina General", 120)}`;
   const ref = typeof body?.reference === "string" ? body.reference.slice(0, 4e5).trim() : "";
-  const r = await generate({
+  return {
     system: CINNABOT_SYSTEM_PROMPT + VISUAL_PROMPT + topicLine,
     systemCompact: CINNABOT_COMPACT_PROMPT + topicLine,
     reference: ref ? `[MATERIAL COMPLETO DE LA APP DE ESTUDIO "${str(topic, "", 120)}"]
@@ -793,8 +886,15 @@ Responde bas\xE1ndote en este material; nombra la secci\xF3n de donde sale cada 
     // el chat normal gasta pocos tokens; el modo profundo sí razona
     maxTokens: highThinking ? 4096 : 2800,
     temperature: 0.5
-  });
+  };
+}
+async function chatTask(body) {
+  const r = await generate(chatRequest(body));
   return { text: r.text || "Lo siento, no pude generar una respuesta m\xE9dica en este momento.", model: r.model, provider: r.provider };
+}
+async function chatStreamTask(body, onText) {
+  const r = await generateStream(chatRequest(body), onText);
+  return { model: r.model, provider: r.provider };
 }
 async function flashcardsTask(body) {
   const topic = str(body?.topic, "Farmacolog\xEDa y Fisiolog\xEDa", 200);
@@ -1451,6 +1551,33 @@ async function handler(req, context) {
           return fail(e, path === "/api/library/search" ? "Error consultando la biblioteca m\xE9dica" : "Error consultando PubMed");
         }
       }
+    }
+    if (req.method === "POST" && path === "/api/gemini/chat/stream") {
+      const len = Number(req.headers.get("content-length") || 0);
+      if (len > 4e6) return context.next();
+      const wait = limited(ip, 1);
+      if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inv\xE1lido" }, 400);
+      }
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          try {
+            const meta = await chatStreamTask(body, (t) => send({ d: t }));
+            send({ done: true, ...meta });
+          } catch (e) {
+            if (e instanceof AiUnavailableError) console.warn("IA no disponible:", e.attempts.join(" | "));
+            send({ error: e?.message || "Error procesando la consulta con Cinnabot", retryAfterSec: e?.retryAfterSec });
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
     }
     if (req.method === "POST" && POST[path]) {
       const len = Number(req.headers.get("content-length") || 0);

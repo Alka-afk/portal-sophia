@@ -343,6 +343,12 @@ export const ChatMessage = React.memo(
                   const C = /language-(\w+)/.exec(className || ""),
                     B = C ? C[1] : "",
                     w = String(children).replace(/\n$/, "");
+                  if (msg.streaming && (B === "mermaid" || B === "imagen"))
+                    return (
+                      <div className="my-3 rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/60 p-4 text-center text-xs font-bold text-sky-700 animate-pulse dark:border-sky-400/30 dark:bg-white/5 dark:text-sky-200">
+                        {B === "mermaid" ? "🌸 Dibujando el diagrama…" : "🔎 Preparando una imagen…"}
+                      </div>
+                    );
                   if (!inline && B === "mermaid") return <MermaidChart chart={w} />;
                   if (!inline && B === "imagen") {
                     const im = parseImageBlock(w);

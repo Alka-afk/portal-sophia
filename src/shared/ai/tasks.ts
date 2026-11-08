@@ -2,7 +2,7 @@
  * Tareas de IA del portal (chat, flashcards, quiz, examen, transcripción, apuntes, PubMed, imágenes).
  * Es código "puro": se ejecuta igual en el servidor (Express / Netlify Function) y en el navegador.
  */
-import { generate, parseJsonLoose, transcribeAudio, synthesizeSpeech, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
+import { generate, generateStream, type AiRequest, parseJsonLoose, transcribeAudio, synthesizeSpeech, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
 import { CINNABOT_SYSTEM_PROMPT, CINNABOT_COMPACT_PROMPT, VISUAL_PROMPT } from "./prompts";
 
 export class TaskError extends Error {
@@ -99,13 +99,14 @@ const userMsg = (text: string): AiMessage[] => [{ role: "user", parts: [{ text }
 /* ============================================================================
  * TAREAS
  * ========================================================================== */
-export async function chatTask(body: any) {
+/** Arma el pedido del chat (lo usan la respuesta normal y la "en vivo"). */
+export function chatRequest(body: any): AiRequest {
   const { messages, highThinking = false, topic = "Medicina General" } = body || {};
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
   const topicLine = `\nTema de la sesión actual: ${str(topic, "Medicina General", 120)}`;
   // Material completo de la app abierta (preguntas amplias o cuando la búsqueda no encontró bastante)
   const ref = typeof body?.reference === "string" ? body.reference.slice(0, 400_000).trim() : "";
-  const r = await generate({
+  return {
     system: CINNABOT_SYSTEM_PROMPT + VISUAL_PROMPT + topicLine,
     systemCompact: CINNABOT_COMPACT_PROMPT + topicLine,
     reference: ref
@@ -118,8 +119,18 @@ export async function chatTask(body: any) {
     reasoning: highThinking ? "high" : "low", // el chat normal gasta pocos tokens; el modo profundo sí razona
     maxTokens: highThinking ? 4096 : 2800,
     temperature: 0.5,
-  });
+  };
+}
+
+export async function chatTask(body: any) {
+  const r = await generate(chatRequest(body));
   return { text: r.text || "Lo siento, no pude generar una respuesta médica en este momento.", model: r.model, provider: r.provider };
+}
+
+/** Chat "en vivo": onText recibe cada trozo de texto a medida que Cinnabot lo escribe. */
+export async function chatStreamTask(body: any, onText: (t: string) => void) {
+  const r = await generateStream(chatRequest(body), onText);
+  return { model: r.model, provider: r.provider };
 }
 
 export async function flashcardsTask(body: any) {

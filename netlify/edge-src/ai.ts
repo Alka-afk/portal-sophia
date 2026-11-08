@@ -23,6 +23,7 @@ import {
   voiceChatTask,
   voiceTranscribeTask,
   voiceSpeakTask,
+  chatStreamTask,
 } from "../../src/shared/ai/tasks";
 import { libraryTask, summarizeLibraryTask } from "../../src/shared/library";
 
@@ -102,6 +103,34 @@ export default async function handler(req: Request, context: any) {
           return fail(e, path === "/api/library/search" ? "Error consultando la biblioteca médica" : "Error consultando PubMed");
         }
       }
+    }
+    if (req.method === "POST" && path === "/api/gemini/chat/stream") {
+      // Chat "en vivo": se envía una línea JSON por cada trozo de texto ({d}), y al final {done} o {error}
+      const len = Number(req.headers.get("content-length") || 0);
+      if (len > 4_000_000) return context.next();
+      const wait = limited(ip, 1);
+      if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento 🌸", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+      let body: any = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inválido" }, 400);
+      }
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o: unknown) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          try {
+            const meta = await chatStreamTask(body, (t) => send({ d: t }));
+            send({ done: true, ...meta });
+          } catch (e: any) {
+            if (e instanceof AiUnavailableError) console.warn("IA no disponible:", e.attempts.join(" | "));
+            send({ error: e?.message || "Error procesando la consulta con Cinnabot", retryAfterSec: e?.retryAfterSec });
+          }
+          ctl.close();
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
     }
     if (req.method === "POST" && POST[path]) {
       // Archivos muy grandes (PDF pesados): los atiende la función normal, que tiene más memoria
