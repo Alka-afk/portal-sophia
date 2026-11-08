@@ -475,3 +475,51 @@ export async function voiceSpeak(text: string, voice: string, slot = 0): Promise
   const body = { text, voice, slot };
   return (await run("/api/voice/speak", jsonPost(body), () => voiceSpeakTask(body))) as any;
 }
+
+
+/* ------------------------- Clases con Cinnabot ------------------------- */
+export async function claseTurn(body: any): Promise<any> {
+  return run("/api/clase/turn", jsonPost(body), () => import("../shared/ai/clase").then((m) => m.claseTurnTask(body)));
+}
+
+export async function claseVideo(query: string): Promise<{ items: { id: string; title: string; channel: string; thumb: string }[]; reason?: string }> {
+  const body = { query };
+  return run("/api/clase/video", jsonPost(body), () => import("../shared/ai/clase").then((m) => m.claseVideoTask(body))) as any;
+}
+
+/** Animación hecha por la IA. onProgress recibe los caracteres que lleva escritos. */
+export async function claseAnimation(body: { idea: string; tema: string }, onProgress?: (chars: number) => void): Promise<string> {
+  if (!(await serverAvailable())) {
+    const m = await import("../shared/ai/clase");
+    return (await m.claseAnimationTask(body, onProgress)).html;
+  }
+  const res = await fetch(API_BASE + "/api/clase/animation", jsonPost(body));
+  if (!res.ok || !res.body) {
+    const d: any = await res.json().catch(() => null);
+    throw new Error(d?.error || "No pude crear la animación.");
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      let ev: any;
+      try {
+        ev = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (typeof ev.p === "number") onProgress?.(ev.p);
+      else if (ev.error) throw new Error(ev.error);
+      else if (ev.done && ev.html) return ev.html;
+    }
+  }
+  throw new Error("La animación se cortó. Prueba de nuevo.");
+}

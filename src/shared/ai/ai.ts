@@ -66,6 +66,8 @@ export function setEnvGetter(fn: (k: string) => string) {
   envGetter = fn;
 }
 const env = (k: string) => (envGetter(k) || "").trim();
+/** Leer una variable de entorno (para tareas que usan otros servicios, ej. YouTube). */
+export const getEnv = (k: string) => env(k);
 const list = (k: string) =>
   env(k)
     .split(",")
