@@ -1,7 +1,7 @@
 /* Respaldos: respaldar → "alguien borra cosas" → restaurar → todo vuelve (y se puede deshacer) */
 import assert from "node:assert/strict";
 import http from "node:http";
-import { _setFirestoreBase, autoBackup, createBackup, describe, KEEP, listBackups, loadBackup, restoreBackup } from "../src/shared/backup.ts";
+import { _setFirestoreBase, autoBackup, backupDetails, createBackup, describe, KEEP, listBackups, loadBackup, restoreBackup } from "../src/shared/backup.ts";
 
 // ---- nube de mentira (Firestore REST mínimo) ----
 const db = new Map<string, Record<string, any>>(); // "proyecto/colección/id" → fields
@@ -115,6 +115,30 @@ assert.ok(mb.parts >= 2, `partes: ${mb.parts}`);
 const back = await loadBackup(mb);
 assert.equal(back.docs["horario/spaces/sophia-fuentes-v1"].lector.stringValue, big);
 ok(`datos grandes (${(big.length / 1e6).toFixed(1)} MB) → ${mb.parts} partes y vuelven idénticos`);
+
+// 11) detalle: clases y notas con nombre y materia, comparadas con hoy
+{
+  const snapA: any = { createdAt: "", listed: ["promedio/evaluaciones"], docs: {
+    "horario/spaces/soph-horario-2026-02": { "schedule-v1": S([{ id: "c1", subject: "Semiología", day: 1, start: "08:00", end: "10:00" }, { id: "c2", subject: "Farmacología", day: 3, start: "10:00", end: "12:00" }]) },
+    "promedio/perfiles/p1": { nombre: { stringValue: "Sophia" }, emoji: { stringValue: "🌸" } },
+    "promedio/evaluaciones/e1": { profileId: { stringValue: "p1" }, materia: { stringValue: "Farmacología" }, titulo: { stringValue: "Solemne 1" }, calificacion: { doubleValue: 6.5 }, peso: { integerValue: "30" } },
+    "promedio/evaluaciones/e2": { profileId: { stringValue: "p1" }, materia: { stringValue: "Semiología" }, titulo: { stringValue: "Control 2" }, calificacion: { doubleValue: 5.8 }, peso: { integerValue: "10" } },
+  } };
+  const snapNow: any = JSON.parse(JSON.stringify(snapA));
+  delete snapNow.docs["promedio/evaluaciones/e2"];
+  snapNow.docs["promedio/evaluaciones/e1"].calificacion = { doubleValue: 4.0 };
+  snapNow.docs["promedio/evaluaciones/e3"] = { profileId: { stringValue: "p1" }, materia: { stringValue: "Anatomía" }, titulo: { stringValue: "Prueba X" } };
+  const sp = JSON.parse(snapNow.docs["horario/spaces/soph-horario-2026-02"]["schedule-v1"].stringValue); sp.pop();
+  snapNow.docs["horario/spaces/soph-horario-2026-02"]["schedule-v1"] = S(sp);
+  const clases = backupDetails(snapA, "space:soph-horario-2026-02", snapNow).find((x) => x.title === "Clases del horario")!;
+  assert.deepEqual(clases.rows.map((r) => [r.main, r.sub, r.status]), [["Semiología", "Lunes · 08:00–10:00", "igual"], ["Farmacología", "Miércoles · 10:00–12:00", "falta"]]);
+  const notas = backupDetails(snapA, "notas", snapNow).find((x) => x.title === "Notas")!;
+  const row = (t: string) => notas.rows.find((r) => r.main === t)!;
+  assert.equal(row("Solemne 1").sub, "Farmacología · 🌸 Sophia"); assert.equal(row("Solemne 1").tag, "6,5 · 30%");
+  assert.equal(row("Solemne 1").status, "cambio"); assert.equal(row("Solemne 1").now, "4,0 · 30%");
+  assert.equal(row("Control 2").status, "falta"); assert.equal(row("Prueba X").status, "nuevo");
+  ok("detalle: clases (día y hora) y notas (nombre, materia, nota y %) marcando lo que falta, cambió o se agregó");
+}
 
 srv.close();
 console.log(`\n✔ ${n} pruebas de respaldos OK`);

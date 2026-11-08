@@ -4,7 +4,7 @@
  */
 import React from "react";
 import { useApp } from "../context/AppContext";
-import { createBackup, describe, listBackups, loadBackup, restoreBackup, takeSnapshot, type BackupMeta, type Snapshot } from "../shared/backup";
+import { backupDetails, createBackup, describe, listBackups, loadBackup, restoreBackup, takeSnapshot, type BackupMeta, type DetailRow, type Snapshot } from "../shared/backup";
 
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleString("es-CL", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -17,6 +17,64 @@ const ago = (iso: string) => {
 const kb = (n: number) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 const REASON: Record<string, string> = { automático: "🤖 automático", manual: "✋ manual", "antes de restaurar": "↩️ antes de restaurar" };
 
+const STATUS: Record<string, { label: string; cls: string }> = {
+  falta: { label: "ya no está · vuelve si restauras", cls: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200" },
+  cambio: { label: "cambió", cls: "bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200" },
+  nuevo: { label: "agregado después · se perdería", cls: "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200" },
+};
+
+/** Lista de lo que hay dentro de una parte del respaldo, comparado con hoy. */
+function Detail({ snap, now, groupId }: { snap: Snapshot; now: Snapshot | null; groupId: string }) {
+  const [q, setQ] = React.useState("");
+  const [onlyDiff, setOnlyDiff] = React.useState(false);
+  const sections = React.useMemo(() => backupDetails(snap, groupId, now), [snap, now, groupId]);
+  const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const match = (r: DetailRow) => (!onlyDiff || (r.status && r.status !== "igual")) && (!q.trim() || norm(`${r.main} ${r.sub || ""} ${r.tag || ""}`).includes(norm(q.trim())));
+  const diffs = sections.reduce((a, x) => a + x.rows.filter((r) => r.status && r.status !== "igual").length, 0);
+  return (
+    <div className="mt-2 space-y-2 rounded-xl bg-white/70 p-2.5 dark:bg-black/20">
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar (ej. Farmacología, Solemne 2…)" className="min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold outline-none focus:border-indigo-300 dark:border-white/10 dark:bg-slate-800" />
+        {now && (
+          <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
+            <input type="checkbox" checked={onlyDiff} onChange={() => setOnlyDiff(!onlyDiff)} className="accent-indigo-500" />
+            Solo diferencias ({diffs})
+          </label>
+        )}
+      </div>
+      {sections.map((sec) => {
+        const rows = sec.rows.filter(match);
+        if (!rows.length) return null;
+        return (
+          <div key={sec.title}>
+            <p className="px-1 pb-1 pt-1.5 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {sec.icon} {sec.title} ({rows.length})
+            </p>
+            <ul className="max-h-72 space-y-1 overflow-y-auto pr-1">
+              {rows.map((r) => (
+                <li key={sec.title + r.key} className={`flex items-start gap-2 rounded-lg px-2 py-1.5 ${r.status && r.status !== "igual" ? "bg-slate-50 dark:bg-white/5" : ""}`}>
+                  <div className="min-w-0 flex-1">
+                    <p className={`text-[12.5px] font-bold leading-snug text-slate-800 dark:text-slate-100 ${r.status === "nuevo" ? "opacity-70" : ""}`}>{r.main}</p>
+                    {(r.sub || (r.status && STATUS[r.status])) && (
+                      <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {r.sub && <span>{r.sub}</span>}
+                        {r.status && STATUS[r.status] && <span className={`rounded-full px-1.5 py-px text-[10px] font-black ${STATUS[r.status].cls}`}>{STATUS[r.status].label}</span>}
+                        {r.status === "cambio" && r.now && <span className="text-sky-700 dark:text-sky-300">hoy: {r.now}</span>}
+                      </p>
+                    )}
+                  </div>
+                  {r.tag && <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[11.5px] font-black text-indigo-700 dark:bg-white/10 dark:text-indigo-200">{r.tag}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {sections.every((sec) => !sec.rows.some(match)) && <p className="p-2 text-center text-[12px] font-semibold opacity-60">Nada que mostrar con ese filtro.</p>}
+    </div>
+  );
+}
+
 export default function BackupPanel() {
   const { spaceCode } = useApp() as any;
   const extra = spaceCode ? [String(spaceCode)] : [];
@@ -27,6 +85,7 @@ export default function BackupPanel() {
   const [pick, setPick] = React.useState<Set<string>>(new Set());
   const [confirm, setConfirm] = React.useState(false);
   const [done, setDone] = React.useState("");
+  const [shown, setShown] = React.useState<Set<string>>(new Set());
 
   const refresh = React.useCallback(() => {
     setErr("");
@@ -58,6 +117,7 @@ export default function BackupPanel() {
       const [snap, now] = await Promise.all([loadBackup(meta), takeSnapshot(extra).catch(() => null)]);
       setOpen({ meta, snap, now });
       setPick(new Set());
+      setShown(new Set());
       setConfirm(false);
     } catch (e: any) {
       setErr(e?.message || "No pude abrir el respaldo");
@@ -152,8 +212,10 @@ export default function BackupPanel() {
           {Object.entries(groups).map(([gid, g]) => {
             const now = nowGroups[gid];
             const on = pick.has(gid);
+            const isShown = shown.has(gid);
             return (
-              <label key={gid} className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-3 transition ${on ? "border-indigo-400 bg-indigo-50/80 dark:bg-indigo-500/10" : "border-slate-200/70 dark:border-white/10"}`}>
+              <div key={gid} className={`rounded-2xl border-2 p-3 transition ${on ? "border-indigo-400 bg-indigo-50/80 dark:bg-indigo-500/10" : "border-slate-200/70 dark:border-white/10"}`}>
+              <label className="flex cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
                   checked={on}
@@ -189,6 +251,19 @@ export default function BackupPanel() {
                   </div>
                 </div>
               </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const n = new Set(shown);
+                  isShown ? n.delete(gid) : n.add(gid);
+                  setShown(n);
+                }}
+                className="ml-7 mt-1.5 cursor-pointer rounded-full bg-white/80 px-3 py-1 text-[11.5px] font-black text-indigo-700 shadow-xs hover:bg-white dark:bg-white/10 dark:text-indigo-200"
+              >
+                {isShown ? "Ocultar detalle ▴" : "Ver detalle ▾"}
+              </button>
+              {isShown && <Detail snap={open.snap} now={open.now} groupId={gid} />}
+              </div>
             );
           })}
           {pick.size > 0 && !confirm && (

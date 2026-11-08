@@ -296,3 +296,174 @@ export async function autoBackup(minHours = 60) {
   if (last && Date.now() - Date.parse(last.createdAt) < minHours * 3600_000) return { skipped: true, last: last.createdAt };
   return { skipped: false, meta: await createBackup("automático") };
 }
+
+/* ------------------------------ detalle (qué hay dentro, elemento por elemento) ------------------------------ */
+export interface DetailRow {
+  key: string;
+  main: string;
+  sub?: string;
+  tag?: string;
+  /** comparado con cómo está hoy */
+  status?: "igual" | "falta" | "cambio" | "nuevo";
+  now?: string; // valor de hoy cuando cambió
+}
+export interface DetailSection {
+  title: string;
+  icon: string;
+  rows: DetailRow[];
+}
+
+/** Valor de Firestore → JS */
+function fv(v: any): any {
+  if (!v || typeof v !== "object") return v;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("nullValue" in v) return null;
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(fv);
+  if ("mapValue" in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, fv(x)]));
+  return null;
+}
+const plain = (f: Record<string, any>) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fv(v)]));
+const DAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const cut = (t: any, n = 90) => {
+  const s = String(t ?? "").replace(/\s+/g, " ").trim();
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+};
+const firstText = (o: any, keys: string[]) => {
+  for (const k of keys) if (o && typeof o[k] === "string" && o[k].trim()) return o[k];
+  return "";
+};
+const fmtNota = (x: any) => (x === null || x === undefined || x === "" ? "sin nota" : Number(x).toLocaleString("es-CL", { minimumFractionDigits: 1, maximumFractionDigits: 2 }));
+
+function sectionsFor(s: Snapshot, groupId: string): DetailSection[] {
+  const g = describe(s)[groupId];
+  if (!g) return [];
+  const out: DetailSection[] = [];
+  if (groupId.startsWith("space:")) {
+    const f = s.docs[g.keys[0]];
+    const sched = parseArr(f, "schedule-v1") || [];
+    out.push({
+      title: "Clases del horario",
+      icon: "🗓️",
+      rows: [...sched]
+        .sort((a: any, b: any) => (Number(a.day) || 0) - (Number(b.day) || 0) || String(a.start).localeCompare(String(b.start)))
+        .map((c: any) => ({ key: c.id || `${c.subject}-${c.day}-${c.start}`, main: c.subject || c.title || "Clase", sub: `${DAYS[Number(c.day) % 7] || "Día " + c.day} · ${c.start || "?"}–${c.end || "?"}` })),
+    });
+    const nm = parseArr(f, "notes-v1") || {};
+    const cal: DetailRow[] = [];
+    for (const [date, arr] of Object.entries(nm).sort(([a], [b]) => a.localeCompare(b)))
+      for (const n of Array.isArray(arr) ? arr : []) cal.push({ key: n.id || `${date}-${n.text}`, main: cut(n.text || n.title || "Nota", 110), sub: `${date}${n.time ? ` · ${n.time}` : ""}`, tag: n.isCompleted ? "✓ hecha" : undefined });
+    out.push({ title: "Notas del calendario", icon: "📅", rows: cal });
+    const ap = parseArr(f, "medical-notes-v1") || [];
+    out.push({
+      title: "Apuntes",
+      icon: "📝",
+      rows: ap.map((n: any) => ({
+        key: n.id || n.title,
+        main: cut(firstText(n, ["title", "titulo", "name", "topic"]) || cut(firstText(n, ["content", "contenido", "text"]), 60) || "Apunte sin título"),
+        sub: [firstText(n, ["subject", "materia", "category", "categoria"]), n.updatedAtISO ? String(n.updatedAtISO).slice(0, 10) : ""].filter(Boolean).join(" · "),
+      })),
+    });
+    const ses = parseArr(f, "sessions-v1") || [];
+    out.push({
+      title: "Sesiones de Cinnabot",
+      icon: "💬",
+      rows: ses.map((x: any) => ({ key: x.id || x.topic, main: cut(firstText(x, ["title", "topic", "name"]) || "Sesión"), sub: `${(x.messages || []).length} mensajes` })),
+    });
+  } else if (groupId === "cartas") {
+    const f = s.docs[g.keys[0]];
+    const gone = new Set<string>((parseArr(f, "cartas-borradas-v1") || []).map((x: any) => (typeof x === "string" ? x : x?.id)));
+    const letters = (parseArr(f, "cartas-sorpresa-v1") || []).filter((l: any) => l && !gone.has(l.id));
+    out.push({
+      title: "Cartas",
+      icon: "💌",
+      rows: letters
+        .sort((a: any, b: any) => String(a.startDate || "").localeCompare(String(b.startDate || "")))
+        .map((l: any) => ({
+          key: l.id,
+          main: `${l.emoji || "💌"} ${cut(l.title || l.message || "Carta", 80)}`,
+          sub: `${l.startDate || "?"}${l.endDate && l.endDate !== l.startDate ? ` → ${l.endDate}` : ""}${l.author ? ` · de ${l.author}` : ""}`,
+          tag: l.read ? "leída" : "sin leer",
+        })),
+    });
+  } else if (groupId === "lector") {
+    for (const key of g.keys) {
+      const f = s.docs[key];
+      const name = key.includes("tablero") ? "Tablero" : "Subrayados y notas";
+      const rows: DetailRow[] = [];
+      for (const [k, v] of Object.entries(f)) {
+        if (!k.startsWith("i_")) continue;
+        let o: any = {};
+        try {
+          o = JSON.parse((v as any).stringValue || "{}");
+        } catch {}
+        const txt = firstText(o, ["text", "texto", "note", "nota", "quote", "cita", "content", "label", "titulo", "title"]);
+        const kind = { stroke: "trazo", rect: "rectángulo", ellipse: "círculo", arrow: "flecha", line: "línea", text: "texto", note: "nota", highlight: "subrayado" }[String(o.type)] || o.type || "";
+        rows.push({ key: k, main: cut(txt || (kind ? `(${kind})` : "elemento"), 100), sub: [o.doc ? cut(o.doc, 40) : "", o.page ? `pág. ${o.page}` : "", txt && kind ? kind : ""].filter(Boolean).join(" · ") });
+      }
+      out.push({ title: name, icon: key.includes("tablero") ? "🧩" : "🖍️", rows });
+    }
+  } else if (groupId === "notas") {
+    const by = (c: string) =>
+      Object.entries(s.docs)
+        .filter(([k]) => k.startsWith(`promedio/${c}/`))
+        .map(([k, f]) => ({ id: k.split("/")[2], ...plain(f) }) as any);
+    const perfiles = by("perfiles");
+    const who = new Map(perfiles.map((p: any) => [p.id, `${p.emoji || ""} ${p.nombre || "?"}`.trim()]));
+    out.push({ title: "Perfiles", icon: "👤", rows: perfiles.map((p: any) => ({ key: p.id, main: `${p.emoji || "🌸"} ${p.nombre || "Sin nombre"}` })) });
+    out.push({
+      title: "Notas",
+      icon: "🧮",
+      rows: by("evaluaciones")
+        .sort((a: any, b: any) => String(a.materia).localeCompare(String(b.materia)) || String(a.titulo).localeCompare(String(b.titulo)))
+        .map((e: any) => ({
+          key: e.id,
+          main: e.titulo || "Evaluación",
+          sub: [e.materia, who.get(e.profileId)].filter(Boolean).join(" · "),
+          tag: `${fmtNota(e.calificacion)}${e.peso ? ` · ${e.peso}%` : ""}`,
+        })),
+    });
+    out.push({
+      title: "Evaluaciones agregadas",
+      icon: "➕",
+      rows: by("custom_evals").map((e: any) => ({ key: e.id, main: e.titulo || "Evaluación", sub: [e.materia, who.get(e.profileId)].filter(Boolean).join(" · "), tag: e.pesoPorDefecto ? `${e.pesoPorDefecto}%` : undefined })),
+    });
+    out.push({ title: "Ramos agregados", icon: "📚", rows: by("custom_ramos").map((r: any) => ({ key: r.id, main: r.nombre || "Ramo", sub: who.get(r.profileId) })) });
+    const hidden = [
+      ...by("hidden_evals").map((h: any) => ({ key: h.id, main: `${h.titulo} (oculta)`, sub: [h.materia, who.get(h.profileId)].filter(Boolean).join(" · ") })),
+      ...by("hidden_ramos").map((h: any) => ({ key: h.id, main: `${h.materia} (ramo oculto)`, sub: who.get(h.profileId) })),
+    ];
+    if (hidden.length) out.push({ title: "Ocultos", icon: "🙈", rows: hidden });
+  } else {
+    out.push({ title: "Documentos", icon: "🗂️", rows: g.keys.map((k) => ({ key: k, main: k.split("/").pop()!, sub: `${Object.keys(s.docs[k]).length} campos` })) });
+  }
+  return out.filter((x) => x.rows.length);
+}
+
+/**
+ * Detalle de una parte del respaldo, elemento por elemento.
+ * Si se da `now` (cómo está hoy), marca lo que ya no está («falta»), lo que cambió y lo agregado después («nuevo»).
+ */
+export function backupDetails(s: Snapshot, groupId: string, now?: Snapshot | null): DetailSection[] {
+  const mine = sectionsFor(s, groupId);
+  if (!now) return mine;
+  const theirs = new Map(sectionsFor(now, groupId).map((x) => [x.title, x]));
+  for (const sec of mine) {
+    const cur = new Map((theirs.get(sec.title)?.rows || []).map((r) => [r.key, r]));
+    for (const r of sec.rows) {
+      const c = cur.get(r.key);
+      if (!c) r.status = "falta";
+      else if (c.main !== r.main || c.sub !== r.sub || c.tag !== r.tag) {
+        r.status = "cambio";
+        r.now = [c.main !== r.main ? c.main : "", c.tag !== r.tag ? c.tag : "", c.sub !== r.sub ? c.sub : ""].filter(Boolean).join(" · ");
+      } else r.status = "igual";
+      cur.delete(r.key);
+    }
+    for (const c of cur.values()) sec.rows.push({ ...c, status: "nuevo" });
+  }
+  for (const [title, sec] of theirs) if (!mine.some((m) => m.title === title)) mine.push({ ...sec, rows: sec.rows.map((r) => ({ ...r, status: "nuevo" as const })) });
+  return mine;
+}
