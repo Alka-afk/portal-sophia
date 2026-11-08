@@ -3,7 +3,7 @@
  * Es código "puro": se ejecuta igual en el servidor (Express / Netlify Function) y en el navegador.
  */
 import { generate, parseJsonLoose, transcribeAudio, synthesizeSpeech, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
-import { CINNABOT_SYSTEM_PROMPT, CINNABOT_COMPACT_PROMPT } from "./prompts";
+import { CINNABOT_SYSTEM_PROMPT, CINNABOT_COMPACT_PROMPT, VISUAL_PROMPT } from "./prompts";
 
 export class TaskError extends Error {
   constructor(public status: number, message: string) {
@@ -103,9 +103,15 @@ export async function chatTask(body: any) {
   const { messages, highThinking = false, topic = "Medicina General" } = body || {};
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
   const topicLine = `\nTema de la sesión actual: ${str(topic, "Medicina General", 120)}`;
+  // Material completo de la app abierta (preguntas amplias o cuando la búsqueda no encontró bastante)
+  const ref = typeof body?.reference === "string" ? body.reference.slice(0, 400_000).trim() : "";
   const r = await generate({
-    system: CINNABOT_SYSTEM_PROMPT + topicLine,
+    system: CINNABOT_SYSTEM_PROMPT + VISUAL_PROMPT + topicLine,
     systemCompact: CINNABOT_COMPACT_PROMPT + topicLine,
+    reference: ref
+      ? `[MATERIAL COMPLETO DE LA APP DE ESTUDIO "${str(topic, "", 120)}"]\n${ref}\n[FIN DEL MATERIAL]\nResponde basándote en este material; nombra la sección de donde sale cada dato. Si algo no está, dilo y completa con conocimiento médico general.`
+      : undefined,
+    prefer: "anthropic", // Claude Haiku es el cerebro del chat; si no responde, siguen Groq y Gemini (gratis)
     messages: buildChatMessages(messages),
     tier: "smart",
     thinking: !!highThinking,

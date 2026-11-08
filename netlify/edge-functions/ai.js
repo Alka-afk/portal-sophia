@@ -1,4 +1,5 @@
 // src/shared/ai/ai.ts
+var PROVIDERS = ["groq", "gemini", "anthropic", "openrouter"];
 var AiHttpError = class extends Error {
   constructor(status, body, retryAfterSec) {
     super(`HTTP ${status}: ${body.slice(0, 300)}`);
@@ -25,7 +26,8 @@ var modelList = (envName, defaults) => {
   return custom.length ? custom : defaults;
 };
 var config = () => ({
-  order: (env("AI_PROVIDER_ORDER") || "groq,gemini,openrouter").split(",").map((s) => s.trim().toLowerCase()).filter((s) => ["groq", "gemini", "openrouter"].includes(s)),
+  // Claude (de pago, barato) va después de las gratis: responde cuando Groq y Gemini fallan.
+  order: (env("AI_PROVIDER_ORDER") || "groq,gemini,anthropic,openrouter").split(",").map((s) => s.trim().toLowerCase()).filter((s) => PROVIDERS.includes(s)),
   timeoutMs: Number(env("AI_TIMEOUT_MS")) || 45e3,
   groqMaxInputTokens: Number(env("GROQ_MAX_INPUT_TOKENS")) || 5e3,
   // Listas de candidatos por orden de preferencia: si uno fue retirado (404), se prueba el siguiente.
@@ -41,6 +43,10 @@ var config = () => ({
       fast: modelList("GEMINI_MODEL_FAST", ["gemini-flash-lite-latest", "gemini-flash-latest"]),
       smart: modelList("GEMINI_MODEL_SMART", ["gemini-flash-latest", "gemini-flash-lite-latest"])
     },
+    anthropic: {
+      fast: modelList("ANTHROPIC_MODEL", ["claude-haiku-5-5"]),
+      smart: modelList("ANTHROPIC_MODEL", ["claude-haiku-5-5"])
+    },
     openrouter: {
       fast: modelList("OPENROUTER_MODEL", ["openrouter/free"]),
       smart: modelList("OPENROUTER_MODEL", ["openrouter/free"])
@@ -49,6 +55,7 @@ var config = () => ({
   urls: {
     groq: env("GROQ_BASE_URL") || "https://api.groq.com/openai/v1",
     gemini: env("GEMINI_BASE_URL") || "https://generativelanguage.googleapis.com",
+    anthropic: env("ANTHROPIC_BASE_URL") || "https://api.anthropic.com",
     openrouter: env("OPENROUTER_BASE_URL") || "https://openrouter.ai/api/v1"
   }
 });
@@ -65,6 +72,9 @@ function getSlots(provider) {
     push(env("GEMINI_API_KEY_SECONDARY"), "Gemini secundaria");
     push(env("GEMINI_API_KEY_BACKUP"), "Gemini respaldo");
     list("GEMINI_API_KEYS").forEach((k, i) => push(k, `Gemini extra ${i + 1}`));
+  } else if (provider === "anthropic") {
+    push(env("ANTHROPIC_API_KEY"), "Claude principal");
+    push(env("CLAUDE_API_KEY"), "Claude");
   } else {
     push(env("OPENROUTER_API_KEY"), "OpenRouter principal");
     list("OPENROUTER_API_KEYS").forEach((k, i) => push(k, `OpenRouter extra ${i + 1}`));
@@ -96,7 +106,7 @@ function aiStatus() {
   const cfg = config();
   return {
     order: cfg.order,
-    providers: ["groq", "gemini", "openrouter"].map((p) => {
+    providers: PROVIDERS.map((p) => {
       const slots = getSlots(p);
       return {
         provider: p,
@@ -110,7 +120,7 @@ function aiStatus() {
   };
 }
 function estimateTokens(req) {
-  let chars = (req.system || "").length;
+  let chars = (req.system || "").length + (req.reference || "").length;
   for (const m of req.messages)
     for (const p of m.parts) {
       if ("text" in p) chars += p.text.length;
@@ -222,6 +232,49 @@ async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}
   if (typeof text !== "string" || !text.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa del modelo");
   return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
+async function callAnthropic(base, key, model, req, system) {
+  const messages = req.messages.map((m) => ({
+    role: m.role,
+    content: m.parts.filter((p) => !("text" in p) || p.text.trim()).map(
+      (p) => "text" in p ? { type: "text", text: p.text } : p.inline.mime === "application/pdf" ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: p.inline.data } } : { type: "image", source: { type: "base64", media_type: p.inline.mime, data: p.inline.data } }
+    )
+  })).filter((m) => m.content.length);
+  const sys = [];
+  const sysText = (system || "") + (req.json ? "\n\nResponde SOLO con JSON v\xE1lido, sin texto antes ni despu\xE9s." : "");
+  if (sysText.trim()) sys.push({ type: "text", text: sysText });
+  if (req.reference) sys.push({ type: "text", text: req.reference, cache_control: { type: "ephemeral" } });
+  const think = !!req.thinking;
+  const body = {
+    model,
+    max_tokens: (req.maxTokens ?? 2048) + (think ? 4096 : 0),
+    messages,
+    thinking: think ? { type: "adaptive" } : { type: "disabled" },
+    // sin "pensar" = responde rápido
+    output_config: { effort: think ? "high" : req.tier === "fast" ? "low" : "medium" }
+  };
+  if (sys.length) body.system = sys;
+  if (!think) body.temperature = req.temperature ?? 0.4;
+  const post = () => timedFetch(
+    `${base}/v1/messages`,
+    { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(body) },
+    req.timeoutMs || config().timeoutMs
+  );
+  let res = await post();
+  if (res.status === 400) {
+    const txt = await res.clone().text().catch(() => "");
+    if (/thinking|effort|output_config|temperature/i.test(txt)) {
+      delete body.thinking;
+      delete body.output_config;
+      delete body.temperature;
+      res = await post();
+    }
+  }
+  await ensureOk(res);
+  const data = await res.json();
+  const text = (data?.content || []).filter((b) => b?.type === "text").map((b) => b.text).join("");
+  if (!text.trim()) throw new AiHttpError(502, `Respuesta ${data?.stop_reason || "vac\xEDa"}`);
+  return text.trim();
+}
 async function callGemini(base, key, model, req, system) {
   const contents = req.messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
@@ -319,6 +372,7 @@ function pickModels(provider, req) {
     if (estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) return null;
     return cfg.models.groq[tier];
   }
+  if (provider === "anthropic") return cfg.models.anthropic[tier];
   if (provider === "openrouter") {
     if (hasPdf(req) || imgs.length) return null;
     if (estimateTokens(req) > 2e4) return null;
@@ -368,7 +422,11 @@ async function generate(req) {
         }
         try {
           let text;
-          if (provider === "gemini") text = await callGemini(cfg.urls.gemini, slot.key, model, req, req.system);
+          const withRef = (sys) => req.reference ? `${sys || ""}
+
+${req.reference}`.trim() : sys;
+          if (provider === "gemini") text = await callGemini(cfg.urls.gemini, slot.key, model, req, withRef(req.system));
+          else if (provider === "anthropic") text = await callAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system);
           else if (provider === "groq") text = await callOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system);
           else text = await callOpenAICompat(cfg.urls.openrouter, slot.key, model, req, req.systemCompact || req.system, { "X-Title": "Portal Medico Sophia" });
           bump(provider, true);
@@ -394,6 +452,9 @@ async function generate(req) {
             cool(`${slot.id}:${model}`, ms, daily ? "cuota diaria" : "l\xEDmite por minuto");
             soonest = Math.min(soonest, Math.ceil(ms / 1e3));
             continue;
+          } else if (provider === "anthropic" && /credit balance|billing|insufficient/.test(body)) {
+            cool(slot.id, 36e5, "sin cr\xE9ditos");
+            console.error(`\u26A0\uFE0F ${slot.label}: se acabaron los cr\xE9ditos. Recarga en platform.claude.com.`);
           } else if (status === 401 || status === 403) {
             cool(slot.id, 36e5, "key inv\xE1lida o sin permiso");
             console.error(`\u26A0\uFE0F ${slot.label}: key rechazada (${status}). Rev\xEDsala en el panel del proveedor.`);
@@ -411,7 +472,7 @@ async function generate(req) {
   }
   const groqSlots = getSlots("groq").filter((s) => !isCooling(s.id));
   if (groqSlots.length && !hasPdf(req) && !images(req).length && estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) {
-    const fitted = fitRequest(req, cfg.groqMaxInputTokens);
+    const fitted = fitRequest({ ...req, reference: void 0 }, cfg.groqMaxInputTokens);
     for (const slot of groqSlots)
       for (const model of cfg.models.groq[req.tier || "smart"]) {
         if (isCooling(`groq:${model}`) || isCooling(`${slot.id}:${model}`)) continue;
@@ -545,13 +606,18 @@ async function diagnoseAi(opts = {}) {
     jobs.push(run("groq", cfg.models.groq.smart[0], "texto", () => callOpenAICompat(cfg.urls.groq, g.key, cfg.models.groq.smart[0], textReq, void 0)));
     for (const m of groqVisionModels()) jobs.push(run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, void 0)));
   }
+  const an = getSlots("anthropic")[0];
+  if (an) for (const m of cfg.models.anthropic.smart) {
+    jobs.push(run("anthropic", m, "texto", () => callAnthropic(cfg.urls.anthropic, an.key, m, textReq, void 0)));
+    jobs.push(run("anthropic", m, "imagen", () => callAnthropic(cfg.urls.anthropic, an.key, m, imgReq, void 0)));
+  }
   const ge = getSlots("gemini")[0];
   if (ge) {
     for (const m of Array.from(/* @__PURE__ */ new Set([...geminiModels("smart"), ...geminiModels("fast")]))) jobs.push(run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, void 0)));
     if (opts.tts) jobs.push(run("gemini", "tts", "voz", () => synthesizeSpeech("Hola.")));
   }
   await Promise.all(jobs);
-  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length }, discovered: { gemini: discovered.gemini, groqVision: discovered.groqVision?.list } };
+  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length, anthropic: getSlots("anthropic").length }, discovered: { gemini: discovered.gemini, groqVision: discovered.groqVision?.list } };
 }
 
 // src/shared/ai/prompts.ts
@@ -597,6 +663,13 @@ Formato obligatorio:
 - Si hay imagen m\xE9dica: hallazgos visibles, concepto central, mecanismo paso a paso, perlas de examen.
 - Si piden generar una imagen o esquema, NUNCA digas que no puedes: inserta ![Ilustraci\xF3n M\xE9dica: T\xEDtulo](https://image.pollinations.ai/prompt/Netter%20style%20medical%20textbook%20anatomical%20illustration%20of%20[DESCRIPCION_EN_INGLES]%20clean%20white%20medical%20background?width=1024&height=1024&model=flux&nologo=true&enhance=true) y explica los reparos anat\xF3micos.
 - Prohibido el arte ASCII. En documentos: no omitas valores, dosis, criterios ni red flags; reescribe en vi\xF1etas concisas con flechas (\u2192) y tablas.`;
+var VISUAL_PROMPT = `
+EXPLICAR CON DIAGRAMAS (muy importante):
+- Cuando expliques un mecanismo, una cascada, una v\xEDa, un ciclo, una fisiopatolog\xEDa o un algoritmo diagn\xF3stico, agrega UN diagrama Mermaid que lo resuma, en un bloque \`\`\`mermaid. El chat lo dibuja.
+- Usa "flowchart TD" (o "flowchart LR" si es una secuencia corta). M\xE1ximo 12 nodos. Textos cortos (2-6 palabras) SIEMPRE entre comillas: A["Da\xF1o glomerular"] --> B["Proteinuria > 3,5 g/d\xEDa"]. Puedes poner texto en las flechas: A -->|"provoca"| B.
+- No uses par\xE9ntesis, dos puntos ni punto y coma fuera de las comillas. Sin estilos ni colores.
+- Para comparar, usa una tabla. Para fijar la idea, termina con un mini caso cl\xEDnico de 2-3 l\xEDneas ("\u{1FA7A} Ejemplo: \u2026") cuando ayude.
+- No pongas diagrama en saludos ni en respuestas de una o dos frases.`;
 
 // src/shared/ai/tasks.ts
 var TaskError = class extends Error {
@@ -696,9 +769,16 @@ async function chatTask(body) {
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
   const topicLine = `
 Tema de la sesi\xF3n actual: ${str(topic, "Medicina General", 120)}`;
+  const ref = typeof body?.reference === "string" ? body.reference.slice(0, 4e5).trim() : "";
   const r = await generate({
-    system: CINNABOT_SYSTEM_PROMPT + topicLine,
+    system: CINNABOT_SYSTEM_PROMPT + VISUAL_PROMPT + topicLine,
     systemCompact: CINNABOT_COMPACT_PROMPT + topicLine,
+    reference: ref ? `[MATERIAL COMPLETO DE LA APP DE ESTUDIO "${str(topic, "", 120)}"]
+${ref}
+[FIN DEL MATERIAL]
+Responde bas\xE1ndote en este material; nombra la secci\xF3n de donde sale cada dato. Si algo no est\xE1, dilo y completa con conocimiento m\xE9dico general.` : void 0,
+    prefer: "anthropic",
+    // Claude Haiku es el cerebro del chat; si no responde, siguen Groq y Gemini (gratis)
     messages: buildChatMessages(messages),
     tier: "smart",
     thinking: !!highThinking,

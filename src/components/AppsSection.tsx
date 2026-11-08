@@ -156,9 +156,12 @@ export function CinnabotDrawer({ app, open, onClose }: { app: StudyApp; open: bo
     setBusy(true);
     try {
       const rf = fuentes.retrieve(q, { only });
+      // Pregunta amplia o búsqueda pobre → Claude lee la app completa (cabe entera en su memoria)
+      const reference = rf.broad ? fuentes.fullText(only) || undefined : undefined;
       const reply = await chatWithCinnabot({
         messages: history.map((m, i) => ({ role: m.role, content: m.content, sourcesContext: i === history.length - 1 && rf.context ? rf.context : undefined })),
         topic: `${app.nombre} (${app.materia || "Medicina"})`,
+        reference,
       });
       setMessages((prev) => [
         ...prev,

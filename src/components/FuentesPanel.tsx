@@ -32,7 +32,13 @@ export interface RetrieveResult {
   searched: number; // fuentes en las que buscó
   mentioned: string[];
   cleanQuery: string;
+  /** Pregunta amplia o búsqueda pobre: conviene mandar la app completa. */
+  broad?: boolean;
 }
+
+/** Preguntas que piden mirar todo el material (texto ya normalizado, sin tildes). */
+const BROAD_RE =
+  /\b(resum\w*|repas\w*|esquema\w*|todo el|toda la|todos los|todas las|en general|lo mas importante|de que trata|que temas|que entra|mapa conceptual|compar\w*|diferencia\w*|relaciona\w*|integra\w*|panorama|visi[o]n general)\b/;
 
 /* ------------------------------ hook ------------------------------ */
 export function useFuentes() {
@@ -119,9 +125,31 @@ export function useFuentes() {
       }
       hits = hits.map((h, i) => ({ ...h, n: i + 1 }));
       const { context, citations } = buildContext(hits, sources);
-      return { context, citations, searched: allowed.size, mentioned: ids, cleanQuery: clean };
+      // Pregunta amplia (resumen, repaso, comparar…) o la búsqueda encontró poco → conviene leer la app completa
+      const broad = hits.length < 2 || BROAD_RE.test(normalize(clean || query));
+      return { context, citations, searched: allowed.size, mentioned: ids, cleanQuery: clean, broad };
     },
     [index, sources, disabled, all],
+  );
+
+  /** Todo el texto de esas fuentes (para que Claude lea la app completa). */
+  const fullText = React.useCallback(
+    (ids: string[], max = 380_000) => {
+      if (!ids.length) return "";
+      const want = new Set(ids);
+      let out = "",
+        last = "";
+      for (const f of all) {
+        if (!want.has(f.sourceId)) continue;
+        const head = f.section && f.section !== last ? `\n## ${f.section}\n` : "";
+        last = f.section || last;
+        const block = `${head}### ${f.title}\n${f.text}\n`;
+        if (out.length + block.length > max) break;
+        out += block;
+      }
+      return out.trim();
+    },
+    [all],
   );
 
   const importLector = React.useCallback(async (text: string) => {
@@ -132,7 +160,7 @@ export function useFuentes() {
   }, []);
 
   const active = sources.filter((s) => !disabled.has(s.id) && s.status !== "error").length;
-  return { sources, disabled, toggle, retrieve, refresh, importLector, active, total: index.size };
+  return { sources, disabled, toggle, retrieve, fullText, refresh, importLector, active, total: index.size };
 }
 
 export type FuentesApi = ReturnType<typeof useFuentes>;

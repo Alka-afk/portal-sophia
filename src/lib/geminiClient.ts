@@ -160,8 +160,8 @@ async function run<T>(path: string, init: RequestInit | undefined, local: () => 
 const jsonPost = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /* ------------------------------ API pública (mismos nombres y formatos que antes) ------------------------------ */
-export async function chatWithCinnabot({ messages, highThinking = false, topic = "Medicina General" }) {
-  const body = { messages, highThinking, topic };
+export async function chatWithCinnabot({ messages, highThinking = false, topic = "Medicina General", reference = undefined as string | undefined }) {
+  const body = { messages, highThinking, topic, reference };
   const r: any = await run("/api/gemini/chat", jsonPost(body), () => chatTask(body));
   return r.text;
 }

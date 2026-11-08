@@ -10,6 +10,27 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { cleanNoteContent } from "../lib/geminiClient";
 
+let mermaidPromise = null;
+/** Mermaid pesa bastante: se descarga solo la primera vez que aparece un diagrama. */
+function loadMermaid() {
+  if (!mermaidPromise)
+    mermaidPromise = import("mermaid").then(({ default: m }) => {
+      const dark = document.documentElement.classList.contains("dark");
+      m.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        theme: "base",
+        fontFamily: "inherit",
+        flowchart: { htmlLabels: true, curve: "basis", useMaxWidth: true },
+        themeVariables: dark
+          ? { primaryColor: "#1e3a5f", primaryTextColor: "#e0f2fe", primaryBorderColor: "#38bdf8", lineColor: "#7dd3fc", edgeLabelBackground: "#0f172a", fontSize: "14px" }
+          : { primaryColor: "#e0f2fe", primaryTextColor: "#0c4a6e", primaryBorderColor: "#7dd3fc", lineColor: "#f472b6", edgeLabelBackground: "#ffffff", fontSize: "14px" },
+      });
+      return m;
+    });
+  return mermaidPromise;
+}
+
 export const MermaidChart = ({ chart }) => {
   const [e, n] = React.useState(""),
     [r, i] = React.useState(false),
@@ -19,6 +40,7 @@ export const MermaidChart = ({ chart }) => {
       let s = true;
       async function o() {
         try {
+          const mermaid = await loadMermaid();
           const l = chart.trim(),
             { svg } = await mermaid.render(a, l);
           s && n(svg);
