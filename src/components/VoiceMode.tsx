@@ -1,7 +1,7 @@
 import React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo } from "./CinnabotLogo";
-import { NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, voicePrefs } from "../lib/voice";
+import { NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, splitForSpeech, voicePrefs } from "../lib/voice";
 import { transcribeVoice, voiceChat, voiceSpeak } from "../lib/geminiClient";
 
 /**
@@ -159,23 +159,31 @@ export default function VoiceMode({
 
   /** Habla con la voz natural (Gemini); si no está disponible, con la voz del navegador. */
   const say = async (text: string) => {
-    if (voicePrefs.engine === "natural") {
-      try {
-        const a = await voiceSpeak(text, voicePrefs.natural);
-        setP("talking");
-        const s = playPcm(a.audio, a.mime, setMouth);
-        speech.current = s;
-        await s.done;
-        setVoiceNote("");
-        return;
-      } catch {
+    let stopped = false;
+    const playSystem = async (t: string) => {
+      setP("talking");
+      const s = speak(t, setMouth);
+      speech.current = { stop: () => ((stopped = true), s.stop()) };
+      await s.done;
+    };
+    if (voicePrefs.engine !== "natural") return playSystem(text);
+    // los trozos se piden a la vez; el primero (una frase) llega rápido y empieza a sonar
+    const parts = splitForSpeech(text);
+    const audios = parts.map((p) => voiceSpeak(p, voicePrefs.natural).catch(() => null));
+    for (let i = 0; i < parts.length && !stopped; i++) {
+      const a = await audios[i];
+      if (stopped) break;
+      if (!a) {
         setVoiceNote("La voz natural no respondió (límite gratis por minuto o por día): uso la voz del navegador por ahora.");
+        await playSystem(parts.slice(i).join(" "));
+        return;
       }
+      setVoiceNote("");
+      setP("talking");
+      const s = playPcm(a.audio, a.mime, setMouth);
+      speech.current = { stop: () => ((stopped = true), s.stop()) };
+      await s.done;
     }
-    setP("talking");
-    const s = speak(text, setMouth);
-    speech.current = s;
-    await s.done;
   };
 
   /* arrancar micrófono al terminar la explosión */

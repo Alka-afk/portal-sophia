@@ -386,3 +386,14 @@ export function playPcm(b64: string, mime: string, onMouth: (v: number) => void)
     },
   };
 }
+
+
+/**
+ * Divide la respuesta para hablar antes: la 1.ª frase sola (corta → su audio llega en ~1,5 s)
+ * y el resto junto (se genera mientras suena la primera). Máximo 2 pedidos por respuesta.
+ */
+export function splitForSpeech(text: string): string[] {
+  const t = text.trim();
+  const m = /^(.{12,180}?[.!?…])(\s+)([\s\S]{15,})$/.exec(t);
+  return m ? [m[1].trim(), m[3].trim()] : [t];
+}
