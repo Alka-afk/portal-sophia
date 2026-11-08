@@ -34,11 +34,12 @@ var config = () => ({
     groq: {
       fast: modelList("GROQ_MODEL_FAST", ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]),
       smart: modelList("GROQ_MODEL_SMART", ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "qwen/qwen3.6-27b"]),
-      vision: modelList("GROQ_MODEL_VISION", ["meta-llama/llama-4-scout-17b-16e-instruct"])
+      vision: modelList("GROQ_MODEL_VISION", [])
+      // se descubren (Groq retiró Llama 4 Scout)
     },
     gemini: {
-      fast: modelList("GEMINI_MODEL_FAST", ["gemini-2.5-flash-lite", "gemini-flash-lite-latest"]),
-      smart: modelList("GEMINI_MODEL_SMART", ["gemini-2.5-flash", "gemini-flash-latest"])
+      fast: modelList("GEMINI_MODEL_FAST", ["gemini-flash-lite-latest", "gemini-flash-latest"]),
+      smart: modelList("GEMINI_MODEL_SMART", ["gemini-flash-latest", "gemini-flash-lite-latest"])
     },
     openrouter: {
       fast: modelList("OPENROUTER_MODEL", ["openrouter/free"]),
@@ -229,13 +230,23 @@ async function callGemini(base, key, model, req, system) {
   const generationConfig = { temperature: req.temperature ?? 0.4, maxOutputTokens: req.maxTokens ?? 4096 };
   if (req.json) generationConfig.responseMimeType = "application/json";
   if (/2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: req.thinking ? 2048 : 0 };
+  else if (/gemini-(\d|flash-latest|flash-lite-latest)/.test(model) && !/gemini-[12]\./.test(model))
+    generationConfig.thinkingConfig = { thinkingLevel: req.thinking ? "high" : "low" };
   const body = { contents, generationConfig };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
-  const res = await timedFetch(
+  const post = () => timedFetch(
     `${base}/v1beta/models/${model}:generateContent`,
     { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
     config().timeoutMs
   );
+  let res = await post();
+  if (res.status === 400 && generationConfig.thinkingConfig) {
+    const txt = await res.clone().text().catch(() => "");
+    if (/think/i.test(txt)) {
+      delete generationConfig.thinkingConfig;
+      res = await post();
+    }
+  }
   await ensureOk(res);
   const data = await res.json();
   const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -246,6 +257,52 @@ async function callGemini(base, key, model, req, system) {
   }
   return text.trim();
 }
+var discovered = {};
+var verOf = (id) => id.match(/(\d+(?:\.\d+)?)/)?.[1] ? parseFloat(id.match(/(\d+(?:\.\d+)?)/)[1]) : 0;
+async function discoverGemini() {
+  const d = discovered.gemini;
+  if (d && Date.now() - d.at < 6 * 36e5) return;
+  const slot = getSlots("gemini")[0];
+  if (!slot) return;
+  try {
+    const res = await timedFetch(`${config().urls.gemini}/v1beta/models?pageSize=200`, { headers: { "x-goog-api-key": slot.key } }, 6e3);
+    if (!res.ok) throw new Error(String(res.status));
+    const j = await res.json();
+    const ids = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => String(m.name).replace(/^models\//, "")).filter((id) => /^gemini-[\d.]+-flash/.test(id) && !/tts|image|live|audio|embedding|robotics|computer|thinking-exp|exp-\d/i.test(id));
+    const rank = (a, b) => verOf(b) - verOf(a) || Number(/preview/.test(a)) - Number(/preview/.test(b)) || a.length - b.length;
+    const lite = ids.filter((id) => /lite/.test(id)).sort(rank);
+    const full = ids.filter((id) => !/lite/.test(id)).sort(rank);
+    discovered.gemini = { smart: [...full.slice(0, 2), "gemini-flash-latest"], fast: [...lite.slice(0, 2), "gemini-flash-lite-latest", ...full.slice(0, 1)], at: Date.now() };
+  } catch {
+    discovered.gemini = { smart: ["gemini-flash-latest", "gemini-flash-lite-latest"], fast: ["gemini-flash-lite-latest", "gemini-flash-latest"], at: Date.now() - 5 * 36e5 };
+  }
+}
+async function discoverGroqVision() {
+  const d = discovered.groqVision;
+  if (d && Date.now() - d.at < 6 * 36e5) return;
+  const slot = getSlots("groq")[0];
+  if (!slot) return;
+  try {
+    const res = await timedFetch(`${config().urls.groq}/models`, { headers: { Authorization: `Bearer ${slot.key}` } }, 6e3);
+    if (!res.ok) throw new Error(String(res.status));
+    const j = await res.json();
+    const ids = (j.data || []).filter((m) => m.active !== false).map((m) => String(m.id));
+    const vision = ids.filter((id) => /vision|scout|maverick|llama-4|-vl\b|vl-|gemma-?3|llava|pixtral/i.test(id) && !/guard|whisper|tts|orpheus/i.test(id)).sort((a, b) => verOf(b) - verOf(a));
+    discovered.groqVision = { list: vision, at: Date.now() };
+  } catch {
+    discovered.groqVision = { list: [], at: Date.now() - 5 * 36e5 };
+  }
+}
+function geminiModels(tier) {
+  const custom = list(tier === "fast" ? "GEMINI_MODEL_FAST" : "GEMINI_MODEL_SMART");
+  if (custom.length) return custom;
+  return discovered.gemini?.[tier]?.length ? Array.from(new Set(discovered.gemini[tier])) : config().models.gemini[tier];
+}
+function groqVisionModels() {
+  const custom = list("GROQ_MODEL_VISION");
+  if (custom.length) return custom;
+  return discovered.groqVision ? discovered.groqVision.list : config().models.groq.vision;
+}
 function pickModels(provider, req) {
   const cfg = config();
   const tier = req.tier || "smart";
@@ -255,7 +312,8 @@ function pickModels(provider, req) {
     if (imgs.length) {
       const bytes = imgs.reduce((n, i) => n + i.inline.data.length * 0.75, 0);
       if (imgs.length > 5 || bytes > 35e5) return null;
-      return cfg.models.groq.vision;
+      const vm = groqVisionModels();
+      return vm.length ? vm : null;
     }
     if (estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) return null;
     return cfg.models.groq[tier];
@@ -265,7 +323,7 @@ function pickModels(provider, req) {
     if (estimateTokens(req) > 2e4) return null;
     return cfg.models.openrouter[tier];
   }
-  return cfg.models.gemini[tier];
+  return geminiModels(tier);
 }
 async function generate(req) {
   if (req.cacheKey) {
@@ -276,6 +334,7 @@ async function generate(req) {
   const attempts = [];
   let anyConfigured = false;
   let soonest = 60;
+  await Promise.all([getSlots("gemini").length ? discoverGemini() : null, getSlots("groq").length && images(req).length ? discoverGroqVision() : null]);
   const order = req.prefer && cfg.order.includes(req.prefer) ? [req.prefer, ...cfg.order.filter((p) => p !== req.prefer)] : cfg.order;
   for (const provider of order) {
     const slots = getSlots(provider);
@@ -469,19 +528,22 @@ async function diagnoseAi(opts = {}) {
       out.push({ provider, model, kind, status: st, ms: Date.now() - t0 });
     }
   };
+  discovered.gemini = void 0;
+  discovered.groqVision = void 0;
+  await Promise.all([discoverGemini(), discoverGroqVision()]);
   const jobs = [];
   const g = getSlots("groq")[0];
   if (g) {
     jobs.push(run("groq", cfg.models.groq.smart[0], "texto", () => callOpenAICompat(cfg.urls.groq, g.key, cfg.models.groq.smart[0], textReq, void 0)));
-    for (const m of cfg.models.groq.vision) jobs.push(run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, void 0)));
+    for (const m of groqVisionModels()) jobs.push(run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, void 0)));
   }
   const ge = getSlots("gemini")[0];
   if (ge) {
-    for (const m of [...cfg.models.gemini.smart, ...cfg.models.gemini.fast]) jobs.push(run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, void 0)));
+    for (const m of Array.from(/* @__PURE__ */ new Set([...geminiModels("smart"), ...geminiModels("fast")]))) jobs.push(run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, void 0)));
     if (opts.tts) jobs.push(run("gemini", "tts", "voz", () => synthesizeSpeech("Hola.")));
   }
   await Promise.all(jobs);
-  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length } };
+  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length }, discovered: { gemini: discovered.gemini, groqVision: discovered.groqVision?.list } };
 }
 
 // src/shared/ai/prompts.ts

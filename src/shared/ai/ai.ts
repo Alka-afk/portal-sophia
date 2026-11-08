@@ -83,11 +83,11 @@ export const config = () => ({
     groq: {
       fast: modelList("GROQ_MODEL_FAST", ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]),
       smart: modelList("GROQ_MODEL_SMART", ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "qwen/qwen3.6-27b"]),
-      vision: modelList("GROQ_MODEL_VISION", ["meta-llama/llama-4-scout-17b-16e-instruct"]),
+      vision: modelList("GROQ_MODEL_VISION", []), // se descubren (Groq retiró Llama 4 Scout)
     },
     gemini: {
-      fast: modelList("GEMINI_MODEL_FAST", ["gemini-2.5-flash-lite", "gemini-flash-lite-latest"]),
-      smart: modelList("GEMINI_MODEL_SMART", ["gemini-2.5-flash", "gemini-flash-latest"]),
+      fast: modelList("GEMINI_MODEL_FAST", ["gemini-flash-lite-latest", "gemini-flash-latest"]),
+      smart: modelList("GEMINI_MODEL_SMART", ["gemini-flash-latest", "gemini-flash-lite-latest"]),
     },
     openrouter: {
       fast: modelList("OPENROUTER_MODEL", ["openrouter/free"]),
@@ -169,6 +169,8 @@ export function _resetAiState() {
   cooldown.clear();
   usage.clear();
   cache.clear();
+  discovered.gemini = undefined;
+  discovered.groqVision = undefined;
 }
 
 /* ------------------------------ utilidades ------------------------------ */
@@ -307,13 +309,24 @@ async function callGemini(base: string, key: string, model: string, req: AiReque
   const generationConfig: any = { temperature: req.temperature ?? 0.4, maxOutputTokens: req.maxTokens ?? 4096 };
   if (req.json) generationConfig.responseMimeType = "application/json";
   if (/2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: req.thinking ? 2048 : 0 };
+  else if (/gemini-(\d|flash-latest|flash-lite-latest)/.test(model) && !/gemini-[12]\./.test(model))
+    generationConfig.thinkingConfig = { thinkingLevel: req.thinking ? "high" : "low" }; // Gemini 3+: pensar poco = respuesta rápida
   const body: any = { contents, generationConfig };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
-  const res = await timedFetch(
-    `${base}/v1beta/models/${model}:generateContent`,
-    { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
-    config().timeoutMs
-  );
+  const post = () =>
+    timedFetch(
+      `${base}/v1beta/models/${model}:generateContent`,
+      { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
+      config().timeoutMs,
+    );
+  let res = await post();
+  if (res.status === 400 && generationConfig.thinkingConfig) {
+    const txt = await res.clone().text().catch(() => "");
+    if (/think/i.test(txt)) {
+      delete generationConfig.thinkingConfig;
+      res = await post();
+    }
+  }
   await ensureOk(res);
   const data: any = await res.json();
   const parts: any[] = data?.candidates?.[0]?.content?.parts || [];
@@ -326,6 +339,63 @@ async function callGemini(base: string, key: string, model: string, req: AiReque
 }
 
 /* ------------------------------ elegibilidad (enrutado por tamaño) ------------------------------ */
+/* ------------------------------ modelos disponibles (se preguntan a Google y Groq) ------------------------------
+ * Google y Groq retiran modelos cada pocos meses. En vez de depender de nombres fijos, se pide la lista
+ * de modelos que existen hoy y se eligen los más nuevos. Se guarda 6 horas. Las variables de entorno mandan. */
+const discovered: { gemini?: { smart: string[]; fast: string[]; at: number }; groqVision?: { list: string[]; at: number } } = {};
+const verOf = (id: string) => (id.match(/(\d+(?:\.\d+)?)/)?.[1] ? parseFloat(id.match(/(\d+(?:\.\d+)?)/)![1]) : 0);
+
+async function discoverGemini(): Promise<void> {
+  const d = discovered.gemini;
+  if (d && Date.now() - d.at < 6 * 3600_000) return;
+  const slot = getSlots("gemini")[0];
+  if (!slot) return;
+  try {
+    const res = await timedFetch(`${config().urls.gemini}/v1beta/models?pageSize=200`, { headers: { "x-goog-api-key": slot.key } }, 6000);
+    if (!res.ok) throw new Error(String(res.status));
+    const j: any = await res.json();
+    const ids: string[] = (j.models || [])
+      .filter((m: any) => (m.supportedGenerationMethods || []).includes("generateContent"))
+      .map((m: any) => String(m.name).replace(/^models\//, ""))
+      .filter((id: string) => /^gemini-[\d.]+-flash/.test(id) && !/tts|image|live|audio|embedding|robotics|computer|thinking-exp|exp-\d/i.test(id));
+    const rank = (a: string, b: string) => verOf(b) - verOf(a) || Number(/preview/.test(a)) - Number(/preview/.test(b)) || a.length - b.length;
+    const lite = ids.filter((id) => /lite/.test(id)).sort(rank);
+    const full = ids.filter((id) => !/lite/.test(id)).sort(rank);
+    discovered.gemini = { smart: [...full.slice(0, 2), "gemini-flash-latest"], fast: [...lite.slice(0, 2), "gemini-flash-lite-latest", ...full.slice(0, 1)], at: Date.now() };
+  } catch {
+    discovered.gemini = { smart: ["gemini-flash-latest", "gemini-flash-lite-latest"], fast: ["gemini-flash-lite-latest", "gemini-flash-latest"], at: Date.now() - 5 * 3600_000 };
+  }
+}
+
+async function discoverGroqVision(): Promise<void> {
+  const d = discovered.groqVision;
+  if (d && Date.now() - d.at < 6 * 3600_000) return;
+  const slot = getSlots("groq")[0];
+  if (!slot) return;
+  try {
+    const res = await timedFetch(`${config().urls.groq}/models`, { headers: { Authorization: `Bearer ${slot.key}` } }, 6000);
+    if (!res.ok) throw new Error(String(res.status));
+    const j: any = await res.json();
+    const ids: string[] = (j.data || []).filter((m: any) => m.active !== false).map((m: any) => String(m.id));
+    const vision = ids.filter((id) => /vision|scout|maverick|llama-4|-vl\b|vl-|gemma-?3|llava|pixtral/i.test(id) && !/guard|whisper|tts|orpheus/i.test(id)).sort((a, b) => verOf(b) - verOf(a));
+    discovered.groqVision = { list: vision, at: Date.now() };
+  } catch {
+    discovered.groqVision = { list: [], at: Date.now() - 5 * 3600_000 };
+  }
+}
+
+/** Modelos de Gemini a usar: los de la variable de entorno, o los más nuevos que Google ofrece hoy. */
+function geminiModels(tier: "fast" | "smart"): string[] {
+  const custom = list(tier === "fast" ? "GEMINI_MODEL_FAST" : "GEMINI_MODEL_SMART");
+  if (custom.length) return custom;
+  return discovered.gemini?.[tier]?.length ? Array.from(new Set(discovered.gemini[tier])) : config().models.gemini[tier];
+}
+function groqVisionModels(): string[] {
+  const custom = list("GROQ_MODEL_VISION");
+  if (custom.length) return custom;
+  return discovered.groqVision ? discovered.groqVision.list : config().models.groq.vision;
+}
+
 function pickModels(provider: ProviderId, req: AiRequest): string[] | null {
   const cfg = config();
   const tier = req.tier || "smart";
@@ -335,7 +405,8 @@ function pickModels(provider: ProviderId, req: AiRequest): string[] | null {
     if (imgs.length) {
       const bytes = imgs.reduce((n, i) => n + i.inline.data.length * 0.75, 0);
       if (imgs.length > 5 || bytes > 3_500_000) return null;
-      return cfg.models.groq.vision;
+      const vm = groqVisionModels();
+      return vm.length ? vm : null;
     }
     if (estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) return null;
     return cfg.models.groq[tier];
@@ -345,7 +416,7 @@ function pickModels(provider: ProviderId, req: AiRequest): string[] | null {
     if (estimateTokens(req) > 20000) return null;
     return cfg.models.openrouter[tier];
   }
-  return cfg.models.gemini[tier];
+  return geminiModels(tier);
 }
 
 /* ------------------------------ generación con failover ------------------------------ */
@@ -358,6 +429,7 @@ export async function generate(req: AiRequest): Promise<AiResult> {
   const attempts: string[] = [];
   let anyConfigured = false;
   let soonest = 60;
+  await Promise.all([getSlots("gemini").length ? discoverGemini() : null, getSlots("groq").length && images(req).length ? discoverGroqVision() : null]);
 
   const order = req.prefer && cfg.order.includes(req.prefer) ? [req.prefer, ...cfg.order.filter((p) => p !== req.prefer)] : cfg.order;
   for (const provider of order) {
@@ -570,17 +642,20 @@ export async function diagnoseAi(opts: { tts?: boolean } = {}) {
       out.push({ provider, model, kind, status: st, ms: Date.now() - t0 });
     }
   };
+  discovered.gemini = undefined;
+  discovered.groqVision = undefined;
+  await Promise.all([discoverGemini(), discoverGroqVision()]);
   const jobs: Promise<void>[] = [];
   const g = getSlots("groq")[0];
   if (g) {
     jobs.push(run("groq", cfg.models.groq.smart[0], "texto", () => callOpenAICompat(cfg.urls.groq, g.key, cfg.models.groq.smart[0], textReq, undefined)));
-    for (const m of cfg.models.groq.vision) jobs.push(run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, undefined)));
+    for (const m of groqVisionModels()) jobs.push(run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, undefined)));
   }
   const ge = getSlots("gemini")[0];
   if (ge) {
-    for (const m of [...cfg.models.gemini.smart, ...cfg.models.gemini.fast]) jobs.push(run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, undefined)));
+    for (const m of Array.from(new Set([...geminiModels("smart"), ...geminiModels("fast")]))) jobs.push(run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, undefined)));
     if (opts.tts) jobs.push(run("gemini", "tts", "voz", () => synthesizeSpeech("Hola.")));
   }
   await Promise.all(jobs);
-  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length } };
+  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length }, discovered: { gemini: discovered.gemini, groqVision: discovered.groqVision?.list } };
 }
