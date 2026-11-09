@@ -5,6 +5,30 @@
 import { voiceSpeak } from "./geminiClient";
 import { chunkForSpeech, cleanForSpeech, playPcm, speak, speechRate, voicePrefs } from "./voice";
 
+/**
+ * Audio ya generado, guardado en memoria (lo último ~40 trozos): si se repite el mismo texto con la misma voz
+ * («repite», volver a leer una pregunta), no se paga de nuevo.
+ */
+const audioCache = new Map<string, Promise<{ audio: string; mime: string } | null>>();
+export function speechAudio(text: string, slot = 0): Promise<{ audio: string; mime: string } | null> {
+  let dg = "";
+  try {
+    dg = localStorage.getItem("sophia_voice_dg") || "";
+  } catch {}
+  const key = `${dg}|${voicePrefs.natural}|${text}`;
+  const hit = audioCache.get(key);
+  if (hit) {
+    audioCache.delete(key);
+    audioCache.set(key, hit); // queda como reciente
+    return hit;
+  }
+  const p = voiceSpeak(text, voicePrefs.natural, slot).catch(() => null);
+  audioCache.set(key, p);
+  p.then((r) => !r && audioCache.delete(key)); // lo que falló no se guarda
+  while (audioCache.size > 40) audioCache.delete(audioCache.keys().next().value!);
+  return p;
+}
+
 export interface Speaker {
   say: (text: string) => Promise<void>;
   stop: () => void;
@@ -37,9 +61,8 @@ export function createSpeaker(onMouth: (v: number) => void, onTalking?: (t: bool
       if (voicePrefs.engine !== "natural") return await playSystem(text);
       const parts = chunkForSpeech(text);
       const reqs: Promise<{ audio: string; mime: string } | null>[] = [];
-      const fetchPart = (i: number) => (reqs[i] ??= voiceSpeak(parts[i], voicePrefs.natural, i).catch(() => null));
+      const fetchPart = (i: number) => (reqs[i] ??= speechAudio(parts[i], i));
       fetchPart(0);
-      if (parts.length > 1) fetchPart(1);
       for (let i = 0; i < parts.length && alive(); i++) {
         const a = await fetchPart(i);
         if (!alive()) return;
@@ -48,7 +71,8 @@ export function createSpeaker(onMouth: (v: number) => void, onTalking?: (t: bool
           await playSystem(parts.slice(i).join(" "));
           return;
         }
-        if (i + 2 < parts.length) fetchPart(i + 2);
+        // el siguiente trozo se pide recién ahora (mientras suena este): si la interrumpes, no se paga
+        if (i + 1 < parts.length) fetchPart(i + 1);
         const s = playPcm(a.audio, a.mime, onMouth, speechRate.value);
         current = s;
         await s.done;
