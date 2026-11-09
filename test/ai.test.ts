@@ -315,6 +315,10 @@ assert.equal(last, 429); ok("límite por IP corta el abuso antes de gastar tu cu
   d = await synthesizeSpeech("Hola", "Leda", "", 0, "inventada");
   assert.equal(d.voice, "selena");
   ok("voz con Deepgram (Aura-2 en español, voz elegida; si no existe, Selena)");
+  calls.length = 0;
+  d = await synthesizeSpeech("Hola desde el chat", "Leda", "", 0, "selena", false);
+  assert.notEqual(d.model, "aura-2"); assert.equal(calls.filter((c) => c === "deepgram").length, 0);
+  ok("si en ese lugar eligió Gemini, no se usa Deepgram (no gasta créditos)");
   _resetAiState(); calls.length = 0; dgMode = "402";
   d = await synthesizeSpeech("Hola", "Leda", "", 0, "selena");
   assert.notEqual(d.model, "aura-2"); assert.equal(Buffer.from(d.audio, "base64").toString(), "GEMI");

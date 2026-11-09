@@ -330,6 +330,22 @@ export const DG_VOICES: { id: string; desc: string }[] = [
   { id: "diana", desc: "española · expresiva" },
   { id: "silvia", desc: "española · cálida" },
 ];
+/** Dónde suena la voz: el modo voz del chat o las clases. Cada uno recuerda su propia voz. */
+export type VoiceSurface = "chat" | "clase";
+/** deepgram = voz premium (usa créditos) · gemini = natural gratis (se acaba en el día) · system = del navegador (gratis, sin límite) */
+export type VoiceProvider = "deepgram" | "gemini" | "system";
+export const voiceProvider = {
+  get(s: VoiceSurface): VoiceProvider {
+    const v = localStorage.getItem(`sophia_voice_provider_${s}`);
+    if (v === "deepgram" || v === "gemini" || v === "system") return v;
+    if (localStorage.getItem("sophia_voice_engine") === "system") return "system";
+    return s === "clase" ? "deepgram" : "gemini"; // por defecto: clases con Deepgram, chat con Gemini (gratis)
+  },
+  set(s: VoiceSurface, p: VoiceProvider) {
+    localStorage.setItem(`sophia_voice_provider_${s}`, p);
+  },
+};
+
 export const voicePrefs = {
   get engine(): "natural" | "system" {
     return (localStorage.getItem("sophia_voice_engine") as any) || "natural";

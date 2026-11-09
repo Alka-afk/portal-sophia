@@ -886,10 +886,10 @@ async function deepgramTts(text: string, voice: string, key: string) {
   return { audio: bytesToB64(buf), voice: v };
 }
 
-export async function synthesizeSpeech(text: string, voice = "Leda", style = "", startSlot = 0, dgVoice = ""): Promise<{ audio: string; mime: string; model: string; voice: string }> {
+export async function synthesizeSpeech(text: string, voice = "Leda", style = "", startSlot = 0, dgVoice = "", useDeepgram = true): Promise<{ audio: string; mime: string; model: string; voice: string }> {
   const cfg = config();
   const dkey = env("DEEPGRAM_API_KEY");
-  if (dkey && !isCooling("deepgram-tts")) {
+  if (dkey && useDeepgram && !isCooling("deepgram-tts")) {
     try {
       const r = await deepgramTts(text, dgVoice || "selena", dkey);
       bump("deepgram-tts", true);

@@ -516,5 +516,5 @@ export async function voiceChatTask(body: any) {
 export async function voiceSpeakTask(body: any) {
   const text = str(body?.text, "", 1800);
   if (!text.trim()) throw new TaskError(400, "Falta el texto");
-  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0, str(body?.dgVoice, "", 30).toLowerCase());
+  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0, str(body?.dgVoice, "", 30).toLowerCase(), body?.deepgram !== false);
 }

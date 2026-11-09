@@ -718,10 +718,10 @@ async function deepgramTts(text, voice, key) {
   if (buf.length < 100) throw new AiHttpError(502, "sin audio");
   return { audio: bytesToB64(buf), voice: v };
 }
-async function synthesizeSpeech(text, voice = "Leda", style = "", startSlot = 0, dgVoice = "") {
+async function synthesizeSpeech(text, voice = "Leda", style = "", startSlot = 0, dgVoice = "", useDeepgram = true) {
   const cfg = config();
   const dkey = env("DEEPGRAM_API_KEY");
-  if (dkey && !isCooling("deepgram-tts")) {
+  if (dkey && useDeepgram && !isCooling("deepgram-tts")) {
     try {
       const r = await deepgramTts(text, dgVoice || "selena", dkey);
       bump("deepgram-tts", true);
@@ -1369,7 +1369,7 @@ Tema actual: ${str(topic, "Medicina", 160)}`;
 async function voiceSpeakTask(body) {
   const text = str(body?.text, "", 1800);
   if (!text.trim()) throw new TaskError(400, "Falta el texto");
-  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0, str(body?.dgVoice, "", 30).toLowerCase());
+  return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0, str(body?.dgVoice, "", 30).toLowerCase(), body?.deepgram !== false);
 }
 
 // src/shared/ai/clase.ts

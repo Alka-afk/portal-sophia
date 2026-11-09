@@ -471,13 +471,13 @@ export async function voiceChat({ messages, topic }: { messages: any[]; topic: s
   const r: any = await run("/api/voice/chat", jsonPost(body), () => voiceChatTask(body));
   return { text: r.text || "", image: r.image?.query ? r.image : undefined };
 }
-export async function voiceSpeak(text: string, voice: string, slot = 0): Promise<{ audio: string; mime: string }> {
-  // voz elegida para Deepgram (la principal); `voice` es la de Gemini (respaldo)
+export async function voiceSpeak(text: string, voice: string, slot = 0, deepgram = true): Promise<{ audio: string; mime: string }> {
+  // `voice` es la de Gemini; con deepgram=true se usa primero la voz de Deepgram elegida
   let dgVoice = "";
   try {
     dgVoice = localStorage.getItem("sophia_voice_dg") || "";
   } catch {}
-  const body = { text, voice, slot, dgVoice };
+  const body = { text, voice, slot, dgVoice, deepgram };
   return (await run("/api/voice/speak", jsonPost(body), () => voiceSpeakTask(body))) as any;
 }
 

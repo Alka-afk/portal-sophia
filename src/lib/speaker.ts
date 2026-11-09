@@ -3,26 +3,26 @@
  * el actual; si la voz natural no responde, usa la del navegador. Se puede cortar en cualquier momento.
  */
 import { voiceSpeak } from "./geminiClient";
-import { chunkForSpeech, cleanForSpeech, playPcm, speak, speechRate, voicePrefs } from "./voice";
+import { chunkForSpeech, cleanForSpeech, playPcm, speak, speechRate, voicePrefs, voiceProvider, type VoiceSurface } from "./voice";
 
 /**
  * Audio ya generado, guardado en memoria (lo último ~40 trozos): si se repite el mismo texto con la misma voz
  * («repite», volver a leer una pregunta), no se paga de nuevo.
  */
 const audioCache = new Map<string, Promise<{ audio: string; mime: string } | null>>();
-export function speechAudio(text: string, slot = 0): Promise<{ audio: string; mime: string } | null> {
+export function speechAudio(text: string, slot = 0, deepgram = true): Promise<{ audio: string; mime: string } | null> {
   let dg = "";
   try {
     dg = localStorage.getItem("sophia_voice_dg") || "";
   } catch {}
-  const key = `${dg}|${voicePrefs.natural}|${text}`;
+  const key = `${deepgram ? dg : "-"}|${voicePrefs.natural}|${text}`;
   const hit = audioCache.get(key);
   if (hit) {
     audioCache.delete(key);
     audioCache.set(key, hit); // queda como reciente
     return hit;
   }
-  const p = voiceSpeak(text, voicePrefs.natural, slot).catch(() => null);
+  const p = voiceSpeak(text, voicePrefs.natural, slot, deepgram).catch(() => null);
   audioCache.set(key, p);
   p.then((r) => !r && audioCache.delete(key)); // lo que falló no se guarda
   while (audioCache.size > 40) audioCache.delete(audioCache.keys().next().value!);
@@ -35,7 +35,7 @@ export interface Speaker {
   readonly talking: boolean;
 }
 
-export function createSpeaker(onMouth: (v: number) => void, onTalking?: (t: boolean) => void, onNote?: (note: string) => void): Speaker {
+export function createSpeaker(onMouth: (v: number) => void, onTalking?: (t: boolean) => void, onNote?: (note: string) => void, surface: VoiceSurface = "clase"): Speaker {
   let gen = 0;
   let current: { stop: () => void } | null = null;
   let talking = false;
@@ -58,10 +58,11 @@ export function createSpeaker(onMouth: (v: number) => void, onTalking?: (t: bool
     };
     setTalking(true);
     try {
-      if (voicePrefs.engine !== "natural") return await playSystem(text);
+      const prov = voiceProvider.get(surface);
+      if (prov === "system") return await playSystem(text);
       const parts = chunkForSpeech(text);
       const reqs: Promise<{ audio: string; mime: string } | null>[] = [];
-      const fetchPart = (i: number) => (reqs[i] ??= speechAudio(parts[i], i));
+      const fetchPart = (i: number) => (reqs[i] ??= speechAudio(parts[i], i, prov === "deepgram"));
       fetchPart(0);
       for (let i = 0; i < parts.length && alive(); i++) {
         const a = await fetchPart(i);
