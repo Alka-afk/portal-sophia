@@ -33,6 +33,7 @@ process.env.GROQ_BASE_URL = `http://localhost:${port}/groq`;
 process.env.GROQ_API_KEY = "g-test";
 process.env.AI_PROVIDERS = "groq";
 process.env.DISCORD_API_BASE = `http://localhost:${port}/discord`;
+process.env.APPS_ORIGIN = `http://localhost:${port}/sin-apps`;
 
 const { verifyDiscord, handleInteraction, toDiscordChunks, registerCommands, readQuestion } = await import("../src/shared/discord");
 const ok = (m: string) => console.log("  ✔", m);
@@ -129,7 +130,7 @@ assert.equal(reg.ok, true, reg.detail);
 assert.equal(hooks[0].method, "PUT");
 assert.ok(hooks[0].url.endsWith("/applications/123456789012345678/commands"));
 assert.match(hooks[0].auth || "", /^Bot /);
-assert.deepEqual(hooks[0].body.map((c: any) => c.name), ["cinnabot", "Preguntar a Cinnabot"]);
+assert.deepEqual(hooks[0].body.map((c: any) => c.name), ["cinnabot", "Preguntar a Cinnabot", "horario", "notas"]);
 ok("registra /cinnabot y «Preguntar a Cinnabot» sacando el ID de la app del token");
 
 /* ---------- por HTTP (servidor de la PC) ---------- */

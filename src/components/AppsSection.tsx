@@ -339,6 +339,37 @@ function AppViewer({ app }: { app: StudyApp }) {
     }
   });
   const [full, setFull] = React.useState(false);
+  const frameRef = React.useRef<HTMLIFrameElement>(null);
+  // Enlaces de Cinnabot (por ejemplo desde Discord): /apps/<app>?ir=Sección|Capítulo abre la app justo en esa parte
+  React.useEffect(() => {
+    if (!loaded) return;
+    const params = new URLSearchParams(location.search);
+    const ir = params.get("ir");
+    if (!ir) return;
+    const partes = ir.split("|").map((x) => x.trim()).filter(Boolean).slice(0, 4);
+    const id = `ir-${Date.now()}`;
+    let acked = false,
+      n = 0;
+    const onMsg = (e: MessageEvent) => {
+      if (e.source === frameRef.current?.contentWindow && e.data?.type === "cinnabot:ir:ok" && e.data.id === id) acked = true;
+    };
+    window.addEventListener("message", onMsg);
+    const send = () => {
+      if (acked || n++ > 12) return window.removeEventListener("message", onMsg);
+      frameRef.current?.contentWindow?.postMessage({ type: "cinnabot:ir", partes, resumen: params.get("resumen") === "1", id }, "*");
+      setTimeout(send, 800);
+    };
+    const t = setTimeout(send, 600);
+    params.delete("ir");
+    params.delete("resumen");
+    try {
+      history.replaceState(history.state, "", location.pathname + (params.toString() ? `?${params}` : ""));
+    } catch {}
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("message", onMsg);
+    };
+  }, [loaded]);
   React.useEffect(() => {
     document.documentElement.classList.toggle("focus-mode", full);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
@@ -386,6 +417,7 @@ function AppViewer({ app }: { app: StudyApp }) {
         )}
         <iframe
           data-app-frame
+          ref={frameRef}
           key={app.slug}
           src={appUrl(app.slug)}
           title={app.nombre}

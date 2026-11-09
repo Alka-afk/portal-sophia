@@ -65,7 +65,7 @@ async function fsFetch(url: string, init?: RequestInit) {
   return r;
 }
 
-async function listCollection(src: SourceId, coll: string): Promise<Record<string, any> | null> {
+export async function listCollection(src: SourceId, coll: string): Promise<Record<string, any> | null> {
   const out: Record<string, any> = {};
   let token = "";
   for (let page = 0; page < 50; page++) {
@@ -80,7 +80,7 @@ async function listCollection(src: SourceId, coll: string): Promise<Record<strin
   return out;
 }
 
-async function getDoc(src: SourceId, coll: string, id: string): Promise<Record<string, any> | null> {
+export async function getDoc(src: SourceId, coll: string, id: string): Promise<Record<string, any> | null> {
   const r = await fsFetch(`${docsUrl(src)}/${coll}/${enc(id)}?${keyQ(src)}`);
   if (r.status === 404) return null;
   return ((await r.json()) as any).fields || {};
