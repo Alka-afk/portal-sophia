@@ -472,7 +472,12 @@ export async function voiceChat({ messages, topic }: { messages: any[]; topic: s
   return { text: r.text || "", image: r.image?.query ? r.image : undefined };
 }
 export async function voiceSpeak(text: string, voice: string, slot = 0): Promise<{ audio: string; mime: string }> {
-  const body = { text, voice, slot };
+  // voz elegida para Deepgram (la principal); `voice` es la de Gemini (respaldo)
+  let dgVoice = "";
+  try {
+    dgVoice = localStorage.getItem("sophia_voice_dg") || "";
+  } catch {}
+  const body = { text, voice, slot, dgVoice };
   return (await run("/api/voice/speak", jsonPost(body), () => voiceSpeakTask(body))) as any;
 }
 

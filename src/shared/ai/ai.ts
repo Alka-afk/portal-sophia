@@ -182,6 +182,7 @@ export function aiStatus() {
     }),
     // voz: Google Cloud (Chirp 3 HD, 1 M de caracteres gratis al mes) primero; si no, Gemini
     voz: {
+      deepgram: { configured: !!env("DEEPGRAM_API_KEY"), cooling: isCooling("deepgram-tts") ? cooldown.get("deepgram-tts")!.reason : null, usage: usage.get("deepgram-tts") || { ok: 0, fail: 0 } },
       google: { configured: !!env("GOOGLE_TTS_API_KEY"), cooling: isCooling("google-tts") ? cooldown.get("google-tts")!.reason : null, usage: usage.get("google-tts") || { ok: 0, fail: 0 } },
       gemini: { keys: getSlots("gemini").length },
     },
@@ -849,8 +850,60 @@ async function googleCloudTts(text: string, voice: string, key: string) {
   return btoa(pcm);
 }
 
-export async function synthesizeSpeech(text: string, voice = "Leda", style = "", startSlot = 0): Promise<{ audio: string; mime: string; model: string; voice: string }> {
+/** Voces femeninas en español de Deepgram Aura-2 (la elegida por defecto: Selena, latinoamericana). */
+export const DG_VOICES = ["selena", "olivia", "estrella", "celeste", "gloria", "antonia", "diana", "carina", "agustina", "silvia"];
+
+/** Bytes → base64 sin reventar la memoria con audios largos. */
+function bytesToB64(buf: Uint8Array) {
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/**
+ * Voz de Deepgram (Aura-2 en español): natural y sin límite diario; se paga con los créditos de regalo (200 USD).
+ * Necesita DEEPGRAM_API_KEY.
+ */
+async function deepgramTts(text: string, voice: string, key: string) {
+  const v = DG_VOICES.includes(voice) ? voice : "selena";
+  const base = env("DEEPGRAM_BASE_URL") || "https://api.deepgram.com";
+  const res = await timedFetch(
+    `${base}/v1/speak?model=aura-2-${v}-es&encoding=linear16&sample_rate=24000&container=none`,
+    { method: "POST", headers: { Authorization: `Token ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1990) }) },
+    20000,
+  );
+  if (!res.ok) throw new AiHttpError(res.status, await res.text().catch(() => ""));
+  let buf = new Uint8Array(await res.arrayBuffer());
+  // por si viene como WAV: se quita la cabecera
+  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46) {
+    for (let i = 12; i < Math.min(buf.length - 8, 512); i++)
+      if (buf[i] === 0x64 && buf[i + 1] === 0x61 && buf[i + 2] === 0x74 && buf[i + 3] === 0x61) {
+        buf = buf.subarray(i + 8);
+        break;
+      }
+  }
+  if (buf.length < 100) throw new AiHttpError(502, "sin audio");
+  return { audio: bytesToB64(buf), voice: v };
+}
+
+export async function synthesizeSpeech(text: string, voice = "Leda", style = "", startSlot = 0, dgVoice = ""): Promise<{ audio: string; mime: string; model: string; voice: string }> {
   const cfg = config();
+  const dkey = env("DEEPGRAM_API_KEY");
+  if (dkey && !isCooling("deepgram-tts")) {
+    try {
+      const r = await deepgramTts(text, dgVoice || "selena", dkey);
+      bump("deepgram-tts", true);
+      return { audio: r.audio, mime: "audio/L16;rate=24000", model: "aura-2", voice: r.voice };
+    } catch (e: any) {
+      const st = e instanceof AiHttpError ? e.status : 0;
+      const body = e instanceof AiHttpError ? e.body.toLowerCase() : "";
+      bump("deepgram-tts", false, `${st || "red"}`);
+      // sin créditos / clave mala: se pausa harto; saturado: un minuto. Mientras, sigue la voz de Gemini.
+      const why = st === 402 || /credit|balance|insufficient/.test(body) ? "sin créditos" : st === 401 || st === 403 ? "clave inválida" : st === 429 ? "límite por minuto" : `error ${st || "de red"}`;
+      cool("deepgram-tts", why === "sin créditos" || why === "clave inválida" ? 3600_000 : 60_000, why);
+      console.warn("Voz de Deepgram no disponible:", st, body.slice(0, 200));
+    }
+  }
   const gkey = env("GOOGLE_TTS_API_KEY");
   if (gkey && !isCooling("google-tts")) {
     const v = TTS_VOICES.includes(voice) ? voice : "Leda";
