@@ -16,8 +16,9 @@ import { useApp } from "../context/AppContext";
 import { appUrl, loadCatalog, type StudyApp } from "../lib/apps";
 import { findApp, resolveSection } from "../lib/claseApps";
 import { claseAnimation, claseTurn, claseVideo, transcribeVoice } from "../lib/geminiClient";
+import { VoiceList } from "./VoicePicker";
 import { createSpeaker, classIntent, matchOption, type Speaker } from "../lib/speaker";
-import { DG_VOICES, NATURAL_VOICES, VoiceMic, blobToDataUrl, pickSpanishVoice, spanishVoices, speechRate, voicePrefs } from "../lib/voice";
+import { VoiceMic, blobToDataUrl, speechRate } from "../lib/voice";
 
 type Board =
   | { type: "app"; slug: string; nombre: string; icono?: string; partes: string[]; resumen?: boolean; caption: string }
@@ -366,24 +367,6 @@ function Setup({ onStart, onClose }: { onStart: (materia: string, tema: string) 
 /* ============================ elegir la voz ============================ */
 function VoicePicker({ onTry }: { onTry: (text: string) => void }) {
   const [open, setOpen] = React.useState(false);
-  const [engine, setEngine] = React.useState(voicePrefs.engine);
-  const [dg, setDg] = React.useState(voicePrefs.dg);
-  const [natural, setNatural] = React.useState(voicePrefs.natural);
-  const [sys, setSys] = React.useState(() => localStorage.getItem("sophia_voice_name") || "");
-  const [browserVoices, setBrowserVoices] = React.useState<SpeechSynthesisVoice[]>([]);
-  React.useEffect(() => {
-    const load = () => setBrowserVoices(spanishVoices());
-    load();
-    speechSynthesis?.addEventListener?.("voiceschanged", load);
-    return () => speechSynthesis?.removeEventListener?.("voiceschanged", load);
-  }, []);
-  const pick = (fn: () => void) => {
-    fn();
-    setOpen(false);
-    onTry("Hola, Sophia. Así sueno ahora. ¿Te gusta?");
-  };
-  const item = (on: boolean) => `block w-full cursor-pointer rounded-xl px-2.5 py-1.5 text-left text-[12px] font-bold hover:bg-sky-50 dark:hover:bg-white/10 ${on ? "text-pink-500" : "text-slate-700 dark:text-slate-100"}`;
-  const head = "px-2.5 pb-1 pt-2 text-[10px] font-black uppercase tracking-wider text-slate-400";
   return (
     <div className="relative">
       <button type="button" onClick={() => setOpen(!open)} className="cursor-pointer rounded-full bg-white/70 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-700 hover:bg-white dark:bg-white/10 dark:text-slate-100" aria-label="Elegir la voz">
@@ -392,32 +375,14 @@ function VoicePicker({ onTry }: { onTry: (text: string) => void }) {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-full z-50 mt-2 max-h-[70vh] w-64 overflow-y-auto rounded-2xl border border-white/70 bg-white/95 p-1.5 shadow-2xl backdrop-blur dark:border-white/10 dark:bg-slate-900/95">
-            <p className={head}>Voz natural principal (Deepgram)</p>
-            {DG_VOICES.map((v) => (
-              <button key={v.id} type="button" className={item(engine === "natural" && dg === v.id) + " capitalize"} onClick={() => pick(() => ((voicePrefs.engine = "natural"), (voicePrefs.dg = v.id), setEngine("natural"), setDg(v.id)))}>
-                {engine === "natural" && dg === v.id ? "♥ " : ""}
-                {v.id} <span className="font-semibold normal-case opacity-50">· {v.desc}</span>
-              </button>
-            ))}
-            <p className={head}>Respaldo (Gemini)</p>
-            {NATURAL_VOICES.map((v) => (
-              <button key={v.id} type="button" className={item(false) + (natural === v.id ? " !text-sky-600" : "")} onClick={() => pick(() => ((voicePrefs.engine = "natural"), (voicePrefs.natural = v.id), setEngine("natural"), setNatural(v.id)))}>
-                {natural === v.id ? "✓ " : ""}
-                {v.id} <span className="font-semibold opacity-50">· {v.desc}</span>
-              </button>
-            ))}
-            <p className={head}>Voz del navegador (sin límite)</p>
-            {browserVoices.length === 0 && <p className="px-2.5 py-1 text-[11.5px] font-semibold opacity-60">Este navegador no tiene voces en español.</p>}
-            {browserVoices.map((v) => {
-              const on = engine === "system" && (sys ? sys === v.name : pickSpanishVoice()?.name === v.name);
-              return (
-                <button key={v.name} type="button" className={item(on)} onClick={() => pick(() => (localStorage.setItem("sophia_voice_name", v.name), (voicePrefs.engine = "system"), setEngine("system"), setSys(v.name)))}>
-                  {on ? "♥ " : ""}
-                  {v.name.replace(/^Microsoft |^Google /, "")} <span className="font-semibold opacity-50">· {v.lang}</span>
-                </button>
-              );
-            })}
+          <div className="absolute right-0 top-full z-50 mt-2 max-h-[70vh] w-72 overflow-y-auto rounded-2xl border border-white/70 bg-white/95 p-1.5 shadow-2xl backdrop-blur dark:border-white/10 dark:bg-slate-900/95">
+            <VoiceList
+              surface="clase"
+              onPicked={() => {
+                setOpen(false);
+                onTry("Hola, Sophia. Así sueno ahora. ¿Te gusta?");
+              }}
+            />
           </div>
         </>
       )}
@@ -473,7 +438,7 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
   const setLevel = (v: number) => logoRef.current?.style.setProperty("--cb-level", v.toFixed(3));
 
   React.useEffect(() => {
-    speaker.current = createSpeaker(setMouth, setTalking, setNote);
+    speaker.current = createSpeaker(setMouth, setTalking, setNote, "clase");
     const onResize = () => setNarrow(window.innerWidth < 820);
     window.addEventListener("resize", onResize);
     return () => {

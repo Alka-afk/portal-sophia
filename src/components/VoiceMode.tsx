@@ -2,9 +2,10 @@ import React from "react";
 import { ImageSearchCard } from "./ImageSearchCard";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo } from "./CinnabotLogo";
-import { DG_VOICES, NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, chunkForSpeech, cleanForSpeech, speechRate, voicePrefs, wantsToLook } from "../lib/voice";
+import { ScreenEyes, VoiceMic, blobToDataUrl, playPcm, speak, chunkForSpeech, cleanForSpeech, speechRate, voiceProvider, wantsToLook } from "../lib/voice";
 import { transcribeVoice, voiceChat } from "../lib/geminiClient";
 import { speechAudio } from "../lib/speaker";
+import { VoiceList } from "./VoicePicker";
 
 /**
  * Modo voz: hablas con Cinnabot en vez de escribirle.
@@ -82,12 +83,7 @@ export default function VoiceMode({
   const [subs, setSubs] = React.useState(() => localStorage.getItem("sophia_voice_subs") !== "0");
   const [eyesOn, setEyesOn] = React.useState(false);
   const [err, setErr] = React.useState("");
-  const [voiceName, setVoiceName] = React.useState("");
-  const [voices, setVoices] = React.useState<SpeechSynthesisVoice[]>([]);
   const [showVoices, setShowVoices] = React.useState(false);
-  const [engine, setEngine] = React.useState(voicePrefs.engine);
-  const [natural, setNatural] = React.useState(voicePrefs.natural);
-  const [dg, setDg] = React.useState(() => voicePrefs.dg);
   const [seen, setSeen] = React.useState<string | null>(null);
   const [picture, setPicture] = React.useState<{ query: string; caption: string } | null>(null);
   const [voiceNote, setVoiceNote] = React.useState("");
@@ -115,16 +111,6 @@ export default function VoiceMode({
   };
   const setMouth = (v: number) => logoRef.current?.style.setProperty("--cb-talk", v.toFixed(3));
 
-  /* voces disponibles */
-  React.useEffect(() => {
-    const load = () => {
-      setVoices(spanishVoices());
-      setVoiceName(pickSpanishVoice()?.name || "");
-    };
-    load();
-    speechSynthesis.addEventListener?.("voiceschanged", load);
-    return () => speechSynthesis.removeEventListener?.("voiceschanged", load);
-  }, []);
 
   /* una frase completa → texto → respuesta → voz */
   const handleUtterance = async (wav: Blob) => {
@@ -185,10 +171,11 @@ export default function VoiceMode({
       speech.current = { stop: () => ((stopped = true), s.stop()) };
       await s.done;
     };
-    if (voicePrefs.engine !== "natural") return playSystem(text);
+    const prov = voiceProvider.get("chat");
+    if (prov === "system") return playSystem(text);
     const parts = chunkForSpeech(text);
     const reqs: Promise<{ audio: string; mime: string } | null>[] = [];
-    const fetchPart = (i: number) => (reqs[i] ??= speechAudio(parts[i], i));
+    const fetchPart = (i: number) => (reqs[i] ??= speechAudio(parts[i], i, prov === "deepgram"));
     fetchPart(0);
     for (let i = 0; i < parts.length && !stopped; i++) {
       const a = await fetchPart(i);
@@ -398,65 +385,14 @@ export default function VoiceMode({
                     className="mx-2 mb-2 w-[calc(100%-1rem)] accent-sky-500"
                     aria-label="Velocidad del habla"
                   />
-                  <p className="px-2 pb-1 pt-1 text-[10px] font-black uppercase tracking-wider opacity-50">Voz natural principal (Deepgram)</p>
-                  {DG_VOICES.map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={async () => {
-                        voicePrefs.engine = "natural";
-                        voicePrefs.dg = v.id;
-                        setEngine("natural");
-                        setDg(v.id);
-                        setShowVoices(false);
-                        await say("Hola, Sophia. Así sueno ahora. ¿Te gusta?");
-                        if (phaseRef.current === "talking") setP(mic.current?.isMuted ? "paused" : "listening");
-                      }}
-                      className={`block w-full cursor-pointer rounded-xl px-2.5 py-2 text-left text-[12px] font-bold capitalize hover:bg-white/50 dark:hover:bg-white/10 ${engine === "natural" && dg === v.id ? "text-pink-500" : ""}`}
-                    >
-                      {engine === "natural" && dg === v.id ? "♥ " : ""}
-                      {v.id} <span className="normal-case opacity-50">· {v.desc}</span>
-                    </button>
-                  ))}
-                  <p className="px-2 pb-1 pt-2 text-[10px] font-black uppercase tracking-wider opacity-50">Voz de respaldo (Gemini)</p>
-                  {NATURAL_VOICES.map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={async () => {
-                        voicePrefs.engine = "natural";
-                        voicePrefs.natural = v.id;
-                        setEngine("natural");
-                        setNatural(v.id);
-                        setShowVoices(false);
-                        await say("Hola, Sophia. Así sueno ahora. ¿Te gusta?");
-                        if (phaseRef.current === "talking") setP(mic.current?.isMuted ? "paused" : "listening");
-                      }}
-                      className={`block w-full cursor-pointer rounded-xl px-2.5 py-2 text-left text-[12px] font-bold hover:bg-white/50 dark:hover:bg-white/10 ${engine === "natural" && natural === v.id ? "text-sky-600" : ""}`}
-                    >
-                      {engine === "natural" && natural === v.id ? "✓ " : ""}
-                      {v.id} <span className="opacity-50">· {v.desc}</span>
-                    </button>
-                  ))}
-                  <p className="px-2 pb-1 pt-2 text-[10px] font-black uppercase tracking-wider opacity-50">Voz del navegador (sin límite)</p>
-                  {voices.length === 0 && <p className="px-2 py-1.5 text-[12px] font-semibold opacity-70">Tu navegador no tiene voces en español.</p>}
-                  {voices.map((v) => (
-                    <button
-                      key={v.name}
-                      type="button"
-                      onClick={() => {
-                        localStorage.setItem("sophia_voice_name", v.name);
-                        voicePrefs.engine = "system";
-                        setEngine("system");
-                        setVoiceName(v.name);
-                        setShowVoices(false);
-                        speak("Hola, así sueno ahora.", setMouth);
-                      }}
-                      className={`block w-full cursor-pointer rounded-xl px-2.5 py-2 text-left text-[12px] font-bold hover:bg-white/50 dark:hover:bg-white/10 ${engine === "system" && voiceName === v.name ? "text-sky-600" : ""}`}
-                    >
-                      {v.name} <span className="opacity-50">· {v.lang}</span>
-                    </button>
-                  ))}
+                  <VoiceList
+                    surface="chat"
+                    onPicked={async () => {
+                      setShowVoices(false);
+                      await say("Hola, Sophia. Así sueno ahora. ¿Te gusta?");
+                      if (phaseRef.current === "talking") setP(mic.current?.isMuted ? "paused" : "listening");
+                    }}
+                  />
                   <button
                     type="button"
                     onClick={() => {
