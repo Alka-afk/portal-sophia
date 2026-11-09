@@ -1,11 +1,20 @@
 name: Compilar APK (Android)
 
-# Se ejecuta solo cuando tú lo pides (pestaña Actions → "Compilar APK" → Run workflow)
-# y también cada vez que subes cambios a la rama main.
+# La app de Android abre el sitio en vivo (https://sophii.netlify.app): cada cambio del portal
+# aparece solo en la app, sin compilar un APK nuevo. Por eso solo se recompila cuando cambia
+# la "cáscara" de Android (o cuando tú lo pides: Actions → "Compilar APK" → Run workflow).
 on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths:
+      - capacitor.config.json
+      - android-resources/**
+      - public/offline.html
+      - .github/workflows/android-apk.yml
+
+permissions:
+  contents: write # para dejar el APK en Releases (enlace fijo de descarga)
 
 jobs:
   apk:
@@ -34,18 +43,40 @@ jobs:
       - name: Instalar Capacitor (empaquetador Android)
         run: npm install --no-save @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
 
+      # Solo hace falta para la página "Sin conexión" (la app carga el sitio en vivo)
       - name: Compilar la página
         run: npm run build:web
+
+      # Opcional: otra dirección para el sitio (GitHub → Settings → Secrets and variables → Actions → Variables → APP_URL)
+      - name: Dirección del sitio
         env:
-          # Se leen de GitHub → Settings → Secrets and variables → Actions (no se guardan en el código)
-          VITE_GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          VITE_API_BASE: ${{ vars.API_BASE }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if [ -n "$APP_URL" ]; then
+            node -e 'const f="capacitor.config.json",c=require("./"+f);c.server.url=process.env.APP_URL.replace(/\/+$/,"");require("fs").writeFileSync(f,JSON.stringify(c,null,2))'
+          fi
+          node -e 'console.log("La app abrirá:", require("./capacitor.config.json").server.url)'
 
       - name: Crear el proyecto Android
         run: |
           npx cap add android
           # Icono de la app (Chococat) y colores
           cp -r android-resources/res/. android/app/src/main/res/
+          # Descargas a la carpeta Descargas y botón atrás
+          cp android-resources/java/MainActivity.java android/app/src/main/java/cl/sophia/portal/MainActivity.java
+          # Micrófono (modo voz y clases con Cinnabot)
+          python3 - <<'PY'
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          extra = "".join(
+              f'    <uses-permission android:name="android.permission.{x}" />\n'
+              for x in ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"]
+              if f"android.permission.{x}" not in s
+          )
+          s = s.replace("</manifest>", extra + "</manifest>")
+          open(p, "w").write(s)
+          print(s)
+          PY
           npx cap sync android
 
       - name: Usar siempre la misma firma (para poder actualizar la app encima de la anterior)
@@ -57,9 +88,21 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Subir APK
+      - name: Nombre final
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Portal-Sophia.apk
+
+      - name: Subir APK (Artifacts)
         uses: actions/upload-artifact@v4
         with:
           name: portal-sophia-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: Portal-Sophia.apk
           if-no-files-found: error
+
+      # Enlace fijo: github.com/<repo>/releases/latest → Portal-Sophia.apk
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk --yes --cleanup-tag 2>/dev/null || true
+          gh release create apk Portal-Sophia.apk --title "Portal Sophia (Android)" --latest \
+            --notes "APK de Portal Sophia. Abre el sitio en vivo, así que se actualiza solo. Compilado el $(date -u +'%Y-%m-%d %H:%M') UTC."

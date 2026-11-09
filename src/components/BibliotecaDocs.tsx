@@ -8,6 +8,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { toast } from "../lib/toast";
 import { CinnabotLogo } from "./CinnabotLogo";
+import { needsPdfJs } from "./PdfView";
+const PdfView = React.lazy(() => import("./PdfView"));
 
 interface Doc {
   id: string;
@@ -126,7 +128,14 @@ function Viewer({ doc, onClose }: { doc: Doc; onClose: () => void }) {
           </button>
         </div>
         <div className="flex-1 min-h-0 bg-white/60 dark:bg-slate-950/40">
-          {k === "pdf" && <iframe src={fileUrl(doc)} title={doc.nombre} className="w-full h-full border-0" />}
+          {k === "pdf" &&
+            (needsPdfJs() ? (
+              <React.Suspense fallback={<div className="skeleton h-full w-full" />}>
+                <PdfView url={fileUrl(doc)} />
+              </React.Suspense>
+            ) : (
+              <iframe src={fileUrl(doc)} title={doc.nombre} className="w-full h-full border-0" />
+            ))}
           {k === "img" && (
             <div className="w-full h-full grid place-items-center p-4 overflow-auto">
               <img src={fileUrl(doc)} alt={doc.nombre} className="max-w-full max-h-full object-contain rounded-xl shadow" />
