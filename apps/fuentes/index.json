@@ -1,6 +1,6 @@
 {
  "version": 1,
- "actualizado": "2026-11-08",
+ "actualizado": "2026-11-09",
  "fuentes": [
   {
    "id": "clase-inmuno",
@@ -126,6 +126,20 @@
    "total": 4,
    "app": "lector2",
    "url": "https://hubsophh.pages.dev/lector2/"
+  },
+  {
+   "id": "simulacro-gastro",
+   "nombre": "Simulacro gastro",
+   "icono": "📘",
+   "descripcion": "simulacro para ver q tan bien vas para el examenn",
+   "tags": [
+    "gastroinmunología",
+    "simulacro-gastro"
+   ],
+   "archivo": "fuentes/simulacro-gastro.json",
+   "total": 21,
+   "app": "simulacro-gastro",
+   "url": "https://hubsophh.pages.dev/simulacro-gastro/"
   }
  ]
 }

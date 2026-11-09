@@ -95,6 +95,17 @@
    "fuente": "lector2",
    "rev": "8gpfxr4r",
    "actualizado": "2026-11-08"
+  },
+  {
+   "slug": "simulacro-gastro",
+   "nombre": "Simulacro gastro",
+   "icono": "📘",
+   "color": "#8fd3e8",
+   "descripcion": "simulacro para ver q tan bien vas para el examenn",
+   "materia": "Gastroinmunología",
+   "fuente": "simulacro-gastro",
+   "rev": "6nuw8nf3",
+   "actualizado": "2026-11-09"
   }
  ]
 }
