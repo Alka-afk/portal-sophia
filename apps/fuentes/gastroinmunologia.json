@@ -1,0 +1,618 @@
+{
+ "id": "gastroinmunologia",
+ "nombre": "Gastroinmunologia desde cero",
+ "icono": "🦠",
+ "url": "https://hubsophh.pages.dev/gastroinmunologia/",
+ "descripcion": "gastroinmunologia desde cero dos puntos uve",
+ "tags": [
+  "gastroinmunologia"
+ ],
+ "fragmentos": [
+  {
+   "id": "gastroinmunologia-0",
+   "titulo": "Inflamación y reparación desde cero",
+   "seccion": "Inflamación y reparación desde cero",
+   "texto": "🔥\nInflamación desde cero\nInflamación aguda\nMediadores y crónica\nReparación\n0 de 21"
+  },
+  {
+   "id": "gastroinmunologia-1",
+   "titulo": "Parte 1 · Inflamación aguda",
+   "seccion": "Inflamación y reparación desde cero",
+   "texto": "1 ¡Bienvenido! Qué es la inflamación 2 Aguda vs. crónica, y qué la desencadena 3 Detectar el peligro: TLR e inflamasoma 4 Los vasos: más sangre y más \"poros\" 5 Cómo salen los leucocitos de la sangre 6 Comer y matar: fagocitosis 7 Cuando los leucocitos dañan o fallan 8 Cómo termina y cómo se ve"
+  },
+  {
+   "id": "gastroinmunologia-2",
+   "titulo": "Parte 2 · Mediadores, crónica y efectos sistémicos",
+   "seccion": "Inflamación y reparación desde cero",
+   "texto": "9 Los mediadores: los \"mensajes\" de la inflamación 10 Prostaglandinas, leucotrienos y fármacos 11 Citocinas, quimiocinas, ROS y NO 12 Complemento, cininas y coagulación 13 La inflamación crónica 14 Granulomas 15 Fiebre y efectos en todo el cuerpo"
+  },
+  {
+   "id": "gastroinmunologia-3",
+   "titulo": "Parte 3 · Reparación de tejidos",
+   "seccion": "Inflamación y reparación desde cero",
+   "texto": "16 Reparar: regenerar o cicatrizar 17 Células madre y el ciclo celular 18 Factores de crecimiento y matriz extracelular 19 Cómo se forma una cicatriz 20 Heridas de la piel, y qué altera la reparación 21 Repaso final\nParte 1 · Inflamación aguda · Lección 1 de 21"
+  },
+  {
+   "id": "gastroinmunologia-4",
+   "titulo": "La inflamación, desde cero",
+   "seccion": "La inflamación, desde cero",
+   "texto": "Este es el capítulo 2 de Robbins, Inflamación y reparación , explicado paso a paso: con dibujos, mini videos y modelos 3D que puedes girar. Al final de cada lección hay preguntas rápidas.\n💡 En palabras simples\nLa inflamación es la forma en que tu cuerpo lleva refuerzos a un lugar dañado . Los \"soldados\" (leucocitos) y las \"municiones\" (proteínas como anticuerpos y complemento) viajan por la sangre. La inflamación abre los vasos y los saca hacia el tejido para eliminar la causa (microbios, tejido muerto). Después empieza la reparación .\n🏰 Imagínalo así\nImagina que se incendia una casa en tu barrio:\nAlguien ve el humo y llama a los bomberos → los macrófagos detectan el daño y liberan mediadores .\nSe abren las calles para que pasen los camiones → los vasos se dilatan y se vuelven permeables.\nLos bomberos apagan el fuego → los leucocitos eliminan al agresor."
+  },
+  {
+   "id": "gastroinmunologia-5",
+   "titulo": "La inflamación, desde cero (parte 2)",
+   "seccion": "La inflamación, desde cero",
+   "texto": "Después llegan los albañiles → la reparación.\nPero los bomberos también mojan y rompen cosas que no estaban quemadas: la inflamación también daña tejido sano .\nMira el mini video: una astilla en el dedo y los 5 signos clásicos.\nMini-video · Una astilla en el dedo: los 5 signos de la inflamación\nUn dedo sano. Abajo pasa una vénula con sangre; en el tejido vive un macrófago (el guardia). Todo tranquilo.\n1/8"
+  },
+  {
+   "id": "gastroinmunologia-6",
+   "titulo": "Los signos cardinales",
+   "seccion": "La inflamación, desde cero · Los signos cardinales",
+   "texto": "Signo\nEn latín\n¿Por qué ocurre?\nEnrojecimiento\nRubor\nVasodilatación: llega más sangre.\nCalor\nVasodilatación: más sangre caliente.\nHinchazón\nTumor\nAumento de la permeabilidad → edema.\nDolor\nProstaglandinas, bradicinina y la presión del edema.\nPérdida de función\nFunctio laesa\nPor el dolor, el edema y el daño. La agregó Virchow ; las otras 4 son de Celso ."
+  },
+  {
+   "id": "gastroinmunologia-7",
+   "titulo": "Las 5 \"R\" de la inflamación",
+   "seccion": "La inflamación, desde cero · Las 5 \"R\" de la inflamación",
+   "texto": "Reconocer al agresor → Reclutar leucocitos → Remover (eliminar) al agente → Regular (frenar) la respuesta → Resolver (reparar)\nLa inflamación normalmente es autolimitada : los mediadores duran poco y, cuando el agresor desaparece, se apaga sola. Si el agresor no se elimina , se vuelve crónica ."
+  },
+  {
+   "id": "gastroinmunologia-8",
+   "titulo": "¿Cómo está organizada la clase?",
+   "seccion": "La inflamación, desde cero · ¿Cómo está organizada la clase?",
+   "texto": "Parte\nDe qué trata\n1 · Inflamación aguda\nQué la causa, cómo se dilatan los vasos, cómo salen los leucocitos, cómo matan, qué puede salir mal y cómo se ve.\n2 · Mediadores y crónica\nLas sustancias que la controlan (histamina, prostaglandinas, citocinas, complemento…), la inflamación crónica, los granulomas y los efectos en todo el cuerpo (fiebre).\n3 · Reparación\nRegeneración vs. cicatriz, células madre, factores de crecimiento, angiogénesis, curación de heridas y fibrosis.\n✏️ ¿Lo entendiste? Pruébate\n¿Cuál signo cardinal agregó Virchow?\nCelso describió rubor, calor, tumor y dolor; Virchow agregó la pérdida de función (functio laesa).\nLa hinchazón (tumor) se debe principalmente a…\nLa vasoconstricción\nEl aumento de la permeabilidad vascular\nLa fiebre\nLa llegada de linfocitos\nAl aumentar la permeabilidad sale líquido rico en proteínas al tejido: edema."
+  },
+  {
+   "id": "gastroinmunologia-9",
+   "titulo": "¿Cómo está organizada la clase? (parte 2)",
+   "seccion": "La inflamación, desde cero · ¿Cómo está organizada la clase?",
+   "texto": "Entendí, siguiente → Aguda vs. crónica, y qué la desencadena"
+  },
+  {
+   "id": "gastroinmunologia-10",
+   "titulo": "Contenido interno de la página",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Mini-video · Una herida y la respuesta inmune\nAfuera hay bacterias 🦠. La piel es como la muralla de un castillo: mientras esté sana, no entran. Esto ya es inmunidad innata (las barreras).\nTe haces una herida: se abre la muralla y las bacterias entran al tejido .\nEl macrófago , un guardia que vive en el tejido, las detecta y da la alarma : suelta mensajeros químicos llamados citocinas .\nEn pocas horas llegan desde la sangre los neutrófilos , los soldados de infantería. Comen bacterias sin preguntar mucho. Esto es inmunidad INNATA : rápida, pero genérica.\nLos neutrófilos y el macrófago se comen varias bacterias (fagocitosis)… pero algunas siguen ahí.\nUnos días después llegan los linfocitos (inmunidad ADAPTATIVA ). El linfocito B fabrica anticuerpos hechos a la medida de ESTA bacteria.\nLos anticuerpos se pegan a las bacterias que quedaban y ayudan a eliminarlas. ¡Infección controlada!"
+  },
+  {
+   "id": "gastroinmunologia-11",
+   "titulo": "Contenido interno de la página (parte 2)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Se queda una célula de MEMORIA ⭐. Si esta bacteria vuelve, la respuesta será mucho más rápida y fuerte . Las vacunas funcionan gracias a esto.\nMini-video · Selección clonal: cada linfocito tiene su \"llave\"\nMillones de linfocitos B, cada uno con un receptor distinto (colores)\nTienes millones de linfocitos distintos. Cada uno nace con un receptor diferente (aquí, un color), antes de conocer cualquier microbio. Es como un llavero con millones de llaves.\nEntra un microbio con una forma concreta (el antígeno , aquí verde).\nSolo el linfocito cuya \"llave\" encaja con ese antígeno lo reconoce: especificidad . Los demás lo ignoran.\nEl elegido se multiplica : crea muchas copias idénticas de sí mismo. Esto es la expansión clonal (\"clon\" = copias iguales).\nLas copias se especializan : algunas se vuelven células plasmáticas , fábricas de anticuerpos…"
+  },
+  {
+   "id": "gastroinmunologia-12",
+   "titulo": "Contenido interno de la página (parte 3)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "…y otras se quedan como células de memoria ⭐ que viven años. Cuando el microbio vuelva, habrá muchas más listas: respuesta más rápida.\nMini-video · Cómo un leucocito sale de la sangre\n2 · Quimiocinas: ¡activa tus integrinas!\n3 · Integrinas: adhesión firme (frenada)\n4 · Transmigración: cruza la pared\n5 · Sigue el olor (quimiotaxis) hasta la infección\nUn neutrófilo viaja por la sangre a toda velocidad . Cerca hay una infección (abajo a la derecha). ¿Cómo hace para frenar y salir?\nPaso 1 · Rodamiento. Las selectinas del vaso inflamado lo agarran débilmente: el leucocito rueda sobre la pared, como una pelota sobre velcro suave.\nPaso 2 · Activación. En la pared hay quimiocinas (puntos naranjos). Le avisan \"¡aquí es!\" y hacen que sus integrinas se vuelvan pegajosas.\nPaso 3 · Adhesión firme. Las integrinas (LFA-1, VLA-4) se pegan fuerte a ICAM-1 y VCAM-1 del endotelio. Frenada total."
+  },
+  {
+   "id": "gastroinmunologia-13",
+   "titulo": "Contenido interno de la página (parte 4)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Paso 4 · Transmigración (diapédesis). Se aplasta y pasa entre dos células de la pared hacia el tejido.\nPaso 5 · Quimiotaxis. Sigue el \"olor\" de las quimiocinas hasta la infección y se pone a comer bacterias. 🎯\nMini-video · Fagocitosis: el macrófago se come una bacteria\nUn macrófago (célula grande que come). Adentro tiene lisosomas (bolitas cafés): bolsas llenas de enzimas que digieren.\n1. Reconocer: la bacteria se une a receptores del macrófago (por ejemplo, receptores de manosa, o receptores para anticuerpos y complemento si la bacteria está \"opsonizada\").\n2. Englobar: la membrana estira \"brazos\" (seudópodos) y abraza a la bacteria.\n3. Fagosoma: la bacteria queda encerrada en una burbuja dentro de la célula.\n4. Fagolisosoma: los lisosomas se fusionan con el fagosoma y vacían sus enzimas."
+  },
+  {
+   "id": "gastroinmunologia-14",
+   "titulo": "Contenido interno de la página (parte 5)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "5. Matar: se producen especies reactivas del oxígeno (con la enzima NADPH oxidasa, el \"estallido respiratorio\"), óxido nítrico (iNOS) y enzimas. 💥\nLa bacteria queda destruida en pedacitos. Al final, los restos se eliminan y el macrófago puede seguir trabajando.\nMini-video · Las células NK revisan el \"carnet de identidad\"\n✓ Tiene carnet: \"eres de casa\", me voy\nLa célula NK (\"asesina natural\") patrulla. Todas tus células sanas muestran en su superficie un \"carnet de identidad\": la molécula MHC de clase I (rectángulos verdes).\nLa NK se acerca a una célula sana. Sus receptores inhibidores (como los KIR) reconocen el MHC-I: \"tienes carnet, eres de casa\". Se frena y no la mata.\nAhora revisa una célula infectada por virus . Muchos virus hacen que la célula esconda su MHC-I para que no la vean los linfocitos T CD8…"
+  },
+  {
+   "id": "gastroinmunologia-15",
+   "titulo": "Contenido interno de la página (parte 6)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "…pero eso la delata ante la NK: no tiene carnet y además muestra señales de estrés (que activan receptores como NKG2D). Esto se llama \"lo propio ausente\" .\nLa NK libera sus gránulos: perforina (hace agujeros) y granzimas (entran y ordenan a la célula morir por apoptosis).\nLa célula infectada muere y con ella se acaba la fábrica de virus. Además la NK produce IFN-γ , que activa a los macrófagos.\nMini-video · El complemento: una cascada de dominó en la sangre\nC3a / C5a = llaman refuerzos (inflamación)\nEl complemento son unas 30 proteínas que flotan inactivas en la sangre (aquí, las bolitas C3). Una bacteria entra a la sangre.\nAlgo dispara la cascada: el C3 que se activa solo sobre la bacteria (vía alternativa ), la MBL pegada a azúcares de la bacteria (vía de las lectinas ) o anticuerpos (vía clásica ). El C3 se corta en dos pedazos: C3b y C3a ."
+  },
+  {
+   "id": "gastroinmunologia-16",
+   "titulo": "Contenido interno de la página (parte 7)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "C3b queda pegado en la bacteria como una etiqueta de \"¡cómeme!\" : opsonización. Los fagocitos tienen receptores para C3b.\nLos pedacitos pequeños C3a y C5a se escapan y llaman refuerzos : inflamación y atracción de neutrófilos (quimiotaxis).\nAl final, C5b, C6, C7, C8 y muchas C9 forman el complejo de ataque a la membrana (MAC): agujeros en la bacteria. Muy importante contra la Neisseria .\nResultado: la bacteria explota o llega un fagocito y se la come gracias a la etiqueta C3b. Tres funciones: opsonizar, inflamar y lisar.\nMini-video · Interferón: la célula infectada avisa a sus vecinas\nIFN-α / IFN-β (interferón tipo I)\nUn virus entra a la célula del centro y empieza a copiarse (los virus solo pueden multiplicarse dentro de células).\nLa célula detecta el material genético del virus (ARN o ADN fuera de lugar) con sensores como TLR3/7/9, RIG-I o cGAS-STING ."
+  },
+  {
+   "id": "gastroinmunologia-17",
+   "titulo": "Contenido interno de la página (parte 8)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Responde fabricando interferón tipo I (IFN-α/β) y lo suelta: es un mensaje de alerta para las vecinas.\nLas vecinas reciben el mensaje y entran en \"estado antiviral\" : activan proteínas que bloquean la fabricación de virus (PKR, RNasa L, Mx). Como ponerse escudo antes de que llegue el enemigo. 🛡️\nAdemás, el interferón sube el MHC-I (para que los T CD8 vean mejor a las infectadas) y activa a las NK . Las DC plasmacitoides son las campeonas en producir interferón.\nMini-video · Vía del MHC de clase I (lo que hay DENTRO de la célula)\nretículo endoplásmico núcleo CITOSOL de una célula infectada por virus\nDentro de la célula, el virus obliga a fabricar proteínas virales (líneas rojas). Están en el citosol .\n1. Marcar: las proteínas viejas o raras se marcan con ubiquitina (bolitas amarillas) = \"a la trituradora\"."
+  },
+  {
+   "id": "gastroinmunologia-18",
+   "titulo": "Contenido interno de la página (parte 9)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "2. Triturar: el proteasoma (un barril) las corta en péptidos cortitos de unos 8 a 11 aminoácidos.\n3. Transportar: el canal TAP mete los péptidos al retículo endoplásmico , donde se están fabricando moléculas MHC-I nuevas.\n4. Cargar: el MHC-I recibe un péptido en su \"bandeja\" (hendidura). Solo con péptido es estable.\n5. Exhibir: el MHC-I con el péptido viaja (por el Golgi) a la superficie , como poner un producto en la vitrina.\nUn T CD8+ (citotóxico) lee la vitrina: \"¡péptido de virus!\" → mata a la célula infectada . Regla: MHC-I → CD8 → matar . 1 × 8 = 8. 😉\nMini-video · Vía del MHC de clase II (lo que la célula se COMIÓ)\nretículo endoplásmico célula presentadora (DC, macrófago o B)\nUna bacteria está afuera de la célula presentadora.\n1. Comer: la célula la ingiere (fagocitosis o endocitosis) y queda dentro de un endosoma ."
+  },
+  {
+   "id": "gastroinmunologia-19",
+   "titulo": "Contenido interno de la página (parte 10)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "2. Digerir: en el endosoma (ácido) las proteasas (catepsinas) cortan las proteínas en péptidos más largos (13 a 25 aminoácidos).\n3. Mientras tanto, en el retículo se fabrica el MHC-II , pero con una tapa en su bandeja: la cadena invariante (Ii) . Así no se le pegan péptidos equivocados del retículo.\n4. Encuentro: el MHC-II con su tapa viaja hasta el endosoma. Allí la tapa se corta y queda solo un pedacito: el CLIP .\n5. Cambio: la molécula HLA-DM saca el CLIP y deja entrar un péptido de la bacteria .\n6. Exhibir: el MHC-II con el péptido va a la superficie. Lo lee un T CD4+ (cooperador), que entonces ayuda : activa al macrófago o ayuda al linfocito B. Regla: MHC-II → CD4 . 2 × 4 = 8. 😉\nMini-video · Del receptor al núcleo: el efecto dominó del linfocito T\nEl linfocito T está en reposo. Las piezas del dominó están apagadas (grises)."
+  },
+  {
+   "id": "gastroinmunologia-20",
+   "titulo": "Contenido interno de la página (parte 11)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "1. El TCR reconoce su péptido + MHC en una célula presentadora. El TCR solo no puede avisar hacia adentro: las que avisan son las cadenas CD3 y ζ , que tienen motivos ITAM .\n2. La cinasa LCK (pegada al CD4 o al CD8) fosforila los ITAM. \"Fosforilar\" = ponerle un fosfato a una proteína, como prenderle un interruptor.\n3. ZAP70 se pega a los ITAM fosforilados, se activa y fosforila a los adaptadores LAT y SLP-76 , que reúnen a otras enzimas.\n4. Se activan la PLCγ1 y la vía RAS . La PLCγ1 corta un lípido de la membrana (PIP2) en IP3 y DAG . Aquí el camino se divide en tres .\n5. Tres caminos a la vez: IP3 → calcio → calcineurina ; DAG → PKC-θ ; RAS → MAP cinasas .\n6. Cada camino enciende un factor de transcripción que entra al núcleo: NFAT , NF-κB y AP-1 ."
+  },
+  {
+   "id": "gastroinmunologia-21",
+   "titulo": "Contenido interno de la página (parte 12)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "7. Juntos encienden genes como el de la IL-2 , el \"combustible\" para que el T se multiplique. 💊 La ciclosporina bloquea la calcineurina: no hay NFAT, no hay IL-2 (por eso se usa en trasplantes).\nMini-video · El inflamasoma: la alarma de incendio dentro de la célula\nPrimero (señal 1), un TLR ya hizo que el macrófago fabrique pro-IL-1β : la versión \"con seguro\", inactiva.\nAhora aparece un peligro dentro de la célula: cristales (de ácido úrico en la gota, o de colesterol), toxinas que hacen salir el potasio , o productos de microbios.\nEl sensor NLRP3 lo detecta y se arma un \"anillo\" con el adaptador ASC y la enzima caspasa-1 : el INFLAMASOMA .\nLa caspasa-1 corta la pro-IL-1β y queda la IL-1β activa , una citocina muy inflamatoria (causa fiebre). Lo mismo hace con la IL-18."
+  },
+  {
+   "id": "gastroinmunologia-22",
+   "titulo": "Contenido interno de la página (parte 13)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "También corta la gasdermina D , que hace poros en la membrana: por ahí sale la IL-1β y la célula muere \"explotando\" de forma inflamatoria. Esto es la piroptosis .\nSi NLRP3 está mutado y \"siempre encendido\", hay fiebres e inflamación sin infección: síndromes autoinflamatorios . Se tratan bloqueando la IL-1.\nTe clavas una astilla 🪵 y entran bacterias al tejido.\nEl macrófago las detecta y suelta mediadores (puntos naranjos): histamina, prostaglandinas, citocinas. Es la alarma .\nVasodilatación : la vénula se ensancha y llega más sangre → la zona se pone roja (rubor) y caliente (calor).\nEl vaso se vuelve \"poroso\" (más permeabilidad): sale líquido con proteínas al tejido → edema → tumor (hinchazón).\nLas prostaglandinas y la bradicinina (más la presión del edema) estimulan los nervios → dolor .\nLlegan los neutrófilos desde la sangre y se comen a las bacterias."
+  },
+  {
+   "id": "gastroinmunologia-23",
+   "titulo": "Contenido interno de la página (parte 14)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Con todo esto el dedo duele y está hinchado: cuesta moverlo → pérdida de función . Son los 5 signos cardinales : rubor, calor, tumor, dolor y pérdida de función.\nMini-video · Por qué se hincha: el vaso se vuelve \"poroso\"\nhistamina, bradicinina, leucotrienos → contraen el endotelio\nEXUDADO = líquido + muchas proteínas (+ células)\nPared normal de una vénula : células endoteliales bien juntas. Adentro hay agua 💧 y proteínas 🟡 (como la albúmina) que \"retienen\" el agua (presión oncótica).\nLlegan mediadores como la histamina (morado).\nLas células endoteliales se contraen y se abren espacios entre ellas . Es la causa más frecuente del aumento de permeabilidad. La de la histamina es rápida y breve (15–30 min).\nPor los espacios salen agua y proteínas (y luego células). Al haber proteínas afuera, estas \"jalan\" más agua hacia el tejido."
+  },
+  {
+   "id": "gastroinmunologia-24",
+   "titulo": "Contenido interno de la página (parte 15)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "El líquido acumulado es el edema . Como es rico en proteínas, se llama EXUDADO : es típico de la inflamación .\nEn cambio, en la insuficiencia cardíaca o la cirrosis la pared está sana: sale solo agua (sin proteínas) por cambios de presión . Eso es un TRASUDADO . Exudado = vaso \"roto\"; trasudado = presiones alteradas.\nMini-video · Cómo mata el neutrófilo: el \"estallido respiratorio\" y las NET\n2 · NADPH oxidasa: O₂ → superóxido\n3 · Superóxido → agua oxigenada (H₂O₂)\nNET: red de ADN que atrapa microbios afuera\nUn neutrófilo (núcleo de varios lóbulos) se acerca a una bacteria opsonizada.\nLa engulle: queda dentro de una burbuja que se une a los gránulos → fagolisosoma .\nEn la pared de la burbuja se arma la NADPH oxidasa (\"oxidasa fagocítica\"). Toma oxígeno y lo convierte en superóxido . Por eso sube mucho el consumo de O₂: el estallido respiratorio ."
+  },
+  {
+   "id": "gastroinmunologia-25",
+   "titulo": "Contenido interno de la página (parte 16)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "El superóxido se transforma en agua oxigenada (H₂O₂) . Sola no alcanza para matar a la mayoría de las bacterias…\n…pero la mieloperoxidasa (MPO) de los gránulos, con cloro, la convierte en HOCl• (radical hipocloroso, el mismo químico de la lejía). ¡La bacteria muere!\nTodo ocurre dentro de la burbuja : así el neutrófilo no se daña a sí mismo. Si falta la NADPH oxidasa → enfermedad granulomatosa crónica .\nOtra arma: el neutrófilo puede lanzar NET , una red de su propio ADN con proteínas antimicrobianas que atrapa bacterias y hongos afuera. Al hacerlo, el neutrófilo muere.\nMini-video · El ácido araquidónico: de la membrana al dolor y la fiebre\nÁcido araquidónico|20 carbonos\nProstaglandinas|vasodilatación, DOLOR, FIEBRE\nLipoxinas|¡FRENAN la inflamación!\nCORTICOIDES bloquean la fosfolipasa A2\nAINE (aspirina, ibuprofeno) bloquean la COX"
+  },
+  {
+   "id": "gastroinmunologia-26",
+   "titulo": "Contenido interno de la página (parte 17)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Todas las células tienen en su membrana un ácido graso \"guardado\": el ácido araquidónico .\nAnte un estímulo (daño, C5a…) se activa la fosfolipasa A2 , que lo corta y lo libera.\nEl ácido araquidónico puede seguir 2 caminos : la ciclooxigenasa (COX) o la lipooxigenasa .\nPor la COX salen las prostaglandinas : vasodilatación, edema, dolor (PGE2) y fiebre .\nTambién por la COX: la plaqueta hace TXA2 (agrega y contrae) y el endotelio hace PGI2 (dilata e impide la agregación). Efectos opuestos, en equilibrio.\nPor la lipooxigenasa salen los leucotrienos : LTB4 atrae neutrófilos y los LTC4/D4/E4 contraen bronquios (asma) y aumentan la permeabilidad. Y las lipoxinas , que apagan la inflamación.\nLos AINE (aspirina, ibuprofeno) bloquean la COX : quitan el dolor y la fiebre.\nLos corticoides bloquean la fosfolipasa A2 , el primer paso: frenan los dos caminos."
+  },
+  {
+   "id": "gastroinmunologia-27",
+   "titulo": "Contenido interno de la página (parte 18)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Mini-video · El factor XII: un interruptor que enciende 4 sistemas\ncolágeno / membrana basal expuesta (hubo daño)\nFactor XII|(Hageman, del hígado)\nCOAGULACIÓN|trombina → fibrina\nFIBRINÓLISIS|plasmina deshace el coágulo\nCOMPLEMENTO|C3a y C5a: inflamación\nla calicreína y la plasmina reactivan el XII: se AMPLIFICA\nEn la sangre circula inactivo el factor XII (de Hageman) , fabricado en el hígado.\nCuando hay daño y toca colágeno, membrana basal o plaquetas activadas , se activa : factor XIIa.\n1) Activa las cininas : precalicreína → calicreína → bradicinina . La bradicinina hace lo mismo que la histamina (fuga y dilatación) y además DUELE .\n2) Activa la coagulación : la trombina forma fibrina y además activa el endotelio y produce C5a.\n3) Activa la fibrinólisis (plasmina), que limita el coágulo; los restos de fibrina aumentan la permeabilidad."
+  },
+  {
+   "id": "gastroinmunologia-28",
+   "titulo": "Contenido interno de la página (parte 19)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "4) Se conecta con el complemento (la plasmina y la trombina cortan C3 y C5).\nY todo se retroalimenta : la calicreína y la plasmina vuelven a activar al factor XII. Por eso inflamación y coagulación van siempre juntas .\nMini-video · Inflamación crónica: el círculo vicioso macrófago ↔ linfocito T\nel agresor NO se elimina (TB, autoinmunidad, sílice…)\nmacrófago: presenta antígeno + IL-12 → activa al T\nlinfocito T (Th1): IFN-γ → activa más al macrófago\ndaño + reparación al mismo tiempo → FIBROSIS\nUn macrófago no logra eliminar a su enemigo (por ejemplo, una micobacteria que vive dentro de él).\nLlega un linfocito T . El macrófago le presenta el antígeno y le manda IL-12 .\nEl T se activa ( Th1 ) y responde con IFN-γ , que activa todavía más al macrófago (vía clásica, M1)."
+  },
+  {
+   "id": "gastroinmunologia-29",
+   "titulo": "Contenido interno de la página (parte 20)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "El macrófago muy activado produce más citocinas, que atraen más T y más macrófagos … Es un círculo vicioso que se mantiene mientras siga el agresor.\nComo sus armas no distinguen, también dañan el tejido sano (ROS, enzimas): destrucción tisular .\nA la vez, el cuerpo intenta reparar: llegan fibroblastos y depositan colágeno → fibrosis (cicatriz). Destruir y reparar al mismo tiempo = inflamación crónica.\nMini-video · Cómo se forma un granuloma (tuberculosis)\nmacrófago con micobacterias que no puede matar\nlinfocitos T → IFN-γ: macrófagos \"epitelioides\"\nse fusionan → célula gigante multinucleada\ncentro con necrosis CASEOSA (como queso)\ngranuloma: aísla al microbio (lo encierra)\nUn macrófago se comió micobacterias (rojas), pero ellas sobreviven dentro de él."
+  },
+  {
+   "id": "gastroinmunologia-30",
+   "titulo": "Contenido interno de la página (parte 21)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Llegan linfocitos T y liberan IFN-γ . Los macrófagos se activan muchísimo, se ponen grandes y rosados: parecen células epiteliales → células epitelioides .\nAlgunos se fusionan y forman células gigantes multinucleadas (de 40–50 μm, como las de Langhans).\nAlrededor queda un collar de linfocitos . En la TB, el centro se muere por falta de oxígeno → necrosis caseosa (blanca y granulosa, como queso).\nCon el tiempo, fibroblastos forman un borde fibroso. El granuloma es un \"muro\" que aísla al microbio, aunque no siempre lo elimina.\nGranuloma caseificante → piensa primero en tuberculosis. No caseificantes: sarcoidosis, enfermedad de Crohn y cuerpos extraños.\nMini-video · Por qué una infección te da fiebre y malestar en todo el cuerpo\nPCR, fibrinógeno, SAA|proteínas de fase aguda\nIL-1, TNF, IL-6 = pirógenos endógenos → a la sangre"
+  },
+  {
+   "id": "gastroinmunologia-31",
+   "titulo": "Contenido interno de la página (parte 22)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Unas bacterias liberan LPS (endotoxina). El macrófago lo detecta con su receptor TLR4.\nEl macrófago libera IL-1, TNF e IL-6 , que pasan a la sangre y viajan a todo el cuerpo.\n🧠 En el hipotálamo aumentan la COX → PGE2 , que sube el \"termostato\" del cuerpo → FIEBRE (y escalofríos mientras sube). Por eso la aspirina baja la fiebre.\n🫀 En el hígado (sobre todo la IL-6 ): proteínas de fase aguda como la PCR , el fibrinógeno y el amiloide A sérico. El fibrinógeno apila los glóbulos rojos → sube la VSG .\n🦴 En la médula ósea : salen más neutrófilos → leucocitosis (15.000–20.000/μL). Si aparecen formas inmaduras: \"desviación a la izquierda\".\nResultado: fiebre, malestar, sueño, falta de apetito, pulso rápido. Es la reacción de fase aguda . Si el TNF es enorme (sepsis grave): shock séptico con CID y acidosis.\nMini-video · Angiogénesis: cómo nace un vaso nuevo\nzona dañada, SIN oxígeno (hipoxia)"
+  },
+  {
+   "id": "gastroinmunologia-32",
+   "titulo": "Contenido interno de la página (parte 23)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "1 · La hipoxia hace que se libere VEGF\n2 · NO dilata + VEGF hace permeable; se sueltan los pericitos\n3 · Brote: células endoteliales migran y proliferan\n4 · Forman un tubo y se unen: llega sangre\nUna zona dañada se queda sin oxígeno (hipoxia). Hacen falta vasos nuevos para llevarle sangre.\nLa hipoxia es el principal estímulo para liberar VEGF (factor de crecimiento del endotelio vascular).\nEl vaso se dilata (óxido nítrico), se vuelve permeable (VEGF) y los pericitos que lo rodeaban se separan .\nLas células endoteliales migran hacia la zona dañada (siguiendo el VEGF) y proliferan detrás de la punta: se forma un brote .\nLos brotes se unen , forman un tubo con luz y empieza a pasar sangre. Al principio son vasos con fugas : por eso las heridas en curación están hinchadas."
+  },
+  {
+   "id": "gastroinmunologia-33",
+   "titulo": "Contenido interno de la página (parte 24)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Al final llegan pericitos (o músculo liso) y se forma la membrana basal: el vaso madura . Ayudan las angiopoyetinas (Ang1/Tie2), el PDGF y el TGF-β.\nMini-video · Cómo se cura un corte suturado (primera intención)\n24 h · neutrófilos en los bordes; el epitelio empieza a dividirse\n24–48 h · el epitelio cubre la herida bajo la costra\ndía 3 · macrófagos + tejido de granulación; colágeno vertical\ndía 5 · máximo de vasos nuevos; el colágeno UNE los bordes\n1 mes · cicatriz pálida, sin inflamación (los anexos se pierden)\nUn corte de cirugía, limpio y con los bordes juntos (suturado). La hendidura se llena de sangre coagulada (fibrina).\n24 horas: llegan neutrófilos a los bordes y las células basales de la epidermis empiezan a dividirse.\n24–48 horas: el epitelio de ambos lados migra por debajo de la costra y se une: una capa fina y continua."
+  },
+  {
+   "id": "gastroinmunologia-34",
+   "titulo": "Contenido interno de la página (parte 25)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Día 3: los macrófagos reemplazan a los neutrófilos; aparece el tejido de granulación (vasos nuevos + fibroblastos). El colágeno todavía es vertical y no une los bordes.\nDía 5: máximo de vasos nuevos. El colágeno aumenta y empieza a cruzar de un borde al otro. La epidermis recupera su grosor normal.\n2.ª semana a 1 mes: más colágeno, menos vasos y menos células (la cicatriz se \"blanquea\"). Queda una cicatriz cubierta por epidermis normal; los anexos (pelos, glándulas) del corte se pierden .\nResistencia de la herida: ~ 10% al quitar los puntos (1 semana) y 70–80% a los 3 meses (no sube más). En una herida grande y abierta ( segunda intención ) hay más granulación, contracción (miofibroblastos) y una cicatriz mayor.\n3D ↻ arrastra para girar · pellizca para acercar"
+  },
+  {
+   "id": "gastroinmunologia-35",
+   "titulo": "Contenido interno de la página (parte 26)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "2 cadenas largas idénticas (azul). Cada una tiene 4 dominios: 1 variable (VH) y 3 constantes (CH1, CH2, CH3). Su parte constante define la CLASE (IgG, IgM, IgA, IgE, IgD).\n2 cadenas cortas idénticas (naranja), con 2 dominios cada una: VL y CL. Pueden ser κ (kappa) o λ (lambda), nunca mezcladas.\nLas 6 \"asas\" rojas de cada punta (3 de la pesada + 3 de la ligera) = las CDR. Juntas forman la \"llave\" que reconoce al antígeno. La IgG tiene 2 sitios.\nLa bisagra es flexible: deja abrir y cerrar los brazos. Los puentes disulfuro (amarillos) mantienen unidas las 4 cadenas.\nEl tronco: dominios CH2 y CH3 de ambas pesadas, más azúcares (bolitas lilas). Se une a receptores Fc de fagocitos y NK, al C1q del complemento y al FcRn.\nLo que el anticuerpo reconoce (aquí, una proteína de un virus). Solo encaja en el sitio de unión correcto; la zona exacta que toca se llama epítopo."
+  },
+  {
+   "id": "gastroinmunologia-36",
+   "titulo": "Contenido interno de la página (parte 27)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "El \"fondo de la bandeja\": 8 hebras β (flechas planas) forman una lámina.\nLas dos \"paredes\" de la bandeja. Aquí y en el piso están los aminoácidos POLIMÓRFICOS: cambian de persona a persona y deciden qué péptidos caben.\nEl pedacito de proteína que se exhibe. En el MHC-I mide 8–11 aminoácidos (bandeja cerrada). Las 2 bolitas más oscuras son los \"residuos de anclaje\" que encajan en bolsillos del piso.\nLa base. Dominio α3 (naranja) + β2-microglobulina (amarillo claro, una cadena aparte que no es del MHC). El CD8 se une al α3. No es polimórfica.\nLa molécula atraviesa la membrana: es como una vitrina en la pared de la célula que mira hacia afuera.\nIgM: 5 anticuerpos unidos (pentámero)\nLa IgM secretada son 5 \"Y\" unidas por el tronco = 10 brazos. Por eso agarra muy fuerte (gran AVIDEZ) aunque cada brazo tenga baja afinidad.\nCada unidad tiene sus 2 cadenas ligeras, como la IgG."
+  },
+  {
+   "id": "gastroinmunologia-37",
+   "titulo": "Contenido interno de la página (parte 28)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "10 puntas para agarrar antígenos repetitivos (como los de la superficie de una bacteria). Es la clase que mejor activa el complemento.\nPequeña pieza que cierra el anillo del pentámero (la IgA dimérica también la tiene).\nVénula inflamada: un neutrófilo sale de la sangre (animado)\nLa pared del vaso: células endoteliales. Al inflamarse expresan selectinas (rodamiento) e ICAM-1/VCAM-1 (adhesión firme), y se separan un poco (más permeabilidad).\nLa sangre fluye. En la inflamación el flujo se hace más lento (estasis) y los leucocitos se van hacia la pared (marginación).\nRueda sobre la pared (selectinas), se activa con quimiocinas, frena (integrinas LFA-1/Mac-1 con ICAM-1), se aplasta entre dos células endoteliales (PECAM-1/CD31) y sale hacia las bacterias.\nP-selectina y E-selectina del endotelio, que se unen al sialil-Lewis X del leucocito. Uniones débiles: el leucocito rueda."
+  },
+  {
+   "id": "gastroinmunologia-38",
+   "titulo": "Contenido interno de la página (parte 29)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Liberan productos (péptidos N-formilados) y hacen que las células liberen quimiocinas y C5a: el \"olor\" que sigue el neutrófilo (quimiotaxis).\nAfuera del vaso: matriz con fibras de colágeno. Aquí se acumula el edema (exudado).\nNeutrófilo por dentro: así mata (animado)\nEl neutrófilo mide ~12 μm. Es el 40–70% de los leucocitos de la sangre y vive poco: muere por apoptosis en 24–48 h en el tejido.\nPor eso se llama \"polimorfonuclear\". Los lóbulos unidos le permiten deformarse y pasar entre las células del vaso.\nContienen mieloperoxidasa (MPO), elastasa, defensinas y catepsinas. La MPO convierte el H₂O₂ en HOCl.\nMás pequeños: lisozima, lactoferrina, colagenasa. La lisozima rompe la pared bacteriana.\nLa bacteria fagocitada queda en esta burbuja. Su pared tiene la NADPH oxidasa: O₂ → superóxido → H₂O₂ → (MPO) HOCl. Todo pasa adentro para no dañar a la célula."
+  },
+  {
+   "id": "gastroinmunologia-39",
+   "titulo": "Contenido interno de la página (parte 30)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Superóxido, H₂O₂ y HOCl (el \"cloro\"). Es el estallido respiratorio. Si falta la NADPH oxidasa: enfermedad granulomatosa crónica.\nRed de cromatina con histonas y proteínas de los gránulos. Atrapa bacterias y hongos afuera. También aparece en la sepsis y podría dar autoantígenos en el lupus.\nUna adentro (fagocitada) y otras atrapadas en la NET.\nGranuloma con necrosis caseosa (tuberculosis), en corte\nRestos celulares amorfos, granulares, como queso. Se forma por hipoxia y radicales libres. Es típica de la tuberculosis.\nBacilos ácido-alcohol resistentes. Sobreviven dentro de los macrófagos: por eso el cuerpo los \"encierra\".\nMacrófagos muy activados por el IFN-γ: grandes, rosados, con bordes poco nítidos. Parecen células epiteliales.\nFusión de varios macrófagos: 40–50 μm, con muchos núcleos en herradura en la periferia."
+  },
+  {
+   "id": "gastroinmunologia-40",
+   "titulo": "Contenido interno de la página (parte 31)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Sobre todo linfocitos T CD4+ (Th1) que producen IFN-γ y mantienen activados a los macrófagos.\nEn los granulomas viejos forman una cápsula fibrosa. Cura con fibrosis, que puede dañar el órgano.\nTejido de granulación (día 3–5 de una herida)\nFibrina y sangre seca arriba de la herida. Por debajo, el epitelio migra para cubrir la herida.\nLas células epiteliales de los bordes migran y proliferan (EGF, KGF) hasta cubrir la herida.\nAsas finas y \"con fugas\" (angiogénesis). Le dan al tejido su aspecto rosado y granular, y lo hacen edematoso.\nMigran y proliferan con PDGF, FGF-2 y TGF-β. Fabrican colágeno, que a partir de los días 3–5 da resistencia a la herida.\nLimpian restos y secretan los factores de crecimiento (PDGF, FGF, TGF-β, VEGF) que dirigen la reparación.\nPrimero laxo; con las semanas se vuelve denso, se entrecruza y los vasos regresan: la cicatriz se blanquea."
+  },
+  {
+   "id": "gastroinmunologia-41",
+   "titulo": "Contenido interno de la página (parte 32)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Colágeno: triple hélice → fibrilla → fibra\nCada molécula de colágeno son 3 cadenas trenzadas. Hay ~30 tipos. Los fibrilares (I, II, III, V) forman las cicatrices.\nEnlaces covalentes entre moléculas, hechos por la lisil oxidasa (necesita vitamina C). Dan la resistencia. Sin vitamina C (escorbuto): mala cicatrización y sangrado.\nfibrilla (moléculas escalonadas)\nLas moléculas se ordenan escalonadas, lo que da las bandas que se ven al microscopio electrónico.\nMuchas fibrillas juntas. Su resistencia a la tracción es lo que sostiene una cicatriz. Defectos: osteogénesis imperfecta, Ehlers-Danlos.\n; }; /* ═════════════════ PARTE 1 · INFLAMACIÓN AGUDA ═════════════════ */ lesson(0, '¡Bienvenido! Qué es la inflamación',\n); lesson(0, 'Aguda vs. crónica, y qué la desencadena',"
+  },
+  {
+   "id": "gastroinmunologia-42",
+   "titulo": "Contenido interno de la página (parte 33)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Dos tipos de inflamación Según la rapidez y la duración, la inflamación es aguda o crónica . Son muy distintas en sus células y en el daño que dejan.\nlenta, larga, macrófagos y linfocitos\n, 'La aguda aparece rápido y dura poco; la crónica dura semanas o años y deja fibrosis.')} 🔥 Aguda 🕰️ Crónica Inicio Rápido: minutos u horas Lento: días Duración Minutos a pocos días Días a años Célula principal Neutrófilos Macrófagos y linfocitos (y células plasmáticas) Vasos Vasodilatación, permeabilidad, edema Proliferación de vasos nuevos (angiogénesis) Daño Leve y autolimitado Grave y progresivo, con fibrosis Signos Locales y sistémicos prominentes Menos notorios ¿Qué desencadena la inflamación aguda?\nLa aguda aparece rápido y dura poco; la crónica dura semanas o años y deja fibrosis.\nBacterias, virus, hongos y parásitos, y sus toxinas."
+  },
+  {
+   "id": "gastroinmunologia-43",
+   "titulo": "Contenido interno de la página (parte 34)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "De cualquier causa, por ejemplo la isquemia (infarto de miocardio). Las células muertas avisan del peligro.\nTraumatismos y agentes físicos\nTraumatismos, quemaduras, congelación, radiación y químicos.\nAstillas, suciedad, suturas, cristales (como los de urato en la gota).\nContra lo propio (autoinmunidad) o contra algo inofensivo (alergia). Como el estímulo no se elimina, tienden a hacerse crónicas.\nAsocia siempre: aguda = neutrófilos , crónica = mononucleares (macrófagos, linfocitos, células plasmáticas) + angiogénesis + fibrosis.\n¿Qué célula predomina en la inflamación aguda?\nLos neutrófilos son los primeros y principales en la inflamación aguda (6–24 h).\n¿Cuál es característica de la inflamación crónica?\nEn la crónica hay infiltrado mononuclear, destrucción de tejido y reparación con angiogénesis y fibrosis.\n); lesson(0, 'Detectar el peligro: TLR e inflamasoma',"
+  },
+  {
+   "id": "gastroinmunologia-44",
+   "titulo": "Contenido interno de la página (parte 35)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "¿Cómo se da cuenta el cuerpo de que hay peligro? Antes de inflamar, hay que reconocer al agresor. Las células tienen receptores de reconocimiento de patrones que detectan cosas típicas de los microbios o de las células muertas.\nSon \"detectores de humo\" que no saben qué microbio exacto es, pero reconocen señales de peligro compartidas por muchos: partes de la pared bacteriana, ARN viral, o cosas que solo salen de células rotas (ácido úrico, ATP)."
+  },
+  {
+   "id": "gastroinmunologia-45",
+   "titulo": "Contenido interno de la página (parte 36)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "1 · Receptores tipo Toll (TLR) Hay 10 TLR en los mamíferos (el nombre viene de la proteína Toll de la mosca Drosophila ). Están en la membrana plasmática y en los endosomas : detectan microbios de afuera y los que la célula ya se comió. Reconocen, por ejemplo, la endotoxina (LPS) , el ADN bacteriano o el ARN de doble cadena viral. Al activarse, encienden genes de mediadores inflamatorios , interferones antivirales y moléculas que activan linfocitos. 2 · El inflamasoma Es un complejo de proteínas en el citoplasma : un sensor ( NLRP3 ), un adaptador y la enzima caspasa-1 . Detecta productos de células muertas ( ácido úrico, ATP ), cristales y algunos microbios. Activa la caspasa-1, que produce IL-1β activa.\nLos fagocitos se comen los cristales, se activa el inflamasoma y se produce IL-1. Los antagonistas de la IL-1 sirven en la gota resistente."
+  },
+  {
+   "id": "gastroinmunologia-46",
+   "titulo": "Contenido interno de la página (parte 37)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Los cristales de colesterol y los ácidos grasos libres también activan el inflamasoma: inflamación crónica leve.\nMutaciones de la criopirina (ganancia de función) dan fiebres e inflamación sin infección. Se tratan con antagonistas de la IL-1.\nInflamasoma → caspasa-1 → IL-1β . Ejemplo clásico: gota (cristales de urato). Los TLR están en membrana y endosomas ; el inflamasoma, en el citoplasma .\n¿Qué citocina produce el inflamasoma?\nEl inflamasoma activa la caspasa-1, que corta la pro-IL-1β y libera IL-1β activa.\nEn la gota, ¿qué activa el inflamasoma?\nLos cristales de urato fagocitados activan NLRP3 → IL-1.\n); lesson(0, 'Los vasos: más sangre y más \"poros\"',"
+  },
+  {
+   "id": "gastroinmunologia-47",
+   "titulo": "Contenido interno de la página (parte 38)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Cambios vasculares: vasodilatación y permeabilidad El objetivo de los cambios vasculares es llevar más leucocitos y proteínas al lugar del daño. Son dos: más flujo (vasodilatación) y más permeabilidad . Paso a paso Exudado vs. trasudado Exudado Trasudado Proteínas Muchas Pocas Células Leucocitos, a veces eritrocitos Pocas o ninguna Causa Inflamación : el vaso se vuelve permeable Sube la presión hidrostática (insuficiencia cardíaca, obstrucción venosa) o baja la oncótica (enfermedad hepática o renal)\nVasoconstricción breve (segundos)\nVasodilatación arteriolar → rubor y calor\nSale líquido → la sangre se espesa → estasis\nLos leucocitos van a la pared: marginación\nUna manguera porosa: si aumentas la presión del agua, sale solo agua por los poros (trasudado). Si en cambio agrandas los agujeros , sale agua con todo lo que lleve dentro (exudado)."
+  },
+  {
+   "id": "gastroinmunologia-48",
+   "titulo": "Contenido interno de la página (parte 39)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "¿Por qué aumenta la permeabilidad? Contracción de las células endoteliales en las vénulas poscapilares . Es la causa más frecuente . Rápida, por histamina, bradicinina y leucotrienos: dura 15–30 min . Lenta, por TNF e IL-1 : aparece a las 4–6 h y dura 24 h o más . Lesión directa del endotelio (quemaduras, toxinas): fuga inmediata y prolongada. Una forma tardía (empieza a las 2–12 h) aparece en quemaduras leves y en la quemadura solar . Más transcitosis : las proteínas pasan a través de la célula (lo estimula el VEGF ). Vasos nuevos (angiogénesis): tienen fugas hasta que maduran. Los vasos linfáticos Drenan el edema, los leucocitos y los restos. Si se inflaman: linfangitis , las estrías rojas cerca de una herida. Si se inflaman los ganglios: linfadenitis , ganglios agrandados y dolorosos."
+  },
+  {
+   "id": "gastroinmunologia-49",
+   "titulo": "Contenido interno de la página (parte 40)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "No confundas: edema es el líquido en el tejido (puede ser exudado o trasudado). Exudado implica inflamación; trasudado , no.\n¿Cuál es el mecanismo más frecuente del aumento de permeabilidad?\nContracción de las células endoteliales en las vénulas\nLa contracción endotelial (histamina, etc.) en las vénulas poscapilares es la causa más común.\nUn líquido con muchas proteínas y leucocitos es un…\nEl exudado es rico en proteínas y células: típico de la inflamación.\n); lesson(0, 'Cómo salen los leucocitos de la sangre',"
+  },
+  {
+   "id": "gastroinmunologia-50",
+   "titulo": "Contenido interno de la página (parte 41)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "El reclutamiento de leucocitos Los leucocitos viajan rápido por la sangre. Para llegar al tejido tienen que frenar, pegarse, cruzar la pared y caminar hasta el problema. Mira cómo pasa en 3D Gira el vaso con el dedo y toca cada parte para ver qué hace. El neutrófilo rueda , frena , se aplasta para pasar entre dos células y sale hacia las bacterias. Los 4 pasos y sus moléculas Paso En el endotelio En el leucocito 1 · Rodamiento (marginación y rodamiento) P-selectina (sale en minutos de los cuerpos de Weibel-Palade, con histamina o trombina) y E-selectina (inducida por IL-1 y TNF) Sialil-Lewis X ; L-selectina 2 · Adhesión firme ICAM-1 y VCAM-1 (inducidas por TNF e IL-1) Integrinas LFA-1 y Mac-1 (con ICAM-1) y VLA-4 (con VCAM-1), activadas por quimiocinas 3 · Transmigración (diapédesis) PECAM-1 (CD31) . Pasa entre las células de las vénulas ; luego rompe la membrana basal con colagenasas. 4"
+  },
+  {
+   "id": "gastroinmunologia-51",
+   "titulo": "Contenido interno de la página (parte 42)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "· Quimiotaxis Sigue un gradiente químico : péptidos bacterianos N-formilmetionina , quimiocinas , C5a y LTB4 ."
+  },
+  {
+   "id": "gastroinmunologia-52",
+   "titulo": "Contenido interno de la página (parte 43)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Como bajarse de un tren en marcha: primero te agarras de un pasamanos que se suelta ( selectinas , rodar), luego te sujetas firme ( integrinas ), te bajas por la puerta entre dos vagones ( diapédesis ) y caminas siguiendo el olor de la comida ( quimiotaxis ).\n¿Quién llega primero? Los neutrófilos en las primeras 6–24 h ; los monocitos a las 24–48 h . Los neutrófilos llegan antes porque son más numerosos, responden más rápido a las quimiocinas y se pegan mejor a las selectinas. Además viven poco: mueren por apoptosis en 24–48 h. Excepciones: en Pseudomonas siguen predominando los neutrófilos varios días; en las virosis pueden llegar primero los linfocitos; en las alergias, los eosinófilos.\nRodar = selectinas . Frenar = integrinas (LFA-1 ↔ ICAM-1, VLA-4 ↔ VCAM-1). Cruzar = PECAM-1 (CD31) . Si fallan las integrinas (CD18): LAD-1 .\n¿Qué molécula media el rodamiento?"
+  },
+  {
+   "id": "gastroinmunologia-53",
+   "titulo": "Contenido interno de la página (parte 44)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Las selectinas (P- y E-) se unen débilmente al sialil-Lewis X: el leucocito rueda.\nLa integrina LFA-1 se une a ICAM-1; VLA-4 se une a VCAM-1.\nLa histamina causa vasodilatación y permeabilidad, pero no es un quimioatrayente principal.\nActivación de los leucocitos y fagocitosis Una vez en el tejido, los leucocitos se activan (por microbios, células muertas y citocinas) y hacen 4 cosas: comer (fagocitosis), matar dentro , soltar armas afuera y producir más mediadores . Fagocitosis en 3 pasos\n1 · Reconocer y unir (mejor si está opsonizado)\nLas opsoninas son como una \"salsa\" que hace al microbio más apetitoso. Las principales: IgG (receptor FcγRI), C3b (receptores CR1 y CR3) y las colectinas (receptor C1q)."
+  },
+  {
+   "id": "gastroinmunologia-54",
+   "titulo": "Contenido interno de la página (parte 45)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "¿Cómo mata? El estallido respiratorio Arma Qué hace NADPH oxidasa O₂ → superóxido . Solo se arma en la membrana del fagolisosoma: así no daña a la propia célula. H₂O₂ Se forma del superóxido. Solo no alcanza para matar a la mayoría de las bacterias. Mieloperoxidasa (MPO) + Cl⁻ H₂O₂ → HOCl• (\"lejía\"): el más potente. Óxido nítrico (iNOS) Actúa como los ROS. Enzimas y otros Elastasa , lisozima, defensinas, proteína bactericida de permeabilidad, proteína básica mayor (de los eosinófilos, contra parásitos). Explóralo en 3D Armas que salen afuera NET : redes de cromatina con proteínas antimicrobianas que atrapan microbios; el neutrófilo muere al hacerlas. También aparecen en la sepsis y podrían dar autoantígenos en el lupus . Enzimas que se escapan: si el fagosoma queda abierto un momento (\"regurgitación\"), si no puede comer algo fijo ( fagocitosis frustrada , por ejemplo complejos inmunes en"
+  },
+  {
+   "id": "gastroinmunologia-55",
+   "titulo": "Contenido interno de la página (parte 46)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "el glomérulo) o si una partícula rompe la membrana ( sílice )."
+  },
+  {
+   "id": "gastroinmunologia-56",
+   "titulo": "Contenido interno de la página (parte 47)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Secuencia: O₂ → O₂•⁻ → H₂O₂ → HOCl . Sin NADPH oxidasa: enfermedad granulomatosa crónica . Sin MPO: deficiencia de mieloperoxidasa.\n¿Qué enzima convierte el H₂O₂ en HOCl?\nLa MPO de los gránulos azurófilos usa Cl⁻ para formar HOCl.\nCromatina con proteínas antimicrobianas\nSon redes de cromatina nuclear con proteínas de los gránulos.\n); lesson(0, 'Cuando los leucocitos dañan o fallan',"
+  },
+  {
+   "id": "gastroinmunologia-57",
+   "titulo": "Contenido interno de la página (parte 48)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Daño por leucocitos y defectos de su función Los leucocitos activados no distinguen entre el enemigo y el tejido propio: sus enzimas y ROS también dañan lo sano. Y si fallan, aparecen infecciones graves y repetidas. ¿Cuándo dañan tejido sano? Como \"daño colateral\" en infecciones difíciles de eliminar ( tuberculosis , algunos virus). Al limpiar tejido muerto, como en el infarto (sobre todo con la reperfusión). Cuando la respuesta es inapropiada: autoinmunidad o reacción a algo inocuo ( alergias, asma ). Aguda Crónica Síndrome de dificultad respiratoria aguda (neutrófilos), asma, glomerulonefritis, shock séptico (citocinas), rechazo agudo de trasplante Artritis reumatoide, asma, aterosclerosis , fibrosis pulmonar, rechazo crónico Defectos genéticos: cada uno rompe un paso\nSin la subunidad CD18 de las integrinas (LFA-1, Mac-1). Los neutrófilos no se pegan al endotelio."
+  },
+  {
+   "id": "gastroinmunologia-58",
+   "titulo": "Contenido interno de la página (parte 49)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Defecto de la fucosa: no hay sialil-Lewis X (ligando de las selectinas). Es más leve.\nEnfermedad granulomatosa crónica\nFalta la NADPH oxidasa: no hay estallido respiratorio. Los microbios sobreviven y se forman granulomas. Ligada al X o autosómica recesiva.\nAutosómica recesiva. Falla el tráfico de organelos: el fagosoma no se une bien al lisosoma.\nLos defectos adquiridos son mucho más comunes: supresión de la médula ósea (leucemias, quimioterapia, radiación), y la diabetes, la sepsis o la desnutrición, que alteran la adhesión, la quimiotaxis y la fagocitosis.\nLa LAD-1 es la deficiencia de la subunidad β2 (CD18) de las integrinas.\nUn paciente con infecciones y granulomas porque sus fagocitos no producen ROS tiene…\nSin NADPH oxidasa no hay estallido oxidativo: enfermedad granulomatosa crónica.\n); lesson(0, 'Cómo termina y cómo se ve',"
+  },
+  {
+   "id": "gastroinmunologia-59",
+   "titulo": "Contenido interno de la página (parte 50)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Desenlaces y patrones de la inflamación aguda ¿Cómo puede terminar?\nlesión leve: vuelve a lo normal\nPara resolver: se degradan los mediadores, los neutrófilos mueren por apoptosis y los linfáticos drenan.\n, 'Los tres desenlaces posibles de la inflamación aguda.')} Los 4 \"aspectos\" de la inflamación aguda\nLos tres desenlaces posibles de la inflamación aguda."
+  },
+  {
+   "id": "gastroinmunologia-60",
+   "titulo": "Contenido interno de la página (parte 51)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": ", 'Patrones morfológicos de la inflamación aguda.')} Patrón Qué es Ejemplo Serosa Líquido acuoso, pobre en proteínas Ampolla por quemadura o virus; derrame en una cavidad Fibrinosa Sale fibrinógeno → fibrina (red eosinófila). Típica de meninges, pericardio y pleura . Pericarditis fibrinosa . Si no se reabsorbe, se organiza y deja cicatriz. Supurativa (purulenta) Pus : neutrófilos + células muertas + edema. Por bacterias piógenas (estafilococos). Absceso : centro necrótico, borde de neutrófilos y alrededor fibroblastos; suele terminar en cicatriz. Úlcera Excavación de una superficie por necrosis y desprendimiento Úlcera péptica (estómago o duodeno); úlceras de piernas con mala circulación\nPatrones morfológicos de la inflamación aguda.\nLa pericarditis fibrinosa es un ejemplo de inflamación…\nEn las cavidades (pericardio, pleura, meninges) el exudado rico en fibrinógeno forma fibrina."
+  },
+  {
+   "id": "gastroinmunologia-61",
+   "titulo": "Contenido interno de la página (parte 52)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Un absceso es una colección localizada de…\nEl absceso es pus localizado, típico de bacterias piógenas como los estafilococos.\n); /* ═════════════════ PARTE 2 · MEDIADORES, CRÓNICA Y EFECTOS SISTÉMICOS ═════════════════ */ lesson(1, 'Los mediadores: los \"mensajes\" de la inflamación',\nMediadores químicos: quién da las órdenes Cada paso de la inflamación lo ordenan mediadores químicos . Unos salen de células y otros del plasma .\ncirculan INACTIVOS y se activan por cortes\nfactor XII: cininas y coagulación\nCasi todos los mediadores duran muy poco : se degradan, se inactivan con enzimas o los neutralizan los antioxidantes. Así la inflamación se apaga sola cuando ya no hay estímulo."
+  },
+  {
+   "id": "gastroinmunologia-62",
+   "titulo": "Contenido interno de la página (parte 53)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Aminas vasoactivas: las primeras en salir PAF (factor activador de plaquetas) Fosfolípido producido por la fosfolipasa A2 . Agrega plaquetas, contrae los bronquios y es 100 a 1000 veces más potente que la histamina para dilatar los vasos y aumentar la permeabilidad.\nmastocitos, basófilos, plaquetas\nVasodilatación arteriolar y aumento RÁPIDO de la permeabilidad (contrae el endotelio de las vénulas). La liberan el trauma, el calor, la IgE, las anafilatoxinas C3a y C5a, la sustancia P y la IL-1. La inactiva la histaminasa.\nSe libera al agregarse las plaquetas y produce VASOCONSTRICCIÓN durante la coagulación. También es neurotransmisor y regula la motilidad intestinal.\n¿Cuál es un mediador preformado?\nLa histamina está guardada en los gránulos de los mastocitos; los demás se sintetizan cuando se necesitan.\nLa serotonina de las plaquetas produce…"
+  },
+  {
+   "id": "gastroinmunologia-63",
+   "titulo": "Contenido interno de la página (parte 54)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "La serotonina causa vasoconstricción durante la coagulación.\n); lesson(1, 'Prostaglandinas, leucotrienos y fármacos',"
+  },
+  {
+   "id": "gastroinmunologia-64",
+   "titulo": "Contenido interno de la página (parte 55)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "El ácido araquidónico: de la membrana al dolor De la membrana de las células sale el ácido araquidónico (20 carbonos), y de él dos familias de mediadores. Aquí está la explicación de cómo funcionan la aspirina y los corticoides . Mediador Vía Efecto PGE2, PGD2, PGF2α COX Vasodilatación, edema. La PGE2 causa dolor y fiebre . La PGD2 es la principal de los mastocitos. TXA2 (plaquetas) COX Agrega plaquetas y contrae los vasos. PGI2 (endotelio) COX Dilata los vasos e impide la agregación . LTB4 Lipooxigenasa Potente quimiotáctico de neutrófilos. LTC4, LTD4, LTE4 Lipooxigenasa Broncoconstricción , vasoconstricción y más permeabilidad (asma). Lipoxinas Lipooxigenasa (biosíntesis entre neutrófilo y plaqueta) Antiinflamatorias : frenan la quimiotaxis y la adhesión de neutrófilos. Los fármacos\nInhiben la COX: no hay prostaglandinas, así que baja el dolor y la fiebre."
+  },
+  {
+   "id": "gastroinmunologia-65",
+   "titulo": "Contenido interno de la página (parte 56)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "La COX-1 está siempre (protege el estómago, regula el riñón). La COX-2 se induce con la inflamación.\nBajan la PGI2 del endotelio pero no el TXA2 de la plaqueta (COX-1): más riesgo de trombosis, infarto y ACV.\nBloquean el primer paso: no se libera el ácido araquidónico. Se frenan las dos vías.\nPregunta clásica: TXA2 (plaqueta) vs. PGI2 (endotelio) , con efectos opuestos. Los AINE inhiben la COX; los glucocorticoides , la fosfolipasa A2. Los leucotrienos C4, D4 y E4 dan broncoespasmo; el LTB4 atrae neutrófilos.\n¿Qué eicosanoide inhibe la agregación plaquetaria?\nLa prostaciclina (PGI2) del endotelio dilata e inhibe la agregación; el TXA2 hace lo contrario.\nLos glucocorticoides bloquean…\nAl inhibir la fosfolipasa A2 no se libera el ácido araquidónico.\n¿Qué mediador produce broncoconstricción en el asma?\nLos leucotrienos cisteinílicos contraen el músculo liso bronquial."
+  },
+  {
+   "id": "gastroinmunologia-66",
+   "titulo": "Contenido interno de la página (parte 57)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Citocinas y otras armas Citocinas: los \"WhatsApp\" entre células\nSon proteínas pequeñas que las células usan para hablarse. En la inflamación aguda mandan el TNF , la IL-1 , la IL-6 y las quimiocinas . En la crónica , el IFN-γ y la IL-12 . La IL-17 recluta neutrófilos."
+  },
+  {
+   "id": "gastroinmunologia-67",
+   "titulo": "Contenido interno de la página (parte 58)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Citocina Efecto local Efecto en todo el cuerpo TNF Activa el endotelio (moléculas de adhesión), aumenta la coagulación Fiebre, caquexia, baja presión arterial, shock séptico IL-1 Activa el endotelio; activa los fibroblastos Fiebre, proteínas de fase aguda IL-6 — Proteínas de fase aguda en el hígado, fiebre, más leucocitos Quimiocinas: el \"rastro de olor\" Proteínas pequeñas ( 8–10 kDa ) que atraen leucocitos y además organizan los ganglios. CXC → atraen neutrófilos . La típica es la IL-8 . CC → MCP-1 (monocitos), eotaxina (eosinófilos), RANTES. Actúan sobre receptores acoplados a proteína G. CXCR4 y CCR5 son correceptores del VIH . Especies reactivas de oxígeno (ROS) Las producen los neutrófilos y macrófagos (NADPH oxidasa). En niveles bajos amplifican la inflamación; en niveles altos dañan el endotelio, activan proteasas y lesionan células. Nos protegen la catalasa , la superóxido"
+  },
+  {
+   "id": "gastroinmunologia-68",
+   "titulo": "Contenido interno de la página (parte 59)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "dismutasa y el glutatión . Óxido nítrico (NO) El NO dilata los vasos, frena las plaquetas, reduce el reclutamiento de leucocitos y es microbicida . Enzimas de los leucocitos Las proteasas neutras (elastasa, colagenasa, catepsina) degradan la matriz. Las frenan las antiproteasas : α1-antitripsina y α2-macroglobulina. Si falta la α1-antitripsina, la elastasa destruye el pulmón: enfisema panacinar ."
+  },
+  {
+   "id": "gastroinmunologia-69",
+   "titulo": "Contenido interno de la página (parte 60)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Constitutiva. No es importante en la inflamación.\nEn macrófagos y endotelio, inducida por IL-1, TNF, IFN-γ y endotoxina. Es la que hace el NO de la inflamación: mata microbios.\nConstitutiva: produce NO para relajar los vasos.\nLa IL-8 es una quimiocina que atrae sobre todo a…\nLa IL-8 (CXC) es el prototipo de quimiocina para neutrófilos.\n¿Qué NO sintasa produce el NO microbicida en la inflamación?\nLa iNOS se induce en los macrófagos por IFN-γ, TNF, IL-1 y endotoxina.\nLa deficiencia de α1-antitripsina causa…\nSin el inhibidor de la elastasa, esta destruye las paredes alveolares.\n); lesson(1, 'Complemento, cininas y coagulación',"
+  },
+  {
+   "id": "gastroinmunologia-70",
+   "titulo": "Contenido interno de la página (parte 61)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Los mediadores del plasma El complemento Vía ¿Qué la activa? Clásica C1 unido a complejos antígeno–anticuerpo Alternativa Superficies microbianas (endotoxina), con properdina y factores B y D Lectinas La lectina de unión a manosa (MBL), sin anticuerpos Si fallan los reguladores del complemento Falta Enfermedad Inhibidor de C1 (hereditario) Angioedema hereditario : exceso de cininas , edema (incluida la laringe) DAF (adquirido) Hemoglobinuria paroxística nocturna : el complemento destruye los eritrocitos Factor H Síndrome hemolítico urémico ; degeneración macular El factor XII: un interruptor para 4 sistemas\nHacen que los mastocitos suelten histamina: vasodilatación y permeabilidad. La C5a además es un potente quimiotáctico.\nMarcan al microbio para que lo coman los fagocitos.\nPerfora la membrana. Importante contra las Neisseria."
+  },
+  {
+   "id": "gastroinmunologia-71",
+   "titulo": "Contenido interno de la página (parte 62)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "El factor XII es como el interruptor general de una casa: al tocar colágeno o membrana basal expuesta (porque hubo daño), enciende a la vez las cininas (dolor), la coagulación , la fibrinólisis y el complemento . Y varios de ellos lo vuelven a encender: un circuito que se amplifica.\nRepaso: qué mediador hace qué Efecto Mediadores principales Vasodilatación Prostaglandinas, NO , histamina Más permeabilidad Histamina y serotonina, C3a y C5a, bradicinina , leucotrienos C4/D4/E4, PAF, sustancia P Quimiotaxis TNF, IL-1, quimiocinas , C5a , LTB4 , productos bacterianos Fiebre IL-1, TNF , prostaglandinas Dolor Prostaglandinas, bradicinina Daño tisular Enzimas lisosomales, ROS, NO ¿Quién la apaga? Lipoxinas , reguladores del complemento, IL-10 (frena a los macrófagos; si falla su receptor hay colitis grave en la infancia), TGF-β y fosfatasas intracelulares."
+  },
+  {
+   "id": "gastroinmunologia-72",
+   "titulo": "Contenido interno de la página (parte 63)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "¿Qué fragmento del complemento es el principal quimiotáctico?\nLa C5a atrae neutrófilos, monocitos, eosinófilos y basófilos.\nLa deficiencia del inhibidor de C1 causa…\nHemoglobinuria paroxística nocturna\nSin el inhibidor de C1 hay exceso de cininas y edema.\nLas prostaglandinas (PGE2) y la bradicinina son los mediadores del dolor."
+  },
+  {
+   "id": "gastroinmunologia-73",
+   "titulo": "Contenido interno de la página (parte 64)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Inflamación crónica: la guerra que no termina Dura semanas o años. Ocurren al mismo tiempo la inflamación activa, la destrucción de tejido y la reparación (fibrosis). ¿Cuándo aparece? El macrófago: protagonista de la crónica Viene de los monocitos (circulan ~1 día y llegan al tejido a las 24–48 h). Según el órgano tiene otro nombre: Lugar Nombre Hígado Células de Kupffer Bazo y ganglios Histiocitos sinusales Sistema nervioso central Microglía Pulmón Macrófagos alveolares En conjunto forman el sistema fagocítico mononuclear (antes, sistema reticuloendotelial). Dos \"personalidades\" ⚔️ M1 (clásica) 🧱 M2 (alternativa) La activa Microbios (endotoxina), IFN-γ , cristales IL-4 e IL-13 (Th2, mastocitos, eosinófilos) Hace Mata : ROS, NO, enzimas; citocinas inflamatorias (IL-1, IL-12, IL-23) Repara : factores de crecimiento, TGF-β, angiogénesis, colágeno; antiinflamatorio (IL-10) Los linfocitos T"
+  },
+  {
+   "id": "gastroinmunologia-74",
+   "titulo": "Contenido interno de la página (parte 65)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "CD4+ Subtipo Citocinas Función Th1 IFN-γ Activa los macrófagos (M1); defensa contra bacterias y virus Th2 IL-4, IL-5, IL-13 Eosinófilos, macrófagos M2; helmintos y alergia Th17 IL-17 Recluta neutrófilos y monocitos En reacciones intensas y largas se forman folículos linfoides con centros germinales en el tejido (organogénesis linfoide): en la sinovial de la artritis reumatoide y en el tiroides de la tiroiditis autoinmune. Otras células Eosinófilos : parásitos y alergias por IgE. Los atrae la eotaxina . Su proteína básica mayor mata parásitos (y daña el epitelio). Mastocitos : centinelas con IgE; liberan histamina (anafilaxia). Neutrófilos en la crónica: inflamación \" aguda sobre crónica \" (por ejemplo, la osteomielitis)."
+  },
+  {
+   "id": "gastroinmunologia-75",
+   "titulo": "Contenido interno de la página (parte 66)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Tuberculosis, sífilis (Treponema pallidum), algunos virus y hongos. Generan hipersensibilidad retardada.\nSílice inhalada (silicosis); cristales de colesterol (aterosclerosis).\nAlzheimer, aterosclerosis, síndrome metabólico, diabetes tipo 2 y algunos cánceres.\nLa activación clásica (M1) del macrófago la induce sobre todo…\nEl IFN-γ de los Th1 (y la endotoxina) activan la vía clásica, microbicida.\nLa microglía son los macrófagos del…\nEn el hígado son las células de Kupffer; en el pulmón, los macrófagos alveolares.\n¿Qué subtipo T produce IL-17 y recluta neutrófilos?\nLos Th17 secretan IL-17, que induce quimiocinas para neutrófilos y monocitos."
+  },
+  {
+   "id": "gastroinmunologia-76",
+   "titulo": "Contenido interno de la página (parte 67)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "La inflamación granulomatosa Es una forma especial de inflamación crónica: agregados de macrófagos activados (epitelioides) que forman un \"muro\" alrededor de algo que no se puede destruir. Explóralo en 3D Este granuloma está cortado para que veas el centro. Toca cada capa en la leyenda. Sus partes Células epitelioides : macrófagos activados, de citoplasma rosado y bordes poco nítidos. Células gigantes multinucleadas (40–50 μm), por fusión de macrófagos (la fusión la estimula el IFN-γ). Las de Langhans tienen los núcleos en herradura. Un collar de linfocitos , y en los granulomas viejos un borde de fibroblastos . En la TB, necrosis caseosa central: aspecto de queso a simple vista y material eosinófilo amorfo al microscopio. ¿Cuándo aparecen? Enfermedad Tipo de granuloma Tuberculosis (el prototipo: siempre descartarla ) Caseificante (tubérculo), con bacilos ácido-alcohol resistentes"
+  },
+  {
+   "id": "gastroinmunologia-77",
+   "titulo": "Contenido interno de la página (parte 68)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Sarcoidosis No caseificante Enfermedad de Crohn No caseificante, ocasional, en la pared intestinal Cuerpo extraño (sutura, astilla) No caseificante, con células gigantes alrededor del material Lepra No caseificante, bacilos dentro de macrófagos Sífilis Goma : histiocitos, células plasmáticas, necrosis que conserva el contorno de las células Arañazo de gato Redondeado o estrellado, con neutrófilos en el centro"
+  },
+  {
+   "id": "gastroinmunologia-78",
+   "titulo": "Contenido interno de la página (parte 69)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "El granuloma aísla al microbio, pero no siempre lo elimina . Además, la fibrosis que deja puede dañar el órgano (por ejemplo, en la tuberculosis pulmonar).\nUn granuloma con necrosis caseosa sugiere primero…\nLa necrosis caseosa es típica de la tuberculosis.\nSon macrófagos activados que parecen células epiteliales.\n); lesson(1, 'Fiebre y efectos en todo el cuerpo',"
+  },
+  {
+   "id": "gastroinmunologia-79",
+   "titulo": "Contenido interno de la página (parte 70)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Efectos sistémicos: por qué te sientes mal en todo el cuerpo Cuando las citocinas pasan a la sangre, todo el cuerpo reacciona: es la reacción de fase aguda . La producen el TNF, la IL-1 y la IL-6 . 1 · Fiebre Por eso los AINE (que inhiben la COX) bajan la fiebre. 2 · Proteínas de fase aguda (hígado, sobre todo por la IL-6) PCR (proteína C reactiva) y amiloide A sérico : se unen a microbios y actúan como opsoninas. Fibrinógeno : apila los eritrocitos (rouleaux), que caen más rápido: base de la VSG . La PCR alta es un marcador de riesgo de infarto en la aterosclerosis. 3 · Leucocitosis Causa Qué sube Bacterias Neutrofilia (si hay formas inmaduras: \"desviación a la izquierda\") Virus (mononucleosis, paperas, rubéola) Linfocitosis Asma, alergia, parásitos Eosinofilia Fiebre tifoidea, algunos virus Leucopenia Lo habitual es 15.000–20.000/μL. Si llega a 40.000–100.000 se llama reacción"
+  },
+  {
+   "id": "gastroinmunologia-80",
+   "titulo": "Contenido interno de la página (parte 71)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "leucemoide . 4 · Otros Taquicardia, aumento de la presión arterial, escalofríos, menos sudoración, anorexia, somnolencia y malestar."
+  },
+  {
+   "id": "gastroinmunologia-81",
+   "titulo": "Contenido interno de la página (parte 72)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Leucocitos liberan IL-1 y TNF (pirógenos endógenos)\nSepsis grave : mucho TNF (e IL-1, IL-12) en la sangre → coagulación intravascular diseminada , acidosis y shock hipotensivo = shock séptico .\n¿Qué molécula sube el punto de ajuste de la temperatura en el hipotálamo?\nLa IL-1 y el TNF aumentan la COX hipotalámica y se produce PGE2.\nLa VSG aumenta sobre todo por…\nEl fibrinógeno hace que los eritrocitos se apilen (rouleaux) y sedimenten más rápido.\nLas proteínas de fase aguda las estimula sobre todo…\nLa IL-6 es el principal estímulo para que el hígado las fabrique.\n); /* ═════════════════ PARTE 3 · REPARACIÓN ═════════════════ */ lesson(2, 'Reparar: regenerar o cicatrizar',\nReparación: regeneración o cicatriz Después (o incluso durante) la inflamación, el tejido se repara . Hay dos formas, y casi siempre se combinan."
+  },
+  {
+   "id": "gastroinmunologia-82",
+   "titulo": "Contenido interno de la página (parte 73)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Arreglar una pared: si solo se rayó la pintura y la estructura sigue intacta , la pintas igual que antes = regeneración (queda perfecta). Si se cayó un pedazo del muro con su estructura, lo rellenas con cemento = cicatriz (tapa el hueco y da firmeza, pero no funciona como el original).\n🌱 Regeneración 🩹 Cicatriz Resultado El tejido vuelve a ser normal Se reemplaza por tejido conectivo (colágeno) ¿Cuándo? Lesión leve, células que pueden dividirse y armazón (MEC) intacto Lesión grave, armazón destruido o células que no se dividen Ejemplos Epitelio de la piel y del intestino, hígado Infarto de miocardio, absceso\nFibrosis = depósito excesivo de colágeno en un órgano por inflamación crónica (pulmón, hígado, riñón) o tras un infarto. Organización = fibrosis dentro de un exudado (por ejemplo, la neumonía organizada)."
+  },
+  {
+   "id": "gastroinmunologia-83",
+   "titulo": "Contenido interno de la página (parte 74)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "¿Qué tejidos pueden regenerar? El hígado: el campeón de la regeneración Se puede extirpar el 40–60% (por ejemplo, en un donante vivo de trasplante) y el resto crece. Las citocinas TNF e IL-6 despiertan a los hepatocitos (G0 → G1) y el HGF y el TGF-α (familia del EGF) los hacen dividirse.\nMédula ósea, epitelios de superficie (piel, boca, vagina, cuello uterino), conductos, tubo digestivo, útero, vía urinaria. Regeneran bien si hay células madre.\nHígado, riñón, páncreas, y también endotelio, fibroblastos y músculo liso. Proliferan ante una lesión; salvo el hígado, de forma limitada.\nNeuronas y miocardio (el músculo esquelético casi, con algo de ayuda de sus células satélite). Una lesión deja cicatriz."
+  },
+  {
+   "id": "gastroinmunologia-84",
+   "titulo": "Contenido interno de la página (parte 75)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "La regeneración solo es completa si el armazón de tejido conectivo está intacto . En un absceso hepático se destruye el armazón de reticulina: queda cicatriz aunque los hepatocitos puedan dividirse.\nLas neuronas y los miocitos cardíacos son células…\nNo se dividen después del nacimiento; su lesión deja cicatriz.\n¿Qué tejido tiene una regeneración notable tras una resección?\nEl hígado puede regenerarse tras extirpar el 40–60%.\n); lesson(2, 'Células madre y el ciclo celular',\n¿De dónde salen las células nuevas? El ciclo celular\n, 'Los factores de crecimiento sacan a la célula de G0 y la meten al ciclo.')} El tamaño de una población celular depende del equilibrio entre proliferación , muerte por apoptosis y diferenciación desde células madre . Células madre\nLos factores de crecimiento sacan a la célula de G0 y la meten al ciclo."
+  },
+  {
+   "id": "gastroinmunologia-85",
+   "titulo": "Contenido interno de la página (parte 76)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Tienen dos superpoderes: autorrenovación (copiarse a sí mismas) y división asimétrica (al dividirse, una hija se especializa y la otra sigue siendo célula madre).\nTipo Dónde Capacidad Embrionarias (ES) Masa celular interna del blastocisto Pluripotentes : forman las 3 capas germinales Adultas (tisulares) En nichos : zona subventricular y giro dentado (cerebro), bulge del folículo piloso (piel), limbo (córnea) Limitadas a su tejido Hematopoyéticas Médula ósea (se movilizan con G-CSF ) Todas las células de la sangre; trasplante en leucemias y linfomas Mesenquimales Médula ósea Cartílago, hueso, músculo iPS (inducidas) Células del propio paciente reprogramadas con Oct3/4, Sox2, c-Myc, Klf4, Nanog Pluripotentes y sin rechazo (no tienen HLA ajeno)\nLas células madre embrionarias provienen de…\nLa masa celular interna del blastocisto\nSon pluripotentes y vienen del blastocisto."
+  },
+  {
+   "id": "gastroinmunologia-86",
+   "titulo": "Contenido interno de la página (parte 77)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Reprogramando células diferenciadas del paciente\nSe introducen genes como Oct3/4, Sox2, c-Myc y Klf4 en células adultas.\n); lesson(2, 'Factores de crecimiento y matriz extracelular',\nLas órdenes de trabajo y el andamio Factores de crecimiento\nSon las \"órdenes de trabajo\" para reconstruir: le dicen a cada célula \"divídete\" , \"muévete\" o \"no te mueras\" . Muchos los fabrican los macrófagos . Activan genes del crecimiento, varios de ellos protooncogenes (si mutan, dan cáncer)."
+  },
+  {
+   "id": "gastroinmunologia-87",
+   "titulo": "Contenido interno de la página (parte 78)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Factor Truco para recordarlo Qué hace EGF Epidermis Prolifera queratinocitos y fibroblastos; tejido de granulación TGF-α Hígado Prolifera hepatocitos y epitelios HGF (\"factor de dispersión\") Hígado + movimiento Prolifera hepatocitos y epitelios; aumenta la motilidad VEGF V asos Angiogénesis; aumenta la permeabilidad PDGF P laquetas Atrae y hace proliferar fibroblastos, músculo liso y macrófagos FGF (FGF-2) F ibroblastos Fibroblastos, angiogénesis, matriz; se guarda unido al heparán sulfato TGF-β Colágeno y \"apagar\" Fibrogénico (más colágeno y menos degradación) y antiinflamatorio KGF (FGF-7) Queratinocitos Migración y proliferación de queratinocitos ¿Cómo dan la orden? (receptores) Tirosina cinasa propia (EGF, VEGF, FGF, HGF) → RAS–MAP cinasa, PI3-cinasa. Acoplados a proteína G (todas las quimiocinas ) → AMPc, calcio. Es la familia más grande. Sin actividad enzimática (interferones,"
+  },
+  {
+   "id": "gastroinmunologia-88",
+   "titulo": "Contenido interno de la página (parte 79)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "eritropoyetina, CSF, hormona de crecimiento) → JAK–STAT . Su señalización puede ser autocrina, paracrina o endocrina. La matriz extracelular (MEC): el andamio Componente Función Colágeno (triple hélice) Resistencia a la tracción . Los fibrilares (I, II, III, V) forman las cicatrices. El tipo IV, la membrana basal. Lo entrecruza la lisil oxidasa , que necesita vitamina C (escorbuto = mala cicatrización). Elastina + fibrilina Recuperar la forma (grandes vasos, piel, útero). Si falla la fibrilina: Marfan . Proteoglucanos y hialuronano Geles hidratados: amortiguan y lubrican (cartílago). Guardan factores de crecimiento. Fibronectina (450 kDa) Une la matriz con las células por el motivo RGD ; sostiene el coágulo de una herida. Laminina (820 kDa) La más abundante de la membrana basal . Integrinas Receptores de las células para la MEC (todas las células salvo los eritrocitos)."
+  },
+  {
+   "id": "gastroinmunologia-89",
+   "titulo": "Contenido interno de la página (parte 80)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Colágeno: osteogénesis imperfecta y Ehlers-Danlos. Fibrilina: Marfan. Vitamina C : entrecruzamiento del colágeno (escorbuto). Una MEC intacta es necesaria para regenerar; si se daña, solo hay cicatriz.\n¿Qué factor de crecimiento es el principal fibrogénico?\nEl TGF-β aumenta la síntesis de colágeno e inhibe su degradación.\nEl entrecruzamiento del colágeno requiere…\nLa lisil oxidasa depende de la vitamina C; su déficit es el escorbuto.\nLa proteína más abundante de la membrana basal es…\nLa laminina, junto con el colágeno IV.\n); lesson(2, 'Cómo se forma una cicatriz',"
+  },
+  {
+   "id": "gastroinmunologia-90",
+   "titulo": "Contenido interno de la página (parte 81)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Formación de la cicatriz Si la lesión es grave o destruye el armazón, se repara con tejido conectivo, en 3 etapas que siguen a la inflamación. Empieza a las 24 h . A los 3–5 días ya se ve el tejido de granulación : rosado y granular, con fibroblastos, capilares nuevos de pared delgada, matriz laxa y macrófagos. 1 · Angiogénesis Los factores más importantes: VEGF (su principal inductor es la hipoxia ; actúa sobre el VEGFR-2 ) y FGF-2 . Las angiopoyetinas (Ang1 y su receptor Tie2), el PDGF y el TGF-β estabilizan los vasos nuevos. Los vasos nuevos tienen fugas : por eso el tejido de granulación es edematoso. Los anticuerpos anti-VEGF se usan en algunos cánceres y en la degeneración macular húmeda . La vasculogénesis es distinta: en el embrión, vasos que se forman de cero a partir de angioblastos. 2 · Tejido de granulación en 3D Así se ve una herida por dentro a los 3–5 días: la sangre fluye"
+  },
+  {
+   "id": "gastroinmunologia-91",
+   "titulo": "Contenido interno de la página (parte 82)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "por los capilares nuevos, entre fibroblastos y macrófagos. Los fibroblastos llegan y proliferan por el PDGF, el FGF-2 y el TGF-β (que vienen sobre todo de los macrófagos). El colágeno se sintetiza desde los días 3–5 y durante semanas. Con el tiempo, los vasos regresan y la cicatriz queda pálida y casi sin vasos . 3 · Remodelado: un equilibrio"
+  },
+  {
+   "id": "gastroinmunologia-92",
+   "titulo": "Contenido interno de la página (parte 83)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "1 · Angiogénesis (vasos nuevos)\n2 · Fibroblastos y colágeno = tejido de granulación\nEs como esculpir: unos ponen arcilla (los fibroblastos , con el TGF-β) y otros la recortan (las MMP ). Los TIMP son el freno de las tijeras.\nEnzima Qué degrada Colagenasas intersticiales (MMP-1, 2, 3) Colágeno fibrilar Gelatinasas (MMP-2, 9) Colágeno amorfo, fibronectina Estromelisinas (MMP-3, 10, 11) Proteoglucanos, laminina, fibronectina Las MMP dependen del zinc , se secretan inactivas (las activa, por ejemplo, la plasmina) y las frenan los TIMP .\n¿Cuál es el principal estímulo para producir VEGF?\nLa falta de oxígeno induce el VEGF, que inicia la angiogénesis.\n¿Qué inhibe a las metaloproteinasas?\nLos TIMP (inhibidores tisulares de metaloproteinasas) frenan a las MMP.\nEl tejido de granulación tiene…\nColágeno denso y pocas células\nCapilares nuevos, fibroblastos y macrófagos"
+  },
+  {
+   "id": "gastroinmunologia-93",
+   "titulo": "Contenido interno de la página (parte 84)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Es tejido conectivo joven con muchos vasos nuevos, fibroblastos y células inflamatorias.\n); lesson(2, 'Heridas de la piel, y qué altera la reparación',\nCuración de las heridas de la piel Primera vs. segunda intención\nherida grande: mucha granulación + contracción\n, 'En la segunda intención la herida se rellena desde el fondo y se contrae.')} Primera intención Segunda intención Herida Incisión limpia, bordes juntos Grande: absceso, úlcera, infarto, pérdida de tejido Mecanismo principal Regeneración epitelial Regeneración + mucha cicatriz Inflamación y granulación Pocas Más intensas Contracción Mínima Marcada, por miofibroblastos : hasta el 5–10% del tamaño en 6 semanas Cicatriz Pequeña Grande ¿Cuánta fuerza tiene la herida?\nEn la segunda intención la herida se rellena desde el fondo y se contrae.\n70–80% a los 3 meses (no sube más)"
+  },
+  {
+   "id": "gastroinmunologia-94",
+   "titulo": "Contenido interno de la página (parte 85)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": ", 'Con las suturas puestas, la herida tiene ~70% de la resistencia (gracias a los puntos).')} ¿Qué altera la reparación? Cuando se pasa de largo Queloide : exceso de colágeno, cicatriz elevada. Hay predisposición hereditaria (más común en afroamericanos). \"Carne orgullosa\" : exceso de tejido de granulación que sobresale e impide la reepitelización. Fibrosis de órganos : depósito persistente de colágeno por estímulos crónicos (infecciones, autoinmunidad). Puede llevar a la insuficiencia del órgano (por ejemplo, la fibrosis pulmonar).\nCon las suturas puestas, la herida tiene ~70% de la resistencia (gracias a los puntos).\nProlonga la inflamación y aumenta el daño.\nLlega menos sangre: cicatrización lenta.\nSin ellas no se sintetiza bien el colágeno.\nInhiben el TGF-β y la fibrosis. A veces conviene: en infecciones de la córnea, para evitar la opacidad."
+  },
+  {
+   "id": "gastroinmunologia-95",
+   "titulo": "Contenido interno de la página (parte 86)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Pueden abrir la herida: dehiscencia. También retrasan la curación los cuerpos extraños.\nEn los tejidos permanentes siempre queda cicatriz. En cavidades, el exudado se resuelve o se organiza.\n¿Cuál es la causa clínica más importante de retraso en la cicatrización?\nLa infección prolonga la inflamación y aumenta el daño local.\nLa contracción de la herida en la segunda intención la producen…\nLos miofibroblastos son fibroblastos con capacidad contráctil.\nAl quitar los puntos (1 semana), la herida tiene más o menos…\nLuego aumenta rápido y llega a 70–80% a los 3 meses."
+  },
+  {
+   "id": "gastroinmunologia-96",
+   "titulo": "Contenido interno de la página (parte 87)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "Repaso final: todo en una página Lo más preguntado del capítulo, para repasar justo antes del examen. Inflamación aguda Signos: rubor, calor, tumor, dolor (Celso) y pérdida de función (Virchow). Permeabilidad: sobre todo por contracción endotelial en las vénulas (histamina: rápida, 15–30 min; TNF e IL-1: lenta, 4–6 h). Exudado (inflamación, muchas proteínas) vs. trasudado (presiones alteradas). Reclutamiento: selectinas (rodar) → integrinas (frenar: LFA-1 con ICAM-1, VLA-4 con VCAM-1) → PECAM-1 (cruzar) → quimiotaxis (C5a, LTB4, IL-8, péptidos N-formilados). Neutrófilos 6–24 h → monocitos 24–48 h. Muerte microbiana: O₂ → (NADPH oxidasa) superóxido → H₂O₂ → (MPO) HOCl . NET = red de cromatina. Defectos: LAD-1 (CD18), LAD-2 (fucosa y sialil-Lewis X), enfermedad granulomatosa crónica (NADPH oxidasa), Chédiak-Higashi (fusión de lisosomas). Patrones: serosa (ampolla), fibrinosa"
+  },
+  {
+   "id": "gastroinmunologia-97",
+   "titulo": "Contenido interno de la página (parte 88)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "(pericarditis), supurativa (absceso, estafilococo), úlcera. Mediadores Preformados: histamina (mastocito) y serotonina (plaqueta, vasoconstricción). TXA2 (plaqueta: agrega y contrae) vs. PGI2 (endotelio: dilata y antiagrega). LTB4 = quimiotaxis; LTC4, D4, E4 = broncoespasmo; lipoxinas = antiinflamatorias. AINE → COX. Corticoides → fosfolipasa A2. Inhibidores de COX-2 → riesgo cardiovascular. Complemento: C3a y C5a (anafilatoxinas; la C5a es quimiotáctica), C3b (opsonina), MAC (Neisseria). Falta inhibidor de C1 = angioedema hereditario; falta DAF = HPN; falta factor H = SHU. Factor XII → cininas ( bradicinina : dolor), coagulación, fibrinólisis, complemento. Fiebre: IL-1 y TNF → PGE2. Dolor: prostaglandinas y bradicinina. Antiinflamatorios: IL-10, TGF-β, lipoxinas. Crónica y sistémica Crónica = mononucleares + destrucción + reparación (fibrosis). Causas: infecciones persistentes,"
+  },
+  {
+   "id": "gastroinmunologia-98",
+   "titulo": "Contenido interno de la página (parte 89)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "autoinmunidad, tóxicos (sílice). Macrófago M1 (IFN-γ: mata) vs. M2 (IL-4 e IL-13: repara). Círculo macrófago (IL-12) ↔ T (IFN-γ). Granuloma: epitelioides + células gigantes + linfocitos. Caseoso = TB ; no caseoso = sarcoidosis, Crohn, cuerpo extraño. Fase aguda: PCR, fibrinógeno (VSG), SAA por IL-6. Leucocitosis 15–20 mil; reacción leucemoide 40–100 mil. Sepsis = CID + acidosis + shock. Reparación Lábiles (epitelios, médula), estables (hígado, riñón, fibroblastos), permanentes (neuronas, miocardio). Regenerar requiere una MEC intacta . Hígado: se puede resecar el 40–60% (TNF e IL-6 → HGF y TGF-α). VEGF (hipoxia, angiogénesis), PDGF (plaquetas, fibroblastos), FGF-2, TGF-β (fibrosis + antiinflamatorio) . Cicatriz: angiogénesis → tejido de granulación (días 3–5) → colágeno → remodelado (MMP con zinc ↔ TIMP). Primera vs. segunda intención (contracción por miofibroblastos). Resistencia: 10%"
+  },
+  {
+   "id": "gastroinmunologia-99",
+   "titulo": "Contenido interno de la página (parte 90)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "a la semana → 70–80% a los 3 meses. Vitamina C → lisil oxidasa → colágeno; queloide; la infección es la principal causa de retraso. 🎉 ¡Terminaste el capítulo! Ahora practica con el simulacro de preguntas."
+  },
+  {
+   "id": "gastroinmunologia-100",
+   "titulo": "Contenido interno de la página (parte 91)",
+   "seccion": "La inflamación, desde cero · Contenido interno de la página",
+   "texto": "¿Qué molécula de adhesión media la transmigración?\nLa PECAM-1 media el paso entre las células endoteliales.\n¿Qué mediador es una anafilatoxina?\nC3a y C5a son anafilatoxinas; la C5a además es quimiotáctica.\nEn el remodelado de la cicatriz, ¿quién degrada el colágeno?\nLas MMP (dependientes de zinc) degradan la MEC; los TIMP las frenan.\nUna herida suturada alcanza su máxima resistencia (~70–80%) a los…\nA los 3 meses llega al 70–80% de la piel normal y no mejora mucho más.\n¡A practicar con las preguntas!"
+  }
+ ]
+}

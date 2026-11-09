@@ -106,6 +106,16 @@
    "fuente": "simulacro-gastro",
    "rev": "6nuw8nf3",
    "actualizado": "2026-11-09"
+  },
+  {
+   "slug": "gastroinmunologia",
+   "nombre": "Gastroinmunologia desde cero",
+   "icono": "🦠",
+   "color": "#7ee0b5",
+   "descripcion": "gastroinmunologia desde cero dos puntos uve",
+   "fuente": "gastroinmunologia",
+   "rev": "8hywsp0c",
+   "actualizado": "2026-11-09"
   }
  ]
 }

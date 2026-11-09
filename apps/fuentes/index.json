@@ -140,6 +140,19 @@
    "total": 21,
    "app": "simulacro-gastro",
    "url": "https://hubsophh.pages.dev/simulacro-gastro/"
+  },
+  {
+   "id": "gastroinmunologia",
+   "nombre": "Gastroinmunologia desde cero",
+   "icono": "🦠",
+   "descripcion": "gastroinmunologia desde cero dos puntos uve",
+   "tags": [
+    "gastroinmunologia"
+   ],
+   "archivo": "fuentes/gastroinmunologia.json",
+   "total": 101,
+   "app": "gastroinmunologia",
+   "url": "https://hubsophh.pages.dev/gastroinmunologia/"
   }
  ]
 }
