@@ -17,6 +17,7 @@ import {
 } from "../src/shared/ai/tasks";
 import { claseAnimationTask, claseTurnTask, claseVideoTask } from "../src/shared/ai/clase";
 import { libraryTask, summarizeLibraryTask } from "../src/shared/library";
+import { bibliotecaRoute } from "../src/shared/bibliotecaHttp";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../src/shared/discord";
 
 export { buildChatMessages } from "../src/shared/ai/tasks";
@@ -75,6 +76,23 @@ export function createApp() {
     const ok = await verifyDiscord(body, req.get("x-signature-ed25519") || null, req.get("x-signature-timestamp") || null, process.env.DISCORD_PUBLIC_KEY || "");
     if (!ok) return res.status(401).send("firma inválida");
     res.json(handleInteraction(JSON.parse(body), (p) => void p.catch(() => {})));
+  });
+  // Biblioteca de documentos (en la PC se guarda en memoria, salvo que el servidor configure otra cosa)
+  app.all(/^\/api\/biblioteca(\/.*)?$/, express.raw({ type: "*/*", limit: "8mb" }), async (req: Request, res: Response) => {
+    const headers = new Headers();
+    for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+    const body = req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.isBuffer(req.body) ? new Uint8Array(req.body) : undefined;
+    const r = (await bibliotecaRoute(new Request(`http://local${req.originalUrl}`, { method: req.method, headers, body }), req.path))!;
+    res.status(r.status);
+    r.headers.forEach((v, k) => res.setHeader(k, v));
+    if (!r.body) return res.end();
+    const reader = r.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      res.write(Buffer.from(value));
+    }
+    res.end();
   });
   app.get("/api/discord", async (_req: Request, res: Response) => {
     const st = discordStatus();

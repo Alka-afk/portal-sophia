@@ -10,10 +10,11 @@
     "start": "NODE_ENV=production node server-dist/server.cjs",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "tsx test/ai.test.ts && tsx test/library.test.ts && tsx test/fuentes.test.ts && tsx test/apps.test.ts && tsx test/voice.test.ts && tsx test/clase.test.ts && tsx test/backup.test.ts && tsx test/claseApps.test.ts && tsx test/discord.test.ts && tsx test/sophiaData.test.ts",
-    "build:edge": "esbuild netlify/edge-src/ai.ts --bundle --format=esm --platform=neutral --main-fields=module,main --target=es2022 --outfile=netlify/edge-functions/ai.js"
+    "test": "tsx test/ai.test.ts && tsx test/library.test.ts && tsx test/fuentes.test.ts && tsx test/apps.test.ts && tsx test/voice.test.ts && tsx test/clase.test.ts && tsx test/backup.test.ts && tsx test/claseApps.test.ts && tsx test/discord.test.ts && tsx test/sophiaData.test.ts && tsx test/biblioteca.test.ts",
+    "build:edge": "esbuild netlify/edge-src/ai.ts --alias:process=./netlify/edge-src/process-shim.ts --bundle --format=esm --platform=neutral --main-fields=module,main --target=es2022 --outfile=netlify/edge-functions/ai.js"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.8",
     "@tailwindcss/vite": "^4.1.14",
     "@vitejs/plugin-react": "^5.0.4",
     "canvas-confetti": "^1.9.4",

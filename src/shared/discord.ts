@@ -2,8 +2,10 @@
  * Cinnabot en Discord (sin programa encendido 24/7).
  *
  * Discord llama a https://<sitio>/api/discord cada vez que alguien usa:
- *   • /cinnabot pregunta:<texto> [imagen] [pensar]
- *   • clic derecho en un mensaje → Apps → "Preguntar a Cinnabot"  (lee ese mensaje y sus imágenes)
+ *   • /cinnabot pregunta:<texto> [archivo: imagen o PDF] [pensar]   («muéstrame…» manda foto + texto de la app)
+ *   • /horario, /notas  (datos del portal, sin IA)
+ *   • /guardar, /biblioteca, /archivo  (biblioteca de documentos)
+ *   • clic derecho en un mensaje → Apps → "Preguntar a Cinnabot" o "Guardar en la biblioteca"
  *
  * Respondemos al tiro "Cinnabot está pensando…" (Discord exige respuesta en 3 s) y, después,
  * la misma IA del portal (Haiku / Groq / Gemini) escribe la respuesta editando ese mensaje.
@@ -16,10 +18,14 @@
 import { generate, getEnv, type AiPart, type AiRequest } from "./ai/ai";
 import { CINNABOT_COMPACT_PROMPT, CINNABOT_SYSTEM_PROMPT } from "./ai/prompts";
 import { pickBrain } from "./ai/tasks";
+import { reply, toBase64, toDiscordChunks, webhook, fetchAttachment } from "./discordApi";
+import { WANTS_SHOW, fileCommand, findSection, libraryAttachmentFor, listCommand, saveCommand, saveFromMessage, showSection } from "./discordLibrary";
+export { toDiscordChunks };
 import { findAppByName, findSubject, loadGrades, loadSpace, localNow, scheduleSummary, searchStudy, subjectLine, type StudyHit } from "./sophiaData";
 
 const API = () => (getEnv("DISCORD_API_BASE") || "https://discord.com/api/v10").replace(/\/+$/, "");
 const MAX_IMG = 4_000_000;
+const MAX_PDF = 15_000_000;
 
 export const DISCORD_COMMANDS = [
   {
@@ -28,13 +34,42 @@ export const DISCORD_COMMANDS = [
     description: "Pregúntale algo a Cinnabot 🌸",
     options: [
       { type: 3, name: "pregunta", description: "¿Qué quieres saber?", required: true, max_length: 1800 },
-      { type: 11, name: "imagen", description: "Una foto o captura para que la mire (opcional)", required: false },
+      { type: 11, name: "archivo", description: "Una foto, captura o PDF para que lo mire (opcional)", required: false },
       { type: 5, name: "pensar", description: "Pensar a fondo (más lento y más completo)", required: false },
     ],
     integration_types: [0, 1],
     contexts: [0, 1, 2],
   },
   { name: "Preguntar a Cinnabot", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] },
+  { name: "Guardar en la biblioteca", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] },
+  {
+    name: "guardar",
+    type: 1,
+    description: "Guarda un archivo en la biblioteca del portal 📚",
+    options: [
+      { type: 11, name: "archivo", description: "El archivo (PDF, imagen, Word…)", required: true },
+      { type: 3, name: "nombre", description: "Nombre para guardarlo (opcional)", required: false, max_length: 100 },
+      { type: 3, name: "materia", description: "Materia (opcional)", required: false, max_length: 60 },
+    ],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2],
+  },
+  {
+    name: "biblioteca",
+    type: 1,
+    description: "Lista los documentos guardados 📚",
+    options: [{ type: 3, name: "buscar", description: "Filtrar por nombre o materia (opcional)", required: false, max_length: 100 }],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2],
+  },
+  {
+    name: "archivo",
+    type: 1,
+    description: "Te manda un documento de la biblioteca 📄",
+    options: [{ type: 3, name: "buscar", description: "Nombre (o parte) del archivo", required: true, max_length: 100 }],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2],
+  },
   {
     name: "horario",
     type: 1,
@@ -81,20 +116,21 @@ export async function verifyDiscord(body: string, signature: string | null, time
 }
 
 /* ---------------- qué preguntaron ---------------- */
-type Img = { url: string; mime: string; size: number };
+type Img = { url: string; mime: string; size: number; name?: string };
 export interface Pregunta {
   texto: string;
-  imagenes: Img[];
+  imagenes: Img[]; // imágenes y PDF
   pensar: boolean;
   quien: string;
   autorCitado?: string;
 }
 
+const isPdf = (a: any) => /application\/pdf/i.test(a?.content_type || "") || /\.pdf$/i.test(a?.filename || "");
 const imgsOf = (atts: any[]): Img[] =>
   (atts || [])
-    .filter((a) => /^image\/(png|jpe?g|webp|gif)/i.test(a?.content_type || "") && Number(a?.size || 0) <= MAX_IMG && typeof a?.url === "string")
+    .filter((a) => typeof a?.url === "string" && ((/^image\/(png|jpe?g|webp|gif)/i.test(a?.content_type || "") && Number(a?.size || 0) <= MAX_IMG) || (isPdf(a) && Number(a?.size || 0) <= MAX_PDF)))
     .slice(0, 3)
-    .map((a) => ({ url: a.url, mime: String(a.content_type).split(";")[0], size: Number(a.size || 0) }));
+    .map((a) => ({ url: a.url, mime: isPdf(a) ? "application/pdf" : String(a.content_type).split(";")[0], size: Number(a.size || 0), name: a.filename }));
 
 export function readQuestion(it: any): Pregunta | null {
   const d = it?.data || {};
@@ -110,7 +146,7 @@ export function readQuestion(it: any): Pregunta | null {
     return { texto, imagenes: imgs, pensar: false, quien, autorCitado: m.author?.global_name || m.author?.username };
   }
   const opt = (n: string) => (d.options || []).find((o: any) => o.name === n)?.value;
-  const attId = opt("imagen");
+  const attId = opt("archivo") || opt("imagen");
   const att = attId ? d.resolved?.attachments?.[attId] : null;
   return { texto: String(opt("pregunta") || "").trim(), imagenes: att ? imgsOf([att]) : [], pensar: !!opt("pensar"), quien };
 }
@@ -121,6 +157,7 @@ const DISCORD_RULES = `
 [RESPONDES EN DISCORD]
 - Usa Markdown de Discord: **negrita**, listas con "-", títulos cortos con "###". Nada de tablas, HTML, diagramas mermaid ni líneas IMAGEN/DIAGRAMA.
 - Sé clara y directa: lo esencial primero. Normalmente 120–300 palabras; más solo si piden detalle o el tema lo exige (máx. ~550 palabras).
+- Si te mandan un PDF, léelo completo: si piden resumen, haz un resumen ordenado por temas con lo más importante para estudiar.
 - Si te muestran una imagen, descríbela con criterio médico y aclara que no reemplaza la evaluación de un profesional cuando sea un caso real.
 - Si arriba vienen DATOS DEL PORTAL (horario, notas o material de sus apps), respóndele con esos datos: son los reales de Sophia. Las cuentas de notas ya vienen hechas: no las recalcules ni inventes notas. Si el material de sus apps responde la pregunta, básate en él y nombra la app. Los enlaces se agregan solos al final: no escribas URLs.`;
 
@@ -223,70 +260,40 @@ export function discordRequest(p: Pregunta, images: AiPart[], ctx = ""): AiReque
 
 const PROVIDER_NAME: Record<string, string> = { anthropic: "Claude Haiku", groq: "Groq", gemini: "Gemini", openrouter: "OpenRouter" };
 
-/** Limpia lo que Discord no muestra bien y corta en trozos de ≤ 2000 caracteres (sin romper bloques de código). */
-export function toDiscordChunks(text: string, limit = 1950): string[] {
-  let t = (text || "")
-    .replace(/<think>[\s\S]*?<\/think>/g, "")
-    .replace(/```mermaid[\s\S]*?```/g, "")
-    .replace(/^\s*(IMAGEN|DIAGRAMA)\s*:.*$/gim, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  if (!t) t = "No me salió una respuesta esta vez 🥺 ¿Lo intentas de nuevo?";
-  const out: string[] = [];
-  while (t.length > limit) {
-    let cut = t.lastIndexOf("\n\n", limit);
-    if (cut < limit * 0.5) cut = t.lastIndexOf("\n", limit);
-    if (cut < limit * 0.5) cut = t.lastIndexOf(" ", limit);
-    if (cut < limit * 0.5) cut = limit;
-    let part = t.slice(0, cut);
-    let rest = t.slice(cut).replace(/^\s+/, "");
-    if ((part.match(/```/g) || []).length % 2 === 1) {
-      part += "\n```";
-      rest = "```\n" + rest;
-    }
-    out.push(part);
-    t = rest;
-  }
-  out.push(t);
-  return out.slice(0, 5);
-}
 
 async function imageParts(imgs: Img[]): Promise<AiPart[]> {
   const parts: AiPart[] = [];
   for (const im of imgs) {
-    try {
-      const r = await fetch(im.url);
-      if (!r.ok) continue;
-      const buf = new Uint8Array(await r.arrayBuffer());
-      if (buf.length > MAX_IMG) continue;
-      let bin = "";
-      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-      parts.push({ inline: { mime: im.mime, data: btoa(bin) } });
-    } catch {}
+    const buf = await fetchAttachment(im.url, im.mime === "application/pdf" ? MAX_PDF : MAX_IMG);
+    if (buf) parts.push({ inline: { mime: im.mime, data: toBase64(buf) } });
   }
   return parts;
 }
 
-async function webhook(appId: string, token: string, method: "PATCH" | "POST", content: string) {
-  const url = `${API()}/webhooks/${appId}/${token}${method === "PATCH" ? "/messages/@original" : ""}`;
-  const r = await fetch(url, {
-    method,
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
-  });
-  if (!r.ok) console.warn("Discord webhook", method, r.status, (await r.text()).slice(0, 200));
-}
 
 /** Trabajo que sigue después de responder "pensando…": pregunta a la IA y edita el mensaje. */
 export async function answerInteraction(it: any, p: Pregunta) {
   const appId = it.application_id;
   const token = it.token;
   try {
-    const [imgs, ctx] = await Promise.all([imageParts(p.imagenes), p.texto ? portalContext(p.texto).catch(() => ({ text: "", links: [] })) : Promise.resolve({ text: "", links: [] } as PortalContext)]);
+    // «muéstrame el resumen del documento 2 del lector comparado» → foto + texto de esa parte (sin IA)
+    if (p.texto && !p.autorCitado && !p.imagenes.length && WANTS_SHOW.test(sinTildes(p.texto))) {
+      const v = await findSection(p.texto).catch(() => null);
+      if (v) return await showSection(it, v, p.quien, p.texto);
+    }
+    const [imgs, ctx, fromLib] = await Promise.all([
+      imageParts(p.imagenes),
+      p.texto ? portalContext(p.texto).catch(() => ({ text: "", links: [] })) : Promise.resolve({ text: "", links: [] } as PortalContext),
+      !p.imagenes.length && p.texto ? libraryAttachmentFor(p.texto).catch(() => null) : Promise.resolve(null),
+    ]);
+    if (fromLib) {
+      imgs.push({ inline: { mime: fromLib.meta.tipo.split(";")[0], data: toBase64(fromLib.bytes) } });
+      ctx.text = `[ARCHIVO DE LA BIBLIOTECA ADJUNTO: «${fromLib.meta.nombre}»${fromLib.meta.materia ? ` (${fromLib.meta.materia})` : ""}]\n` + ctx.text;
+    }
     const r = await generate(discordRequest(p, imgs, ctx.text));
     const pie = `\n-# 🌸 Cinnabot · ${PROVIDER_NAME[r.provider] || r.provider}${p.pensar ? " · pensó a fondo" : ""}`;
     const head = p.autorCitado ? `> ${(p.texto || "🖼️ imagen").slice(0, 140).replace(/\n+/g, " ")}${p.texto.length > 140 ? "…" : ""}\n\n` : !p.autorCitado && p.texto ? `> **${p.quien}:** ${p.texto.slice(0, 160).replace(/\n+/g, " ")}${p.texto.length > 160 ? "…" : ""}\n\n` : "";
-    const chunks = toDiscordChunks(r.text + linksBlock(ctx.links), 1950 - pie.length - Math.min(head.length, 320));
+    const chunks = toDiscordChunks(r.text + linksBlock(ctx.links) + (fromLib ? `\n\n📄 Leí **${fromLib.meta.nombre}** de la biblioteca.` : ""), 1950 - pie.length - Math.min(head.length, 320));
     chunks[0] = head + chunks[0];
     chunks[chunks.length - 1] += pie;
     await webhook(appId, token, "PATCH", chunks[0]);
@@ -344,8 +351,19 @@ async function runQuick(it: any) {
 export function handleInteraction(it: any, later: (p: Promise<unknown>) => void): unknown {
   if (it?.type === 1) return { type: 1 }; // PING
   if (it?.type !== 2) return { type: 4, data: { content: "🌸", flags: 64 } };
-  if (it?.data?.name === "horario" || it?.data?.name === "notas") {
+  const name = it?.data?.name;
+  if (name === "horario" || name === "notas") {
     later(runQuick(it));
+    return { type: 5 };
+  }
+  const lib: Record<string, (it: any) => Promise<unknown>> = { "Guardar en la biblioteca": saveFromMessage, guardar: saveCommand, biblioteca: listCommand, archivo: fileCommand };
+  if (lib[name]) {
+    later(
+      lib[name](it).catch(async (e: any) => {
+        console.warn("Discord biblioteca:", e?.message);
+        await reply(it, `Uy, algo falló con la biblioteca 😿 (${String(e?.message || e).slice(0, 160)})`).catch(() => {});
+      }),
+    );
     return { type: 5 };
   }
   const p = readQuestion(it);
@@ -372,7 +390,7 @@ export async function registerCommands(): Promise<{ ok: boolean; detail: string 
     headers: { "content-type": "application/json", authorization: `Bot ${token}` },
     body: JSON.stringify(DISCORD_COMMANDS),
   });
-  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot, /horario, /notas y "Preguntar a Cinnabot" (app ${appId}).` };
+  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot, /horario, /notas, /guardar, /biblioteca, /archivo, "Preguntar a Cinnabot" y "Guardar en la biblioteca" (app ${appId}).` };
   const msg = (await r.text()).slice(0, 200);
   return { ok: false, detail: r.status === 401 ? "El DISCORD_BOT_TOKEN no es válido (¿lo copiaste completo o lo reseteaste?)." : `Discord respondió ${r.status}: ${msg}` };
 }
