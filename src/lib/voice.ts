@@ -442,10 +442,11 @@ export function chunkForSpeech(text: string): string[] {
       sentences.unshift(cut[2]);
     } else out.push(first);
   } else out.push(first);
-  // el resto va junto (hasta ~1400 caracteres por trozo): cada trozo gasta una petición de voz
+  // el resto en trozos de hasta ~700 caracteres: cada trozo se pide recién cuando suena el anterior,
+  // así, si la interrumpes, no se paga voz que nunca sonó
   let cur = "";
   for (const sen of sentences) {
-    if (cur && cur.length + sen.length > 1400) {
+    if (cur && cur.length + sen.length > 700) {
       out.push(cur);
       cur = sen;
     } else cur = cur ? `${cur} ${sen}` : sen;

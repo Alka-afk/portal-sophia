@@ -3,7 +3,8 @@ import { ImageSearchCard } from "./ImageSearchCard";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo } from "./CinnabotLogo";
 import { DG_VOICES, NATURAL_VOICES, ScreenEyes, VoiceMic, blobToDataUrl, pickSpanishVoice, playPcm, speak, spanishVoices, chunkForSpeech, cleanForSpeech, speechRate, voicePrefs, wantsToLook } from "../lib/voice";
-import { transcribeVoice, voiceChat, voiceSpeak } from "../lib/geminiClient";
+import { transcribeVoice, voiceChat } from "../lib/geminiClient";
+import { speechAudio } from "../lib/speaker";
 
 /**
  * Modo voz: hablas con Cinnabot en vez de escribirle.
@@ -187,9 +188,8 @@ export default function VoiceMode({
     if (voicePrefs.engine !== "natural") return playSystem(text);
     const parts = chunkForSpeech(text);
     const reqs: Promise<{ audio: string; mime: string } | null>[] = [];
-    const fetchPart = (i: number) => (reqs[i] ??= voiceSpeak(parts[i], voicePrefs.natural, i).catch(() => null));
+    const fetchPart = (i: number) => (reqs[i] ??= speechAudio(parts[i], i));
     fetchPart(0);
-    if (parts.length > 1) fetchPart(1);
     for (let i = 0; i < parts.length && !stopped; i++) {
       const a = await fetchPart(i);
       if (stopped) break;
@@ -198,7 +198,7 @@ export default function VoiceMode({
         await playSystem(parts.slice(i).join(" "));
         return;
       }
-      if (i + 2 < parts.length) fetchPart(i + 2); // mientras suena este, se prepara el subsiguiente
+      if (i + 1 < parts.length) fetchPart(i + 1); // el siguiente se pide recién ahora: si la interrumpes, no se paga
       setVoiceNote("");
       setP("talking");
       const s = playPcm(a.audio, a.mime, setMouth, speechRate.value);
