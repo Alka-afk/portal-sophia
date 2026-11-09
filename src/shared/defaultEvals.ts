@@ -1,0 +1,43 @@
+/** Evaluaciones y pesos (%) por defecto de cada materia en la calculadora de notas. */
+export const DEFAULT_EVALS: Record<string, { titulo: string; pesoPorDefecto: number }[]> = {
+  Bioquímica: [
+    { titulo: "parcial 1", pesoPorDefecto: 20 },
+    { titulo: "parcial 2", pesoPorDefecto: 20 },
+    { titulo: "parcial 3", pesoPorDefecto: 20 },
+    { titulo: "parcial 4", pesoPorDefecto: 20 },
+    { titulo: "quiz 1", pesoPorDefecto: 3 },
+    { titulo: "quiz 2", pesoPorDefecto: 3 },
+    { titulo: "quiz 3", pesoPorDefecto: 3 },
+    { titulo: "quiz 4", pesoPorDefecto: 3 },
+    { titulo: "quiz 5", pesoPorDefecto: 6 },
+    { titulo: "seminario", pesoPorDefecto: 8 },
+  ],
+  Anatomía: [
+    { titulo: "parcial 1", pesoPorDefecto: 20 },
+    { titulo: "parcial 2", pesoPorDefecto: 20 },
+    { titulo: "parcial 3", pesoPorDefecto: 20 },
+    { titulo: "parcial 4", pesoPorDefecto: 20 },
+    { titulo: "final", pesoPorDefecto: 10 },
+    { titulo: "quices", pesoPorDefecto: 5 },
+    { titulo: "casos", pesoPorDefecto: 5 },
+  ],
+  Histoembriología: [
+    { titulo: "parcial 1", pesoPorDefecto: 15 },
+    { titulo: "parcial 2", pesoPorDefecto: 20 },
+    { titulo: "parcial 3", pesoPorDefecto: 20 },
+    { titulo: "final histolog\xEDa", pesoPorDefecto: 20 },
+    { titulo: "seguimiento histolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "parcial 1 embriolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "parcial 2 embriolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "final embriolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "seguimiento embriolog\xEDa", pesoPorDefecto: 5 },
+  ],
+  "Lengua y cultura": [
+    { titulo: "comentario textual", pesoPorDefecto: 20 },
+    { titulo: "prueba", pesoPorDefecto: 10 },
+    { titulo: "p\xE1rrafos", pesoPorDefecto: 20 },
+    { titulo: "preescritura trabajo final", pesoPorDefecto: 10 },
+    { titulo: "ensayo final", pesoPorDefecto: 30 },
+    { titulo: "prueba lectura", pesoPorDefecto: 10 },
+  ],
+};

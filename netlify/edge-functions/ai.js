@@ -1800,6 +1800,443 @@ Responde estrictamente en JSON con esta forma:
   return { summary, translated: isEnglish, provider: r.provider, cached: !!r.cached };
 }
 
+// src/shared/backup.ts
+var BACKUP_SOURCES = {
+  horario: { project: "horario-dc8c8", key: "AIzaSyArspGM7-LaHsXi1QtWDMw2UksANsLm_g4", collections: ["spaces"] },
+  promedio: {
+    project: "promedio-c6830",
+    key: "AIzaSyBPM4LgAAbSrVVBgebGOKyaKxwP40XbYcY",
+    collections: ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos", "orden_evaluaciones"]
+  }
+};
+var BASE = "https://firestore.googleapis.com/v1";
+var docsUrl = (src) => `${BASE}/projects/${BACKUP_SOURCES[src].project}/databases/(default)/documents`;
+var keyQ = (src) => `key=${BACKUP_SOURCES[src].key}`;
+var enc = (id) => encodeURIComponent(id);
+async function fsFetch(url, init) {
+  const r = await fetch(url, { cache: "no-store", ...init });
+  if (!r.ok && r.status !== 404) {
+    const t = await r.text().catch(() => "");
+    throw Object.assign(new Error(`La nube respondi\xF3 ${r.status}${t ? ": " + t.slice(0, 160) : ""}`), { status: r.status });
+  }
+  return r;
+}
+async function listCollection(src, coll) {
+  const out = {};
+  let token = "";
+  for (let page = 0; page < 50; page++) {
+    const r = await fetch(`${docsUrl(src)}/${coll}?pageSize=300&${keyQ(src)}${token ? `&pageToken=${enc(token)}` : ""}`, { cache: "no-store" });
+    if (r.status === 403 || r.status === 401) return null;
+    if (!r.ok) throw new Error(`No pude leer ${coll} (${r.status})`);
+    const d = await r.json();
+    for (const doc of d.documents || []) out[String(doc.name).split("/").pop()] = doc.fields || {};
+    token = d.nextPageToken || "";
+    if (!token) break;
+  }
+  return out;
+}
+async function getDoc(src, coll, id) {
+  const r = await fsFetch(`${docsUrl(src)}/${coll}/${enc(id)}?${keyQ(src)}`);
+  if (r.status === 404) return null;
+  return (await r.json()).fields || {};
+}
+
+// src/shared/defaultEvals.ts
+var DEFAULT_EVALS = {
+  Bioqu\u00EDmica: [
+    { titulo: "parcial 1", pesoPorDefecto: 20 },
+    { titulo: "parcial 2", pesoPorDefecto: 20 },
+    { titulo: "parcial 3", pesoPorDefecto: 20 },
+    { titulo: "parcial 4", pesoPorDefecto: 20 },
+    { titulo: "quiz 1", pesoPorDefecto: 3 },
+    { titulo: "quiz 2", pesoPorDefecto: 3 },
+    { titulo: "quiz 3", pesoPorDefecto: 3 },
+    { titulo: "quiz 4", pesoPorDefecto: 3 },
+    { titulo: "quiz 5", pesoPorDefecto: 6 },
+    { titulo: "seminario", pesoPorDefecto: 8 }
+  ],
+  Anatom\u00EDa: [
+    { titulo: "parcial 1", pesoPorDefecto: 20 },
+    { titulo: "parcial 2", pesoPorDefecto: 20 },
+    { titulo: "parcial 3", pesoPorDefecto: 20 },
+    { titulo: "parcial 4", pesoPorDefecto: 20 },
+    { titulo: "final", pesoPorDefecto: 10 },
+    { titulo: "quices", pesoPorDefecto: 5 },
+    { titulo: "casos", pesoPorDefecto: 5 }
+  ],
+  Histoembriolog\u00EDa: [
+    { titulo: "parcial 1", pesoPorDefecto: 15 },
+    { titulo: "parcial 2", pesoPorDefecto: 20 },
+    { titulo: "parcial 3", pesoPorDefecto: 20 },
+    { titulo: "final histolog\xEDa", pesoPorDefecto: 20 },
+    { titulo: "seguimiento histolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "parcial 1 embriolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "parcial 2 embriolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "final embriolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "seguimiento embriolog\xEDa", pesoPorDefecto: 5 }
+  ],
+  "Lengua y cultura": [
+    { titulo: "comentario textual", pesoPorDefecto: 20 },
+    { titulo: "prueba", pesoPorDefecto: 10 },
+    { titulo: "p\xE1rrafos", pesoPorDefecto: 20 },
+    { titulo: "preescritura trabajo final", pesoPorDefecto: 10 },
+    { titulo: "ensayo final", pesoPorDefecto: 30 },
+    { titulo: "prueba lectura", pesoPorDefecto: 10 }
+  ]
+};
+
+// src/shared/search.ts
+var STOP = new Set(
+  "a al algo algun alguna algunas alguno algunos ante antes asi aun cada como con contra cual cuales cuando de del desde donde dos e el ella ellas ellos en entre era eran es esa esas ese eso esos esta estaba estan estar este esto estos fue fueron ha hace han hasta hay la las le les lo los mas me mi mis mucho muy no nos o otra otro para pero poco por porque que quien se sea segun ser si sin sobre su sus tambien tan te tiene tienen todo todos tu tus un una uno unos y ya yo the of and in to is are what que cual cuales explica explicame dime sobre acerca tema puedes podrias quiero saber".split(
+    " "
+  )
+);
+var normalize = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+var stem = (w) => w.length > 4 ? w.replace(/(es|s)$/, "") : w;
+function tokenize(s) {
+  return normalize(s).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
+}
+var SYN = {
+  toll: ["tlr"],
+  tlr: ["toll"],
+  mhc: ["hla", "histocompatibilidad"],
+  hla: ["mhc"],
+  histocompatibilidad: ["mhc", "hla"],
+  nk: ["natural", "killer"],
+  anticuerpo: ["inmunoglobulina", "ig"],
+  inmunoglobulina: ["anticuerpo"],
+  macrofago: ["fagocito"],
+  neutrofilo: ["polimorfonuclear", "pmn"],
+  citocina: ["interleucina", "il"],
+  hemoglobina: ["hb"],
+  hb: ["hemoglobina"],
+  ventilacion: ["vq"],
+  perfusion: ["vq"],
+  espirometria: ["vef1", "cvf"],
+  furosemida: ["diuretico"],
+  diuretico: ["furosemida", "tiazida"],
+  parcial: ["examen", "prueba"],
+  examen: ["parcial", "prueba"]
+};
+var expand = (toks) => [...new Set(toks.flatMap((t) => [t, ...(SYN[t] || []).map(stem)]))];
+var PERSONAL_BOOST = { apuntes: 1.35, "lector-notas": 1.5, notas: 1.3, horario: 1.2, calendario: 1.2 };
+var SourceIndex = class {
+  constructor(frags) {
+    this.docs = [];
+    this.df = /* @__PURE__ */ new Map();
+    this.avg = 1;
+    for (const frag of frags) {
+      const toks = [...tokenize(frag.title), ...tokenize(frag.title), ...tokenize(frag.section), ...tokenize(frag.text)];
+      const tf = /* @__PURE__ */ new Map();
+      toks.forEach((t) => tf.set(t, (tf.get(t) || 0) + 1));
+      tf.forEach((_, t) => this.df.set(t, (this.df.get(t) || 0) + 1));
+      this.docs.push({ frag, tf, len: toks.length || 1 });
+    }
+    this.avg = this.docs.reduce((a, d) => a + d.len, 0) / (this.docs.length || 1);
+  }
+  get size() {
+    return this.docs.length;
+  }
+  search(query, opts = {}) {
+    const base = [...new Set(tokenize(query))];
+    if (!base.length) return [];
+    const q = expand(base);
+    const N = this.docs.length;
+    const k1 = 1.4, b = 0.72;
+    const scored = [];
+    for (const d of this.docs) {
+      if (opts.sources && !opts.sources.has(d.frag.sourceId)) continue;
+      let s = 0, matched = 0;
+      for (const t of q) {
+        const f = d.tf.get(t);
+        if (!f) continue;
+        matched++;
+        const df = this.df.get(t) || 0;
+        const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
+        s += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
+      }
+      if (!s) continue;
+      s *= (0.6 + 0.4 * Math.min(1, matched / base.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
+      scored.push({ d, s });
+    }
+    scored.sort((a, b2) => b2.s - a.s);
+    const top = scored[0]?.s || 0;
+    const k = opts.k ?? 6, perSource = opts.perSource ?? 3;
+    const used = /* @__PURE__ */ new Map();
+    const out = [];
+    for (const { d, s } of scored) {
+      if (out.length >= k) break;
+      if (s < top * 0.28) break;
+      const c = used.get(d.frag.sourceId) || 0;
+      if (c >= perSource) continue;
+      used.set(d.frag.sourceId, c + 1);
+      out.push({ ...d.frag, score: s, n: out.length + 1 });
+    }
+    const mineIds = ["lector-notas", "apuntes"];
+    if (!out.some((h) => mineIds.includes(h.sourceId))) {
+      const mine = scored.find((x) => mineIds.includes(x.d.frag.sourceId) && x.s >= top * 0.1);
+      if (mine) {
+        if (out.length >= k) out.pop();
+        out.push({ ...mine.d.frag, score: mine.s, n: 0 });
+      }
+    }
+    return out.map((h, i) => ({ ...h, n: i + 1 }));
+  }
+};
+
+// src/shared/sophiaData.ts
+var PASS_GRADE = 3;
+var MAX_GRADE = 5;
+var DAYS = ["domingo", "lunes", "martes", "mi\xE9rcoles", "jueves", "viernes", "s\xE1bado"];
+var portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
+var appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
+var tz = () => getEnv("PORTAL_TZ") || "America/Santiago";
+var nrm = (s) => normalize(s).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+function fsPlain(v) {
+  if (!v || typeof v !== "object") return v;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("nullValue" in v) return null;
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(fsPlain);
+  if ("mapValue" in v) return fieldsPlain(v.mapValue.fields || {});
+  return null;
+}
+var fieldsPlain = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsPlain(v)]));
+function localNow(now = /* @__PURE__ */ new Date(), zone = tz()) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value])
+  );
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday);
+  const hh = Number(p.hour) % 24, mm = Number(p.minute);
+  const date = `${p.year}-${p.month}-${p.day}`;
+  const month = new Intl.DateTimeFormat("es-CL", { timeZone: zone, month: "long" }).format(now);
+  return { day, minutes: hh * 60 + mm, date, label: `${DAYS[day]} ${Number(p.day)} de ${month}, ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` };
+}
+var addDays = (iso, n) => {
+  const d = /* @__PURE__ */ new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+var toMin = (t) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ""));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+};
+function parseSpace(fields) {
+  const js = (k, d) => {
+    try {
+      return JSON.parse(fields?.[k]?.stringValue || "") ?? d;
+    } catch {
+      return d;
+    }
+  };
+  const schedule = js("schedule-v1", []).map((b) => ({ title: String(b.subject || b.title || "Clase"), day: Number(b.day ?? 1) % 7, start: String(b.start || b.startTime || ""), end: String(b.end || b.endTime || ""), location: String(b.location || "") })).sort((a, b) => toMin(a.start) - toMin(b.start));
+  const reminders = [];
+  Object.entries(js("notes-v1", {})).forEach(
+    ([date, list2]) => (Array.isArray(list2) ? list2 : []).forEach((it) => reminders.push({ date, time: String(it?.time || ""), text: String(it?.text || ""), done: !!it?.isCompleted, repeat: String(it?.repeat || "none") }))
+  );
+  const notes = js("medical-notes-v1", []).filter((n) => n && (n.title || n.content)).map((n) => ({ title: String(n.title || "Apunte"), subject: String(n.subject || ""), content: String(n.content || "") }));
+  return { schedule, reminders, notes };
+}
+var spaceCache = null;
+async function loadSpace(force = false) {
+  if (!force && spaceCache && Date.now() - spaceCache.at < 6e4) return spaceCache.data;
+  const f = await getDoc("horario", "spaces", getEnv("SOPHIA_HORARIO_SPACE") || "soph-horario-2026-02");
+  const data = parseSpace(f || {});
+  spaceCache = { at: Date.now(), data };
+  return data;
+}
+var classLine = (c) => `${c.start}\u2013${c.end} ${c.title}${c.location ? ` (${c.location})` : ""}`;
+function scheduleSummary(d, now = localNow()) {
+  const byDay = (day) => d.schedule.filter((c) => c.day === day);
+  const fmt = (day) => byDay(day).length ? byDay(day).map(classLine).join("\n") : "sin clases";
+  const today = byDay(now.day);
+  const current = today.find((c) => toMin(c.start) <= now.minutes && now.minutes < toMin(c.end));
+  const next = today.find((c) => toMin(c.start) > now.minutes);
+  let nextDay = "";
+  if (!next) {
+    for (let i = 1; i <= 7; i++) {
+      const dd = (now.day + i) % 7;
+      if (byDay(dd).length) {
+        nextDay = `${i === 1 ? "ma\xF1ana" : `el ${DAYS[dd]}`}: ${classLine(byDay(dd)[0])}`;
+        break;
+      }
+    }
+  }
+  const ahora = (current ? `En curso: ${classLine(current)} (termina en ${toMin(current.end) - now.minutes} min).` : "Ahora no hay clase.") + (next ? ` Siguiente hoy: ${classLine(next)} (en ${toMin(next.start) - now.minutes} min).` : nextDay ? ` Hoy ya no quedan clases; la pr\xF3xima es ${nextDay}.` : "");
+  const tomorrow = (now.day + 1) % 7;
+  const semana = [1, 2, 3, 4, 5, 6, 0].filter((x) => byDay(x).length).map((x) => `${DAYS[x]}: ${byDay(x).map(classLine).join("; ")}`).join("\n");
+  const until = addDays(now.date, 14);
+  const rec = d.reminders.filter((r) => !r.done && (r.date >= now.date && r.date <= until || r.repeat !== "none" && r.date <= until)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 15).map((r) => `${r.date}${r.time ? " " + r.time : ""}: ${r.text}${r.repeat !== "none" ? ` (se repite ${r.repeat})` : ""}`).join("\n");
+  const text = `Fecha y hora actual de Sophia: ${now.label}.
+${ahora}
+Hoy (${DAYS[now.day]}):
+${fmt(now.day)}
+Ma\xF1ana (${DAYS[tomorrow]}):
+${fmt(tomorrow)}
+Semana completa:
+${semana || "sin clases cargadas"}
+Recordatorios pendientes (pr\xF3ximas 2 semanas):
+${rec || "ninguno"}`;
+  return { text, hoy: fmt(now.day), manana: fmt(tomorrow), ahora, semana, recordatorios: rec };
+}
+function pickProfile(perfiles, wanted = getEnv("SOPHIA_PERFIL")) {
+  const list2 = [...perfiles].sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+  if (wanted) {
+    const w = nrm(wanted);
+    const hit = list2.find((p) => p.id === wanted || nrm(p.nombre || "") === w) || list2.find((p) => nrm(p.nombre || "").includes(w));
+    if (hit) return hit;
+  }
+  return list2.find((p) => /soph|sofi/.test(nrm(p.nombre || ""))) || list2[0] || null;
+}
+function computeGrades(data, profileId) {
+  const mine = (arr) => (arr || []).filter((x) => x.profileId === profileId);
+  const hiddenR = new Set(mine(data.hiddenRamos).map((h) => h.materia));
+  const materias = [.../* @__PURE__ */ new Set([...Object.keys(DEFAULT_EVALS).filter((m) => !hiddenR.has(m)), ...mine(data.customRamos).map((r) => r.nombre)])].filter(Boolean);
+  const hiddenE = new Set(mine(data.hiddenEvals).map((h) => `${h.materia}|${h.titulo}`));
+  const grades = mine(data.evaluaciones);
+  return materias.map((materia) => {
+    const base = (DEFAULT_EVALS[materia] || []).filter((e) => !hiddenE.has(`${materia}|${e.titulo}`));
+    const extra = mine(data.customEvals).filter((e) => e.materia === materia);
+    let acc = 0, wDone = 0, wTot = 0;
+    const evals = [...base, ...extra].map((e) => {
+      const g = grades.find((x) => x.materia === materia && x.titulo === e.titulo);
+      const peso = g && Number(g.peso) ? Number(g.peso) : Number(e.pesoPorDefecto || 0);
+      const raw = g?.calificacion;
+      const nota2 = raw === null || raw === void 0 || raw === "" || Number.isNaN(Number(raw)) ? null : Number(raw);
+      wTot += peso;
+      if (nota2 !== null) {
+        acc += nota2 * (peso / 100);
+        wDone += peso;
+      }
+      return { titulo: String(e.titulo), peso, nota: nota2 };
+    });
+    const missing = 100 - wDone;
+    const promedio = wDone ? acc / (wDone / 100) : null;
+    const necesita = missing > 0 ? (PASS_GRADE - acc) / (missing / 100) : null;
+    let estado;
+    if (!wDone) estado = "sin-notas";
+    else if (acc >= PASS_GRADE - 1e-9) estado = "aprobada";
+    else if (necesita === null) estado = "reprobada";
+    else if (necesita > MAX_GRADE + 1e-9) estado = "imposible";
+    else if (necesita > 4) estado = "dificil";
+    else estado = "posible";
+    return { materia, evals, acumulado: acc, pesoEvaluado: wDone, pesoTotal: wTot, promedio, necesita, estado };
+  });
+}
+var n2 = (x) => String(Math.round(x * 100) / 100).replace(".", ",");
+var nota = (x) => x.toFixed(2).replace(".", ",");
+function subjectLine(s) {
+  const done = s.evals.filter((e) => e.nota !== null);
+  const pend = s.evals.filter((e) => e.nota === null);
+  const head = `**${s.materia}**`;
+  if (s.estado === "sin-notas") return `${head}: a\xFAn sin notas (${pend.length} evaluaciones por rendir).`;
+  const lines = [
+    `${head}: promedio de lo evaluado **${nota(s.promedio)}** (${n2(s.pesoEvaluado)}% evaluado, lleva ${nota(s.acumulado)} puntos de la nota final).`,
+    `Notas: ${done.map((e) => `${e.titulo} ${nota(e.nota)} (${n2(e.peso)}%)`).join(", ")}.`
+  ];
+  const pendTxt = pend.length ? pend.map((e) => `${e.titulo} (${n2(e.peso)}%)`).join(", ") : "";
+  if (s.estado === "aprobada") lines.push(`\u2705 Ya tiene el ${PASS_GRADE.toFixed(1).replace(".", ",")} asegurado aunque saque la m\xEDnima en lo que falta${pendTxt ? ` (${pendTxt})` : ""}.`);
+  else if (s.estado === "reprobada") lines.push(`\u274C Ya no quedan evaluaciones y la nota final es ${nota(s.acumulado)}.`);
+  else if (s.estado === "imposible") lines.push(`\u26A0\uFE0F Necesitar\xEDa ${nota(s.necesita)} de promedio en lo que falta (${pendTxt}): m\xE1s que el ${MAX_GRADE.toFixed(1).replace(".", ",")}, as\xED que con estas evaluaciones no alcanza el ${PASS_GRADE.toFixed(1).replace(".", ",")}.`);
+  else lines.push(`${s.estado === "dificil" ? "\u26A0\uFE0F" : "\u{1F3AF}"} Para pasar con ${PASS_GRADE.toFixed(1).replace(".", ",")} necesita promediar **${nota(Math.max(0, s.necesita))}** en lo que falta: ${pendTxt}.`);
+  return lines.join("\n");
+}
+var gradeCache = null;
+async function loadGrades(force = false) {
+  if (force || !gradeCache || Date.now() - gradeCache.at > 6e4) {
+    const cols = ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos"];
+    const got = await Promise.all(cols.map((c) => listCollection("promedio", c)));
+    const arr = (i) => Object.entries(got[i] || {}).map(([id, f]) => ({ id, ...fieldsPlain(f) }));
+    gradeCache = { at: Date.now(), data: { perfiles: arr(0), evaluaciones: arr(1), customEvals: arr(2), hiddenEvals: arr(3), customRamos: arr(4), hiddenRamos: arr(5) } };
+  }
+  const perfil = pickProfile(gradeCache.data.perfiles);
+  return { perfil, materias: perfil ? computeGrades(gradeCache.data, perfil.id) : [] };
+}
+function findSubject(text, materias) {
+  const q = nrm(text);
+  if (!q) return null;
+  let best = null, bestScore = 0;
+  for (const m of materias) {
+    const name = nrm(m.materia);
+    let s = 0;
+    if (q.includes(name)) s = 100 + name.length;
+    else
+      for (const w of name.split(" ").filter((w2) => w2.length > 3)) {
+        if (q.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s += 20 + w.length;
+      }
+    if (s > bestScore) {
+      best = m;
+      bestScore = s;
+    }
+  }
+  return best;
+}
+var studyCache = null;
+async function loadStudyIndex(force = false) {
+  if (!force && studyCache && Date.now() - studyCache.at < 10 * 6e4) return studyCache;
+  const base = appsOrigin();
+  const bust = `t=${Math.floor(Date.now() / 6e5)}`;
+  const [catalog, idx] = await Promise.all([
+    fetch(`${base}/apps.json?${bust}`).then((r) => r.ok ? r.json() : { apps: [] }).catch(() => ({ apps: [] })),
+    fetch(`${base}/fuentes/index.json?${bust}`).then((r) => r.ok ? r.json() : { fuentes: [] }).catch(() => ({ fuentes: [] }))
+  ]);
+  const apps = (catalog.apps || []).filter((a) => !a.oculto);
+  const names = /* @__PURE__ */ new Map();
+  const frags = [];
+  await Promise.all(
+    (idx.fuentes || []).filter((f) => !f.oculto && f.archivo).map(async (f) => {
+      const app = apps.find((a) => a.slug === f.app) || apps.find((a) => a.fuente === f.id || (a.fuentesExtra || []).includes(f.id));
+      names.set(f.id, { nombre: app?.nombre || f.nombre || f.id, slug: app?.slug, url: f.url });
+      try {
+        const data = await (await fetch(`${base}/${f.archivo}?${bust}`)).json();
+        (data.fragmentos || []).forEach(
+          (x) => frags.push({ id: x.id, sourceId: f.id, section: x.seccion || "", title: x.titulo || "", text: x.texto || "", link: app ? { kind: "app", slug: app.slug } : { kind: "url", url: f.url || base } })
+        );
+      } catch {
+      }
+    })
+  );
+  try {
+    const sp = await loadSpace();
+    names.set("apuntes", { nombre: "Apuntes M\xE9dicos" });
+    sp.notes.forEach((n, i) => frags.push({ id: `apunte-${i}`, sourceId: "apuntes", section: n.subject || "Apunte", title: n.title, text: n.content.slice(0, 3e3), link: { kind: "tab", tab: "apuntes" } }));
+  } catch {
+  }
+  studyCache = { at: Date.now(), index: new SourceIndex(frags), names };
+  return studyCache;
+}
+function sectionUrl(slug, title) {
+  const bits = title.split(/\s*[→›]\s*/).map((x) => x.replace(/\(\d+\/\d+\)/g, "").trim()).filter(Boolean);
+  const partes = [...new Set([bits[bits.length - 1], bits[0]].filter(Boolean))].join("|");
+  return `${portalUrl()}/apps/${encodeURIComponent(slug)}${partes ? `?ir=${encodeURIComponent(partes)}` : ""}`;
+}
+async function searchStudy(query, k = 5) {
+  const { index, names } = await loadStudyIndex();
+  return index.search(query, { k, perSource: 3 }).map((h) => {
+    const info = names.get(h.sourceId);
+    const url = h.link.kind === "app" ? sectionUrl(h.link.slug, h.title) : h.link.kind === "url" ? h.link.url : portalUrl();
+    return { ...h, url, app: info?.nombre || h.sourceId };
+  });
+}
+async function findAppByName(text) {
+  const { names } = await loadStudyIndex();
+  const q = nrm(text);
+  let best = null, bestN = 0;
+  for (const info of names.values()) {
+    if (!info.slug) continue;
+    const words = nrm(info.nombre).split(" ").filter((w) => w.length > 2 && !["de", "del", "la", "las", "los", "con"].includes(w));
+    const n = words.filter((w) => q.includes(w)).length + (q.includes(info.slug.replace(/-/g, " ")) ? 2 : 0);
+    if (n > bestN && n >= Math.min(2, words.length)) {
+      bestN = n;
+      best = { nombre: info.nombre, url: `${portalUrl()}/apps/${encodeURIComponent(info.slug)}` };
+    }
+  }
+  return best;
+}
+
 // src/shared/discord.ts
 var API = () => (getEnv("DISCORD_API_BASE") || "https://discord.com/api/v10").replace(/\/+$/, "");
 var MAX_IMG = 4e6;
@@ -1816,7 +2253,37 @@ var DISCORD_COMMANDS = [
     integration_types: [0, 1],
     contexts: [0, 1, 2]
   },
-  { name: "Preguntar a Cinnabot", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] }
+  { name: "Preguntar a Cinnabot", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] },
+  {
+    name: "horario",
+    type: 1,
+    description: "Clases de Sophia: ahora, hoy, ma\xF1ana o la semana \u{1F4C5}",
+    options: [
+      {
+        type: 3,
+        name: "cuando",
+        description: "\xBFQu\xE9 quieres ver?",
+        required: false,
+        choices: [
+          { name: "Ahora", value: "ahora" },
+          { name: "Hoy", value: "hoy" },
+          { name: "Ma\xF1ana", value: "manana" },
+          { name: "Toda la semana", value: "semana" },
+          { name: "Recordatorios", value: "recordatorios" }
+        ]
+      }
+    ],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2]
+  },
+  {
+    name: "notas",
+    type: 1,
+    description: "Notas de Sophia y qu\xE9 necesita para pasar con 3,0 \u{1F4CA}",
+    options: [{ type: 3, name: "materia", description: "Una materia (vac\xEDo = todas)", required: false, max_length: 80 }],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2]
+  }
 ];
 var hexBytes = (h) => new Uint8Array((h.match(/../g) || []).map((b) => parseInt(b, 16)));
 async function verifyDiscord(body, signature, timestamp, publicKey) {
@@ -1852,8 +2319,73 @@ var DISCORD_RULES = `
 [RESPONDES EN DISCORD]
 - Usa Markdown de Discord: **negrita**, listas con "-", t\xEDtulos cortos con "###". Nada de tablas, HTML, diagramas mermaid ni l\xEDneas IMAGEN/DIAGRAMA.
 - S\xE9 clara y directa: lo esencial primero. Normalmente 120\u2013300 palabras; m\xE1s solo si piden detalle o el tema lo exige (m\xE1x. ~550 palabras).
-- Si te muestran una imagen, descr\xEDbela con criterio m\xE9dico y aclara que no reemplaza la evaluaci\xF3n de un profesional cuando sea un caso real.`;
-function discordRequest(p, images2) {
+- Si te muestran una imagen, descr\xEDbela con criterio m\xE9dico y aclara que no reemplaza la evaluaci\xF3n de un profesional cuando sea un caso real.
+- Si arriba vienen DATOS DEL PORTAL (horario, notas o material de sus apps), resp\xF3ndele con esos datos: son los reales de Sophia. Las cuentas de notas ya vienen hechas: no las recalcules ni inventes notas. Si el material de sus apps responde la pregunta, b\xE1sate en \xE9l y nombra la app. Los enlaces se agregan solos al final: no escribas URLs.`;
+var sinTildes2 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+var WANTS_HORARIO = /\b(clases?|horarios?|toca|entro|salgo|agenda|recordatorios?|pendientes?|hoy|manana|ahora|semana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/;
+var WANTS_NOTAS = /\b(notas?|promedios?|calificacion(es)?|aprob\w*|pasar|paso|reprob\w*|como voy|necesito sacar|ramos?|quiz(es)?|parciales)\b/;
+var WANTS_APP = /\b(muestra(me)?|abre|abrir|ensena(me)?|link|enlace|donde (esta|veo|encuentro))\b/;
+async function portalContext(question) {
+  const q = sinTildes2(question);
+  const blocks = [];
+  const links = [];
+  const horario = WANTS_HORARIO.test(q);
+  const notas = WANTS_NOTAS.test(q);
+  const jobs = [];
+  if (horario)
+    jobs.push(
+      loadSpace().then((d) => void blocks.push(`[HORARIO Y RECORDATORIOS DE SOPHIA]
+${scheduleSummary(d, localNow()).text}`)).catch(() => void blocks.push("[HORARIO] No pude leer el horario de la nube ahora mismo."))
+    );
+  if (notas)
+    jobs.push(
+      loadGrades().then(({ perfil, materias }) => {
+        if (!materias.length) return void blocks.push("[NOTAS] No encontr\xE9 materias en la calculadora.");
+        const m = findSubject(q, materias);
+        const list2 = m ? [m, ...materias.filter((x) => x !== m)] : materias;
+        blocks.push(
+          `[NOTAS DE ${String(perfil?.nombre || "Sophia").toUpperCase()} \u2014 calculadora, escala 1,0 a 5,0, se aprueba con 3,0 o m\xE1s. C\xE1lculos ya hechos y exactos: \xFAsalos tal cual]
+` + list2.map(subjectLine).join("\n\n")
+        );
+      }).catch(() => void blocks.push("[NOTAS] No pude leer la calculadora de notas ahora mismo."))
+    );
+  if (!(horario || notas) || q.length > 90)
+    jobs.push(
+      searchStudy(question, 5).then((hits2) => {
+        if (!hits2.length) return;
+        let used = 0;
+        const body = hits2.map((h) => {
+          const t = `[${h.app} \xB7 ${h.section} \u2014 ${h.title}]
+${h.text.slice(0, 1500)}`;
+          used += t.length;
+          return used < 6e3 ? t : "";
+        }).filter(Boolean).join("\n\n");
+        blocks.push(`[MATERIAL DE LAS APPS Y APUNTES DE SOPHIA que calza con la pregunta]
+${body}`);
+        const seen = /* @__PURE__ */ new Set();
+        for (const h of hits2) {
+          if (!/^https?:/.test(h.url) || seen.has(h.url) || links.length >= 3) continue;
+          seen.add(h.url);
+          links.push({ label: `${h.app} \u203A ${h.title.replace(/\s*→\s*/g, " \u203A ").replace(/\(\d+\/\d+\)/, "").trim()}`, url: h.url });
+        }
+      }).catch(() => {
+      })
+    );
+  if (WANTS_APP.test(q))
+    jobs.push(
+      findAppByName(question).then((a) => {
+        if (a) links.unshift({ label: a.nombre, url: a.url });
+      }).catch(() => {
+      })
+    );
+  await Promise.all(jobs);
+  return { text: blocks.join("\n\n"), links: links.slice(0, 4) };
+}
+function linksBlock(links) {
+  if (!links.length) return "";
+  return "\n\n\u{1F4DA} **Para verlo en tus apps:**\n" + links.map((l) => `- [${l.label.replace(/[\[\]]/g, "").slice(0, 90)}](<${l.url}>)`).join("\n");
+}
+function discordRequest(p, images2, ctx = "") {
   const intro = p.autorCitado ? `${p.quien} te pide que leas este mensaje de ${p.autorCitado} y respondas o expliques lo que haga falta:
 """
 ${p.texto || "(solo imagen)"}
@@ -1862,7 +2394,11 @@ ${p.texto || "(solo imagen)"}
   return {
     system: CINNABOT_SYSTEM_PROMPT + DISCORD_RULES,
     systemCompact: CINNABOT_COMPACT_PROMPT + DISCORD_RULES,
-    messages: [{ role: "user", parts: [{ text: intro.slice(0, 6e3) }, ...images2] }],
+    messages: [{ role: "user", parts: [{ text: (ctx ? `${ctx}
+
+[FIN DE LOS DATOS DEL PORTAL]
+
+` : "") + intro.slice(0, 6e3) }, ...images2] }],
     prefer,
     tier: "smart",
     thinking: p.pensar,
@@ -1922,8 +2458,8 @@ async function answerInteraction(it, p) {
   const appId = it.application_id;
   const token = it.token;
   try {
-    const imgs = await imageParts(p.imagenes);
-    const r = await generate(discordRequest(p, imgs));
+    const [imgs, ctx] = await Promise.all([imageParts(p.imagenes), p.texto ? portalContext(p.texto).catch(() => ({ text: "", links: [] })) : Promise.resolve({ text: "", links: [] })]);
+    const r = await generate(discordRequest(p, imgs, ctx.text));
     const pie = `
 -# \u{1F338} Cinnabot \xB7 ${PROVIDER_NAME[r.provider] || r.provider}${p.pensar ? " \xB7 pens\xF3 a fondo" : ""}`;
     const head = p.autorCitado ? `> ${(p.texto || "\u{1F5BC}\uFE0F imagen").slice(0, 140).replace(/\n+/g, " ")}${p.texto.length > 140 ? "\u2026" : ""}
@@ -1931,7 +2467,7 @@ async function answerInteraction(it, p) {
 ` : !p.autorCitado && p.texto ? `> **${p.quien}:** ${p.texto.slice(0, 160).replace(/\n+/g, " ")}${p.texto.length > 160 ? "\u2026" : ""}
 
 ` : "";
-    const chunks = toDiscordChunks(r.text, 1950 - pie.length - Math.min(head.length, 320));
+    const chunks = toDiscordChunks(r.text + linksBlock(ctx.links), 1950 - pie.length - Math.min(head.length, 320));
     chunks[0] = head + chunks[0];
     chunks[chunks.length - 1] += pie;
     await webhook(appId, token, "PATCH", chunks[0]);
@@ -1942,9 +2478,62 @@ async function answerInteraction(it, p) {
     });
   }
 }
+async function quickAnswer(it) {
+  const d = it?.data || {};
+  const opt = (n) => (d.options || []).find((o) => o.name === n)?.value;
+  if (d.name === "horario") {
+    const cuando = String(opt("cuando") || "ahora");
+    const now = localNow();
+    const s = scheduleSummary(await loadSpace(true), now);
+    const t = {
+      ahora: `### \u{1F550} ${now.label}
+${s.ahora}
+
+**Hoy:**
+${s.hoy}`,
+      hoy: `### \u{1F4C5} Hoy, ${now.label}
+${s.hoy}`,
+      manana: `### \u{1F4C5} Ma\xF1ana
+${s.manana}`,
+      semana: `### \u{1F5D3}\uFE0F Semana de Sophia
+${s.semana || "Sin clases cargadas."}`,
+      recordatorios: `### \u{1F4CC} Recordatorios pendientes (2 semanas)
+${s.recordatorios || "Nada pendiente \u{1F389}"}`
+    };
+    return (t[cuando] || t.ahora) + `
+-# \u{1F338} Cinnabot \xB7 horario del portal`;
+  }
+  if (d.name === "notas") {
+    const { perfil, materias } = await loadGrades(true);
+    if (!materias.length) return "No encontr\xE9 materias en la calculadora de notas \u{1F97A}";
+    const want = String(opt("materia") || "").trim();
+    const m = want ? findSubject(want, materias) : null;
+    if (want && !m) return `No encontr\xE9 \xAB${want}\xBB. Materias: ${materias.map((x) => x.materia).join(", ")}.`;
+    const list2 = m ? [m] : materias;
+    return `### \u{1F4CA} Notas de ${perfil?.nombre || "Sophia"}${m ? ` \xB7 ${m.materia}` : ""}
+` + list2.map(subjectLine).join("\n\n") + `
+-# \u{1F338} Cinnabot \xB7 calculadora de notas (aprueba con 3,0)`;
+  }
+  return "\u{1F338}";
+}
+async function runQuick(it) {
+  try {
+    const chunks = toDiscordChunks(await quickAnswer(it));
+    await webhook(it.application_id, it.token, "PATCH", chunks[0]);
+    for (const c of chunks.slice(1)) await webhook(it.application_id, it.token, "POST", c);
+  } catch (e) {
+    console.warn("Discord datos:", e?.message);
+    await webhook(it.application_id, it.token, "PATCH", "No pude leer los datos del portal ahora mismo \u{1F63F} Prueba de nuevo en un ratito.").catch(() => {
+    });
+  }
+}
 function handleInteraction(it, later) {
   if (it?.type === 1) return { type: 1 };
   if (it?.type !== 2) return { type: 4, data: { content: "\u{1F338}", flags: 64 } };
+  if (it?.data?.name === "horario" || it?.data?.name === "notas") {
+    later(runQuick(it));
+    return { type: 5 };
+  }
   const p = readQuestion(it);
   if (!p || !p.texto && !p.imagenes.length) {
     return { type: 4, data: { content: "No encontr\xE9 texto ni im\xE1genes que leer en ese mensaje \u{1F97A}", flags: 64 } };
@@ -1968,7 +2557,7 @@ async function registerCommands() {
     headers: { "content-type": "application/json", authorization: `Bot ${token}` },
     body: JSON.stringify(DISCORD_COMMANDS)
   });
-  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot y "Preguntar a Cinnabot" (app ${appId}).` };
+  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot, /horario, /notas y "Preguntar a Cinnabot" (app ${appId}).` };
   const msg = (await r.text()).slice(0, 200);
   return { ok: false, detail: r.status === 401 ? "El DISCORD_BOT_TOKEN no es v\xE1lido (\xBFlo copiaste completo o lo reseteaste?)." : `Discord respondi\xF3 ${r.status}: ${msg}` };
 }
@@ -2080,10 +2669,10 @@ async function handler(req, context) {
       } catch {
         return json({ error: "Pedido inv\xE1lido" }, 400);
       }
-      const enc = new TextEncoder();
+      const enc2 = new TextEncoder();
       const stream = new ReadableStream({
         async start(ctl) {
-          const send = (o) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
           try {
             const meta = await chatStreamTask(body, (t) => send({ d: t }));
             send({ done: true, ...meta });
@@ -2105,10 +2694,10 @@ async function handler(req, context) {
       } catch {
         return json({ error: "Pedido inv\xE1lido" }, 400);
       }
-      const enc = new TextEncoder();
+      const enc2 = new TextEncoder();
       const stream = new ReadableStream({
         async start(ctl) {
-          const send = (o) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
           let last = 0;
           send({ p: 0 });
           try {
