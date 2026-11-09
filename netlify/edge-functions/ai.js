@@ -1800,6 +1800,186 @@ Responde estrictamente en JSON con esta forma:
   return { summary, translated: isEnglish, provider: r.provider, cached: !!r.cached };
 }
 
+// src/shared/discord.ts
+var API = () => (getEnv("DISCORD_API_BASE") || "https://discord.com/api/v10").replace(/\/+$/, "");
+var MAX_IMG = 4e6;
+var DISCORD_COMMANDS = [
+  {
+    name: "cinnabot",
+    type: 1,
+    description: "Preg\xFAntale algo a Cinnabot \u{1F338}",
+    options: [
+      { type: 3, name: "pregunta", description: "\xBFQu\xE9 quieres saber?", required: true, max_length: 1800 },
+      { type: 11, name: "imagen", description: "Una foto o captura para que la mire (opcional)", required: false },
+      { type: 5, name: "pensar", description: "Pensar a fondo (m\xE1s lento y m\xE1s completo)", required: false }
+    ],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2]
+  },
+  { name: "Preguntar a Cinnabot", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] }
+];
+var hexBytes = (h) => new Uint8Array((h.match(/../g) || []).map((b) => parseInt(b, 16)));
+async function verifyDiscord(body, signature, timestamp, publicKey) {
+  if (!signature || !timestamp || !publicKey || !/^[0-9a-f]{64}$/i.test(publicKey.trim()) || !/^[0-9a-f]+$/i.test(signature)) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", hexBytes(publicKey.trim()), { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify("Ed25519", key, hexBytes(signature), new TextEncoder().encode(timestamp + body));
+  } catch {
+    return false;
+  }
+}
+var imgsOf = (atts) => (atts || []).filter((a) => /^image\/(png|jpe?g|webp|gif)/i.test(a?.content_type || "") && Number(a?.size || 0) <= MAX_IMG && typeof a?.url === "string").slice(0, 3).map((a) => ({ url: a.url, mime: String(a.content_type).split(";")[0], size: Number(a.size || 0) }));
+function readQuestion(it) {
+  const d = it?.data || {};
+  const user = it?.member?.user || it?.user || {};
+  const quien = user.global_name || user.username || "alguien";
+  if (d.type === 3 || d.target_id) {
+    const m = d.resolved?.messages?.[d.target_id];
+    if (!m) return null;
+    const imgs = imgsOf(m.attachments || []);
+    const embeds = (m.embeds || []).map((e) => [e.title, e.description].filter(Boolean).join("\n")).filter(Boolean).join("\n");
+    const texto = [m.content, embeds].filter(Boolean).join("\n").trim();
+    if (!texto && !imgs.length) return null;
+    return { texto, imagenes: imgs, pensar: false, quien, autorCitado: m.author?.global_name || m.author?.username };
+  }
+  const opt = (n) => (d.options || []).find((o) => o.name === n)?.value;
+  const attId = opt("imagen");
+  const att = attId ? d.resolved?.attachments?.[attId] : null;
+  return { texto: String(opt("pregunta") || "").trim(), imagenes: att ? imgsOf([att]) : [], pensar: !!opt("pensar"), quien };
+}
+var DISCORD_RULES = `
+
+[RESPONDES EN DISCORD]
+- Usa Markdown de Discord: **negrita**, listas con "-", t\xEDtulos cortos con "###". Nada de tablas, HTML, diagramas mermaid ni l\xEDneas IMAGEN/DIAGRAMA.
+- S\xE9 clara y directa: lo esencial primero. Normalmente 120\u2013300 palabras; m\xE1s solo si piden detalle o el tema lo exige (m\xE1x. ~550 palabras).
+- Si te muestran una imagen, descr\xEDbela con criterio m\xE9dico y aclara que no reemplaza la evaluaci\xF3n de un profesional cuando sea un caso real.`;
+function discordRequest(p, images2) {
+  const intro = p.autorCitado ? `${p.quien} te pide que leas este mensaje de ${p.autorCitado} y respondas o expliques lo que haga falta:
+"""
+${p.texto || "(solo imagen)"}
+"""` : p.texto || "Expl\xEDcame esta imagen.";
+  const prefer = pickBrain({ text: p.texto, thinking: p.pensar, attachment: images2.length > 0 }).prefer;
+  return {
+    system: CINNABOT_SYSTEM_PROMPT + DISCORD_RULES,
+    systemCompact: CINNABOT_COMPACT_PROMPT + DISCORD_RULES,
+    messages: [{ role: "user", parts: [{ text: intro.slice(0, 6e3) }, ...images2] }],
+    prefer,
+    tier: "smart",
+    thinking: p.pensar,
+    reasoning: p.pensar ? "high" : "low",
+    maxTokens: p.pensar ? 3500 : 1600,
+    temperature: 0.5
+  };
+}
+var PROVIDER_NAME = { anthropic: "Claude Haiku", groq: "Groq", gemini: "Gemini", openrouter: "OpenRouter" };
+function toDiscordChunks(text, limit = 1950) {
+  let t = (text || "").replace(/<think>[\s\S]*?<\/think>/g, "").replace(/```mermaid[\s\S]*?```/g, "").replace(/^\s*(IMAGEN|DIAGRAMA)\s*:.*$/gim, "").replace(/\n{3,}/g, "\n\n").trim();
+  if (!t) t = "No me sali\xF3 una respuesta esta vez \u{1F97A} \xBFLo intentas de nuevo?";
+  const out = [];
+  while (t.length > limit) {
+    let cut = t.lastIndexOf("\n\n", limit);
+    if (cut < limit * 0.5) cut = t.lastIndexOf("\n", limit);
+    if (cut < limit * 0.5) cut = t.lastIndexOf(" ", limit);
+    if (cut < limit * 0.5) cut = limit;
+    let part = t.slice(0, cut);
+    let rest = t.slice(cut).replace(/^\s+/, "");
+    if ((part.match(/```/g) || []).length % 2 === 1) {
+      part += "\n```";
+      rest = "```\n" + rest;
+    }
+    out.push(part);
+    t = rest;
+  }
+  out.push(t);
+  return out.slice(0, 5);
+}
+async function imageParts(imgs) {
+  const parts = [];
+  for (const im of imgs) {
+    try {
+      const r = await fetch(im.url);
+      if (!r.ok) continue;
+      const buf = new Uint8Array(await r.arrayBuffer());
+      if (buf.length > MAX_IMG) continue;
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
+      parts.push({ inline: { mime: im.mime, data: btoa(bin) } });
+    } catch {
+    }
+  }
+  return parts;
+}
+async function webhook(appId, token, method, content) {
+  const url = `${API()}/webhooks/${appId}/${token}${method === "PATCH" ? "/messages/@original" : ""}`;
+  const r = await fetch(url, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content, allowed_mentions: { parse: [] } })
+  });
+  if (!r.ok) console.warn("Discord webhook", method, r.status, (await r.text()).slice(0, 200));
+}
+async function answerInteraction(it, p) {
+  const appId = it.application_id;
+  const token = it.token;
+  try {
+    const imgs = await imageParts(p.imagenes);
+    const r = await generate(discordRequest(p, imgs));
+    const pie = `
+-# \u{1F338} Cinnabot \xB7 ${PROVIDER_NAME[r.provider] || r.provider}${p.pensar ? " \xB7 pens\xF3 a fondo" : ""}`;
+    const head = p.autorCitado ? `> ${(p.texto || "\u{1F5BC}\uFE0F imagen").slice(0, 140).replace(/\n+/g, " ")}${p.texto.length > 140 ? "\u2026" : ""}
+
+` : !p.autorCitado && p.texto ? `> **${p.quien}:** ${p.texto.slice(0, 160).replace(/\n+/g, " ")}${p.texto.length > 160 ? "\u2026" : ""}
+
+` : "";
+    const chunks = toDiscordChunks(r.text, 1950 - pie.length - Math.min(head.length, 320));
+    chunks[0] = head + chunks[0];
+    chunks[chunks.length - 1] += pie;
+    await webhook(appId, token, "PATCH", chunks[0]);
+    for (const c of chunks.slice(1)) await webhook(appId, token, "POST", c);
+  } catch (e) {
+    console.warn("Discord IA:", e?.message);
+    await webhook(appId, token, "PATCH", "Uy, ahora mismo no pude pensar la respuesta \u{1F63F} (las IAs est\xE1n ocupadas o sin cuota). Prueba de nuevo en un ratito.").catch(() => {
+    });
+  }
+}
+function handleInteraction(it, later) {
+  if (it?.type === 1) return { type: 1 };
+  if (it?.type !== 2) return { type: 4, data: { content: "\u{1F338}", flags: 64 } };
+  const p = readQuestion(it);
+  if (!p || !p.texto && !p.imagenes.length) {
+    return { type: 4, data: { content: "No encontr\xE9 texto ni im\xE1genes que leer en ese mensaje \u{1F97A}", flags: 64 } };
+  }
+  later(answerInteraction(it, p));
+  return { type: 5 };
+}
+async function registerCommands() {
+  const token = getEnv("DISCORD_BOT_TOKEN").trim();
+  if (!token) return { ok: false, detail: "Falta DISCORD_BOT_TOKEN en Netlify (solo hace falta para registrar los comandos)." };
+  let appId = getEnv("DISCORD_APP_ID").trim();
+  if (!appId) {
+    try {
+      appId = atob(token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"));
+    } catch {
+    }
+  }
+  if (!/^\d{15,22}$/.test(appId)) return { ok: false, detail: "No pude leer el ID de la aplicaci\xF3n: agrega DISCORD_APP_ID en Netlify." };
+  const r = await fetch(`${API()}/applications/${appId}/commands`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", authorization: `Bot ${token}` },
+    body: JSON.stringify(DISCORD_COMMANDS)
+  });
+  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot y "Preguntar a Cinnabot" (app ${appId}).` };
+  const msg = (await r.text()).slice(0, 200);
+  return { ok: false, detail: r.status === 401 ? "El DISCORD_BOT_TOKEN no es v\xE1lido (\xBFlo copiaste completo o lo reseteaste?)." : `Discord respondi\xF3 ${r.status}: ${msg}` };
+}
+function discordStatus() {
+  return {
+    publicKey: /^[0-9a-f]{64}$/i.test(getEnv("DISCORD_PUBLIC_KEY").trim()),
+    botToken: !!getEnv("DISCORD_BOT_TOKEN").trim(),
+    appId: !!getEnv("DISCORD_APP_ID").trim()
+  };
+}
+
 // netlify/edge-src/ai.ts
 setEnvGetter((k) => {
   try {
@@ -1853,6 +2033,23 @@ async function handler(req, context) {
   const path = url.pathname.replace(/\/+$/, "");
   const ip = context?.ip || "x";
   try {
+    if (path === "/api/discord") {
+      if (req.method === "GET") {
+        const st = discordStatus();
+        const wait = limited(ip + ":discord", 10);
+        const reg = st.botToken && !wait ? await registerCommands() : { ok: false, detail: st.botToken ? "Espera unos minutos para volver a registrar." : "Falta DISCORD_BOT_TOKEN (solo para registrar los comandos)." };
+        return json({ ...st, comandos: reg.detail, listo: st.publicKey && reg.ok });
+      }
+      if (req.method !== "POST") return json({ error: "M\xE9todo no permitido" }, 405);
+      const body = await req.text();
+      const pk = Netlify.env.get("DISCORD_PUBLIC_KEY") || "";
+      if (!await verifyDiscord(body, req.headers.get("x-signature-ed25519"), req.headers.get("x-signature-timestamp"), pk)) {
+        return new Response("firma inv\xE1lida", { status: 401 });
+      }
+      const later = (p) => context?.waitUntil ? context.waitUntil(p) : p.catch(() => {
+      });
+      return json(handleInteraction(JSON.parse(body), later));
+    }
     if (req.method === "GET") {
       if (path === "/api/health") return json({ ok: true, time: (/* @__PURE__ */ new Date()).toISOString(), runtime: "edge" });
       if (path === "/api/ai/status") return json({ ...aiStatus(), runtime: "edge" });

@@ -27,6 +27,7 @@ import {
 } from "../../src/shared/ai/tasks";
 import { claseAnimationTask, claseTurnTask, claseVideoTask } from "../../src/shared/ai/clase";
 import { libraryTask, summarizeLibraryTask } from "../../src/shared/library";
+import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../../src/shared/discord";
 
 declare const Netlify: { env: { get(k: string): string | undefined } };
 setEnvGetter((k) => {
@@ -88,6 +89,23 @@ export default async function handler(req: Request, context: any) {
   const path = url.pathname.replace(/\/+$/, "");
   const ip = context?.ip || "x";
   try {
+    /* Cinnabot en Discord: Discord avisa aquí cuando alguien usa /cinnabot o "Preguntar a Cinnabot" */
+    if (path === "/api/discord") {
+      if (req.method === "GET") {
+        const st = discordStatus();
+        const wait = limited(ip + ":discord", 10);
+        const reg = st.botToken && !wait ? await registerCommands() : { ok: false, detail: st.botToken ? "Espera unos minutos para volver a registrar." : "Falta DISCORD_BOT_TOKEN (solo para registrar los comandos)." };
+        return json({ ...st, comandos: reg.detail, listo: st.publicKey && reg.ok });
+      }
+      if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
+      const body = await req.text();
+      const pk = Netlify.env.get("DISCORD_PUBLIC_KEY") || "";
+      if (!(await verifyDiscord(body, req.headers.get("x-signature-ed25519"), req.headers.get("x-signature-timestamp"), pk))) {
+        return new Response("firma inválida", { status: 401 });
+      }
+      const later = (p: Promise<unknown>) => (context?.waitUntil ? context.waitUntil(p) : p.catch(() => {}));
+      return json(handleInteraction(JSON.parse(body), later));
+    }
     if (req.method === "GET") {
       if (path === "/api/health") return json({ ok: true, time: new Date().toISOString(), runtime: "edge" });
       if (path === "/api/ai/status") return json({ ...aiStatus(), runtime: "edge" });
