@@ -17,6 +17,7 @@ import {
 } from "../src/shared/ai/tasks";
 import { claseAnimationTask, claseTurnTask, claseVideoTask } from "../src/shared/ai/clase";
 import { libraryTask, summarizeLibraryTask } from "../src/shared/library";
+import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../src/shared/discord";
 
 export { buildChatMessages } from "../src/shared/ai/tasks";
 
@@ -68,6 +69,18 @@ function post(app: express.Express, path: string, weight: number, errorMessage: 
 export function createApp() {
   const app = express();
   app.set("trust proxy", 1);
+  // Cinnabot en Discord (la firma se comprueba sobre el cuerpo tal cual llega)
+  app.post("/api/discord", express.text({ type: "*/*", limit: "1mb" }), async (req: Request, res: Response) => {
+    const body = typeof req.body === "string" ? req.body : "";
+    const ok = await verifyDiscord(body, req.get("x-signature-ed25519") || null, req.get("x-signature-timestamp") || null, process.env.DISCORD_PUBLIC_KEY || "");
+    if (!ok) return res.status(401).send("firma inválida");
+    res.json(handleInteraction(JSON.parse(body), (p) => void p.catch(() => {})));
+  });
+  app.get("/api/discord", async (_req: Request, res: Response) => {
+    const st = discordStatus();
+    const reg = st.botToken ? await registerCommands() : { ok: false, detail: "Falta DISCORD_BOT_TOKEN (solo para registrar los comandos)." };
+    res.json({ ...st, comandos: reg.detail, listo: st.publicKey && reg.ok });
+  });
   app.use(express.json({ limit: process.env.BODY_LIMIT || "30mb" }));
 
   // CORS solo para la app empaquetada (APK de Capacitor) y los orígenes que tú añadas con CORS_ORIGINS.
