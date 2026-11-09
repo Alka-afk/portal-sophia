@@ -3,6 +3,12 @@
   "appName": "Portal Sophia",
   "webDir": "dist",
   "backgroundColor": "#eef3fa",
-  "server": { "androidScheme": "https" },
-  "android": { "allowMixedContent": false }
+  "server": {
+    "url": "https://sophii.netlify.app",
+    "androidScheme": "https",
+    "cleartext": false,
+    "errorPath": "offline.html",
+    "allowNavigation": ["sophii.netlify.app", "*.netlify.app", "hubsophh.pages.dev", "*.pages.dev"]
+  },
+  "android": { "allowMixedContent": false, "captureInput": true }
 }
