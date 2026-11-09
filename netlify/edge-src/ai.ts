@@ -27,6 +27,8 @@ import {
 } from "../../src/shared/ai/tasks";
 import { claseAnimationTask, claseTurnTask, claseVideoTask } from "../../src/shared/ai/clase";
 import { libraryTask, summarizeLibraryTask } from "../../src/shared/library";
+import { bibliotecaRoute } from "../../src/shared/bibliotecaHttp";
+import { cfConfigured } from "../../src/shared/cfBrowser";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../../src/shared/discord";
 
 declare const Netlify: { env: { get(k: string): string | undefined } };
@@ -95,7 +97,7 @@ export default async function handler(req: Request, context: any) {
         const st = discordStatus();
         const wait = limited(ip + ":discord", 10);
         const reg = st.botToken && !wait ? await registerCommands() : { ok: false, detail: st.botToken ? "Espera unos minutos para volver a registrar." : "Falta DISCORD_BOT_TOKEN (solo para registrar los comandos)." };
-        return json({ ...st, comandos: reg.detail, listo: st.publicKey && reg.ok });
+        return json({ ...st, cloudflareFotos: cfConfigured(), comandos: reg.detail, listo: st.publicKey && reg.ok });
       }
       if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
       const body = await req.text();
@@ -105,6 +107,14 @@ export default async function handler(req: Request, context: any) {
       }
       const later = (p: Promise<unknown>) => (context?.waitUntil ? context.waitUntil(p) : p.catch(() => {}));
       return json(handleInteraction(JSON.parse(body), later));
+    }
+    /* Biblioteca de documentos (Netlify Blobs) */
+    if (path.startsWith("/api/biblioteca")) {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        const wait = limited(ip + ":bib", req.method === "POST" ? 1 : 2);
+        if (wait) return json({ error: "Demasiadas acciones seguidas; espera unos minutos.", retryAfterSec: wait }, 429);
+      }
+      return (await bibliotecaRoute(req, path))!;
     }
     if (req.method === "GET") {
       if (path === "/api/health") return json({ ok: true, time: new Date().toISOString(), runtime: "edge" });

@@ -1,3 +1,1030 @@
+var __defProp = Object.defineProperty;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __esm = (fn, res) => function __init() {
+  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+
+// node_modules/@netlify/runtime-utils/dist/main.js
+var getString, base64Decode, base64Encode, getEnvironment;
+var init_main = __esm({
+  "node_modules/@netlify/runtime-utils/dist/main.js"() {
+    getString = (input) => typeof input === "string" ? input : JSON.stringify(input);
+    base64Decode = globalThis.Buffer ? (input) => Buffer.from(input, "base64").toString() : (input) => atob(input);
+    base64Encode = globalThis.Buffer ? (input) => Buffer.from(getString(input)).toString("base64") : (input) => btoa(getString(input));
+    getEnvironment = () => {
+      const { Deno, Netlify: Netlify2, process: process2 } = globalThis;
+      return Netlify2?.env ?? Deno?.env ?? {
+        delete: (key) => delete process2?.env[key],
+        get: (key) => process2?.env[key],
+        has: (key) => Boolean(process2?.env[key]),
+        set: (key, value) => {
+          if (process2?.env) {
+            process2.env[key] = value;
+          }
+        },
+        toObject: () => process2?.env ?? {}
+      };
+    };
+  }
+});
+
+// netlify/edge-src/process-shim.ts
+var p;
+var init_process_shim = __esm({
+  "netlify/edge-src/process-shim.ts"() {
+    p = globalThis.process ?? { platform: "linux", env: {} };
+  }
+});
+
+// node_modules/@netlify/otel/dist/main.js
+function withActiveSpan(tracer, name, optionsOrFn, contextOrFn, fn) {
+  const func = typeof contextOrFn === "function" ? contextOrFn : typeof optionsOrFn === "function" ? optionsOrFn : fn;
+  if (!func) {
+    throw new Error("function to execute with active span is missing");
+  }
+  if (!tracer) {
+    return func();
+  }
+  return tracer.withActiveSpan(name, optionsOrFn, contextOrFn, func);
+}
+var GET_TRACER, getTracer;
+var init_main2 = __esm({
+  "node_modules/@netlify/otel/dist/main.js"() {
+    GET_TRACER = "__netlify__getTracer";
+    getTracer = (name, version) => {
+      return globalThis[GET_TRACER]?.(name, version);
+    };
+  }
+});
+
+// node_modules/@netlify/blobs/dist/chunk-SQCJ2S3G.js
+function withSpan(span, name, fn) {
+  if (span) return fn(span);
+  return withActiveSpan(getTracer(), name, (span2) => {
+    return fn(span2);
+  });
+}
+var getEnvironmentContext, setEnvironmentContext, MissingBlobsEnvironmentError, BASE64_PREFIX, METADATA_HEADER_INTERNAL, METADATA_HEADER_EXTERNAL, METADATA_MAX_SIZE, encodeMetadata, decodeMetadata, getMetadataFromResponse, NF_ERROR, NF_REQUEST_ID, DEPLOY_STORE_PREFIX, SITE_STORE_PREFIX, isDeniedWrite, blobsErrorMessage, BlobsInternalError, createBlobsInternalError, discardBody, collectIterator, BlobsConsistencyError, REGION_AUTO, regions, isValidRegion, InvalidBlobsRegionError, DEFAULT_RETRY_DELAY, MIN_RETRY_DELAY, MAX_RETRY, RATE_LIMIT_HEADER, fetchAndRetry, getDelay, sleep, SIGNED_URL_ACCEPT_HEADER, Client, getClientOptions;
+var init_chunk_SQCJ2S3G = __esm({
+  "node_modules/@netlify/blobs/dist/chunk-SQCJ2S3G.js"() {
+    init_main();
+    init_main();
+    init_process_shim();
+    init_main2();
+    init_main();
+    getEnvironmentContext = () => {
+      const context = globalThis.netlifyBlobsContext || getEnvironment().get("NETLIFY_BLOBS_CONTEXT");
+      if (typeof context !== "string" || !context) {
+        return {};
+      }
+      const data = base64Decode(context);
+      try {
+        return JSON.parse(data);
+      } catch {
+      }
+      return {};
+    };
+    setEnvironmentContext = (context) => {
+      const encodedContext = base64Encode(JSON.stringify(context));
+      getEnvironment().set("NETLIFY_BLOBS_CONTEXT", encodedContext);
+    };
+    MissingBlobsEnvironmentError = class extends Error {
+      constructor(requiredProperties) {
+        super(
+          `The environment has not been configured to use Netlify Blobs. To use it manually, supply the following properties when creating a store: ${requiredProperties.join(
+            ", "
+          )}`
+        );
+        this.name = "MissingBlobsEnvironmentError";
+      }
+    };
+    BASE64_PREFIX = "b64;";
+    METADATA_HEADER_INTERNAL = "x-amz-meta-user";
+    METADATA_HEADER_EXTERNAL = "netlify-blobs-metadata";
+    METADATA_MAX_SIZE = 2 * 1024;
+    encodeMetadata = (metadata) => {
+      if (!metadata) {
+        return null;
+      }
+      const encodedObject = base64Encode(JSON.stringify(metadata));
+      const payload = `b64;${encodedObject}`;
+      if (METADATA_HEADER_EXTERNAL.length + payload.length > METADATA_MAX_SIZE) {
+        throw new Error("Metadata object exceeds the maximum size");
+      }
+      return payload;
+    };
+    decodeMetadata = (header) => {
+      if (!header?.startsWith(BASE64_PREFIX)) {
+        return {};
+      }
+      const encodedData = header.slice(BASE64_PREFIX.length);
+      const decodedData = base64Decode(encodedData);
+      const metadata = JSON.parse(decodedData);
+      return metadata;
+    };
+    getMetadataFromResponse = (response) => {
+      if (!response.headers) {
+        return {};
+      }
+      const value = response.headers.get(METADATA_HEADER_EXTERNAL) || response.headers.get(METADATA_HEADER_INTERNAL);
+      try {
+        return decodeMetadata(value);
+      } catch {
+        throw new Error(
+          "An internal error occurred while trying to retrieve the metadata for an entry. Please try updating to the latest version of the Netlify Blobs client."
+        );
+      }
+    };
+    NF_ERROR = "x-nf-error";
+    NF_REQUEST_ID = "x-nf-request-id";
+    DEPLOY_STORE_PREFIX = "deploy:";
+    SITE_STORE_PREFIX = "site:";
+    isDeniedWrite = (res, { method, storeName }) => (res.status === 401 || res.status === 403) && (method === "put" || method === "delete") && storeName !== void 0 && !storeName.startsWith(DEPLOY_STORE_PREFIX);
+    blobsErrorMessage = (res, context, responseBody) => {
+      let details = res.headers.get(NF_ERROR) || `${res.status} status code`;
+      if (res.headers.has(NF_REQUEST_ID)) {
+        details += `, ID: ${res.headers.get(NF_REQUEST_ID)}`;
+      }
+      if (isDeniedWrite(res, context)) {
+        const storeName = context.storeName?.startsWith(SITE_STORE_PREFIX) ? context.storeName.slice(SITE_STORE_PREFIX.length) : context.storeName;
+        const summary = `Netlify Blobs could not write to store '${storeName}' (${details}).`;
+        if (context.edgeAccess) {
+          return summary;
+        }
+        return `${summary} Builds and build plugins can only write to deploy-specific stores: use 'getDeployStore' instead of 'getStore', or pass a 'token' with write access to the store. If this code is not running in a build, check that the token and site ID are valid. See https://docs.netlify.com/build/data-and-storage/netlify-blobs/#deploy-specific-stores`;
+      }
+      let message = `Netlify Blobs has generated an internal error (${details})`;
+      if (!res.headers.get(NF_ERROR) && responseBody) {
+        message += `: ${responseBody}`;
+      }
+      return message;
+    };
+    BlobsInternalError = class extends Error {
+      constructor(res, context = {}, responseBody) {
+        super(blobsErrorMessage(res, context, responseBody));
+        this.name = "BlobsInternalError";
+        this.status = res.status;
+        this.responseBody = responseBody;
+      }
+    };
+    createBlobsInternalError = async (res, context = {}) => {
+      const responseBody = await res.clone().text().catch(() => void 0);
+      return new BlobsInternalError(res, context, responseBody);
+    };
+    discardBody = async (res) => {
+      await res.body?.cancel().catch(() => {
+      });
+    };
+    collectIterator = async (iterator) => {
+      const result = [];
+      for await (const item of iterator) {
+        result.push(item);
+      }
+      return result;
+    };
+    BlobsConsistencyError = class extends Error {
+      constructor() {
+        super(
+          `Netlify Blobs has failed to perform a read using strong consistency because the environment has not been configured with a 'uncachedEdgeURL' property`
+        );
+        this.name = "BlobsConsistencyError";
+      }
+    };
+    REGION_AUTO = "auto";
+    regions = {
+      "us-east-1": true,
+      "us-east-2": true,
+      "eu-central-1": true,
+      "ap-southeast-1": true,
+      "ap-southeast-2": true
+    };
+    isValidRegion = (input) => Object.keys(regions).includes(input);
+    InvalidBlobsRegionError = class extends Error {
+      constructor(region) {
+        super(
+          `${region} is not a supported Netlify Blobs region. Supported values are: ${Object.keys(regions).join(", ")}.`
+        );
+        this.name = "InvalidBlobsRegionError";
+      }
+    };
+    DEFAULT_RETRY_DELAY = getEnvironment().get("NODE_ENV") === "test" ? 1 : 5e3;
+    MIN_RETRY_DELAY = 1e3;
+    MAX_RETRY = 5;
+    RATE_LIMIT_HEADER = "X-RateLimit-Reset";
+    fetchAndRetry = async (fetch2, url, options, attemptsLeft = MAX_RETRY, getRetryUrl) => {
+      try {
+        const res = await fetch2(url, options);
+        const isRetryable = res.status === 429 || res.status >= 500 || getRetryUrl !== void 0 && res.status === 403;
+        if (attemptsLeft > 0 && isRetryable) {
+          await discardBody(res);
+          const delay = getDelay(res.headers.get(RATE_LIMIT_HEADER));
+          await sleep(delay);
+          const retryUrl = getRetryUrl ? await getRetryUrl() : url;
+          return fetchAndRetry(fetch2, retryUrl, options, attemptsLeft - 1, getRetryUrl);
+        }
+        return res;
+      } catch (error) {
+        if (attemptsLeft === 0) {
+          throw error;
+        }
+        const delay = getDelay();
+        await sleep(delay);
+        const retryUrl = getRetryUrl ? await getRetryUrl() : url;
+        return fetchAndRetry(fetch2, retryUrl, options, attemptsLeft - 1, getRetryUrl);
+      }
+    };
+    getDelay = (rateLimitReset) => {
+      if (!rateLimitReset) {
+        return DEFAULT_RETRY_DELAY;
+      }
+      return Math.max(Number(rateLimitReset) * 1e3 - Date.now(), MIN_RETRY_DELAY);
+    };
+    sleep = (ms) => new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+    SIGNED_URL_ACCEPT_HEADER = "application/json;type=signed-url";
+    Client = class {
+      /**
+       * Whether requests reach Blobs through the edge rather than the API. Only
+       * runtime environments are given an edge URL.
+       */
+      get edgeAccess() {
+        return this.edgeURL !== void 0;
+      }
+      constructor({ apiURL, consistency, edgeURL, fetch: fetch2, region, siteID, token, uncachedEdgeURL }) {
+        this.apiURL = apiURL;
+        this.consistency = consistency ?? "eventual";
+        this.edgeURL = edgeURL;
+        this.fetch = fetch2 ?? globalThis.fetch;
+        this.region = region;
+        this.siteID = siteID;
+        this.token = token;
+        this.uncachedEdgeURL = uncachedEdgeURL;
+        if (!this.fetch) {
+          throw new Error(
+            "Netlify Blobs could not find a `fetch` client in the global scope. You can either update your runtime to a version that includes `fetch` (like Node.js 18.0.0 or above), or you can supply your own implementation using the `fetch` property."
+          );
+        }
+      }
+      async getFinalRequest({
+        consistency: opConsistency,
+        key,
+        metadata,
+        method,
+        parameters = {},
+        storeName
+      }) {
+        const encodedMetadata = encodeMetadata(metadata);
+        const consistency = opConsistency ?? this.consistency;
+        let urlPath = `/${this.siteID}`;
+        if (storeName) {
+          urlPath += `/${storeName}`;
+        }
+        if (key) {
+          urlPath += `/${key}`;
+        }
+        if (this.edgeURL) {
+          if (consistency === "strong" && !this.uncachedEdgeURL) {
+            throw new BlobsConsistencyError();
+          }
+          const headers = {
+            authorization: `Bearer ${this.token}`
+          };
+          if (encodedMetadata) {
+            headers[METADATA_HEADER_INTERNAL] = encodedMetadata;
+          }
+          if (this.region) {
+            urlPath = `/region:${this.region}${urlPath}`;
+          }
+          const url2 = new URL(urlPath, consistency === "strong" ? this.uncachedEdgeURL : this.edgeURL);
+          for (const key2 in parameters) {
+            url2.searchParams.set(key2, parameters[key2]);
+          }
+          return {
+            headers,
+            url: url2.toString()
+          };
+        }
+        const apiHeaders = { authorization: `Bearer ${this.token}` };
+        const url = new URL(`/api/v1/blobs${urlPath}`, this.apiURL ?? "https://api.netlify.com");
+        for (const key2 in parameters) {
+          url.searchParams.set(key2, parameters[key2]);
+        }
+        if (this.region) {
+          url.searchParams.set("region", this.region);
+        }
+        if (storeName === void 0 || key === void 0) {
+          return {
+            headers: apiHeaders,
+            url: url.toString()
+          };
+        }
+        if (encodedMetadata) {
+          apiHeaders[METADATA_HEADER_EXTERNAL] = encodedMetadata;
+        }
+        if (method === "head" || method === "delete") {
+          return {
+            headers: apiHeaders,
+            url: url.toString()
+          };
+        }
+        const res = await this.fetch(url.toString(), {
+          headers: { ...apiHeaders, accept: SIGNED_URL_ACCEPT_HEADER },
+          method
+        });
+        if (res.status !== 200) {
+          throw await createBlobsInternalError(res, { edgeAccess: this.edgeAccess, method, storeName });
+        }
+        const { url: signedURL } = await res.json();
+        const userHeaders = encodedMetadata ? { [METADATA_HEADER_INTERNAL]: encodedMetadata } : void 0;
+        return {
+          headers: userHeaders,
+          url: signedURL
+        };
+      }
+      async makeRequest({
+        body,
+        conditions = {},
+        consistency,
+        headers: extraHeaders,
+        key,
+        metadata,
+        method,
+        parameters,
+        storeName
+      }) {
+        const { headers: baseHeaders = {}, url } = await this.getFinalRequest({
+          consistency,
+          key,
+          metadata,
+          method,
+          parameters,
+          storeName
+        });
+        const headers = {
+          ...baseHeaders,
+          ...extraHeaders
+        };
+        if (method === "put") {
+          headers["cache-control"] = "max-age=0, stale-while-revalidate=60";
+        }
+        if ("onlyIfMatch" in conditions && conditions.onlyIfMatch) {
+          headers["if-match"] = conditions.onlyIfMatch;
+        } else if ("onlyIfNew" in conditions && conditions.onlyIfNew) {
+          headers["if-none-match"] = "*";
+        }
+        const options = {
+          body,
+          headers,
+          method
+        };
+        if (body instanceof ReadableStream) {
+          options.duplex = "half";
+        }
+        const usesSignedUrl = !this.edgeURL && key !== void 0 && storeName !== void 0 && method !== "head" && method !== "delete";
+        let getRetryUrl;
+        if (usesSignedUrl) {
+          getRetryUrl = async () => {
+            const finalRequest = await this.getFinalRequest({ consistency, key, metadata, method, parameters, storeName });
+            return finalRequest.url;
+          };
+        }
+        return fetchAndRetry(this.fetch, url, options, void 0, getRetryUrl);
+      }
+    };
+    getClientOptions = (options, contextOverride) => {
+      const context = contextOverride ?? getEnvironmentContext();
+      const siteID = context.siteID ?? options.siteID;
+      const token = context.token ?? options.token;
+      if (!siteID || !token) {
+        throw new MissingBlobsEnvironmentError(["siteID", "token"]);
+      }
+      if (options.region !== void 0 && !isValidRegion(options.region)) {
+        throw new InvalidBlobsRegionError(options.region);
+      }
+      const clientOptions = {
+        apiURL: context.apiURL ?? options.apiURL,
+        consistency: options.consistency,
+        edgeURL: context.edgeURL ?? options.edgeURL,
+        fetch: options.fetch,
+        region: options.region,
+        siteID,
+        token,
+        uncachedEdgeURL: context.uncachedEdgeURL ?? options.uncachedEdgeURL
+      };
+      return clientOptions;
+    };
+  }
+});
+
+// node_modules/@netlify/blobs/dist/main.js
+var main_exports = {};
+__export(main_exports, {
+  connectLambda: () => connectLambda,
+  getDeployStore: () => getDeployStore,
+  getStore: () => getStore,
+  listStores: () => listStores,
+  setEnvironmentContext: () => setEnvironmentContext
+});
+function listStores(options = {}) {
+  const context = getEnvironmentContext();
+  const clientOptions = getClientOptions(options, context);
+  const client = new Client(clientOptions);
+  const iterator = getListIterator(client, SITE_STORE_PREFIX);
+  if (options.paginate) {
+    return iterator;
+  }
+  return collectIterator(iterator).then((results) => ({ stores: results.flatMap((page) => page.stores) }));
+}
+var connectLambda, LEGACY_STORE_INTERNAL_PREFIX, STATUS_OK, STATUS_PRE_CONDITION_FAILED, STATUS_CONFLICT, Store, getDeployStoreRegion, getDeployStore, getStore, formatListStoreResponse, getListIterator;
+var init_main3 = __esm({
+  "node_modules/@netlify/blobs/dist/main.js"() {
+    init_chunk_SQCJ2S3G();
+    init_main();
+    connectLambda = (event) => {
+      const rawData = base64Decode(event.blobs);
+      const data = JSON.parse(rawData);
+      const environmentContext = {
+        deployID: event.headers["x-nf-deploy-id"],
+        edgeURL: data.url,
+        siteID: event.headers["x-nf-site-id"],
+        token: data.token
+      };
+      setEnvironmentContext(environmentContext);
+    };
+    LEGACY_STORE_INTERNAL_PREFIX = "netlify-internal/legacy-namespace/";
+    STATUS_OK = 200;
+    STATUS_PRE_CONDITION_FAILED = 412;
+    STATUS_CONFLICT = 409;
+    Store = class _Store {
+      constructor(options) {
+        this.client = options.client;
+        if ("deployID" in options) {
+          _Store.validateDeployID(options.deployID);
+          let name = DEPLOY_STORE_PREFIX + options.deployID;
+          if (options.name) {
+            name += `:${options.name}`;
+          }
+          this.name = name;
+        } else if (options.name.startsWith(LEGACY_STORE_INTERNAL_PREFIX)) {
+          const storeName = options.name.slice(LEGACY_STORE_INTERNAL_PREFIX.length);
+          _Store.validateStoreName(storeName);
+          this.name = storeName;
+        } else {
+          _Store.validateStoreName(options.name);
+          this.name = SITE_STORE_PREFIX + options.name;
+        }
+      }
+      async delete(key) {
+        const res = await this.client.makeRequest({ key, method: "delete", storeName: this.name });
+        await discardBody(res);
+        if (![200, 204, 404].includes(res.status)) {
+          throw new BlobsInternalError(res, {
+            edgeAccess: this.client.edgeAccess,
+            method: "delete",
+            storeName: this.name
+          });
+        }
+      }
+      async deleteAll() {
+        let totalDeletedBlobs = 0;
+        let hasMore = true;
+        while (hasMore) {
+          const res = await this.client.makeRequest({ method: "delete", storeName: this.name });
+          if (res.status !== 200) {
+            await discardBody(res);
+            throw new BlobsInternalError(res, {
+              edgeAccess: this.client.edgeAccess,
+              method: "delete",
+              storeName: this.name
+            });
+          }
+          const data = await res.json();
+          if (typeof data.blobs_deleted !== "number") {
+            throw new BlobsInternalError(res);
+          }
+          totalDeletedBlobs += data.blobs_deleted;
+          hasMore = typeof data.has_more === "boolean" && data.has_more;
+        }
+        return {
+          deletedBlobs: totalDeletedBlobs
+        };
+      }
+      async get(key, options) {
+        return withSpan(options?.span, "blobs.get", async (span) => {
+          const { consistency, type } = options ?? {};
+          span?.setAttributes({
+            "blobs.store": this.name,
+            "blobs.key": key,
+            "blobs.type": type,
+            "blobs.method": "GET",
+            "blobs.consistency": consistency
+          });
+          const res = await this.client.makeRequest({
+            consistency,
+            key,
+            method: "get",
+            storeName: this.name
+          });
+          span?.setAttributes({
+            "blobs.response.body.size": res.headers.get("content-length") ?? void 0,
+            "blobs.response.status": res.status
+          });
+          if (res.status === 404) {
+            await discardBody(res);
+            return null;
+          }
+          if (res.status !== 200) {
+            await discardBody(res);
+            throw new BlobsInternalError(res);
+          }
+          if (type === void 0 || type === "text") {
+            return res.text();
+          }
+          if (type === "arrayBuffer") {
+            return res.arrayBuffer();
+          }
+          if (type === "blob") {
+            return res.blob();
+          }
+          if (type === "json") {
+            return res.json();
+          }
+          if (type === "stream") {
+            return res.body;
+          }
+          await discardBody(res);
+          throw new BlobsInternalError(res);
+        });
+      }
+      async getMetadata(key, options = {}) {
+        return withSpan(options?.span, "blobs.getMetadata", async (span) => {
+          span?.setAttributes({
+            "blobs.store": this.name,
+            "blobs.key": key,
+            "blobs.method": "HEAD",
+            "blobs.consistency": options.consistency
+          });
+          const res = await this.client.makeRequest({
+            consistency: options.consistency,
+            key,
+            method: "head",
+            storeName: this.name
+          });
+          span?.setAttributes({
+            "blobs.response.status": res.status
+          });
+          if (res.status === 404) {
+            return null;
+          }
+          if (res.status !== 200 && res.status !== 304) {
+            throw new BlobsInternalError(res);
+          }
+          const etag = res?.headers.get("etag") ?? void 0;
+          const metadata = getMetadataFromResponse(res);
+          const result = {
+            etag,
+            metadata
+          };
+          return result;
+        });
+      }
+      async getWithMetadata(key, options) {
+        return withSpan(options?.span, "blobs.getWithMetadata", async (span) => {
+          const { consistency, etag: requestETag, type } = options ?? {};
+          const headers = requestETag ? { "if-none-match": requestETag } : void 0;
+          span?.setAttributes({
+            "blobs.store": this.name,
+            "blobs.key": key,
+            "blobs.method": "GET",
+            "blobs.consistency": options?.consistency,
+            "blobs.type": type,
+            "blobs.request.etag": requestETag
+          });
+          const res = await this.client.makeRequest({
+            consistency,
+            headers,
+            key,
+            method: "get",
+            storeName: this.name
+          });
+          const responseETag = res?.headers.get("etag") ?? void 0;
+          span?.setAttributes({
+            "blobs.response.body.size": res.headers.get("content-length") ?? void 0,
+            "blobs.response.etag": responseETag,
+            "blobs.response.status": res.status
+          });
+          if (res.status === 404) {
+            await discardBody(res);
+            return null;
+          }
+          if (res.status !== 200 && res.status !== 304) {
+            await discardBody(res);
+            throw new BlobsInternalError(res);
+          }
+          const metadata = getMetadataFromResponse(res);
+          const result = {
+            etag: responseETag,
+            metadata
+          };
+          if (res.status === 304 && requestETag) {
+            return { data: null, ...result };
+          }
+          if (type === void 0 || type === "text") {
+            return { data: await res.text(), ...result };
+          }
+          if (type === "arrayBuffer") {
+            return { data: await res.arrayBuffer(), ...result };
+          }
+          if (type === "blob") {
+            return { data: await res.blob(), ...result };
+          }
+          if (type === "json") {
+            return { data: await res.json(), ...result };
+          }
+          if (type === "stream") {
+            return { data: res.body, ...result };
+          }
+          await discardBody(res);
+          throw new Error(`Invalid 'type' property: ${type}. Expected: arrayBuffer, blob, json, stream, or text.`);
+        });
+      }
+      list(options = {}) {
+        return withSpan(options.span, "blobs.list", (span) => {
+          span?.setAttributes({
+            "blobs.store": this.name,
+            "blobs.method": "GET",
+            "blobs.list.paginate": options.paginate ?? false
+          });
+          const iterator = this.getListIterator(options);
+          if (options.paginate) {
+            return iterator;
+          }
+          return collectIterator(iterator).then(
+            (items) => items.reduce(
+              (acc, item) => ({
+                blobs: [...acc.blobs, ...item.blobs],
+                directories: [...acc.directories, ...item.directories]
+              }),
+              { blobs: [], directories: [] }
+            )
+          );
+        });
+      }
+      async set(key, data, options = {}) {
+        return withSpan(options.span, "blobs.set", async (span) => {
+          span?.setAttributes({
+            "blobs.store": this.name,
+            "blobs.key": key,
+            "blobs.method": "PUT",
+            "blobs.data.size": typeof data == "string" ? data.length : data instanceof Blob ? data.size : data.byteLength,
+            "blobs.data.type": typeof data == "string" ? "string" : data instanceof Blob ? "blob" : "arrayBuffer",
+            "blobs.atomic": Boolean(options.onlyIfMatch ?? options.onlyIfNew)
+          });
+          _Store.validateKey(key);
+          const conditions = _Store.getConditions(options);
+          const res = await this.client.makeRequest({
+            conditions,
+            body: data,
+            key,
+            metadata: options.metadata,
+            method: "put",
+            storeName: this.name
+          });
+          const etag = res.headers.get("etag") ?? "";
+          span?.setAttributes({
+            "blobs.response.etag": etag,
+            "blobs.response.status": res.status
+          });
+          if (conditions) {
+            if (res.status === STATUS_PRE_CONDITION_FAILED || res.status === STATUS_CONFLICT) {
+              await discardBody(res);
+              return { modified: false };
+            }
+            if (res.ok) {
+              await discardBody(res);
+              return { etag, modified: true };
+            }
+            throw await createBlobsInternalError(res, {
+              edgeAccess: this.client.edgeAccess,
+              method: "put",
+              storeName: this.name
+            });
+          }
+          if (res.status === STATUS_OK) {
+            await discardBody(res);
+            return {
+              etag,
+              modified: true
+            };
+          }
+          throw await createBlobsInternalError(res, {
+            edgeAccess: this.client.edgeAccess,
+            method: "put",
+            storeName: this.name
+          });
+        });
+      }
+      async setJSON(key, data, options = {}) {
+        return withSpan(options.span, "blobs.setJSON", async (span) => {
+          span?.setAttributes({
+            "blobs.store": this.name,
+            "blobs.key": key,
+            "blobs.method": "PUT",
+            "blobs.data.type": "json",
+            "blobs.atomic": Boolean(options.onlyIfMatch ?? options.onlyIfNew)
+          });
+          _Store.validateKey(key);
+          const conditions = _Store.getConditions(options);
+          const payload = JSON.stringify(data);
+          const headers = {
+            "content-type": "application/json"
+          };
+          const res = await this.client.makeRequest({
+            conditions,
+            body: payload,
+            headers,
+            key,
+            metadata: options.metadata,
+            method: "put",
+            storeName: this.name
+          });
+          const etag = res.headers.get("etag") ?? "";
+          span?.setAttributes({
+            "blobs.response.etag": etag,
+            "blobs.response.status": res.status
+          });
+          if (conditions) {
+            if (res.status === STATUS_PRE_CONDITION_FAILED || res.status === STATUS_CONFLICT) {
+              await discardBody(res);
+              return { modified: false };
+            }
+            if (res.ok) {
+              await discardBody(res);
+              return { etag, modified: true };
+            }
+            throw await createBlobsInternalError(res, {
+              edgeAccess: this.client.edgeAccess,
+              method: "put",
+              storeName: this.name
+            });
+          }
+          if (res.status === STATUS_OK) {
+            await discardBody(res);
+            return {
+              etag,
+              modified: true
+            };
+          }
+          throw await createBlobsInternalError(res, {
+            edgeAccess: this.client.edgeAccess,
+            method: "put",
+            storeName: this.name
+          });
+        });
+      }
+      static formatListResultBlob(result) {
+        if (!result.key) {
+          return null;
+        }
+        return {
+          etag: result.etag,
+          key: result.key
+        };
+      }
+      static getConditions(options) {
+        if ("onlyIfMatch" in options && "onlyIfNew" in options) {
+          throw new Error(
+            `The 'onlyIfMatch' and 'onlyIfNew' options are mutually exclusive. Using 'onlyIfMatch' will make the write succeed only if there is an entry for the key with the given content, while 'onlyIfNew' will make the write succeed only if there is no entry for the key.`
+          );
+        }
+        if ("onlyIfMatch" in options && options.onlyIfMatch) {
+          if (typeof options.onlyIfMatch !== "string") {
+            throw new Error(`The 'onlyIfMatch' property expects a string representing an ETag.`);
+          }
+          return {
+            onlyIfMatch: options.onlyIfMatch
+          };
+        }
+        if ("onlyIfNew" in options && options.onlyIfNew) {
+          if (typeof options.onlyIfNew !== "boolean") {
+            throw new Error(
+              `The 'onlyIfNew' property expects a boolean indicating whether the write should fail if an entry for the key already exists.`
+            );
+          }
+          return {
+            onlyIfNew: true
+          };
+        }
+      }
+      static validateKey(key) {
+        if (key === "") {
+          throw new Error("Blob key must not be empty.");
+        }
+        if (key.startsWith("/") || key.startsWith("%2F")) {
+          throw new Error("Blob key must not start with forward slash (/).");
+        }
+        if (new TextEncoder().encode(key).length > 600) {
+          throw new Error(
+            "Blob key must be a sequence of Unicode characters whose UTF-8 encoding is at most 600 bytes long."
+          );
+        }
+      }
+      static validateDeployID(deployID) {
+        if (!/^\w{1,24}$/.test(deployID)) {
+          throw new Error(`'${deployID}' is not a valid Netlify deploy ID.`);
+        }
+      }
+      static validateStoreName(name) {
+        if (name.includes("/") || name.includes("%2F")) {
+          throw new Error("Store name must not contain forward slashes (/).");
+        }
+        if (new TextEncoder().encode(name).length > 64) {
+          throw new Error(
+            "Store name must be a sequence of Unicode characters whose UTF-8 encoding is at most 64 bytes long."
+          );
+        }
+      }
+      getListIterator(options) {
+        const { client, name: storeName } = this;
+        const parameters = {};
+        if (options?.prefix) {
+          parameters.prefix = options.prefix;
+        }
+        if (options?.directories) {
+          parameters.directories = "true";
+        }
+        return {
+          [Symbol.asyncIterator]() {
+            let currentCursor = null;
+            let done = false;
+            return {
+              async next() {
+                return withSpan(options?.span, "blobs.list.next", async (span) => {
+                  span?.setAttributes({
+                    "blobs.store": storeName,
+                    "blobs.method": "GET",
+                    "blobs.list.paginate": options?.paginate ?? false,
+                    "blobs.list.done": done,
+                    "blobs.list.cursor": currentCursor ?? void 0
+                  });
+                  if (done) {
+                    return { done: true, value: void 0 };
+                  }
+                  const nextParameters = { ...parameters };
+                  if (currentCursor !== null) {
+                    nextParameters.cursor = currentCursor;
+                  }
+                  const res = await client.makeRequest({
+                    method: "get",
+                    parameters: nextParameters,
+                    storeName
+                  });
+                  span?.setAttributes({
+                    "blobs.response.status": res.status
+                  });
+                  let blobs = [];
+                  let directories = [];
+                  if (![200, 204, 404].includes(res.status)) {
+                    await discardBody(res);
+                    throw new BlobsInternalError(res);
+                  }
+                  if (res.status === 404) {
+                    await discardBody(res);
+                    done = true;
+                  } else {
+                    const page = await res.json();
+                    if (page.next_cursor) {
+                      currentCursor = page.next_cursor;
+                    } else {
+                      done = true;
+                    }
+                    blobs = (page.blobs ?? []).map(_Store.formatListResultBlob).filter(Boolean);
+                    directories = page.directories ?? [];
+                  }
+                  return {
+                    done: false,
+                    value: {
+                      blobs,
+                      directories
+                    }
+                  };
+                });
+              }
+            };
+          }
+        };
+      }
+    };
+    getDeployStoreRegion = (clientOptions, context) => {
+      if (clientOptions.region) {
+        return clientOptions.region;
+      }
+      if (clientOptions.edgeURL || clientOptions.uncachedEdgeURL) {
+        if (!context.primaryRegion) {
+          throw new Error(
+            "When accessing a deploy store, the Netlify Blobs client needs to be configured with a region, and one was not found in the environment. To manually set the region, set the `region` property in the store options. If you are using the Netlify CLI, you may have an outdated version; run `npm install -g netlify-cli@latest` to update and try again."
+          );
+        }
+        return context.primaryRegion;
+      }
+      return REGION_AUTO;
+    };
+    getDeployStore = (input = {}, options) => {
+      const context = getEnvironmentContext();
+      const mergedOptions = typeof input === "string" ? { ...options, name: input } : input;
+      const deployID = mergedOptions.deployID ?? context.deployID;
+      if (!deployID) {
+        throw new MissingBlobsEnvironmentError(["deployID"]);
+      }
+      const clientOptions = getClientOptions(mergedOptions, context);
+      clientOptions.region = getDeployStoreRegion(clientOptions, context);
+      const client = new Client(clientOptions);
+      return new Store({ client, deployID, name: mergedOptions.name });
+    };
+    getStore = (input, options) => {
+      if (typeof input === "string") {
+        const contextOverride = options?.siteID && options?.token ? { siteID: options?.siteID, token: options?.token } : void 0;
+        const clientOptions = getClientOptions(options ?? {}, contextOverride);
+        const client = new Client(clientOptions);
+        return new Store({ client, name: input });
+      }
+      if (typeof input?.name === "string") {
+        const { name } = input;
+        const contextOverride = input?.siteID && input?.token ? { siteID: input?.siteID, token: input?.token } : void 0;
+        const clientOptions = getClientOptions(input, contextOverride);
+        if (!name) {
+          throw new MissingBlobsEnvironmentError(["name"]);
+        }
+        const client = new Client(clientOptions);
+        return new Store({ client, name });
+      }
+      if (typeof input?.deployID === "string") {
+        const context = getEnvironmentContext();
+        const clientOptions = getClientOptions(input, context);
+        const { deployID } = input;
+        if (!deployID) {
+          throw new MissingBlobsEnvironmentError(["deployID"]);
+        }
+        clientOptions.region = getDeployStoreRegion(clientOptions, context);
+        const client = new Client(clientOptions);
+        return new Store({ client, deployID });
+      }
+      throw new Error(
+        "The `getStore` method requires the name of the store as a string or as the `name` property of an options object"
+      );
+    };
+    formatListStoreResponse = (stores) => stores.filter((store2) => !store2.startsWith(DEPLOY_STORE_PREFIX)).map((store2) => store2.startsWith(SITE_STORE_PREFIX) ? store2.slice(SITE_STORE_PREFIX.length) : store2);
+    getListIterator = (client, prefix) => {
+      const parameters = {
+        prefix
+      };
+      return {
+        [Symbol.asyncIterator]() {
+          let currentCursor = null;
+          let done = false;
+          return {
+            async next() {
+              if (done) {
+                return { done: true, value: void 0 };
+              }
+              const nextParameters = { ...parameters };
+              if (currentCursor !== null) {
+                nextParameters.cursor = currentCursor;
+              }
+              const res = await client.makeRequest({
+                method: "get",
+                parameters: nextParameters
+              });
+              if (res.status === 404) {
+                await discardBody(res);
+                return { done: true, value: void 0 };
+              }
+              const page = await res.json();
+              if (page.next_cursor) {
+                currentCursor = page.next_cursor;
+              } else {
+                done = true;
+              }
+              return {
+                done: false,
+                value: {
+                  ...page,
+                  stores: formatListStoreResponse(page.stores)
+                }
+              };
+            }
+          };
+        }
+      };
+    };
+  }
+});
+
 // src/shared/ai/ai.ts
 var PROVIDERS = ["groq", "gemini", "anthropic", "openrouter"];
 var AiHttpError = class extends Error {
@@ -107,15 +1134,15 @@ function aiStatus() {
   const cfg = config();
   return {
     order: cfg.order,
-    providers: PROVIDERS.map((p) => {
-      const slots = getSlots(p);
+    providers: PROVIDERS.map((p2) => {
+      const slots = getSlots(p2);
       return {
-        provider: p,
+        provider: p2,
         keys: slots.length,
         configured: slots.length > 0,
-        models: cfg.models[p],
+        models: cfg.models[p2],
         cooling: slots.filter((s) => isCooling(s.id)).map((s) => ({ key: s.label, seconds: Math.ceil((cooldown.get(s.id).until - Date.now()) / 1e3), reason: cooldown.get(s.id).reason })),
-        usage: usage.get(p) || { ok: 0, fail: 0 }
+        usage: usage.get(p2) || { ok: 0, fail: 0 }
       };
     }),
     // voz: Google Cloud (Chirp 3 HD, 1 M de caracteres gratis al mes) primero; si no, Gemini
@@ -129,8 +1156,8 @@ function aiStatus() {
 function estimateTokens(req) {
   let chars = (req.system || "").length + (req.reference || "").length;
   for (const m of req.messages)
-    for (const p of m.parts) {
-      if ("text" in p) chars += p.text.length;
+    for (const p2 of m.parts) {
+      if ("text" in p2) chars += p2.text.length;
       else chars += 1500;
     }
   return Math.ceil(chars / 3.6);
@@ -144,24 +1171,24 @@ function fitRequest(req, maxTokens) {
   if (msgs[0]?.role === "assistant" && msgs.length > 1) msgs = msgs.slice(1);
   if (!fits(msgs))
     msgs = msgs.map(
-      (m, i) => i === msgs.length - 1 ? m : { ...m, parts: m.parts.map((p) => "text" in p && p.text.length > 600 ? { text: p.text.slice(0, 600) + " [\u2026]" } : p) }
+      (m, i) => i === msgs.length - 1 ? m : { ...m, parts: m.parts.map((p2) => "text" in p2 && p2.text.length > 600 ? { text: p2.text.slice(0, 600) + " [\u2026]" } : p2) }
     );
   if (!fits(msgs)) {
     const last = msgs[msgs.length - 1];
     const others = estimateTokens({ ...req, system: sys, messages: msgs.slice(0, -1) });
     let budget = Math.max(800, Math.floor((maxTokens - others) * 3.6) - 200);
-    last.parts = last.parts.map((p) => {
-      if (!("text" in p) || p.text.length <= budget) return p;
+    last.parts = last.parts.map((p2) => {
+      if (!("text" in p2) || p2.text.length <= budget) return p2;
       const tail = Math.min(1500, Math.floor(budget / 3));
-      const t = p.text.slice(0, budget - tail - 20) + "\n[\u2026]\n" + p.text.slice(-tail);
+      const t = p2.text.slice(0, budget - tail - 20) + "\n[\u2026]\n" + p2.text.slice(-tail);
       budget = 0;
       return { text: t };
     });
   }
   return { ...req, messages: msgs };
 }
-var hasPdf = (r) => r.messages.some((m) => m.parts.some((p) => "inline" in p && p.inline.mime === "application/pdf"));
-var images = (r) => r.messages.flatMap((m) => m.parts.filter((p) => "inline" in p && p.inline.mime.startsWith("image/")));
+var hasPdf = (r) => r.messages.some((m) => m.parts.some((p2) => "inline" in p2 && p2.inline.mime === "application/pdf"));
+var images = (r) => r.messages.flatMap((m) => m.parts.filter((p2) => "inline" in p2 && p2.inline.mime.startsWith("image/")));
 function parseJsonLoose(text, fallback) {
   if (!text) return fallback;
   const clean = text.replace(/^﻿/, "").trim();
@@ -205,8 +1232,8 @@ function openaiBody(model, req, system) {
   const msgs = [];
   if (system) msgs.push({ role: "system", content: system });
   for (const m of req.messages) {
-    const imgs = m.parts.filter((p) => "inline" in p && p.inline.mime.startsWith("image/"));
-    const text = m.parts.filter((p) => "text" in p).map((p) => p.text).join("\n");
+    const imgs = m.parts.filter((p2) => "inline" in p2 && p2.inline.mime.startsWith("image/"));
+    const text = m.parts.filter((p2) => "text" in p2).map((p2) => p2.text).join("\n");
     if (imgs.length && m.role === "user") {
       msgs.push({
         role: "user",
@@ -222,10 +1249,10 @@ function openaiBody(model, req, system) {
   if (req.json) body.response_format = { type: "json_object" };
   return body;
 }
-async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}) {
+async function callOpenAICompat(base2, key, model, req, system, extraHeaders = {}) {
   const body = openaiBody(model, req, system);
   const send = (b) => timedFetch(
-    `${base}/chat/completions`,
+    `${base2}/chat/completions`,
     { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(b) },
     req.timeoutMs || config().timeoutMs
   );
@@ -246,13 +1273,13 @@ async function callOpenAICompat(base, key, model, req, system, extraHeaders = {}
 async function readSse(res, onEvent, ctl, arm) {
   if (!res.body) throw new AiHttpError(502, "Sin respuesta en vivo");
   const reader = res.body.getReader();
-  const dec = new TextDecoder();
+  const dec2 = new TextDecoder();
   let buf = "";
   for (; ; ) {
     arm(3e4);
     const { done, value } = await reader.read();
     if (done) break;
-    buf += dec.decode(value, { stream: true });
+    buf += dec2.decode(value, { stream: true });
     let nl;
     while ((nl = buf.indexOf("\n")) >= 0) {
       const line = buf.slice(0, nl).trim();
@@ -276,13 +1303,13 @@ function idleTimer() {
   let t;
   return { ctl, arm: (ms) => (clearTimeout(t), t = setTimeout(() => ctl.abort(), ms)), stop: () => clearTimeout(t) };
 }
-async function streamOpenAICompat(base, key, model, req, system, onText, extraHeaders = {}) {
+async function streamOpenAICompat(base2, key, model, req, system, onText, extraHeaders = {}) {
   const body = { ...openaiBody(model, req, system), stream: true };
   delete body.response_format;
   const { ctl, arm, stop } = idleTimer();
   arm(req.timeoutMs || 2e4);
   try {
-    const res = await fetch(`${base}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(body), signal: ctl.signal });
+    const res = await fetch(`${base2}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(body), signal: ctl.signal });
     await ensureOk(res);
     let raw = "", shown = "", sent = 0;
     await readSse(
@@ -319,8 +1346,8 @@ async function streamOpenAICompat(base, key, model, req, system, onText, extraHe
 function anthropicBody(model, req, system) {
   const messages = req.messages.map((m) => ({
     role: m.role,
-    content: m.parts.filter((p) => !("text" in p) || p.text.trim()).map(
-      (p) => "text" in p ? { type: "text", text: p.text } : p.inline.mime === "application/pdf" ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: p.inline.data } } : { type: "image", source: { type: "base64", media_type: p.inline.mime, data: p.inline.data } }
+    content: m.parts.filter((p2) => !("text" in p2) || p2.text.trim()).map(
+      (p2) => "text" in p2 ? { type: "text", text: p2.text } : p2.inline.mime === "application/pdf" ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: p2.inline.data } } : { type: "image", source: { type: "base64", media_type: p2.inline.mime, data: p2.inline.data } }
     )
   })).filter((m) => m.content.length);
   const sys = [];
@@ -347,10 +1374,10 @@ var stripAnthropicExtras = (body) => {
   delete body.output_config;
   delete body.temperature;
 };
-async function callAnthropic(base, key, model, req, system) {
+async function callAnthropic(base2, key, model, req, system) {
   const body = anthropicBody(model, req, system);
   const post = () => timedFetch(
-    `${base}/v1/messages`,
+    `${base2}/v1/messages`,
     { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body) },
     req.timeoutMs || config().timeoutMs
   );
@@ -368,10 +1395,10 @@ async function callAnthropic(base, key, model, req, system) {
   if (!text.trim()) throw new AiHttpError(502, `Respuesta ${data?.stop_reason || "vac\xEDa"}`);
   return text.trim();
 }
-async function streamAnthropic(base, key, model, req, system, onText) {
+async function streamAnthropic(base2, key, model, req, system, onText) {
   const body = { ...anthropicBody(model, req, system), stream: true };
   const { ctl, arm, stop } = idleTimer();
-  const post = () => fetch(`${base}/v1/messages`, { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body), signal: ctl.signal });
+  const post = () => fetch(`${base2}/v1/messages`, { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body), signal: ctl.signal });
   arm(req.timeoutMs || 2e4);
   try {
     let res = await post();
@@ -404,10 +1431,10 @@ async function streamAnthropic(base, key, model, req, system, onText) {
 function generateStream(req, onText) {
   return generate(req, onText);
 }
-async function callGemini(base, key, model, req, system) {
+async function callGemini(base2, key, model, req, system) {
   const contents = req.messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
-    parts: m.parts.map((p) => "text" in p ? { text: p.text } : { inlineData: { mimeType: p.inline.mime, data: p.inline.data } })
+    parts: m.parts.map((p2) => "text" in p2 ? { text: p2.text } : { inlineData: { mimeType: p2.inline.mime, data: p2.inline.data } })
   }));
   const g3 = !/2\.5/.test(model) && /gemini-(\d|flash-latest|flash-lite-latest)/.test(model) && !/gemini-[12]\./.test(model);
   const generationConfig = { temperature: req.temperature ?? 0.4, maxOutputTokens: (req.maxTokens ?? 4096) + (g3 ? req.thinking ? 4096 : 1024 : 0) };
@@ -417,7 +1444,7 @@ async function callGemini(base, key, model, req, system) {
   const body = { contents, generationConfig };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   const post = () => timedFetch(
-    `${base}/v1beta/models/${model}:generateContent`,
+    `${base2}/v1beta/models/${model}:generateContent`,
     { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
     req.timeoutMs || (req.thinking ? config().timeoutMs : Math.min(config().timeoutMs, 2e4))
   );
@@ -433,7 +1460,7 @@ async function callGemini(base, key, model, req, system) {
   await ensureOk(res);
   const data = await res.json();
   const parts = data?.candidates?.[0]?.content?.parts || [];
-  const text = parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
+  const text = parts.filter((p2) => !p2.thought && typeof p2.text === "string").map((p2) => p2.text).join("");
   if (!text.trim()) {
     const why = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || "vac\xEDa";
     throw new AiHttpError(502, `Respuesta ${why}`);
@@ -519,8 +1546,8 @@ async function generate(req, onText) {
   let anyConfigured = false;
   let soonest = 60;
   await Promise.all([getSlots("gemini").length ? discoverGemini() : null, getSlots("groq").length && images(req).length ? discoverGroqVision() : null]);
-  const base = cfg.order.filter((p) => !req.exclude?.includes(p));
-  const order = req.prefer && base.includes(req.prefer) ? [req.prefer, ...base.filter((p) => p !== req.prefer)] : base;
+  const base2 = cfg.order.filter((p2) => !req.exclude?.includes(p2));
+  const order = req.prefer && base2.includes(req.prefer) ? [req.prefer, ...base2.filter((p2) => p2 !== req.prefer)] : base2;
   for (const provider of order) {
     const slots = getSlots(provider);
     if (!slots.length) continue;
@@ -700,9 +1727,9 @@ function bytesToB64(buf) {
 }
 async function deepgramTts(text, voice, key) {
   const v = DG_VOICES.includes(voice) ? voice : "selena";
-  const base = env("DEEPGRAM_BASE_URL") || "https://api.deepgram.com";
+  const base2 = env("DEEPGRAM_BASE_URL") || "https://api.deepgram.com";
   const res = await timedFetch(
-    `${base}/v1/speak?model=aura-2-${v}-es&encoding=linear16&sample_rate=24000&container=none`,
+    `${base2}/v1/speak?model=aura-2-${v}-es&encoding=linear16&sample_rate=24000&container=none`,
     { method: "POST", headers: { Authorization: `Token ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1990) }) },
     2e4
   );
@@ -784,7 +1811,7 @@ ${text.slice(0, 1800)}`;
           continue;
         }
         const data = await res.json();
-        const part = (data?.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data);
+        const part = (data?.candidates?.[0]?.content?.parts || []).find((p2) => p2.inlineData?.data);
         if (!part) {
           attempts.push(`${slot.label} (${model}): sin audio`);
           continue;
@@ -955,10 +1982,10 @@ ${text}`;
         }
       } else if (!file.includes("placeholder=true") && file.length >= 200) {
         if (isLast) {
-          const isPdf = file.startsWith("data:application/pdf") || file.includes(";base64,JVBERi0") || m.imageMime === "application/pdf";
-          const inline = dataUrlToInline(file, isPdf ? "application/pdf" : m.imageMime || "image/jpeg");
-          if (isPdf) inline.mime = "application/pdf";
-          if (inline.data.length >= 200) parts.push({ inline });
+          const isPdf2 = file.startsWith("data:application/pdf") || file.includes(";base64,JVBERi0") || m.imageMime === "application/pdf";
+          const inline2 = dataUrlToInline(file, isPdf2 ? "application/pdf" : m.imageMime || "image/jpeg");
+          if (isPdf2) inline2.mime = "application/pdf";
+          if (inline2.data.length >= 200) parts.push({ inline: inline2 });
         } else {
           text = `[Archivo adjunto en un mensaje anterior]
 ${text}`;
@@ -1137,10 +2164,10 @@ async function transcribeTask(body) {
         } catch {
         }
       } else {
-        const isPdf = f.startsWith("data:application/pdf") || f.includes(";base64,JVBERi0");
-        const inline = dataUrlToInline(f);
-        inline.mime = isPdf ? "application/pdf" : inline.mime.startsWith("image/") ? inline.mime : "image/jpeg";
-        parts.push({ inline });
+        const isPdf2 = f.startsWith("data:application/pdf") || f.includes(";base64,JVBERi0");
+        const inline2 = dataUrlToInline(f);
+        inline2.mime = isPdf2 ? "application/pdf" : inline2.mime.startsWith("image/") ? inline2.mime : "image/jpeg";
+        parts.push({ inline: inline2 });
       }
     }
   if (hasDocs) {
@@ -1263,11 +2290,11 @@ async function pubmedTask(params) {
     } catch {
     }
   }
-  const base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
-  const searchData = await getJson(`${base}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(english)}&retmode=json&retmax=${retmax}&sort=pub_date&tool=portal-sophia`);
+  const base2 = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
+  const searchData = await getJson(`${base2}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(english)}&retmode=json&retmax=${retmax}&sort=pub_date&tool=portal-sophia`);
   const ids = searchData?.esearchresult?.idlist || [];
   if (!ids.length) return { articles: [], total: 0, originalQuery: term, term, searchEnglishQuery: english };
-  const summary = await getJson(`${base}/esummary.fcgi?db=pubmed&id=${ids.join(",")}&retmode=json&tool=portal-sophia`);
+  const summary = await getJson(`${base2}/esummary.fcgi?db=pubmed&id=${ids.join(",")}&retmode=json&tool=portal-sophia`);
   const result = summary?.result || {};
   const raw = ids.map((id) => {
     const it = result[id];
@@ -1401,7 +2428,7 @@ function cleanBoard(raw) {
     else if (b?.type === "video" && str2(b.query)) out.push({ type: "video", query: str2(b.query, "", 100), caption });
     else if (b?.type === "animation" && str2(b.idea)) out.push({ type: "animation", idea: str2(b.idea, "", 400), caption });
     else if (b?.type === "card" && str2(b.title))
-      out.push({ type: "card", title: str2(b.title, "", 80), points: (Array.isArray(b.points) ? b.points : []).map((p) => str2(p, "", 160)).filter(Boolean).slice(0, 5) });
+      out.push({ type: "card", title: str2(b.title, "", 80), points: (Array.isArray(b.points) ? b.points : []).map((p2) => str2(p2, "", 160)).filter(Boolean).slice(0, 5) });
   }
   return out;
 }
@@ -1519,7 +2546,7 @@ async function claseVideoTask(body) {
   const hit = ytCache.get(ck);
   if (hit && hit.exp > Date.now()) return { items: hit.items, cached: true };
   const search = async (duration) => {
-    const p = new URLSearchParams({
+    const p2 = new URLSearchParams({
       part: "snippet",
       type: "video",
       maxResults: "6",
@@ -1530,7 +2557,7 @@ async function claseVideoTask(body) {
       videoDuration: duration,
       key
     });
-    const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${p}`);
+    const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${p2}`);
     if (!res.ok) {
       const t = await res.text().catch(() => "");
       throw new TaskError(res.status === 403 ? 503 : 502, /quota/i.test(t) ? "Se acab\xF3 la cuota diaria de YouTube (vuelve ma\xF1ana)." : `YouTube respondi\xF3 ${res.status}`);
@@ -1660,9 +2687,9 @@ function mapEpmc(r) {
     types: (r.pubTypeList?.pubType || []).slice(0, 3).map((t) => String(t))
   };
 }
-async function searchEpmc(p) {
-  const sortParam = p.sort === "date" ? "&sort=" + encodeURIComponent("P_PDATE_D desc") : p.sort === "cited" ? "&sort=" + encodeURIComponent("CITED desc") : "";
-  const url = `${EPMC}/search?query=${encodeURIComponent(epmcQuery(p.query, p.lang, p.openAccess))}&format=json&resultType=core&pageSize=${p.limit}&page=${p.page}${sortParam}`;
+async function searchEpmc(p2) {
+  const sortParam = p2.sort === "date" ? "&sort=" + encodeURIComponent("P_PDATE_D desc") : p2.sort === "cited" ? "&sort=" + encodeURIComponent("CITED desc") : "";
+  const url = `${EPMC}/search?query=${encodeURIComponent(epmcQuery(p2.query, p2.lang, p2.openAccess))}&format=json&resultType=core&pageSize=${p2.limit}&page=${p2.page}${sortParam}`;
   const res = await fetchWithTimeout(url);
   if (!res.ok) throw new TaskError(502, `Europe PMC respondi\xF3 ${res.status}`);
   const data = await res.json();
@@ -1711,10 +2738,10 @@ function parseMedlinePlus(xml, language) {
   }
   return { items, total: total || items.length };
 }
-async function searchMedlinePlus(p) {
-  const language = p.lang === "en" ? "en" : "es";
+async function searchMedlinePlus(p2) {
+  const language = p2.lang === "en" ? "en" : "es";
   const db = language === "es" ? "healthTopicsSpanish" : "healthTopics";
-  const url = `${MPLUS}?db=${db}&term=${encodeURIComponent(p.query)}&retmax=${p.limit}&retstart=${(p.page - 1) * p.limit}&rettype=brief&tool=portal-sophia`;
+  const url = `${MPLUS}?db=${db}&term=${encodeURIComponent(p2.query)}&retmax=${p2.limit}&retstart=${(p2.page - 1) * p2.limit}&rettype=brief&tool=portal-sophia`;
   const res = await fetchWithTimeout(url);
   if (!res.ok) throw new TaskError(502, `MedlinePlus respondi\xF3 ${res.status}`);
   return parseMedlinePlus(await res.text(), language);
@@ -1798,6 +2825,606 @@ Responde estrictamente en JSON con esta forma:
     evidence: String(parsed.evidence || "No especificado en el resumen").slice(0, 300)
   };
   return { summary, translated: isEnglish, provider: r.provider, cached: !!r.cached };
+}
+
+// src/shared/search.ts
+var STOP = new Set(
+  "a al algo algun alguna algunas alguno algunos ante antes asi aun cada como con contra cual cuales cuando de del desde donde dos e el ella ellas ellos en entre era eran es esa esas ese eso esos esta estaba estan estar este esto estos fue fueron ha hace han hasta hay la las le les lo los mas me mi mis mucho muy no nos o otra otro para pero poco por porque que quien se sea segun ser si sin sobre su sus tambien tan te tiene tienen todo todos tu tus un una uno unos y ya yo the of and in to is are what que cual cuales explica explicame dime sobre acerca tema puedes podrias quiero saber".split(
+    " "
+  )
+);
+var normalize = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+var stem = (w) => w.length > 4 ? w.replace(/(es|s)$/, "") : w;
+function tokenize(s) {
+  return normalize(s).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
+}
+var SYN = {
+  toll: ["tlr"],
+  tlr: ["toll"],
+  mhc: ["hla", "histocompatibilidad"],
+  hla: ["mhc"],
+  histocompatibilidad: ["mhc", "hla"],
+  nk: ["natural", "killer"],
+  anticuerpo: ["inmunoglobulina", "ig"],
+  inmunoglobulina: ["anticuerpo"],
+  macrofago: ["fagocito"],
+  neutrofilo: ["polimorfonuclear", "pmn"],
+  citocina: ["interleucina", "il"],
+  hemoglobina: ["hb"],
+  hb: ["hemoglobina"],
+  ventilacion: ["vq"],
+  perfusion: ["vq"],
+  espirometria: ["vef1", "cvf"],
+  furosemida: ["diuretico"],
+  diuretico: ["furosemida", "tiazida"],
+  parcial: ["examen", "prueba"],
+  examen: ["parcial", "prueba"]
+};
+var expand = (toks) => [...new Set(toks.flatMap((t) => [t, ...(SYN[t] || []).map(stem)]))];
+var PERSONAL_BOOST = { apuntes: 1.35, "lector-notas": 1.5, notas: 1.3, horario: 1.2, calendario: 1.2 };
+var SourceIndex = class {
+  constructor(frags) {
+    this.docs = [];
+    this.df = /* @__PURE__ */ new Map();
+    this.avg = 1;
+    for (const frag of frags) {
+      const toks = [...tokenize(frag.title), ...tokenize(frag.title), ...tokenize(frag.section), ...tokenize(frag.text)];
+      const tf = /* @__PURE__ */ new Map();
+      toks.forEach((t) => tf.set(t, (tf.get(t) || 0) + 1));
+      tf.forEach((_, t) => this.df.set(t, (this.df.get(t) || 0) + 1));
+      this.docs.push({ frag, tf, len: toks.length || 1 });
+    }
+    this.avg = this.docs.reduce((a, d) => a + d.len, 0) / (this.docs.length || 1);
+  }
+  get size() {
+    return this.docs.length;
+  }
+  search(query, opts = {}) {
+    const base2 = [...new Set(tokenize(query))];
+    if (!base2.length) return [];
+    const q = expand(base2);
+    const N = this.docs.length;
+    const k1 = 1.4, b = 0.72;
+    const scored = [];
+    for (const d of this.docs) {
+      if (opts.sources && !opts.sources.has(d.frag.sourceId)) continue;
+      let s = 0, matched = 0;
+      for (const t of q) {
+        const f = d.tf.get(t);
+        if (!f) continue;
+        matched++;
+        const df = this.df.get(t) || 0;
+        const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
+        s += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
+      }
+      if (!s) continue;
+      s *= (0.6 + 0.4 * Math.min(1, matched / base2.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
+      scored.push({ d, s });
+    }
+    scored.sort((a, b2) => b2.s - a.s);
+    const top = scored[0]?.s || 0;
+    const k = opts.k ?? 6, perSource = opts.perSource ?? 3;
+    const used = /* @__PURE__ */ new Map();
+    const out = [];
+    for (const { d, s } of scored) {
+      if (out.length >= k) break;
+      if (s < top * 0.28) break;
+      const c = used.get(d.frag.sourceId) || 0;
+      if (c >= perSource) continue;
+      used.set(d.frag.sourceId, c + 1);
+      out.push({ ...d.frag, score: s, n: out.length + 1 });
+    }
+    const mineIds = ["lector-notas", "apuntes"];
+    if (!out.some((h) => mineIds.includes(h.sourceId))) {
+      const mine = scored.find((x) => mineIds.includes(x.d.frag.sourceId) && x.s >= top * 0.1);
+      if (mine) {
+        if (out.length >= k) out.pop();
+        out.push({ ...mine.d.frag, score: mine.s, n: 0 });
+      }
+    }
+    return out.map((h, i) => ({ ...h, n: i + 1 }));
+  }
+};
+
+// src/shared/biblioteca.ts
+function memoryStore() {
+  const m = /* @__PURE__ */ new Map();
+  return {
+    async getBytes(k) {
+      return m.get(k) ?? null;
+    },
+    async getJSON(k) {
+      const b = m.get(k);
+      return b ? JSON.parse(new TextDecoder().decode(b)) : null;
+    },
+    async setBytes(k, d) {
+      m.set(k, d);
+    },
+    async setJSON(k, d) {
+      m.set(k, new TextEncoder().encode(JSON.stringify(d)));
+    },
+    async delete(k) {
+      m.delete(k);
+    }
+  };
+}
+var store = null;
+async function lib() {
+  if (store) return store;
+  if (typeof globalThis.Netlify === "undefined" && !getEnv("NETLIFY_BLOBS_CONTEXT")) {
+    store = memoryStore();
+    return store;
+  }
+  const { getStore: getStore2 } = await Promise.resolve().then(() => (init_main3(), main_exports));
+  const s = getStore2({ name: "biblioteca", consistency: "strong" });
+  store = {
+    async getBytes(k) {
+      const b = await s.get(k, { type: "arrayBuffer" });
+      return b ? new Uint8Array(b) : null;
+    },
+    async getJSON(k) {
+      return await s.get(k, { type: "json" }) ?? null;
+    },
+    async setBytes(k, d) {
+      await s.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength));
+    },
+    async setJSON(k, d) {
+      await s.setJSON(k, d);
+    },
+    async delete(k) {
+      await s.delete(k);
+    }
+  };
+  return store;
+}
+var PART_BYTES = 35e5;
+var MAX_FILE = 6e7;
+var MAX_TOTAL = 3e9;
+var LibraryError = class extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+};
+var INDEX = "index.json";
+async function listDocs() {
+  const ix = await (await lib()).getJSON(INDEX);
+  return (ix?.docs || []).slice().sort((a, b) => b.creado.localeCompare(a.creado));
+}
+async function saveIndex(docs) {
+  await (await lib()).setJSON(INDEX, { docs, actualizado: (/* @__PURE__ */ new Date()).toISOString() });
+}
+async function getDocMeta(id) {
+  return (await listDocs()).find((d) => d.id === id) || null;
+}
+var EXT_MIME = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  md: "text/markdown; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  html: "text/html; charset=utf-8",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+};
+var extOf = (name) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || "").toLowerCase();
+function mimeOf(name, given = "") {
+  const g = given.split(";")[0].trim();
+  if (g && g !== "application/octet-stream") return given;
+  return EXT_MIME[extOf(name)] || "application/octet-stream";
+}
+function cleanName(name, fallback = "documento") {
+  const n = String(name || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  return n || fallback;
+}
+var newId = () => {
+  const b = new Uint8Array(9);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(36).padStart(2, "0")).join("").slice(0, 14);
+};
+async function addDocument(bytes, info) {
+  if (!bytes.length) throw new LibraryError("El archivo est\xE1 vac\xEDo.");
+  if (bytes.length > MAX_FILE) throw new LibraryError(`El archivo pesa ${(bytes.length / 1e6).toFixed(1)} MB; el m\xE1ximo es ${MAX_FILE / 1e6} MB.`);
+  const docs = await listDocs();
+  if (docs.reduce((a, d) => a + d.size, 0) + bytes.length > MAX_TOTAL) throw new LibraryError("La biblioteca est\xE1 llena (3 GB). Borra algo antes de guardar m\xE1s.", 507);
+  const s = await lib();
+  const id = newId();
+  const partes = Math.ceil(bytes.length / PART_BYTES);
+  for (let i = 0; i < partes; i++) await s.setBytes(`f/${id}/${i}`, bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
+  const nombre = cleanName(info.nombre);
+  const meta = {
+    id,
+    nombre,
+    tipo: mimeOf(nombre, info.tipo),
+    size: bytes.length,
+    materia: cleanName(info.materia || "", "").slice(0, 60),
+    creado: (/* @__PURE__ */ new Date()).toISOString(),
+    origen: info.origen,
+    autor: info.autor?.slice(0, 60),
+    partes,
+    resumen: info.resumen?.slice(0, 600)
+  };
+  await saveIndex([meta, ...await listDocs()]);
+  return meta;
+}
+async function uploadPart(p2) {
+  if (!/^[a-z0-9]{8,32}$/.test(p2.id)) throw new LibraryError("Identificador de subida inv\xE1lido.");
+  if (!(p2.total >= 1 && p2.parte >= 0 && p2.parte < p2.total && p2.total <= Math.ceil(MAX_FILE / PART_BYTES))) throw new LibraryError("Parte inv\xE1lida.");
+  if (p2.size > MAX_FILE) throw new LibraryError(`El m\xE1ximo es ${MAX_FILE / 1e6} MB por archivo.`);
+  if (!p2.bytes.length || p2.bytes.length > PART_BYTES) throw new LibraryError("Parte vac\xEDa o demasiado grande.");
+  const s = await lib();
+  if (p2.parte === 0) {
+    const docs = await listDocs();
+    if (docs.some((d) => d.id === p2.id)) throw new LibraryError("Ese archivo ya existe.");
+    if (docs.reduce((a, d) => a + d.size, 0) + p2.size > MAX_TOTAL) throw new LibraryError("La biblioteca est\xE1 llena (3 GB). Borra algo antes de subir m\xE1s.", 507);
+  }
+  await s.setBytes(`f/${p2.id}/${p2.parte}`, p2.bytes);
+  if (p2.parte < p2.total - 1) return null;
+  const nombre = cleanName(p2.nombre);
+  const meta = { id: p2.id, nombre, tipo: mimeOf(nombre, p2.tipo), size: p2.size, materia: cleanName(p2.materia || "", "").slice(0, 60), creado: (/* @__PURE__ */ new Date()).toISOString(), origen: "portal", partes: p2.total };
+  await saveIndex([meta, ...(await listDocs()).filter((d) => d.id !== p2.id)]);
+  return meta;
+}
+async function readDocument(id) {
+  const meta = await getDocMeta(id);
+  if (!meta) return null;
+  const s = await lib();
+  const out = new Uint8Array(meta.size);
+  let off = 0;
+  for (let i = 0; i < meta.partes; i++) {
+    const b = await s.getBytes(`f/${id}/${i}`);
+    if (!b) throw new LibraryError("Falta una parte del archivo.", 500);
+    out.set(b.subarray(0, Math.max(0, meta.size - off)), off);
+    off += b.length;
+  }
+  return { meta, bytes: out };
+}
+async function streamDocument(id) {
+  const meta = await getDocMeta(id);
+  if (!meta) return null;
+  const s = await lib();
+  let i = 0;
+  const stream = new ReadableStream({
+    async pull(ctrl) {
+      if (i >= meta.partes) return ctrl.close();
+      const b = await s.getBytes(`f/${id}/${i++}`);
+      if (!b) return ctrl.error(new Error("Falta una parte del archivo."));
+      ctrl.enqueue(b);
+    }
+  });
+  return { meta, stream };
+}
+async function updateDoc(id, ch) {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) throw new LibraryError("No encontr\xE9 ese archivo.", 404);
+  if (ch.nombre !== void 0) {
+    let n = cleanName(ch.nombre, d.nombre);
+    if (extOf(d.nombre) && !extOf(n)) n += "." + extOf(d.nombre);
+    d.nombre = n;
+  }
+  if (ch.materia !== void 0) d.materia = cleanName(ch.materia, "").slice(0, 60);
+  if (ch.resumen !== void 0) d.resumen = String(ch.resumen).slice(0, 600);
+  await saveIndex(docs);
+  return d;
+}
+async function deleteDoc(id) {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) return false;
+  await saveIndex(docs.filter((x) => x.id !== id));
+  const s = await lib();
+  for (let i = 0; i < d.partes; i++) await s.delete(`f/${id}/${i}`).catch(() => {
+  });
+  return true;
+}
+async function searchDocs(query, k = 8) {
+  const docs = await listDocs();
+  const q = normalize(query).trim();
+  if (!q) return docs.slice(0, k);
+  const idx = new SourceIndex(docs.map((d) => ({ id: d.id, sourceId: "doc", section: d.materia, title: d.nombre.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), text: d.resumen || "", link: { kind: "tab", tab: "apps" } })));
+  const hits2 = idx.search(query, { k, perSource: k });
+  const byId = new Map(docs.map((d) => [d.id, d]));
+  const found = hits2.map((h) => byId.get(h.id)).filter(Boolean);
+  for (const d of docs) if (found.length < k && !found.includes(d) && normalize(`${d.nombre} ${d.materia}`).includes(q)) found.push(d);
+  return found;
+}
+var docUrl = (d, base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/api/biblioteca/archivo/${d.id}/${encodeURIComponent(d.nombre)}`;
+var libraryPageUrl = (base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/apps/documentos`;
+var sizeLabel = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+
+// src/shared/bibliotecaHttp.ts
+var json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+var dec = (v) => {
+  try {
+    return decodeURIComponent(v || "");
+  } catch {
+    return v || "";
+  }
+};
+async function bibliotecaRoute(req, path) {
+  if (!path.startsWith("/api/biblioteca")) return null;
+  try {
+    if (req.method === "GET" && path === "/api/biblioteca") {
+      const docs = await listDocs();
+      return json({ docs, usado: docs.reduce((a, d) => a + d.size, 0), max: MAX_TOTAL, maxArchivo: MAX_FILE, parte: PART_BYTES });
+    }
+    let m = /^\/api\/biblioteca\/archivo\/([a-z0-9]{8,32})(?:\/.*)?$/.exec(path);
+    if (m && (req.method === "GET" || req.method === "HEAD")) {
+      const r = await streamDocument(m[1]);
+      if (!r) return json({ error: "No encontr\xE9 ese archivo." }, 404);
+      const download = new URL(req.url).searchParams.get("descargar") === "1";
+      const ascii = r.meta.nombre.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
+      return new Response(req.method === "HEAD" ? null : r.stream, {
+        headers: {
+          "content-type": r.meta.tipo,
+          "content-length": String(r.meta.size),
+          "content-disposition": `${download ? "attachment" : "inline"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(r.meta.nombre)}`,
+          "cache-control": "private, max-age=3600",
+          "x-content-type-options": "nosniff",
+          // un .html guardado se muestra como texto, nunca se ejecuta dentro del portal
+          ...r.meta.tipo.startsWith("text/html") ? { "content-security-policy": "sandbox" } : {}
+        }
+      });
+    }
+    if (req.method === "POST" && path === "/api/biblioteca/subir") {
+      const h = req.headers;
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      const meta = await uploadPart({
+        id: h.get("x-id") || "",
+        parte: Number(h.get("x-parte")),
+        total: Number(h.get("x-total")),
+        size: Number(h.get("x-size")),
+        nombre: dec(h.get("x-nombre")),
+        tipo: h.get("x-tipo") || "",
+        materia: dec(h.get("x-materia")),
+        bytes
+      });
+      return json({ ok: true, listo: !!meta, doc: meta });
+    }
+    m = /^\/api\/biblioteca\/([a-z0-9]{8,32})$/.exec(path);
+    if (m && req.method === "PATCH") {
+      const b = await req.json().catch(() => ({}));
+      return json({ doc: await updateDoc(m[1], { nombre: b.nombre, materia: b.materia, resumen: b.resumen }) });
+    }
+    if (m && req.method === "DELETE") return await deleteDoc(m[1]) ? json({ ok: true }) : json({ error: "No encontr\xE9 ese archivo." }, 404);
+    return json({ error: "Ruta no encontrada" }, 404);
+  } catch (e) {
+    if (e instanceof LibraryError) return json({ error: e.message }, e.status);
+    console.warn("biblioteca:", e?.message);
+    return json({ error: "La biblioteca no respondi\xF3: " + String(e?.message || e).slice(0, 160) }, 500);
+  }
+}
+
+// src/shared/cfBrowser.ts
+var cfConfigured = () => !!(getEnv("CF_ACCOUNT_ID").trim() && getEnv("CF_BROWSER_TOKEN").trim());
+var base = () => (getEnv("CF_API_BASE") || "https://api.cloudflare.com/client/v4").replace(/\/+$/, "");
+var BrowserError = class extends Error {
+};
+async function call(action, body) {
+  if (!cfConfigured()) throw new BrowserError("Falta configurar Cloudflare (CF_ACCOUNT_ID y CF_BROWSER_TOKEN).");
+  const acc = getEnv("CF_ACCOUNT_ID").trim();
+  let last = "";
+  for (const svc of ["browser-rendering", "browser-run"]) {
+    const r = await fetch(`${base()}/accounts/${acc}/${svc}/${action}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${getEnv("CF_BROWSER_TOKEN").trim()}`, "content-type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const ct = r.headers.get("content-type") || "";
+    if (r.ok && !ct.includes("json")) return new Uint8Array(await r.arrayBuffer());
+    const t = (await r.text()).slice(0, 300);
+    last = `${r.status}: ${t}`;
+    if (r.status === 429) throw new BrowserError("Se acabaron los minutos gratis de navegador de hoy en Cloudflare (vuelven ma\xF1ana).");
+    if (r.status === 401 || r.status === 403) throw new BrowserError("Cloudflare rechaz\xF3 el token (revisa CF_BROWSER_TOKEN y su permiso de Browser Rendering).");
+    if (r.status !== 404) break;
+  }
+  throw new BrowserError(`Cloudflare respondi\xF3 ${last}`);
+}
+async function screenshotSection(url, partes, resumen = false) {
+  const msg = JSON.stringify({ type: "cinnabot:ir", partes, resumen, id: "foto" });
+  const script = `setTimeout(function(){window.postMessage(${msg},"*")},700);`;
+  const style = ".cinnabot-aqui{animation:none!important;outline:3px solid #ec4899!important;outline-offset:3px;background:rgba(253,224,71,.35)!important}";
+  const body = {
+    url,
+    viewport: { width: 1280, height: 900, deviceScaleFactor: 1 },
+    gotoOptions: { waitUntil: "networkidle0", timeout: 3e4 },
+    addScriptTag: [{ content: script }],
+    addStyleTag: [{ content: style }],
+    screenshotOptions: { type: "jpeg", quality: 82 }
+  };
+  if (!partes.length) return call("screenshot", body);
+  try {
+    return await call("screenshot", { ...body, waitForSelector: { selector: ".cinnabot-aqui", timeout: 9e3 } });
+  } catch (e) {
+    if (e instanceof BrowserError && /minutos|token|configurar/.test(e.message)) throw e;
+    return call("screenshot", body);
+  }
+}
+async function htmlToPdf(html) {
+  return call("pdf", { html, pdfOptions: { format: "letter", printBackground: true, margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" } } });
+}
+var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\(<?(https?:[^)>\s]+)>?\)/g, '<a href="$2">$1</a>');
+function markdownToHtml(md, title) {
+  const out = [];
+  let list2 = null;
+  const close = () => {
+    if (list2) out.push(`</${list2}>`);
+    list2 = null;
+  };
+  for (const raw of md.replace(/\r/g, "").split("\n")) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim()) {
+      close();
+      continue;
+    }
+    if (/^-#\s/.test(line)) {
+      close();
+      out.push(`<p class="sub">${inline(line.replace(/^-#\s*/, ""))}</p>`);
+    } else if (m = /^(#{1,4})\s+(.*)$/.exec(line)) {
+      close();
+      out.push(`<h${m[1].length + 1}>${inline(m[2])}</h${m[1].length + 1}>`);
+    } else if (m = /^\s*[-*•]\s+(.*)$/.exec(line)) {
+      if (list2 !== "ul") close(), out.push("<ul>"), list2 = "ul";
+      out.push(`<li>${inline(m[1])}</li>`);
+    } else if (m = /^\s*\d+[.)]\s+(.*)$/.exec(line)) {
+      if (list2 !== "ol") close(), out.push("<ol>"), list2 = "ol";
+      out.push(`<li>${inline(m[1])}</li>`);
+    } else if (m = /^>\s?(.*)$/.exec(line)) {
+      close();
+      out.push(`<blockquote>${inline(m[1])}</blockquote>`);
+    } else {
+      close();
+      out.push(`<p>${inline(line)}</p>`);
+    }
+  }
+  close();
+  const fecha = (/* @__PURE__ */ new Date()).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" });
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2a44;font-size:12.5pt;line-height:1.55}
+header{border-bottom:3px solid #f9a8d4;padding-bottom:8px;margin-bottom:16px}
+header h1{font-size:20pt;margin:0;color:#0c4a6e}header p{margin:2px 0 0;color:#64748b;font-size:10pt}
+h2{color:#0369a1;font-size:15pt;margin:18px 0 6px}h3{color:#be185d;font-size:13pt;margin:14px 0 4px}h4,h5{font-size:12pt;margin:10px 0 4px}
+li{margin:3px 0}blockquote{border-left:4px solid #f9a8d4;background:#fdf2f8;margin:8px 0;padding:6px 12px;border-radius:6px}
+code{background:#f1f5f9;padding:1px 4px;border-radius:4px}.sub{color:#94a3b8;font-size:9.5pt}a{color:#0369a1}
+</style></head><body><header><h1>${esc(title)}</h1><p>\u{1F338} Cinnabot \xB7 Portal M\xE9dico Sophia \xB7 ${fecha}</p></header>${out.join("\n")}</body></html>`;
+}
+
+// src/shared/discordApi.ts
+var discordApi = () => (getEnv("DISCORD_API_BASE") || "https://discord.com/api/v10").replace(/\/+$/, "");
+var DISCORD_MAX_UPLOAD = 98e5;
+function toDiscordChunks(text, limit = 1950, max = 5) {
+  let t = (text || "").replace(/<think>[\s\S]*?<\/think>/g, "").replace(/```mermaid[\s\S]*?```/g, "").replace(/^\s*(IMAGEN|DIAGRAMA)\s*:.*$/gim, "").replace(/\n{3,}/g, "\n\n").trim();
+  if (!t) t = "No me sali\xF3 una respuesta esta vez \u{1F97A} \xBFLo intentas de nuevo?";
+  const out = [];
+  while (t.length > limit) {
+    let cut = t.lastIndexOf("\n\n", limit);
+    if (cut < limit * 0.5) cut = t.lastIndexOf("\n", limit);
+    if (cut < limit * 0.5) cut = t.lastIndexOf(" ", limit);
+    if (cut < limit * 0.5) cut = limit;
+    let part = t.slice(0, cut);
+    let rest = t.slice(cut).replace(/^\s+/, "");
+    if ((part.match(/```/g) || []).length % 2 === 1) {
+      part += "\n```";
+      rest = "```\n" + rest;
+    }
+    out.push(part);
+    t = rest;
+  }
+  out.push(t);
+  return out.slice(0, max);
+}
+async function webhook(appId, token, method, content, files = []) {
+  const url = `${discordApi()}/webhooks/${appId}/${token}${method === "PATCH" ? "/messages/@original" : ""}`;
+  const payload = { content, allowed_mentions: { parse: [] } };
+  let init;
+  if (files.length) {
+    payload.attachments = files.map((f, i) => ({ id: i, filename: f.name }));
+    const fd = new FormData();
+    fd.append("payload_json", JSON.stringify(payload));
+    files.forEach((f, i) => fd.append(`files[${i}]`, new Blob([f.bytes], { type: f.mime || "application/octet-stream" }), f.name));
+    init = { method, body: fd };
+  } else {
+    init = { method, headers: { "content-type": "application/json" }, body: JSON.stringify(payload) };
+  }
+  const r = await fetch(url, init);
+  if (!r.ok) {
+    const t = (await r.text()).slice(0, 200);
+    console.warn("Discord webhook", method, r.status, t);
+    if (files.length && (r.status === 413 || /entity too large|file.*large/i.test(t))) throw Object.assign(new Error("archivo muy grande para Discord"), { tooLarge: true });
+  }
+}
+async function reply(it, text, files = [], max = 5) {
+  const chunks = toDiscordChunks(text, 1950, max);
+  await webhook(it.application_id, it.token, "PATCH", chunks[0], files);
+  for (const c of chunks.slice(1)) await webhook(it.application_id, it.token, "POST", c);
+}
+async function fetchAttachment(url, max) {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const len = Number(r.headers.get("content-length") || 0);
+    if (len && len > max) return null;
+    const b = new Uint8Array(await r.arrayBuffer());
+    return b.length > max ? null : b;
+  } catch {
+    return null;
+  }
+}
+function toBase64(buf) {
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
+  return btoa(bin);
+}
+
+// src/lib/claseApps.ts
+var nrm = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ]+/g, " ").trim();
+var STOP2 = /* @__PURE__ */ new Set(["de", "del", "la", "el", "las", "los", "y", "en", "con", "desde", "para", "una", "un", "app"]);
+var GENERIC_SLUGS = /* @__PURE__ */ new Set(["clase", "preguntas", "quiz", "parcial"]);
+var OPEN_VERB = /\b(abre|abrir|abreme|revisa|revisemos|revisar|muestra|muestrame|mira|miremos|veamos|ve a|vamos a|lee|leeme|leamos|explicame|explica|repasa|repasemos|en el|en la|del|de la)\b/;
+function findApp(text, apps) {
+  const t = ` ${nrm(text)} `;
+  let best = null;
+  for (const a of apps) {
+    const name = nrm(a.nombre);
+    if (!name) continue;
+    let score = t.includes(` ${name} `) ? 1 : 0;
+    if (!score) {
+      const words = name.split(" ").filter((w) => w.length >= 3 && !STOP2.has(w));
+      if (!words.length) continue;
+      score = words.filter((w) => t.includes(` ${w} `)).length / words.length;
+    }
+    const slug = nrm(a.slug || "");
+    if (slug.length >= 4 && !GENERIC_SLUGS.has(slug) && t.includes(` ${slug} `) && OPEN_VERB.test(nrm(text))) score = Math.max(score, 0.8);
+    if (score > (best?.score || 0) || best && score === best.score && name.length > nrm(best.app.nombre).length) best = { app: a, score };
+  }
+  if (!best) return null;
+  return best.score >= 0.99 || best.score >= 0.66 || best.score >= 0.5 && OPEN_VERB.test(nrm(text)) ? best.app : null;
+}
+function resolveSection(text, app, frags, retrieve) {
+  const ids = [app.fuente, ...app.fuentesExtra || []].filter(Boolean);
+  const mine = frags.filter((f) => ids.includes(f.sourceId));
+  const primary = mine.filter((f) => f.sourceId === app.fuente);
+  const q = nrm(text);
+  const wantsSummary = /\bresum/.test(q);
+  const broad = wantsSummary || /\b(capitulo|cap|unidad|tema|documento|doc)\b/.test(q);
+  const cap = /\b(?:capitulo|cap)\s*(\d{1,2})\b/.exec(q)?.[1];
+  const docN = /\b(?:documento|doc)\s*(\d{1,2})\b/.exec(q)?.[1];
+  let pool = primary.length ? primary : mine;
+  if (docN) {
+    const byDoc = pool.filter((f) => new RegExp(`documento\\s*${docN}\\b`, "i").test(nrm(f.section) + " " + nrm(f.title)));
+    if (byDoc.length) pool = byDoc;
+  }
+  let hit;
+  if (cap) hit = pool.find((f) => new RegExp(`^cap[i\xED]tulo\\s*${cap}\\b`, "i").test(f.title.trim()) || new RegExp(`\\bcap[i\xED]tulo\\s*${cap}\\b`, "i").test(f.title));
+  if (!hit) {
+    const nameWords = new Set(nrm(app.nombre).split(" "));
+    const clean = q.split(" ").filter((w) => !nameWords.has(w) && !STOP2.has(w)).join(" ");
+    const rf2 = clean.trim() ? retrieve(clean, { only: ids }) : null;
+    const c = rf2?.citations?.[0];
+    if (c) hit = mine.find((f) => f.title === c.title && f.section === (c.section || "")) || { sourceId: c.sourceId, title: c.title, section: c.section || "", text: "" };
+  }
+  if (!hit) return { partes: [], context: pool.slice(0, 8).map((f) => `### ${f.title}
+${f.text}`).join("\n\n").slice(0, 9e3), seccion: app.nombre, resumen: wantsSummary };
+  const chapter = hit.title.split("\u2192")[0].trim();
+  const leaf = hit.title.split("\u2192").pop().replace(/\(\d+\/\d+\)/, "").trim();
+  if (broad || cap) {
+    const same = mine.filter((f) => f.title.split("\u2192")[0].trim() === chapter && f.section === hit.section);
+    const context = (same.length ? same : [hit]).map((f) => `### ${f.title}
+${f.text}`).join("\n\n").slice(0, 9e3);
+    return { partes: [chapter, leaf], context, seccion: chapter, resumen: wantsSummary || /resumen/i.test(hit.section) };
+  }
+  const rf = retrieve(text, { only: ids });
+  return { partes: [leaf, chapter], context: (hit.text ? `### ${hit.title}
+${hit.text}
+
+` : "") + (rf?.context || ""), seccion: hit.title.replace("\u2192", "\u203A"), resumen: wantsSummary || /resumen/i.test(hit.section) };
 }
 
 // src/shared/backup.ts
@@ -1885,105 +3512,6 @@ var DEFAULT_EVALS = {
   ]
 };
 
-// src/shared/search.ts
-var STOP = new Set(
-  "a al algo algun alguna algunas alguno algunos ante antes asi aun cada como con contra cual cuales cuando de del desde donde dos e el ella ellas ellos en entre era eran es esa esas ese eso esos esta estaba estan estar este esto estos fue fueron ha hace han hasta hay la las le les lo los mas me mi mis mucho muy no nos o otra otro para pero poco por porque que quien se sea segun ser si sin sobre su sus tambien tan te tiene tienen todo todos tu tus un una uno unos y ya yo the of and in to is are what que cual cuales explica explicame dime sobre acerca tema puedes podrias quiero saber".split(
-    " "
-  )
-);
-var normalize = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-var stem = (w) => w.length > 4 ? w.replace(/(es|s)$/, "") : w;
-function tokenize(s) {
-  return normalize(s).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
-}
-var SYN = {
-  toll: ["tlr"],
-  tlr: ["toll"],
-  mhc: ["hla", "histocompatibilidad"],
-  hla: ["mhc"],
-  histocompatibilidad: ["mhc", "hla"],
-  nk: ["natural", "killer"],
-  anticuerpo: ["inmunoglobulina", "ig"],
-  inmunoglobulina: ["anticuerpo"],
-  macrofago: ["fagocito"],
-  neutrofilo: ["polimorfonuclear", "pmn"],
-  citocina: ["interleucina", "il"],
-  hemoglobina: ["hb"],
-  hb: ["hemoglobina"],
-  ventilacion: ["vq"],
-  perfusion: ["vq"],
-  espirometria: ["vef1", "cvf"],
-  furosemida: ["diuretico"],
-  diuretico: ["furosemida", "tiazida"],
-  parcial: ["examen", "prueba"],
-  examen: ["parcial", "prueba"]
-};
-var expand = (toks) => [...new Set(toks.flatMap((t) => [t, ...(SYN[t] || []).map(stem)]))];
-var PERSONAL_BOOST = { apuntes: 1.35, "lector-notas": 1.5, notas: 1.3, horario: 1.2, calendario: 1.2 };
-var SourceIndex = class {
-  constructor(frags) {
-    this.docs = [];
-    this.df = /* @__PURE__ */ new Map();
-    this.avg = 1;
-    for (const frag of frags) {
-      const toks = [...tokenize(frag.title), ...tokenize(frag.title), ...tokenize(frag.section), ...tokenize(frag.text)];
-      const tf = /* @__PURE__ */ new Map();
-      toks.forEach((t) => tf.set(t, (tf.get(t) || 0) + 1));
-      tf.forEach((_, t) => this.df.set(t, (this.df.get(t) || 0) + 1));
-      this.docs.push({ frag, tf, len: toks.length || 1 });
-    }
-    this.avg = this.docs.reduce((a, d) => a + d.len, 0) / (this.docs.length || 1);
-  }
-  get size() {
-    return this.docs.length;
-  }
-  search(query, opts = {}) {
-    const base = [...new Set(tokenize(query))];
-    if (!base.length) return [];
-    const q = expand(base);
-    const N = this.docs.length;
-    const k1 = 1.4, b = 0.72;
-    const scored = [];
-    for (const d of this.docs) {
-      if (opts.sources && !opts.sources.has(d.frag.sourceId)) continue;
-      let s = 0, matched = 0;
-      for (const t of q) {
-        const f = d.tf.get(t);
-        if (!f) continue;
-        matched++;
-        const df = this.df.get(t) || 0;
-        const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
-        s += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
-      }
-      if (!s) continue;
-      s *= (0.6 + 0.4 * Math.min(1, matched / base.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
-      scored.push({ d, s });
-    }
-    scored.sort((a, b2) => b2.s - a.s);
-    const top = scored[0]?.s || 0;
-    const k = opts.k ?? 6, perSource = opts.perSource ?? 3;
-    const used = /* @__PURE__ */ new Map();
-    const out = [];
-    for (const { d, s } of scored) {
-      if (out.length >= k) break;
-      if (s < top * 0.28) break;
-      const c = used.get(d.frag.sourceId) || 0;
-      if (c >= perSource) continue;
-      used.set(d.frag.sourceId, c + 1);
-      out.push({ ...d.frag, score: s, n: out.length + 1 });
-    }
-    const mineIds = ["lector-notas", "apuntes"];
-    if (!out.some((h) => mineIds.includes(h.sourceId))) {
-      const mine = scored.find((x) => mineIds.includes(x.d.frag.sourceId) && x.s >= top * 0.1);
-      if (mine) {
-        if (out.length >= k) out.pop();
-        out.push({ ...mine.d.frag, score: mine.s, n: 0 });
-      }
-    }
-    return out.map((h, i) => ({ ...h, n: i + 1 }));
-  }
-};
-
 // src/shared/sophiaData.ts
 var PASS_GRADE = 3;
 var MAX_GRADE = 5;
@@ -1991,7 +3519,7 @@ var DAYS = ["domingo", "lunes", "martes", "mi\xE9rcoles", "jueves", "viernes", "
 var portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
 var appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
 var tz = () => getEnv("PORTAL_TZ") || "America/Santiago";
-var nrm = (s) => normalize(s).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+var nrm2 = (s) => normalize(s).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
 function fsPlain(v) {
   if (!v || typeof v !== "object") return v;
   if ("stringValue" in v) return v.stringValue;
@@ -2006,14 +3534,14 @@ function fsPlain(v) {
 }
 var fieldsPlain = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsPlain(v)]));
 function localNow(now = /* @__PURE__ */ new Date(), zone = tz()) {
-  const p = Object.fromEntries(
+  const p2 = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value])
   );
-  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday);
-  const hh = Number(p.hour) % 24, mm = Number(p.minute);
-  const date = `${p.year}-${p.month}-${p.day}`;
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p2.weekday);
+  const hh = Number(p2.hour) % 24, mm = Number(p2.minute);
+  const date = `${p2.year}-${p2.month}-${p2.day}`;
   const month = new Intl.DateTimeFormat("es-CL", { timeZone: zone, month: "long" }).format(now);
-  return { day, minutes: hh * 60 + mm, date, label: `${DAYS[day]} ${Number(p.day)} de ${month}, ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` };
+  return { day, minutes: hh * 60 + mm, date, label: `${DAYS[day]} ${Number(p2.day)} de ${month}, ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` };
 }
 var addDays = (iso, n) => {
   const d = /* @__PURE__ */ new Date(iso + "T12:00:00Z");
@@ -2085,11 +3613,11 @@ ${rec || "ninguno"}`;
 function pickProfile(perfiles, wanted = getEnv("SOPHIA_PERFIL")) {
   const list2 = [...perfiles].sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
   if (wanted) {
-    const w = nrm(wanted);
-    const hit = list2.find((p) => p.id === wanted || nrm(p.nombre || "") === w) || list2.find((p) => nrm(p.nombre || "").includes(w));
+    const w = nrm2(wanted);
+    const hit = list2.find((p2) => p2.id === wanted || nrm2(p2.nombre || "") === w) || list2.find((p2) => nrm2(p2.nombre || "").includes(w));
     if (hit) return hit;
   }
-  return list2.find((p) => /soph|sofi/.test(nrm(p.nombre || ""))) || list2[0] || null;
+  return list2.find((p2) => /soph|sofi/.test(nrm2(p2.nombre || ""))) || list2[0] || null;
 }
 function computeGrades(data, profileId) {
   const mine = (arr) => (arr || []).filter((x) => x.profileId === profileId);
@@ -2098,10 +3626,10 @@ function computeGrades(data, profileId) {
   const hiddenE = new Set(mine(data.hiddenEvals).map((h) => `${h.materia}|${h.titulo}`));
   const grades = mine(data.evaluaciones);
   return materias.map((materia) => {
-    const base = (DEFAULT_EVALS[materia] || []).filter((e) => !hiddenE.has(`${materia}|${e.titulo}`));
+    const base2 = (DEFAULT_EVALS[materia] || []).filter((e) => !hiddenE.has(`${materia}|${e.titulo}`));
     const extra = mine(data.customEvals).filter((e) => e.materia === materia);
     let acc = 0, wDone = 0, wTot = 0;
-    const evals = [...base, ...extra].map((e) => {
+    const evals = [...base2, ...extra].map((e) => {
       const g = grades.find((x) => x.materia === materia && x.titulo === e.titulo);
       const peso = g && Number(g.peso) ? Number(g.peso) : Number(e.pesoPorDefecto || 0);
       const raw = g?.calificacion;
@@ -2156,11 +3684,11 @@ async function loadGrades(force = false) {
   return { perfil, materias: perfil ? computeGrades(gradeCache.data, perfil.id) : [] };
 }
 function findSubject(text, materias) {
-  const q = nrm(text);
+  const q = nrm2(text);
   if (!q) return null;
   let best = null, bestScore = 0;
   for (const m of materias) {
-    const name = nrm(m.materia);
+    const name = nrm2(m.materia);
     let s = 0;
     if (q.includes(name)) s = 100 + name.length;
     else
@@ -2177,11 +3705,11 @@ function findSubject(text, materias) {
 var studyCache = null;
 async function loadStudyIndex(force = false) {
   if (!force && studyCache && Date.now() - studyCache.at < 10 * 6e4) return studyCache;
-  const base = appsOrigin();
+  const base2 = appsOrigin();
   const bust = `t=${Math.floor(Date.now() / 6e5)}`;
   const [catalog, idx] = await Promise.all([
-    fetch(`${base}/apps.json?${bust}`).then((r) => r.ok ? r.json() : { apps: [] }).catch(() => ({ apps: [] })),
-    fetch(`${base}/fuentes/index.json?${bust}`).then((r) => r.ok ? r.json() : { fuentes: [] }).catch(() => ({ fuentes: [] }))
+    fetch(`${base2}/apps.json?${bust}`).then((r) => r.ok ? r.json() : { apps: [] }).catch(() => ({ apps: [] })),
+    fetch(`${base2}/fuentes/index.json?${bust}`).then((r) => r.ok ? r.json() : { fuentes: [] }).catch(() => ({ fuentes: [] }))
   ]);
   const apps = (catalog.apps || []).filter((a) => !a.oculto);
   const names = /* @__PURE__ */ new Map();
@@ -2191,9 +3719,9 @@ async function loadStudyIndex(force = false) {
       const app = apps.find((a) => a.slug === f.app) || apps.find((a) => a.fuente === f.id || (a.fuentesExtra || []).includes(f.id));
       names.set(f.id, { nombre: app?.nombre || f.nombre || f.id, slug: app?.slug, url: f.url });
       try {
-        const data = await (await fetch(`${base}/${f.archivo}?${bust}`)).json();
+        const data = await (await fetch(`${base2}/${f.archivo}?${bust}`)).json();
         (data.fragmentos || []).forEach(
-          (x) => frags.push({ id: x.id, sourceId: f.id, section: x.seccion || "", title: x.titulo || "", text: x.texto || "", link: app ? { kind: "app", slug: app.slug } : { kind: "url", url: f.url || base } })
+          (x) => frags.push({ id: x.id, sourceId: f.id, section: x.seccion || "", title: x.titulo || "", text: x.texto || "", link: app ? { kind: "app", slug: app.slug } : { kind: "url", url: f.url || base2 } })
         );
       } catch {
       }
@@ -2205,9 +3733,15 @@ async function loadStudyIndex(force = false) {
     sp.notes.forEach((n, i) => frags.push({ id: `apunte-${i}`, sourceId: "apuntes", section: n.subject || "Apunte", title: n.title, text: n.content.slice(0, 3e3), link: { kind: "tab", tab: "apuntes" } }));
   } catch {
   }
-  studyCache = { at: Date.now(), index: new SourceIndex(frags), names };
+  studyCache = { at: Date.now(), index: new SourceIndex(frags), names, apps, frags };
   return studyCache;
 }
+async function studyCatalog() {
+  const c = await loadStudyIndex();
+  return { apps: c.apps, frags: c.frags, index: c.index };
+}
+var appDirectUrl = (slug) => `${appsOrigin()}/${encodeURIComponent(slug)}/`;
+var portalAppUrl = (slug, partes = [], resumen = false) => `${portalUrl()}/apps/${encodeURIComponent(slug)}${partes.length ? `?ir=${encodeURIComponent(partes.join("|"))}${resumen ? "&resumen=1" : ""}` : ""}`;
 function sectionUrl(slug, title) {
   const bits = title.split(/\s*[→›]\s*/).map((x) => x.replace(/\(\d+\/\d+\)/g, "").trim()).filter(Boolean);
   const partes = [...new Set([bits[bits.length - 1], bits[0]].filter(Boolean))].join("|");
@@ -2223,11 +3757,11 @@ async function searchStudy(query, k = 5) {
 }
 async function findAppByName(text) {
   const { names } = await loadStudyIndex();
-  const q = nrm(text);
+  const q = nrm2(text);
   let best = null, bestN = 0;
   for (const info of names.values()) {
     if (!info.slug) continue;
-    const words = nrm(info.nombre).split(" ").filter((w) => w.length > 2 && !["de", "del", "la", "las", "los", "con"].includes(w));
+    const words = nrm2(info.nombre).split(" ").filter((w) => w.length > 2 && !["de", "del", "la", "las", "los", "con"].includes(w));
     const n = words.filter((w) => q.includes(w)).length + (q.includes(info.slug.replace(/-/g, " ")) ? 2 : 0);
     if (n > bestN && n >= Math.min(2, words.length)) {
       bestN = n;
@@ -2237,9 +3771,199 @@ async function findAppByName(text) {
   return best;
 }
 
+// src/shared/discordLibrary.ts
+var sinTildes2 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+var WANTS_SHOW = /\b(muestra(me|nos)?|mostrar|ensena(me)?|foto|captura|pantallazo|abre(me)?|abrir)\b/;
+async function findSection(question) {
+  const { apps, frags, index } = await studyCatalog();
+  const app = findApp(question, apps);
+  if (!app) return null;
+  const retrieve = (q2, o = {}) => {
+    const hits2 = index.search(q2, { sources: o.only ? new Set(o.only) : void 0, k: 4, perSource: 4 });
+    return { citations: hits2.map((h) => ({ title: h.title, section: h.section, sourceId: h.sourceId })), context: hits2.map((h) => `### ${h.title}
+${h.text}`).join("\n\n") };
+  };
+  const r = resolveSection(question, app, frags, retrieve);
+  let partes = r.partes;
+  let texto = (r.context || "").trim();
+  let seccion = r.seccion || app.nombre;
+  const ids = [app.fuente, ...app.fuentesExtra || []].filter(Boolean);
+  const mine = frags.filter((f) => ids.includes(f.sourceId));
+  const q = sinTildes2(question);
+  const docN = /\b(?:documento|doc)\s*(\d{1,2})\b/.exec(q)?.[1];
+  if (docN) {
+    const nameWords = new Set(sinTildes2(app.nombre).split(/[^a-z0-9ñ]+/));
+    const topic = q.replace(/[^a-z0-9ñ ]+/g, " ").split(" ").filter((w) => w.length > 2 && !nameWords.has(w) && !/^(muestra\w*|ensena\w*|mostrar|foto|captura|resumen|resumenes|documento|doc|del|las|los|que|para|completo|entero|todo|toda|app|pagina|abre\w*|ver)$/.test(w) && !/^\d+$/.test(w));
+    const docFrags = mine.filter((f) => new RegExp(`documento\\s*${docN}\\b`, "i").test(sinTildes2(f.section)));
+    if (docFrags.length && !topic.length) {
+      const first = docFrags[0].title.split("\u2192")[0].trim();
+      partes = [first];
+      seccion = docFrags[0].section;
+      texto = docFrags.map((f) => `### ${f.title.replace(/\s*→\s*/g, " \u203A ")}
+${f.text}`).join("\n\n");
+    } else if (docFrags.length && !partes.some((p2) => docFrags.some((f) => f.title.includes(p2)))) {
+      const hit = new SourceIndex(docFrags).search(topic.join(" "), { k: 1, perSource: 1 })[0];
+      if (hit) {
+        const chapter = hit.title.split("\u2192")[0].trim();
+        const leaf = hit.title.split("\u2192").pop().replace(/\(\d+\/\d+\)/, "").trim();
+        partes = [leaf, chapter];
+        seccion = hit.title.replace(/\s*→\s*/g, " \u203A ");
+        texto = docFrags.filter((f) => f.title.split("\u2192")[0].trim() === chapter).map((f) => `### ${f.title.replace(/\s*→\s*/g, " \u203A ")}
+${f.text}`).join("\n\n");
+      }
+    }
+  }
+  if (!partes.length) texto = "";
+  return { app: { slug: app.slug, nombre: app.nombre }, partes, resumen: !!r.resumen, seccion, texto, url: portalAppUrl(app.slug, partes, !!r.resumen) };
+}
+async function showSection(it, v, quien, pregunta) {
+  const files = [];
+  let nota2 = "";
+  if (cfConfigured()) {
+    try {
+      files.push({ name: `${v.app.slug}.jpg`, bytes: await screenshotSection(appDirectUrl(v.app.slug), v.partes, v.resumen), mime: "image/jpeg" });
+    } catch (e) {
+      nota2 = `
+-# \u{1F4F7} No pude sacar la foto: ${String(e?.message || e).slice(0, 140)}`;
+    }
+  } else nota2 = "\n-# \u{1F4F7} Para mandar fotos de las apps falta conectar Cloudflare (CF_ACCOUNT_ID y CF_BROWSER_TOKEN en Netlify).";
+  const head = `> **${quien}:** ${pregunta.slice(0, 160).replace(/\n+/g, " ")}
+### \u{1F4D6} ${v.app.nombre} \u203A ${v.seccion}
+[Abrir en el portal](<${v.url}>)${nota2}
+
+`;
+  const pretty = v.texto.replace(/^### (.+)$/gm, "**$1**");
+  const body = v.partes.length ? pretty || "_(Esta parte no tiene texto guardado en el buscador; mira la foto o \xE1brela en el portal.)_" : "_Aqu\xED tienes la app. P\xEDdeme una parte concreta (por ejemplo \xABmu\xE9strame el cap\xEDtulo 2 de \u2026\xBB) y te mando su texto._";
+  const LIMIT = 8800;
+  const long = head.length + body.length > LIMIT;
+  if (long) files.push({ name: `${v.app.slug}-${v.seccion.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "").slice(0, 40).toLowerCase() || "seccion"}.md`, bytes: new TextEncoder().encode(`# ${v.app.nombre} \u203A ${v.seccion}
+
+${v.texto}
+`), mime: "text/markdown" });
+  const shown = long ? body.slice(0, LIMIT - head.length - 200).replace(/\s+\S*$/, "") + "\n\n\u2026 _(sigue en el archivo .md adjunto, con el texto completo)_" : body;
+  const full = head + shown;
+  await reply(it, full + "\n-# \u{1F338} Cinnabot \xB7 texto de la app", files, 5);
+}
+var docLine = (d) => `- **${d.nombre}**${d.materia ? ` \xB7 ${d.materia}` : ""} \xB7 ${sizeLabel(d.size)} \xB7 [abrir](<${docUrl(d)}>)`;
+function titleFromText(text) {
+  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l && !/^-#|^>/.test(l));
+  const h = lines.find((l) => /^#{1,4}\s/.test(l)) || lines[0] || "Resumen";
+  return h.replace(/^#+\s*/, "").replace(/[*_`~]/g, "").replace(/\s+/g, " ").trim().slice(0, 70) || "Resumen";
+}
+function cleanAnswer(text) {
+  return text.split("\n").filter((l) => !/^-#\s/.test(l.trim())).join("\n").replace(/^> \*\*[^*]+:\*\*.*\n+/, "").trim();
+}
+async function saveAttachments(atts, extra) {
+  const ok = [];
+  const fail2 = [];
+  for (const [i, a] of atts.slice(0, 5).entries()) {
+    const bytes = await fetchAttachment(a.url, 6e7);
+    if (!bytes) {
+      fail2.push(`${a.filename} (no pude descargarlo)`);
+      continue;
+    }
+    const ext = (/\.[a-z0-9]{1,5}$/i.exec(a.filename)?.[0] || "").toLowerCase();
+    const nombre = extra.nombre ? (atts.length > 1 ? `${extra.nombre} ${i + 1}` : extra.nombre) + (/\.[a-z0-9]{1,5}$/i.test(extra.nombre) ? "" : ext) : a.filename;
+    try {
+      ok.push(await addDocument(bytes, { nombre, tipo: a.content_type, materia: extra.materia, origen: "discord", autor: extra.autor }));
+    } catch (e) {
+      fail2.push(`${a.filename} (${e?.message || "error"})`);
+    }
+  }
+  return { ok, fail: fail2 };
+}
+async function saveText(text, extra) {
+  const limpio = cleanAnswer(text);
+  const titulo = extra.nombre?.replace(/\.(pdf|md)$/i, "") || titleFromText(limpio);
+  const resumen = limpio.replace(/[#*_>`-]/g, " ").replace(/\s+/g, " ").slice(0, 500);
+  if (cfConfigured()) {
+    try {
+      const pdf = await htmlToPdf(markdownToHtml(limpio, titulo));
+      return await addDocument(pdf, { nombre: `${titulo}.pdf`, tipo: "application/pdf", materia: extra.materia, origen: "discord", autor: extra.autor, resumen });
+    } catch (e) {
+      if (e instanceof LibraryError) throw e;
+    }
+  }
+  return addDocument(new TextEncoder().encode(`# ${titulo}
+
+${limpio}
+`), { nombre: `${titulo}.md`, tipo: "text/markdown", materia: extra.materia, origen: "discord", autor: extra.autor, resumen });
+}
+var savedMsg = (r) => (r.ok.length ? `\u{1F4DA} **Guardado en la biblioteca:**
+${r.ok.map(docLine).join("\n")}` : "No pude guardar nada \u{1F63F}") + (r.fail.length ? `
+\u26A0\uFE0F No se guard\xF3: ${r.fail.join(", ")}` : "") + `
+-# \u{1F338} Cinnabot \xB7 [ver la biblioteca](<${libraryPageUrl()}>)`;
+async function saveFromMessage(it) {
+  const d = it.data || {};
+  const m = d.resolved?.messages?.[d.target_id];
+  const user = it?.member?.user || it?.user || {};
+  const autor = user.global_name || user.username || "Discord";
+  if (!m) return reply(it, "No pude leer ese mensaje \u{1F97A}");
+  try {
+    if (m.attachments?.length) return reply(it, savedMsg(await saveAttachments(m.attachments, { autor })));
+    const text = [m.content, ...(m.embeds || []).map((e) => [e.title, e.description].filter(Boolean).join("\n"))].filter(Boolean).join("\n").trim();
+    if (!text) return reply(it, "Ese mensaje no tiene archivos ni texto que guardar \u{1F97A}");
+    const doc = await saveText(text, { autor });
+    return reply(it, savedMsg({ ok: [doc], fail: [] }) + (doc.nombre.endsWith(".md") ? "\n-# Se guard\xF3 como texto (.md). Con Cloudflare conectado se guarda como PDF." : ""));
+  } catch (e) {
+    return reply(it, `No pude guardarlo: ${e?.message || e}`);
+  }
+}
+async function saveCommand(it) {
+  const d = it.data || {};
+  const opt = (n) => (d.options || []).find((o) => o.name === n)?.value;
+  const user = it?.member?.user || it?.user || {};
+  const att = d.resolved?.attachments?.[opt("archivo")];
+  if (!att) return reply(it, "Adjunta el archivo en la opci\xF3n \xABarchivo\xBB \u{1F4CE}");
+  const r = await saveAttachments([att], { nombre: opt("nombre") ? String(opt("nombre")) : void 0, materia: opt("materia") ? String(opt("materia")) : void 0, autor: user.global_name || user.username || "Discord" });
+  return reply(it, savedMsg(r));
+}
+async function listCommand(it) {
+  const q = String((it.data?.options || []).find((o) => o.name === "buscar")?.value || "").trim();
+  const docs = q ? await searchDocs(q, 12) : (await listDocs()).slice(0, 12);
+  const all = await listDocs();
+  const head = q ? `### \u{1F4DA} Biblioteca \xB7 \xAB${q}\xBB` : `### \u{1F4DA} Biblioteca de documentos (${all.length})`;
+  const body = docs.length ? docs.map(docLine).join("\n") : q ? "No encontr\xE9 nada con ese nombre \u{1F97A}" : "Todav\xEDa est\xE1 vac\xEDa. Guarda algo con `/guardar` o clic derecho \u2192 Apps \u2192 \xABGuardar en la biblioteca\xBB.";
+  return reply(it, `${head}
+${body}
+-# \u{1F338} Cinnabot \xB7 [abrir la biblioteca](<${libraryPageUrl()}>)`);
+}
+async function fileCommand(it) {
+  const q = String((it.data?.options || []).find((o) => o.name === "buscar")?.value || "").trim();
+  const found = await searchDocs(q, 4);
+  if (!found.length) return reply(it, `No encontr\xE9 \xAB${q}\xBB en la biblioteca \u{1F97A} Usa \`/biblioteca\` para ver la lista.`);
+  const [d, ...otros] = found;
+  const more = otros.length ? `
+
+\xBFEra otro? ${otros.map((o) => `[${o.nombre}](<${docUrl(o)}>)`).join(" \xB7 ")}` : "";
+  const text = `\u{1F4C4} **${d.nombre}**${d.materia ? ` \xB7 ${d.materia}` : ""} \xB7 ${sizeLabel(d.size)}
+[Abrir en el navegador](<${docUrl(d)}>)${more}`;
+  if (d.size <= DISCORD_MAX_UPLOAD) {
+    const full = await readDocument(d.id);
+    if (full) {
+      try {
+        return await reply(it, text, [{ name: d.nombre, bytes: full.bytes, mime: d.tipo }]);
+      } catch (e) {
+        if (!e?.tooLarge) throw e;
+      }
+    }
+  }
+  return reply(it, text + "\n-# Pesa m\xE1s de lo que Discord deja subir: \xE1brelo con el enlace.");
+}
+async function libraryAttachmentFor(question) {
+  const q = sinTildes2(question);
+  if (!/\b(biblioteca|pdf|documento guardado|archivo guardado)\b/.test(q)) return null;
+  const clean = q.replace(/\b(resume|resumen|resumeme|explica|explicame|analiza|lee|el|la|los|las|de|del|mi|mis|pdf|biblioteca|archivo|documento|que|dice)\b/g, " ");
+  if (!clean.trim()) return null;
+  const [d] = await searchDocs(clean, 1);
+  if (!d || !/^(application\/pdf|image\/)/.test(d.tipo) || d.size > 15e6) return null;
+  return readDocument(d.id);
+}
+
 // src/shared/discord.ts
 var API = () => (getEnv("DISCORD_API_BASE") || "https://discord.com/api/v10").replace(/\/+$/, "");
 var MAX_IMG = 4e6;
+var MAX_PDF = 15e6;
 var DISCORD_COMMANDS = [
   {
     name: "cinnabot",
@@ -2247,13 +3971,42 @@ var DISCORD_COMMANDS = [
     description: "Preg\xFAntale algo a Cinnabot \u{1F338}",
     options: [
       { type: 3, name: "pregunta", description: "\xBFQu\xE9 quieres saber?", required: true, max_length: 1800 },
-      { type: 11, name: "imagen", description: "Una foto o captura para que la mire (opcional)", required: false },
+      { type: 11, name: "archivo", description: "Una foto, captura o PDF para que lo mire (opcional)", required: false },
       { type: 5, name: "pensar", description: "Pensar a fondo (m\xE1s lento y m\xE1s completo)", required: false }
     ],
     integration_types: [0, 1],
     contexts: [0, 1, 2]
   },
   { name: "Preguntar a Cinnabot", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] },
+  { name: "Guardar en la biblioteca", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] },
+  {
+    name: "guardar",
+    type: 1,
+    description: "Guarda un archivo en la biblioteca del portal \u{1F4DA}",
+    options: [
+      { type: 11, name: "archivo", description: "El archivo (PDF, imagen, Word\u2026)", required: true },
+      { type: 3, name: "nombre", description: "Nombre para guardarlo (opcional)", required: false, max_length: 100 },
+      { type: 3, name: "materia", description: "Materia (opcional)", required: false, max_length: 60 }
+    ],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2]
+  },
+  {
+    name: "biblioteca",
+    type: 1,
+    description: "Lista los documentos guardados \u{1F4DA}",
+    options: [{ type: 3, name: "buscar", description: "Filtrar por nombre o materia (opcional)", required: false, max_length: 100 }],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2]
+  },
+  {
+    name: "archivo",
+    type: 1,
+    description: "Te manda un documento de la biblioteca \u{1F4C4}",
+    options: [{ type: 3, name: "buscar", description: "Nombre (o parte) del archivo", required: true, max_length: 100 }],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2]
+  },
   {
     name: "horario",
     type: 1,
@@ -2295,7 +4048,8 @@ async function verifyDiscord(body, signature, timestamp, publicKey) {
     return false;
   }
 }
-var imgsOf = (atts) => (atts || []).filter((a) => /^image\/(png|jpe?g|webp|gif)/i.test(a?.content_type || "") && Number(a?.size || 0) <= MAX_IMG && typeof a?.url === "string").slice(0, 3).map((a) => ({ url: a.url, mime: String(a.content_type).split(";")[0], size: Number(a.size || 0) }));
+var isPdf = (a) => /application\/pdf/i.test(a?.content_type || "") || /\.pdf$/i.test(a?.filename || "");
+var imgsOf = (atts) => (atts || []).filter((a) => typeof a?.url === "string" && (/^image\/(png|jpe?g|webp|gif)/i.test(a?.content_type || "") && Number(a?.size || 0) <= MAX_IMG || isPdf(a) && Number(a?.size || 0) <= MAX_PDF)).slice(0, 3).map((a) => ({ url: a.url, mime: isPdf(a) ? "application/pdf" : String(a.content_type).split(";")[0], size: Number(a.size || 0), name: a.filename }));
 function readQuestion(it) {
   const d = it?.data || {};
   const user = it?.member?.user || it?.user || {};
@@ -2310,7 +4064,7 @@ function readQuestion(it) {
     return { texto, imagenes: imgs, pensar: false, quien, autorCitado: m.author?.global_name || m.author?.username };
   }
   const opt = (n) => (d.options || []).find((o) => o.name === n)?.value;
-  const attId = opt("imagen");
+  const attId = opt("archivo") || opt("imagen");
   const att = attId ? d.resolved?.attachments?.[attId] : null;
   return { texto: String(opt("pregunta") || "").trim(), imagenes: att ? imgsOf([att]) : [], pensar: !!opt("pensar"), quien };
 }
@@ -2319,14 +4073,15 @@ var DISCORD_RULES = `
 [RESPONDES EN DISCORD]
 - Usa Markdown de Discord: **negrita**, listas con "-", t\xEDtulos cortos con "###". Nada de tablas, HTML, diagramas mermaid ni l\xEDneas IMAGEN/DIAGRAMA.
 - S\xE9 clara y directa: lo esencial primero. Normalmente 120\u2013300 palabras; m\xE1s solo si piden detalle o el tema lo exige (m\xE1x. ~550 palabras).
+- Si te mandan un PDF, l\xE9elo completo: si piden resumen, haz un resumen ordenado por temas con lo m\xE1s importante para estudiar.
 - Si te muestran una imagen, descr\xEDbela con criterio m\xE9dico y aclara que no reemplaza la evaluaci\xF3n de un profesional cuando sea un caso real.
 - Si arriba vienen DATOS DEL PORTAL (horario, notas o material de sus apps), resp\xF3ndele con esos datos: son los reales de Sophia. Las cuentas de notas ya vienen hechas: no las recalcules ni inventes notas. Si el material de sus apps responde la pregunta, b\xE1sate en \xE9l y nombra la app. Los enlaces se agregan solos al final: no escribas URLs.`;
-var sinTildes2 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+var sinTildes3 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 var WANTS_HORARIO = /\b(clases?|horarios?|toca|entro|salgo|agenda|recordatorios?|pendientes?|hoy|manana|ahora|semana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/;
 var WANTS_NOTAS = /\b(notas?|promedios?|calificacion(es)?|aprob\w*|pasar|paso|reprob\w*|como voy|necesito sacar|ramos?|quiz(es)?|parciales)\b/;
 var WANTS_APP = /\b(muestra(me)?|abre|abrir|ensena(me)?|link|enlace|donde (esta|veo|encuentro))\b/;
 async function portalContext(question) {
-  const q = sinTildes2(question);
+  const q = sinTildes3(question);
   const blocks = [];
   const links = [];
   const horario = WANTS_HORARIO.test(q);
@@ -2385,12 +4140,12 @@ function linksBlock(links) {
   if (!links.length) return "";
   return "\n\n\u{1F4DA} **Para verlo en tus apps:**\n" + links.map((l) => `- [${l.label.replace(/[\[\]]/g, "").slice(0, 90)}](<${l.url}>)`).join("\n");
 }
-function discordRequest(p, images2, ctx = "") {
-  const intro = p.autorCitado ? `${p.quien} te pide que leas este mensaje de ${p.autorCitado} y respondas o expliques lo que haga falta:
+function discordRequest(p2, images2, ctx = "") {
+  const intro = p2.autorCitado ? `${p2.quien} te pide que leas este mensaje de ${p2.autorCitado} y respondas o expliques lo que haga falta:
 """
-${p.texto || "(solo imagen)"}
-"""` : p.texto || "Expl\xEDcame esta imagen.";
-  const prefer = pickBrain({ text: p.texto, thinking: p.pensar, attachment: images2.length > 0 }).prefer;
+${p2.texto || "(solo imagen)"}
+"""` : p2.texto || "Expl\xEDcame esta imagen.";
+  const prefer = pickBrain({ text: p2.texto, thinking: p2.pensar, attachment: images2.length > 0 }).prefer;
   return {
     system: CINNABOT_SYSTEM_PROMPT + DISCORD_RULES,
     systemCompact: CINNABOT_COMPACT_PROMPT + DISCORD_RULES,
@@ -2401,73 +4156,50 @@ ${p.texto || "(solo imagen)"}
 ` : "") + intro.slice(0, 6e3) }, ...images2] }],
     prefer,
     tier: "smart",
-    thinking: p.pensar,
-    reasoning: p.pensar ? "high" : "low",
-    maxTokens: p.pensar ? 3500 : 1600,
+    thinking: p2.pensar,
+    reasoning: p2.pensar ? "high" : "low",
+    maxTokens: p2.pensar ? 3500 : 1600,
     temperature: 0.5
   };
 }
 var PROVIDER_NAME = { anthropic: "Claude Haiku", groq: "Groq", gemini: "Gemini", openrouter: "OpenRouter" };
-function toDiscordChunks(text, limit = 1950) {
-  let t = (text || "").replace(/<think>[\s\S]*?<\/think>/g, "").replace(/```mermaid[\s\S]*?```/g, "").replace(/^\s*(IMAGEN|DIAGRAMA)\s*:.*$/gim, "").replace(/\n{3,}/g, "\n\n").trim();
-  if (!t) t = "No me sali\xF3 una respuesta esta vez \u{1F97A} \xBFLo intentas de nuevo?";
-  const out = [];
-  while (t.length > limit) {
-    let cut = t.lastIndexOf("\n\n", limit);
-    if (cut < limit * 0.5) cut = t.lastIndexOf("\n", limit);
-    if (cut < limit * 0.5) cut = t.lastIndexOf(" ", limit);
-    if (cut < limit * 0.5) cut = limit;
-    let part = t.slice(0, cut);
-    let rest = t.slice(cut).replace(/^\s+/, "");
-    if ((part.match(/```/g) || []).length % 2 === 1) {
-      part += "\n```";
-      rest = "```\n" + rest;
-    }
-    out.push(part);
-    t = rest;
-  }
-  out.push(t);
-  return out.slice(0, 5);
-}
 async function imageParts(imgs) {
   const parts = [];
   for (const im of imgs) {
-    try {
-      const r = await fetch(im.url);
-      if (!r.ok) continue;
-      const buf = new Uint8Array(await r.arrayBuffer());
-      if (buf.length > MAX_IMG) continue;
-      let bin = "";
-      for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
-      parts.push({ inline: { mime: im.mime, data: btoa(bin) } });
-    } catch {
-    }
+    const buf = await fetchAttachment(im.url, im.mime === "application/pdf" ? MAX_PDF : MAX_IMG);
+    if (buf) parts.push({ inline: { mime: im.mime, data: toBase64(buf) } });
   }
   return parts;
 }
-async function webhook(appId, token, method, content) {
-  const url = `${API()}/webhooks/${appId}/${token}${method === "PATCH" ? "/messages/@original" : ""}`;
-  const r = await fetch(url, {
-    method,
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ content, allowed_mentions: { parse: [] } })
-  });
-  if (!r.ok) console.warn("Discord webhook", method, r.status, (await r.text()).slice(0, 200));
-}
-async function answerInteraction(it, p) {
+async function answerInteraction(it, p2) {
   const appId = it.application_id;
   const token = it.token;
   try {
-    const [imgs, ctx] = await Promise.all([imageParts(p.imagenes), p.texto ? portalContext(p.texto).catch(() => ({ text: "", links: [] })) : Promise.resolve({ text: "", links: [] })]);
-    const r = await generate(discordRequest(p, imgs, ctx.text));
+    if (p2.texto && !p2.autorCitado && !p2.imagenes.length && WANTS_SHOW.test(sinTildes3(p2.texto))) {
+      const v = await findSection(p2.texto).catch(() => null);
+      if (v) return await showSection(it, v, p2.quien, p2.texto);
+    }
+    const [imgs, ctx, fromLib] = await Promise.all([
+      imageParts(p2.imagenes),
+      p2.texto ? portalContext(p2.texto).catch(() => ({ text: "", links: [] })) : Promise.resolve({ text: "", links: [] }),
+      !p2.imagenes.length && p2.texto ? libraryAttachmentFor(p2.texto).catch(() => null) : Promise.resolve(null)
+    ]);
+    if (fromLib) {
+      imgs.push({ inline: { mime: fromLib.meta.tipo.split(";")[0], data: toBase64(fromLib.bytes) } });
+      ctx.text = `[ARCHIVO DE LA BIBLIOTECA ADJUNTO: \xAB${fromLib.meta.nombre}\xBB${fromLib.meta.materia ? ` (${fromLib.meta.materia})` : ""}]
+` + ctx.text;
+    }
+    const r = await generate(discordRequest(p2, imgs, ctx.text));
     const pie = `
--# \u{1F338} Cinnabot \xB7 ${PROVIDER_NAME[r.provider] || r.provider}${p.pensar ? " \xB7 pens\xF3 a fondo" : ""}`;
-    const head = p.autorCitado ? `> ${(p.texto || "\u{1F5BC}\uFE0F imagen").slice(0, 140).replace(/\n+/g, " ")}${p.texto.length > 140 ? "\u2026" : ""}
+-# \u{1F338} Cinnabot \xB7 ${PROVIDER_NAME[r.provider] || r.provider}${p2.pensar ? " \xB7 pens\xF3 a fondo" : ""}`;
+    const head = p2.autorCitado ? `> ${(p2.texto || "\u{1F5BC}\uFE0F imagen").slice(0, 140).replace(/\n+/g, " ")}${p2.texto.length > 140 ? "\u2026" : ""}
 
-` : !p.autorCitado && p.texto ? `> **${p.quien}:** ${p.texto.slice(0, 160).replace(/\n+/g, " ")}${p.texto.length > 160 ? "\u2026" : ""}
+` : !p2.autorCitado && p2.texto ? `> **${p2.quien}:** ${p2.texto.slice(0, 160).replace(/\n+/g, " ")}${p2.texto.length > 160 ? "\u2026" : ""}
 
 ` : "";
-    const chunks = toDiscordChunks(r.text + linksBlock(ctx.links), 1950 - pie.length - Math.min(head.length, 320));
+    const chunks = toDiscordChunks(r.text + linksBlock(ctx.links) + (fromLib ? `
+
+\u{1F4C4} Le\xED **${fromLib.meta.nombre}** de la biblioteca.` : ""), 1950 - pie.length - Math.min(head.length, 320));
     chunks[0] = head + chunks[0];
     chunks[chunks.length - 1] += pie;
     await webhook(appId, token, "PATCH", chunks[0]);
@@ -2530,15 +4262,27 @@ async function runQuick(it) {
 function handleInteraction(it, later) {
   if (it?.type === 1) return { type: 1 };
   if (it?.type !== 2) return { type: 4, data: { content: "\u{1F338}", flags: 64 } };
-  if (it?.data?.name === "horario" || it?.data?.name === "notas") {
+  const name = it?.data?.name;
+  if (name === "horario" || name === "notas") {
     later(runQuick(it));
     return { type: 5 };
   }
-  const p = readQuestion(it);
-  if (!p || !p.texto && !p.imagenes.length) {
+  const lib2 = { "Guardar en la biblioteca": saveFromMessage, guardar: saveCommand, biblioteca: listCommand, archivo: fileCommand };
+  if (lib2[name]) {
+    later(
+      lib2[name](it).catch(async (e) => {
+        console.warn("Discord biblioteca:", e?.message);
+        await reply(it, `Uy, algo fall\xF3 con la biblioteca \u{1F63F} (${String(e?.message || e).slice(0, 160)})`).catch(() => {
+        });
+      })
+    );
+    return { type: 5 };
+  }
+  const p2 = readQuestion(it);
+  if (!p2 || !p2.texto && !p2.imagenes.length) {
     return { type: 4, data: { content: "No encontr\xE9 texto ni im\xE1genes que leer en ese mensaje \u{1F97A}", flags: 64 } };
   }
-  later(answerInteraction(it, p));
+  later(answerInteraction(it, p2));
   return { type: 5 };
 }
 async function registerCommands() {
@@ -2557,7 +4301,7 @@ async function registerCommands() {
     headers: { "content-type": "application/json", authorization: `Bot ${token}` },
     body: JSON.stringify(DISCORD_COMMANDS)
   });
-  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot, /horario, /notas y "Preguntar a Cinnabot" (app ${appId}).` };
+  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot, /horario, /notas, /guardar, /biblioteca, /archivo, "Preguntar a Cinnabot" y "Guardar en la biblioteca" (app ${appId}).` };
   const msg = (await r.text()).slice(0, 200);
   return { ok: false, detail: r.status === 401 ? "El DISCORD_BOT_TOKEN no es v\xE1lido (\xBFlo copiaste completo o lo reseteaste?)." : `Discord respondi\xF3 ${r.status}: ${msg}` };
 }
@@ -2577,7 +4321,7 @@ setEnvGetter((k) => {
     return "";
   }
 });
-var json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra } });
+var json2 = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra } });
 var hits = /* @__PURE__ */ new Map();
 function limited(ip, weight) {
   const max = Number(Netlify.env.get("AI_RATE_LIMIT")) >= 5 ? Number(Netlify.env.get("AI_RATE_LIMIT")) : 80;
@@ -2589,17 +4333,17 @@ function limited(ip, weight) {
   return h.n > max ? Math.ceil((h.reset - now) / 1e3) : 0;
 }
 function fail(err, msg) {
-  if (err instanceof TaskError) return json({ error: err.message }, err.status);
+  if (err instanceof TaskError) return json2({ error: err.message }, err.status);
   if (err instanceof AiUnavailableError) {
     console.warn("IA no disponible:", err.attempts.join(" | "));
-    return json(
+    return json2(
       { error: msg, details: err.message, retryAfterSec: err.retryAfterSec, tried: err.attempts },
       503,
       err.retryAfterSec ? { "retry-after": String(err.retryAfterSec) } : {}
     );
   }
   console.error(msg, err);
-  return json({ error: msg, details: err?.message || String(err) }, 500);
+  return json2({ error: msg, details: err?.message || String(err) }, 500);
 }
 var POST = {
   "/api/gemini/chat": [1, "Error procesando la consulta con Cinnabot", chatTask],
@@ -2627,32 +4371,39 @@ async function handler(req, context) {
         const st = discordStatus();
         const wait = limited(ip + ":discord", 10);
         const reg = st.botToken && !wait ? await registerCommands() : { ok: false, detail: st.botToken ? "Espera unos minutos para volver a registrar." : "Falta DISCORD_BOT_TOKEN (solo para registrar los comandos)." };
-        return json({ ...st, comandos: reg.detail, listo: st.publicKey && reg.ok });
+        return json2({ ...st, cloudflareFotos: cfConfigured(), comandos: reg.detail, listo: st.publicKey && reg.ok });
       }
-      if (req.method !== "POST") return json({ error: "M\xE9todo no permitido" }, 405);
+      if (req.method !== "POST") return json2({ error: "M\xE9todo no permitido" }, 405);
       const body = await req.text();
       const pk = Netlify.env.get("DISCORD_PUBLIC_KEY") || "";
       if (!await verifyDiscord(body, req.headers.get("x-signature-ed25519"), req.headers.get("x-signature-timestamp"), pk)) {
         return new Response("firma inv\xE1lida", { status: 401 });
       }
-      const later = (p) => context?.waitUntil ? context.waitUntil(p) : p.catch(() => {
+      const later = (p2) => context?.waitUntil ? context.waitUntil(p2) : p2.catch(() => {
       });
-      return json(handleInteraction(JSON.parse(body), later));
+      return json2(handleInteraction(JSON.parse(body), later));
+    }
+    if (path.startsWith("/api/biblioteca")) {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        const wait = limited(ip + ":bib", req.method === "POST" ? 1 : 2);
+        if (wait) return json2({ error: "Demasiadas acciones seguidas; espera unos minutos.", retryAfterSec: wait }, 429);
+      }
+      return await bibliotecaRoute(req, path);
     }
     if (req.method === "GET") {
-      if (path === "/api/health") return json({ ok: true, time: (/* @__PURE__ */ new Date()).toISOString(), runtime: "edge" });
-      if (path === "/api/ai/status") return json({ ...aiStatus(), runtime: "edge" });
+      if (path === "/api/health") return json2({ ok: true, time: (/* @__PURE__ */ new Date()).toISOString(), runtime: "edge" });
+      if (path === "/api/ai/status") return json2({ ...aiStatus(), runtime: "edge" });
       if (path === "/api/ai/diag") {
         const wait = limited(ip + ":diag", 4);
-        if (wait) return json({ error: "Espera unos minutos para volver a diagnosticar", retryAfterSec: wait }, 429);
-        return json(await diagnoseAi({ tts: url.searchParams.get("tts") === "1" }));
+        if (wait) return json2({ error: "Espera unos minutos para volver a diagnosticar", retryAfterSec: wait }, 429);
+        return json2(await diagnoseAi({ tts: url.searchParams.get("tts") === "1" }));
       }
       const q = Object.fromEntries(url.searchParams);
       if (path === "/api/medical/pubmed-search" || path === "/api/library/search") {
         const wait = limited(ip, 1);
-        if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+        if (wait) return json2({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
         try {
-          return json(path === "/api/library/search" ? await libraryTask(q) : await pubmedTask({ term: q.term, query: q.query, limit: q.limit, translate: q.translate }));
+          return json2(path === "/api/library/search" ? await libraryTask(q) : await pubmedTask({ term: q.term, query: q.query, limit: q.limit, translate: q.translate }));
         } catch (e) {
           return fail(e, path === "/api/library/search" ? "Error consultando la biblioteca m\xE9dica" : "Error consultando PubMed");
         }
@@ -2662,12 +4413,12 @@ async function handler(req, context) {
       const len = Number(req.headers.get("content-length") || 0);
       if (len > 4e6) return context.next();
       const wait = limited(ip, 1);
-      if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+      if (wait) return json2({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
       let body = {};
       try {
         body = await req.json();
       } catch {
-        return json({ error: "Pedido inv\xE1lido" }, 400);
+        return json2({ error: "Pedido inv\xE1lido" }, 400);
       }
       const enc2 = new TextEncoder();
       const stream = new ReadableStream({
@@ -2687,12 +4438,12 @@ async function handler(req, context) {
     }
     if (req.method === "POST" && path === "/api/clase/animation") {
       const wait = limited(ip, 1);
-      if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+      if (wait) return json2({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
       let body = {};
       try {
         body = await req.json();
       } catch {
-        return json({ error: "Pedido inv\xE1lido" }, 400);
+        return json2({ error: "Pedido inv\xE1lido" }, 400);
       }
       const enc2 = new TextEncoder();
       const stream = new ReadableStream({
@@ -2718,15 +4469,15 @@ async function handler(req, context) {
       if (len > 4e6) return context.next();
       const [weight, msg, task] = POST[path];
       const wait = limited(ip, weight);
-      if (wait) return json({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
+      if (wait) return json2({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });
       let body = {};
       try {
         body = await req.json();
       } catch {
-        return json({ error: "Pedido inv\xE1lido" }, 400);
+        return json2({ error: "Pedido inv\xE1lido" }, 400);
       }
       try {
-        return json(await task(body));
+        return json2(await task(body));
       } catch (e) {
         return fail(e, msg);
       }

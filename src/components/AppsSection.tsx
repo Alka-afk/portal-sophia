@@ -13,6 +13,9 @@ const ChatMessage = ChatMessageRaw as unknown as React.ComponentType<any>;
 import { useFuentes } from "./FuentesPanel";
 import { ColorBurst } from "./VoiceMode";
 const VoiceMode = React.lazy(() => import("./VoiceMode"));
+const BibliotecaDocs = React.lazy(() => import("./BibliotecaDocs"));
+/** La biblioteca de documentos vive en el portal (no en Cloudflare): /apps/documentos */
+export const DOCS_SLUG = "documentos";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 const Icon = ({ name, className = "" }: { name: string; className?: string }) => (
@@ -454,6 +457,12 @@ export const AppsSection = () => {
   const { apps, error, reload } = useCatalog();
   const [q, setQ] = React.useState("");
 
+  if (appSlug === DOCS_SLUG)
+    return (
+      <React.Suspense fallback={<div className="skeleton h-[60vh] w-full" aria-busy="true" />}>
+        <BibliotecaDocs onBack={() => openApp(null)} />
+      </React.Suspense>
+    );
   if (appSlug) {
     const app = apps?.find((a) => a.slug === appSlug);
     if (app) return <AppViewer app={app} />;
@@ -510,6 +519,35 @@ export const AppsSection = () => {
       )}
 
       <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))]">
+        {(!q || norm("biblioteca documentos pdf archivos").includes(norm(q))) && (
+          <motion.article
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.45, ease }}
+            className="materia-card p-5 flex flex-col gap-3 cursor-pointer group"
+            onClick={() => openApp(DOCS_SLUG)}
+            role="link"
+            tabIndex={0}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openApp(DOCS_SLUG))}
+            aria-label="Abrir la Biblioteca de documentos"
+          >
+            <div className="flex items-start gap-3">
+              <span className="w-14 h-14 rounded-2xl grid place-items-center text-3xl shrink-0 shadow-sm transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6" style={{ background: "linear-gradient(140deg, #fde2f0, #dbeefe)" }} aria-hidden>
+                📚
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-display text-[16px] font-bold leading-snug">Biblioteca de documentos</h3>
+                <span className="inline-block mt-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold border border-pink-300/60 bg-pink-100/50 dark:bg-pink-400/10">PDF · Discord</span>
+              </div>
+            </div>
+            <p className="text-[12.5px] font-medium opacity-75 leading-relaxed flex-1">Tus PDF, imágenes y resúmenes en un solo lugar. Se llena también desde Discord con /guardar, y Cinnabot te los manda con /archivo.</p>
+            <div className="flex items-center gap-2 pt-2 border-t border-[color:var(--ink)]/10">
+              <span className="text-[12px] font-extrabold text-sky-700 dark:text-sky-200 flex items-center gap-1">
+                Abrir <Icon name="arrow_forward" className="!text-[16px] transition-transform group-hover:translate-x-1" />
+              </span>
+            </div>
+          </motion.article>
+        )}
         {list.map((a, i) => (
           <motion.article
             key={a.slug}

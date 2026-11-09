@@ -288,7 +288,17 @@ export interface StudyHit extends Hit {
   url: string;
   app: string; // nombre de la app o fuente
 }
-let studyCache: { at: number; index: SourceIndex; names: Map<string, { nombre: string; slug?: string; url?: string }> } | null = null;
+export interface CatalogApp {
+  slug: string;
+  nombre: string;
+  icono?: string;
+  color?: string;
+  descripcion?: string;
+  materia?: string;
+  fuente?: string;
+  fuentesExtra?: string[];
+}
+let studyCache: { at: number; index: SourceIndex; names: Map<string, { nombre: string; slug?: string; url?: string }>; apps: CatalogApp[]; frags: Fragment[] } | null = null;
 
 async function loadStudyIndex(force = false) {
   if (!force && studyCache && Date.now() - studyCache.at < 10 * 60_000) return studyCache;
@@ -321,9 +331,18 @@ async function loadStudyIndex(force = false) {
     names.set("apuntes", { nombre: "Apuntes Médicos" });
     sp.notes.forEach((n, i) => frags.push({ id: `apunte-${i}`, sourceId: "apuntes", section: n.subject || "Apunte", title: n.title, text: n.content.slice(0, 3000), link: { kind: "tab", tab: "apuntes" } }));
   } catch {}
-  studyCache = { at: Date.now(), index: new SourceIndex(frags), names };
+  studyCache = { at: Date.now(), index: new SourceIndex(frags), names, apps, frags };
   return studyCache;
 }
+
+/** Catálogo de apps, fragmentos y buscador (para encontrar una sección exacta). */
+export async function studyCatalog() {
+  const c = await loadStudyIndex();
+  return { apps: c.apps, frags: c.frags, index: c.index };
+}
+export const appDirectUrl = (slug: string) => `${appsOrigin()}/${encodeURIComponent(slug)}/`;
+export const portalAppUrl = (slug: string, partes: string[] = [], resumen = false) =>
+  `${portalUrl()}/apps/${encodeURIComponent(slug)}${partes.length ? `?ir=${encodeURIComponent(partes.join("|"))}${resumen ? "&resumen=1" : ""}` : ""}`;
 
 /** Enlace al portal que abre la app justo en esa parte (el portal le pide a la app que vaya ahí). */
 export function sectionUrl(slug: string, title: string): string {

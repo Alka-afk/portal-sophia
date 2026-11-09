@@ -1,0 +1,279 @@
+/**
+ * Biblioteca de documentos de Sophia (PDF, imágenes, resúmenes…).
+ *
+ * Los archivos viven en Netlify Blobs (almacén "biblioteca"), partidos en trozos de ≤ 3,5 MB
+ * (así se pueden subir desde el portal sin chocar con el límite de tamaño de cada petición).
+ * Un índice (index.json) guarda la lista con nombre, materia, tamaño y un resumen corto.
+ * Se usa desde el portal (página Biblioteca en Apps) y desde Discord (/guardar, /archivo, /biblioteca).
+ */
+import { getEnv } from "./ai/ai";
+import { SourceIndex, normalize } from "./search";
+
+export interface DocMeta {
+  id: string;
+  nombre: string; // nombre del archivo, con extensión
+  tipo: string; // mime
+  size: number;
+  materia: string;
+  creado: string;
+  origen: "discord" | "portal";
+  autor?: string;
+  partes: number;
+  resumen?: string; // de qué trata (para buscar y para Cinnabot)
+}
+
+/* ---------------- almacén ---------------- */
+export interface BlobStore {
+  getBytes(key: string): Promise<Uint8Array | null>;
+  getJSON<T>(key: string): Promise<T | null>;
+  setBytes(key: string, data: Uint8Array): Promise<void>;
+  setJSON(key: string, data: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+export function memoryStore(): BlobStore {
+  const m = new Map<string, Uint8Array>();
+  return {
+    async getBytes(k) {
+      return m.get(k) ?? null;
+    },
+    async getJSON(k) {
+      const b = m.get(k);
+      return b ? JSON.parse(new TextDecoder().decode(b)) : null;
+    },
+    async setBytes(k, d) {
+      m.set(k, d);
+    },
+    async setJSON(k, d) {
+      m.set(k, new TextEncoder().encode(JSON.stringify(d)));
+    },
+    async delete(k) {
+      m.delete(k);
+    },
+  };
+}
+
+let store: BlobStore | null = null;
+/** Para pruebas o para el servidor de la PC (guarda en una carpeta). */
+export const setLibraryStore = (s: BlobStore | null) => (store = s);
+
+async function lib(): Promise<BlobStore> {
+  if (store) return store;
+  // En Netlify (Edge Function) existe el objeto global Netlify: ahí se usa Netlify Blobs
+  if (typeof (globalThis as any).Netlify === "undefined" && !getEnv("NETLIFY_BLOBS_CONTEXT")) {
+    store = memoryStore(); // fuera de Netlify y sin carpeta: en memoria (se pierde al reiniciar)
+    return store;
+  }
+  const { getStore } = await import("@netlify/blobs");
+  const s = getStore({ name: "biblioteca", consistency: "strong" });
+  store = {
+    async getBytes(k) {
+      const b = await s.get(k, { type: "arrayBuffer" });
+      return b ? new Uint8Array(b) : null;
+    },
+    async getJSON(k) {
+      return ((await s.get(k, { type: "json" })) as any) ?? null;
+    },
+    async setBytes(k, d) {
+      await s.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) as ArrayBuffer);
+    },
+    async setJSON(k, d) {
+      await s.setJSON(k, d);
+    },
+    async delete(k) {
+      await s.delete(k);
+    },
+  };
+  return store;
+}
+
+/* ---------------- límites ---------------- */
+export const PART_BYTES = 3_500_000;
+export const MAX_FILE = 60_000_000;
+export const MAX_TOTAL = 3_000_000_000;
+
+export class LibraryError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+/* ---------------- índice ---------------- */
+const INDEX = "index.json";
+export async function listDocs(): Promise<DocMeta[]> {
+  const ix = await (await lib()).getJSON<{ docs: DocMeta[] }>(INDEX);
+  return (ix?.docs || []).slice().sort((a, b) => b.creado.localeCompare(a.creado));
+}
+async function saveIndex(docs: DocMeta[]) {
+  await (await lib()).setJSON(INDEX, { docs, actualizado: new Date().toISOString() });
+}
+export async function getDocMeta(id: string): Promise<DocMeta | null> {
+  return (await listDocs()).find((d) => d.id === id) || null;
+}
+
+/* ---------------- nombres y tipos ---------------- */
+const EXT_MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  md: "text/markdown; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  html: "text/html; charset=utf-8",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+export const extOf = (name: string) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || "").toLowerCase();
+export function mimeOf(name: string, given = ""): string {
+  const g = given.split(";")[0].trim();
+  if (g && g !== "application/octet-stream") return given;
+  return EXT_MIME[extOf(name)] || "application/octet-stream";
+}
+export function cleanName(name: string, fallback = "documento"): string {
+  const n = String(name || "")
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+  return n || fallback;
+}
+export const newId = () => {
+  const b = new Uint8Array(9);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(36).padStart(2, "0")).join("").slice(0, 14);
+};
+
+/* ---------------- guardar ---------------- */
+/** Guarda un archivo completo (desde Discord o un resumen). */
+export async function addDocument(bytes: Uint8Array, info: { nombre: string; tipo?: string; materia?: string; origen: DocMeta["origen"]; autor?: string; resumen?: string }): Promise<DocMeta> {
+  if (!bytes.length) throw new LibraryError("El archivo está vacío.");
+  if (bytes.length > MAX_FILE) throw new LibraryError(`El archivo pesa ${(bytes.length / 1e6).toFixed(1)} MB; el máximo es ${MAX_FILE / 1e6} MB.`);
+  const docs = await listDocs();
+  if (docs.reduce((a, d) => a + d.size, 0) + bytes.length > MAX_TOTAL) throw new LibraryError("La biblioteca está llena (3 GB). Borra algo antes de guardar más.", 507);
+  const s = await lib();
+  const id = newId();
+  const partes = Math.ceil(bytes.length / PART_BYTES);
+  for (let i = 0; i < partes; i++) await s.setBytes(`f/${id}/${i}`, bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
+  const nombre = cleanName(info.nombre);
+  const meta: DocMeta = {
+    id,
+    nombre,
+    tipo: mimeOf(nombre, info.tipo),
+    size: bytes.length,
+    materia: cleanName(info.materia || "", "").slice(0, 60),
+    creado: new Date().toISOString(),
+    origen: info.origen,
+    autor: info.autor?.slice(0, 60),
+    partes,
+    resumen: info.resumen?.slice(0, 600),
+  };
+  await saveIndex([meta, ...(await listDocs())]);
+  return meta;
+}
+
+/**
+ * Subida por partes desde el portal: cada parte es ≤ PART_BYTES. La última parte deja el
+ * documento en el índice. `id` lo inventa el navegador (solo letras y números).
+ */
+export async function uploadPart(p: { id: string; parte: number; total: number; size: number; nombre: string; tipo?: string; materia?: string; bytes: Uint8Array }): Promise<DocMeta | null> {
+  if (!/^[a-z0-9]{8,32}$/.test(p.id)) throw new LibraryError("Identificador de subida inválido.");
+  if (!(p.total >= 1 && p.parte >= 0 && p.parte < p.total && p.total <= Math.ceil(MAX_FILE / PART_BYTES))) throw new LibraryError("Parte inválida.");
+  if (p.size > MAX_FILE) throw new LibraryError(`El máximo es ${MAX_FILE / 1e6} MB por archivo.`);
+  if (!p.bytes.length || p.bytes.length > PART_BYTES) throw new LibraryError("Parte vacía o demasiado grande.");
+  const s = await lib();
+  if (p.parte === 0) {
+    const docs = await listDocs();
+    if (docs.some((d) => d.id === p.id)) throw new LibraryError("Ese archivo ya existe.");
+    if (docs.reduce((a, d) => a + d.size, 0) + p.size > MAX_TOTAL) throw new LibraryError("La biblioteca está llena (3 GB). Borra algo antes de subir más.", 507);
+  }
+  await s.setBytes(`f/${p.id}/${p.parte}`, p.bytes);
+  if (p.parte < p.total - 1) return null;
+  const nombre = cleanName(p.nombre);
+  const meta: DocMeta = { id: p.id, nombre, tipo: mimeOf(nombre, p.tipo), size: p.size, materia: cleanName(p.materia || "", "").slice(0, 60), creado: new Date().toISOString(), origen: "portal", partes: p.total };
+  await saveIndex([meta, ...(await listDocs()).filter((d) => d.id !== p.id)]);
+  return meta;
+}
+
+/* ---------------- leer ---------------- */
+export async function readDocument(id: string): Promise<{ meta: DocMeta; bytes: Uint8Array } | null> {
+  const meta = await getDocMeta(id);
+  if (!meta) return null;
+  const s = await lib();
+  const out = new Uint8Array(meta.size);
+  let off = 0;
+  for (let i = 0; i < meta.partes; i++) {
+    const b = await s.getBytes(`f/${id}/${i}`);
+    if (!b) throw new LibraryError("Falta una parte del archivo.", 500);
+    out.set(b.subarray(0, Math.max(0, meta.size - off)), off);
+    off += b.length;
+  }
+  return { meta, bytes: out };
+}
+
+/** Para descargar sin juntar todo en memoria. */
+export async function streamDocument(id: string): Promise<{ meta: DocMeta; stream: ReadableStream<Uint8Array> } | null> {
+  const meta = await getDocMeta(id);
+  if (!meta) return null;
+  const s = await lib();
+  let i = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(ctrl) {
+      if (i >= meta.partes) return ctrl.close();
+      const b = await s.getBytes(`f/${id}/${i++}`);
+      if (!b) return ctrl.error(new Error("Falta una parte del archivo."));
+      ctrl.enqueue(b);
+    },
+  });
+  return { meta, stream };
+}
+
+/* ---------------- cambiar y borrar ---------------- */
+export async function updateDoc(id: string, ch: { nombre?: string; materia?: string; resumen?: string }): Promise<DocMeta> {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) throw new LibraryError("No encontré ese archivo.", 404);
+  if (ch.nombre !== undefined) {
+    let n = cleanName(ch.nombre, d.nombre);
+    if (extOf(d.nombre) && !extOf(n)) n += "." + extOf(d.nombre);
+    d.nombre = n;
+  }
+  if (ch.materia !== undefined) d.materia = cleanName(ch.materia, "").slice(0, 60);
+  if (ch.resumen !== undefined) d.resumen = String(ch.resumen).slice(0, 600);
+  await saveIndex(docs);
+  return d;
+}
+
+export async function deleteDoc(id: string): Promise<boolean> {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) return false;
+  await saveIndex(docs.filter((x) => x.id !== id));
+  const s = await lib();
+  for (let i = 0; i < d.partes; i++) await s.delete(`f/${id}/${i}`).catch(() => {});
+  return true;
+}
+
+/* ---------------- buscar ---------------- */
+export async function searchDocs(query: string, k = 8): Promise<DocMeta[]> {
+  const docs = await listDocs();
+  const q = normalize(query).trim();
+  if (!q) return docs.slice(0, k);
+  const idx = new SourceIndex(docs.map((d) => ({ id: d.id, sourceId: "doc", section: d.materia, title: d.nombre.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), text: d.resumen || "", link: { kind: "tab", tab: "apps" } })));
+  const hits = idx.search(query, { k, perSource: k });
+  const byId = new Map(docs.map((d) => [d.id, d]));
+  const found = hits.map((h) => byId.get(h.id)!).filter(Boolean);
+  // también por pedazo del nombre ("bioq", "parcial 2")
+  for (const d of docs) if (found.length < k && !found.includes(d) && normalize(`${d.nombre} ${d.materia}`).includes(q)) found.push(d);
+  return found;
+}
+
+/* ---------------- enlaces ---------------- */
+export const docUrl = (d: DocMeta, base = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base}/api/biblioteca/archivo/${d.id}/${encodeURIComponent(d.nombre)}`;
+export const libraryPageUrl = (base = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base}/apps/documentos`;
+export const sizeLabel = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
