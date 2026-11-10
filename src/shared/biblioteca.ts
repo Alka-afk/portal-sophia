@@ -65,26 +65,35 @@ async function lib(): Promise<BlobStore> {
     return store;
   }
   const { getStore } = await import("@netlify/blobs");
-  const s = getStore({ name: "biblioteca", consistency: "strong" });
-  store = {
+  // OJO: el permiso de Netlify Blobs vence. Se pide un almacén nuevo en CADA operación
+  // (lee el permiso vigente de esta petición); guardarlo entre peticiones da «Token expired».
+  const fresh = () => getStore({ name: "biblioteca", consistency: "strong" });
+  const retry = async <T>(fn: (s: ReturnType<typeof fresh>) => Promise<T>): Promise<T> => {
+    try {
+      return await fn(fresh());
+    } catch (e: any) {
+      if (!/token|expired|401|403/i.test(String(e?.message || e))) throw e;
+      return fn(fresh());
+    }
+  };
+  return {
     async getBytes(k) {
-      const b = await s.get(k, { type: "arrayBuffer" });
+      const b = await retry((s) => s.get(k, { type: "arrayBuffer" }));
       return b ? new Uint8Array(b) : null;
     },
     async getJSON(k) {
-      return ((await s.get(k, { type: "json" })) as any) ?? null;
+      return ((await retry((s) => s.get(k, { type: "json" }))) as any) ?? null;
     },
     async setBytes(k, d) {
-      await s.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) as ArrayBuffer);
+      await retry((s) => s.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) as ArrayBuffer));
     },
     async setJSON(k, d) {
-      await s.setJSON(k, d);
+      await retry((s) => s.setJSON(k, d));
     },
     async delete(k) {
-      await s.delete(k);
+      await retry((s) => s.delete(k));
     },
   };
-  return store;
 }
 
 /* ---------------- límites ---------------- */

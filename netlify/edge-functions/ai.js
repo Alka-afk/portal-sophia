@@ -2956,26 +2956,33 @@ async function lib() {
     return store;
   }
   const { getStore: getStore2 } = await Promise.resolve().then(() => (init_main3(), main_exports));
-  const s = getStore2({ name: "biblioteca", consistency: "strong" });
-  store = {
+  const fresh = () => getStore2({ name: "biblioteca", consistency: "strong" });
+  const retry = async (fn) => {
+    try {
+      return await fn(fresh());
+    } catch (e) {
+      if (!/token|expired|401|403/i.test(String(e?.message || e))) throw e;
+      return fn(fresh());
+    }
+  };
+  return {
     async getBytes(k) {
-      const b = await s.get(k, { type: "arrayBuffer" });
+      const b = await retry((s) => s.get(k, { type: "arrayBuffer" }));
       return b ? new Uint8Array(b) : null;
     },
     async getJSON(k) {
-      return await s.get(k, { type: "json" }) ?? null;
+      return await retry((s) => s.get(k, { type: "json" })) ?? null;
     },
     async setBytes(k, d) {
-      await s.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength));
+      await retry((s) => s.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)));
     },
     async setJSON(k, d) {
-      await s.setJSON(k, d);
+      await retry((s) => s.setJSON(k, d));
     },
     async delete(k) {
-      await s.delete(k);
+      await retry((s) => s.delete(k));
     }
   };
-  return store;
 }
 var PART_BYTES = 35e5;
 var MAX_FILE = 6e7;
