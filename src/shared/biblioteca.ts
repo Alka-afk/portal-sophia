@@ -20,6 +20,8 @@ export interface DocMeta {
   autor?: string;
   partes: number;
   resumen?: string; // de qué trata (para buscar y para Cinnabot)
+  par?: string; // id del otro PDF de la pareja (traducción ⇄ original)
+  rol?: "traduccion" | "original";
 }
 
 /* ---------------- almacén ---------------- */
@@ -291,10 +293,51 @@ export async function updateDoc(id: string, ch: { nombre?: string; materia?: str
   return d;
 }
 
+/**
+ * Junta dos PDF como traducción + original (el visor muestra la traducción y deja ver el
+ * original encima, como el Lector comparado). `otro = null` los separa.
+ */
+export async function setPair(id: string, otro: string | null, rolDeEste: "traduccion" | "original" = "traduccion"): Promise<DocMeta[]> {
+  const docs = await listDocs();
+  const a = docs.find((x) => x.id === id);
+  if (!a) throw new LibraryError("No encontré ese archivo.", 404);
+  const unpair = (d: DocMeta) => {
+    const p = d.par ? docs.find((x) => x.id === d.par) : null;
+    if (p && p.par === d.id) {
+      delete p.par;
+      delete p.rol;
+    }
+    delete d.par;
+    delete d.rol;
+  };
+  if (!otro) {
+    unpair(a);
+    await saveIndex(docs);
+    return docs;
+  }
+  const b = docs.find((x) => x.id === otro);
+  if (!b) throw new LibraryError("No encontré el otro archivo.", 404);
+  if (a.id === b.id) throw new LibraryError("Elige otro archivo para juntar.");
+  if (![a, b].every((d) => d.tipo.startsWith("application/pdf"))) throw new LibraryError("Solo se pueden juntar dos PDF.");
+  unpair(a);
+  unpair(b);
+  a.par = b.id;
+  b.par = a.id;
+  a.rol = rolDeEste;
+  b.rol = rolDeEste === "traduccion" ? "original" : "traduccion";
+  await saveIndex(docs);
+  return docs;
+}
+
 export async function deleteDoc(id: string): Promise<boolean> {
   const docs = await listDocs();
   const d = docs.find((x) => x.id === id);
   if (!d) return false;
+  const p = d.par ? docs.find((x) => x.id === d.par) : null;
+  if (p) {
+    delete p.par;
+    delete p.rol;
+  }
   await saveIndex(docs.filter((x) => x.id !== id));
   const s = await lib();
   for (let i = 0; i < d.partes; i++) await s.delete(`f/${id}/${i}`).catch(() => {});

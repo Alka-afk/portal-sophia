@@ -8,8 +8,6 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { toast } from "../lib/toast";
 import { CinnabotLogo } from "./CinnabotLogo";
-import { needsPdfJs } from "./PdfView";
-const PdfView = React.lazy(() => import("./PdfView"));
 
 interface Doc {
   id: string;
@@ -21,6 +19,8 @@ interface Doc {
   origen: "discord" | "portal";
   autor?: string;
   resumen?: string;
+  par?: string; // el otro PDF de la pareja (traducción ⇄ original)
+  rol?: "traduccion" | "original";
 }
 interface ListResp {
   docs: Doc[];
@@ -98,9 +98,9 @@ function Viewer({ doc, onClose }: { doc: Doc; onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <motion.div className="fixed inset-0 z-[400] bg-slate-900/55 backdrop-blur-sm p-3 sm:p-6 flex" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} role="dialog" aria-modal="true" aria-label={doc.nombre}>
+    <motion.div className="fixed inset-0 z-[600] bg-slate-900/55 backdrop-blur-sm flex" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} role="dialog" aria-modal="true" aria-label={doc.nombre}>
       <motion.div
-        className="liquid-glass flex-1 flex flex-col overflow-hidden p-0"
+        className="liquid-glass flex-1 flex flex-col overflow-hidden p-0 !rounded-none"
         initial={{ scale: 0.97, y: 12 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.97, y: 12 }}
@@ -128,14 +128,6 @@ function Viewer({ doc, onClose }: { doc: Doc; onClose: () => void }) {
           </button>
         </div>
         <div className="flex-1 min-h-0 bg-white/60 dark:bg-slate-950/40">
-          {k === "pdf" &&
-            (needsPdfJs() ? (
-              <React.Suspense fallback={<div className="skeleton h-full w-full" />}>
-                <PdfView url={fileUrl(doc)} />
-              </React.Suspense>
-            ) : (
-              <iframe src={fileUrl(doc)} title={doc.nombre} className="w-full h-full border-0" />
-            ))}
           {k === "img" && (
             <div className="w-full h-full grid place-items-center p-4 overflow-auto">
               <img src={fileUrl(doc)} alt={doc.nombre} className="max-w-full max-h-full object-contain rounded-xl shadow" />
@@ -169,9 +161,99 @@ function Viewer({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   );
 }
 
+/* ------------------------------ visor (lector) ------------------------------ */
+/** PDF a pantalla completa en el visor (el Lector comparado con este archivo y solo las anotaciones). */
+function VisorOverlay({ doc, all, onClose }: { doc: Doc; all: Doc[]; onClose: () => void }) {
+  const box = React.useRef<HTMLDivElement>(null);
+  const partner = doc.par ? all.find((d) => d.id === doc.par) : undefined;
+  const trad = doc.rol === "original" && partner ? partner : doc;
+  const orig = trad === doc ? partner : doc;
+  const src = `/visor/index.html?id=${trad.id}${orig ? `&par=${orig.id}` : ""}&titulo=${encodeURIComponent(trad.nombre.replace(/\.pdf$/i, ""))}`;
+  React.useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (e.origin !== location.origin) return;
+      if (e.data?.type === "visor:cerrar") onClose();
+      if (e.data?.type === "visor:pantalla") {
+        const el = box.current as any;
+        if (document.fullscreenElement) document.exitFullscreen?.();
+        else (el?.requestFullscreen || el?.webkitRequestFullscreen)?.call(el);
+      }
+    };
+    window.addEventListener("message", onMsg);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("message", onMsg);
+      document.body.style.overflow = prev;
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    };
+  }, [onClose]);
+  return (
+    <motion.div ref={box} className="fixed inset-0 z-[600] bg-[#12141a]" initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.985 }} transition={{ duration: 0.25, ease }} role="dialog" aria-modal="true" aria-label={trad.nombre}>
+      <iframe src={src} title={trad.nombre} className="w-full h-full border-0" allow="fullscreen; clipboard-write" data-visor />
+    </motion.div>
+  );
+}
+
+/* ------------------------------ juntar dos PDF ------------------------------ */
+function PairPanel({ d, all, onDone, onCancel }: { d: Doc; all: Doc[]; onDone: (docs: Doc[]) => void; onCancel: () => void }) {
+  const pdfs = all.filter((x) => x.id !== d.id && kind(x) === "pdf");
+  const [otro, setOtro] = React.useState(pdfs[0]?.id || "");
+  const [rol, setRol] = React.useState<"traduccion" | "original">(/orig|ingl|english|\ben\b/i.test(d.nombre) ? "original" : "traduccion");
+  const save = async () => {
+    try {
+      const r = await api<{ docs: Doc[] }>(`/api/biblioteca/${d.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ par: otro, rol }) });
+      onDone(r.docs);
+      toast.success("🔗 Juntados: se abren como lector comparado");
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  };
+  if (!pdfs.length) return <p className="text-[12px] font-semibold opacity-70">Sube primero el otro PDF (la traducción o el original) para juntarlos.</p>;
+  return (
+    <div className="space-y-2 rounded-2xl bg-sky-50/70 dark:bg-white/5 p-3" data-pair-panel>
+      <p className="text-[11.5px] font-extrabold opacity-80">Juntar con su traducción u original</p>
+      <div className="flex gap-1.5" role="radiogroup" aria-label="Este PDF es">
+        {(["traduccion", "original"] as const).map((r) => (
+          <button key={r} type="button" role="radio" aria-checked={rol === r} onClick={() => setRol(r)} className={`flex-1 rounded-full px-2 py-1.5 text-[11.5px] font-extrabold cursor-pointer ${rol === r ? "bg-sky-500 text-white" : "glass-pill-btn"}`}>
+            Este es {r === "traduccion" ? "la traducción" : "el original"}
+          </button>
+        ))}
+      </div>
+      <select value={otro} onChange={(e) => setOtro(e.target.value)} className="input-soft w-full px-3 py-2 text-[12.5px] font-semibold" aria-label={rol === "traduccion" ? "El original es" : "La traducción es"}>
+        {pdfs.map((x) => (
+          <option key={x.id} value={x.id}>
+            {rol === "traduccion" ? "Original: " : "Traducción: "}
+            {x.nombre}
+          </option>
+        ))}
+      </select>
+      <div className="flex gap-2">
+        <button type="button" onClick={save} className="flex-1 rounded-full bg-sky-500 text-white px-3 py-1.5 text-[12px] font-extrabold cursor-pointer">
+          Juntar
+        </button>
+        <button type="button" onClick={onCancel} className="glass-pill-btn rounded-full px-3 py-1.5 text-[12px] font-extrabold cursor-pointer">
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------ tarjeta ------------------------------ */
-function DocCard({ d, i, onOpen, onChanged, onDeleted }: { d: Doc; i: number; onOpen: () => void; onChanged: (d: Doc) => void; onDeleted: () => void }) {
+function DocCard({ d, i, all, onOpen, onChanged, onDeleted, onDocs }: { d: Doc; i: number; all: Doc[]; onOpen: () => void; onChanged: (d: Doc) => void; onDeleted: () => void; onDocs: (docs: Doc[]) => void }) {
   const k = kind(d);
+  const partner = d.par ? all.find((x) => x.id === d.par) : undefined;
+  const [pairing, setPairing] = React.useState(false);
+  const unpair = async () => {
+    try {
+      const r = await api<{ docs: Doc[] }>(`/api/biblioteca/${d.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ par: null }) });
+      onDocs(r.docs);
+      toast.success("Separados");
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  };
   const [edit, setEdit] = React.useState(false);
   const [confirm, setConfirm] = React.useState(false);
   const [nombre, setNombre] = React.useState(d.nombre);
@@ -230,6 +312,18 @@ function DocCard({ d, i, onOpen, onChanged, onDeleted }: { d: Doc; i: number; on
         </div>
       </button>
       {d.resumen && <p className="text-[12px] font-medium opacity-70 line-clamp-2">{d.resumen}</p>}
+      {partner && (
+        <div className="flex items-center gap-2 rounded-xl bg-pink-50/70 dark:bg-pink-400/10 px-2.5 py-1.5 text-[11.5px] font-bold" data-pair>
+          <span aria-hidden>🔗</span>
+          <span className="flex-1 min-w-0 truncate">
+            {d.rol === "original" ? "Original de" : "Traducción de"} «{partner.nombre}»
+          </span>
+          <button type="button" onClick={unpair} className="text-[11px] font-extrabold opacity-70 hover:opacity-100 cursor-pointer underline">
+            Separar
+          </button>
+        </div>
+      )}
+      {pairing && !partner && <PairPanel d={d} all={all} onDone={(docs) => (onDocs(docs), setPairing(false))} onCancel={() => setPairing(false)} />}
       {edit && (
         <div className="space-y-2">
           <input value={nombre} onChange={(e) => setNombre(e.target.value)} className="input-soft w-full px-3 py-2 text-[13px] font-semibold" aria-label="Nombre" />
@@ -246,7 +340,7 @@ function DocCard({ d, i, onOpen, onChanged, onDeleted }: { d: Doc; i: number; on
       )}
       <div className="flex items-center gap-1.5 pt-2 mt-auto border-t border-[color:var(--ink)]/10">
         <button type="button" onClick={onOpen} className="text-[12px] font-extrabold text-sky-700 dark:text-sky-200 flex items-center gap-1 cursor-pointer mr-auto">
-          Ver <Icon name="arrow_forward" className="!text-[16px] transition-transform group-hover:translate-x-1" />
+          {k === "pdf" ? (partner ? "Leer comparado" : "Leer") : "Ver"} <Icon name="arrow_forward" className="!text-[16px] transition-transform group-hover:translate-x-1" />
         </button>
         {confirm ? (
           <>
@@ -260,6 +354,11 @@ function DocCard({ d, i, onOpen, onChanged, onDeleted }: { d: Doc; i: number; on
           </>
         ) : (
           <>
+            {k === "pdf" && !partner && (
+              <button type="button" onClick={() => setPairing((x) => !x)} className="glass-pill-btn w-8 h-8 rounded-full grid place-items-center cursor-pointer" title="Juntar con su traducción u original" aria-label="Juntar con su traducción u original">
+                <Icon name="join" className="!text-[16px]" />
+              </button>
+            )}
             <a href={fileUrl(d, true)} className="glass-pill-btn w-8 h-8 rounded-full grid place-items-center" title="Descargar">
               <Icon name="download" className="!text-[16px]" />
             </a>
@@ -289,6 +388,7 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
   const [uploads, setUploads] = React.useState<{ name: string; p: number }[]>([]);
   const [drag, setDrag] = React.useState(false);
   const [open, setOpen] = React.useState<Doc | null>(null);
+  const [visor, setVisor] = React.useState<Doc | null>(null);
   const input = React.useRef<HTMLInputElement>(null);
 
   const load = React.useCallback(() => {
@@ -356,7 +456,7 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
               <span className="lib-gradient-text">Biblioteca</span> de documentos 📚
             </h1>
             <p className="text-[13px] font-semibold opacity-70">
-              PDF, imágenes y resúmenes. Arrastra archivos aquí, o desde Discord usa <b>/guardar</b> o clic derecho → Apps → <b>Guardar en la biblioteca</b>. Para pedirlos: <b>/archivo</b>.
+              PDF, imágenes y resúmenes. Los PDF se abren en el lector, con subrayados y notas (y su traducción al lado si los juntas con 🔗). Arrastra archivos aquí, o desde Discord usa <b>/guardar</b> o clic derecho → Apps → <b>Guardar en la biblioteca</b>. Para pedirlos: <b>/archivo</b>.
             </p>
           </div>
           <CinnabotLogo className="w-40 sm:w-48 shrink-0 cb-float self-center" mood={uploads.length ? "thinking" : "happy"} />
@@ -460,7 +560,9 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
               key={d.id}
               d={d}
               i={i}
-              onOpen={() => setOpen(d)}
+              all={docs}
+              onOpen={() => (kind(d) === "pdf" ? setVisor(d) : setOpen(d))}
+              onDocs={(nd) => setData((x) => (x ? { ...x, docs: nd } : x))}
               onChanged={(nd) => setData((x) => (x ? { ...x, docs: x.docs.map((y) => (y.id === nd.id ? nd : y)) } : x))}
               onDeleted={() => setData((x) => (x ? { ...x, docs: x.docs.filter((y) => y.id !== d.id), usado: x.usado - d.size } : x))}
             />
@@ -469,6 +571,7 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
       </div>
 
       <AnimatePresence>{open && <Viewer doc={open} onClose={() => setOpen(null)} />}</AnimatePresence>
+      <AnimatePresence>{visor && <VisorOverlay doc={visor} all={docs} onClose={() => setVisor(null)} />}</AnimatePresence>
     </motion.div>
   );
 }

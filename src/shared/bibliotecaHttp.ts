@@ -1,5 +1,5 @@
 /** Rutas /api/biblioteca… (Request/Response web: sirven igual en la Edge Function y en el servidor de la PC). */
-import { LibraryError, deleteDoc, getDocMeta, listDocs, parseRange, streamDocument, updateDoc, uploadPart, MAX_FILE, MAX_TOTAL, PART_BYTES } from "./biblioteca";
+import { LibraryError, deleteDoc, getDocMeta, listDocs, parseRange, setPair, streamDocument, updateDoc, uploadPart, MAX_FILE, MAX_TOTAL, PART_BYTES } from "./biblioteca";
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const dec = (v: string | null) => {
@@ -60,6 +60,10 @@ export async function bibliotecaRoute(req: Request, path: string): Promise<Respo
     m = /^\/api\/biblioteca\/([a-z0-9]{8,32})$/.exec(path);
     if (m && req.method === "PATCH") {
       const b: any = await req.json().catch(() => ({}));
+      if ("par" in b) {
+        const docs = await setPair(m[1], b.par ? String(b.par) : null, b.rol === "original" ? "original" : "traduccion");
+        return json({ docs });
+      }
       return json({ doc: await updateDoc(m[1], { nombre: b.nombre, materia: b.materia, resumen: b.resumen }) });
     }
     if (m && req.method === "DELETE") return (await deleteDoc(m[1])) ? json({ ok: true }) : json({ error: "No encontré ese archivo." }, 404);

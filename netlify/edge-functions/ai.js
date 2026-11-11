@@ -3144,10 +3144,46 @@ async function updateDoc(id, ch) {
   await saveIndex(docs);
   return d;
 }
+async function setPair(id, otro, rolDeEste = "traduccion") {
+  const docs = await listDocs();
+  const a = docs.find((x) => x.id === id);
+  if (!a) throw new LibraryError("No encontr\xE9 ese archivo.", 404);
+  const unpair = (d) => {
+    const p2 = d.par ? docs.find((x) => x.id === d.par) : null;
+    if (p2 && p2.par === d.id) {
+      delete p2.par;
+      delete p2.rol;
+    }
+    delete d.par;
+    delete d.rol;
+  };
+  if (!otro) {
+    unpair(a);
+    await saveIndex(docs);
+    return docs;
+  }
+  const b = docs.find((x) => x.id === otro);
+  if (!b) throw new LibraryError("No encontr\xE9 el otro archivo.", 404);
+  if (a.id === b.id) throw new LibraryError("Elige otro archivo para juntar.");
+  if (![a, b].every((d) => d.tipo.startsWith("application/pdf"))) throw new LibraryError("Solo se pueden juntar dos PDF.");
+  unpair(a);
+  unpair(b);
+  a.par = b.id;
+  b.par = a.id;
+  a.rol = rolDeEste;
+  b.rol = rolDeEste === "traduccion" ? "original" : "traduccion";
+  await saveIndex(docs);
+  return docs;
+}
 async function deleteDoc(id) {
   const docs = await listDocs();
   const d = docs.find((x) => x.id === id);
   if (!d) return false;
+  const p2 = d.par ? docs.find((x) => x.id === d.par) : null;
+  if (p2) {
+    delete p2.par;
+    delete p2.rol;
+  }
   await saveIndex(docs.filter((x) => x.id !== id));
   const s = await lib();
   for (let i = 0; i < d.partes; i++) await s.delete(`f/${id}/${i}`).catch(() => {
@@ -3228,6 +3264,10 @@ async function bibliotecaRoute(req, path) {
     m = /^\/api\/biblioteca\/([a-z0-9]{8,32})$/.exec(path);
     if (m && req.method === "PATCH") {
       const b = await req.json().catch(() => ({}));
+      if ("par" in b) {
+        const docs = await setPair(m[1], b.par ? String(b.par) : null, b.rol === "original" ? "original" : "traduccion");
+        return json({ docs });
+      }
       return json({ doc: await updateDoc(m[1], { nombre: b.nombre, materia: b.materia, resumen: b.resumen }) });
     }
     if (m && req.method === "DELETE") return await deleteDoc(m[1]) ? json({ ok: true }) : json({ error: "No encontr\xE9 ese archivo." }, 404);

@@ -125,6 +125,21 @@ assert.equal(((await r.json()) as any).doc.materia, "Histo");
 r = await req("DELETE", `/api/biblioteca/${id}`);
 assert.equal(r.status, 200);
 assert.equal((await req("GET", `/api/biblioteca/archivo/${id}/x`)).status, 404);
+// juntar traducción + original
+const tr = await lib.addDocument(new TextEncoder().encode("%PDF-1.4 es"), { nombre: "Capítulo 1 (español).pdf", tipo: "application/pdf", origen: "portal" });
+const og = await lib.addDocument(new TextEncoder().encode("%PDF-1.4 en"), { nombre: "Chapter 1.pdf", tipo: "application/pdf", origen: "portal" });
+r = await req("PATCH", `/api/biblioteca/${og.id}`, { body: JSON.stringify({ par: tr.id, rol: "original" }) });
+let all: any[] = ((await r.json()) as any).docs;
+const T = all.find((x) => x.id === tr.id), O = all.find((x) => x.id === og.id);
+assert.equal(T.par, og.id); assert.equal(T.rol, "traduccion"); assert.equal(O.par, tr.id); assert.equal(O.rol, "original");
+await assert.rejects(lib.setPair(tr.id, d2.id), /Solo se pueden juntar dos PDF/);
+r = await req("PATCH", `/api/biblioteca/${tr.id}`, { body: JSON.stringify({ par: null }) });
+all = ((await r.json()) as any).docs;
+assert.ok(!all.find((x) => x.id === og.id).par && !all.find((x) => x.id === tr.id).par);
+await lib.setPair(tr.id, og.id, "traduccion");
+await lib.deleteDoc(og.id);
+assert.equal((await lib.getDocMeta(tr.id))!.par, undefined, "al borrar uno, el otro queda suelto");
+await lib.deleteDoc(tr.id);
 ok("API: lista, subida por partes, descarga (inline o descarga), cambia materia, borra y rechaza ids raros");
 
 /* ---------- Cloudflare: foto y PDF ---------- */
