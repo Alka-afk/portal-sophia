@@ -268,9 +268,9 @@ export const HubCentral = () => {
       <section className="liquid-glass relative overflow-hidden p-5 sm:p-6">
         <div aria-hidden className="pointer-events-none absolute -left-10 -bottom-16 h-52 w-52 rounded-full bg-gradient-to-br from-violet-300/40 to-sky-300/40 blur-3xl" />
         <div aria-hidden className="pointer-events-none absolute -right-10 -top-16 h-52 w-52 rounded-full bg-gradient-to-br from-pink-300/40 to-amber-200/40 blur-3xl" />
-        <div className="relative flex flex-col items-center gap-4 sm:flex-row">
+        <div className="relative flex flex-col items-center gap-4 lg:flex-row">
           <CinnabotLogo mood="happy" className="w-28 shrink-0 drop-shadow-lg sm:w-32" />
-          <div className="flex-1 text-center sm:text-left">
+          <div className="flex-1 text-center lg:text-left">
             <span className="inline-flex items-center gap-1 rounded-full bg-violet-100/80 px-2.5 py-0.5 text-[10.5px] font-black uppercase tracking-wider text-violet-700 dark:bg-white/10 dark:text-violet-200">Nuevo ✨</span>
             <h3 className="mt-1 font-display text-xl font-bold text-[color:var(--t-slate-700)] sm:text-2xl">Clases con Cinnabot 🎓</h3>
             <p className="mt-1 text-sm font-semibold text-[color:var(--t-slate-400)]">Elige materia y tema: Cinnabot te explica hablando, con imágenes, videos y animaciones. Interrúmpela cuando quieras y pídele que te haga preguntas.</p>

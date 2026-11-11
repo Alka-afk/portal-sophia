@@ -3604,7 +3604,7 @@ var MAX_GRADE = 5;
 var DAYS = ["domingo", "lunes", "martes", "mi\xE9rcoles", "jueves", "viernes", "s\xE1bado"];
 var portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
 var appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
-var tz = () => getEnv("PORTAL_TZ") || "America/Santiago";
+var tz = () => getEnv("PORTAL_TZ") || "America/Bogota";
 var nrm2 = (s) => normalize(s).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
 function fsPlain(v) {
   if (!v || typeof v !== "object") return v;

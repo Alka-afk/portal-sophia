@@ -301,7 +301,7 @@ export const BibliotecaMaterial = () => {
             className="bg-gradient-to-r from-[#4db6f2] to-[#ff8fc3] text-white font-extrabold text-xs sm:text-sm px-5 py-3 min-h-[46px] rounded-full shadow-lg shadow-sky-400/30 hover:shadow-xl hover:-translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer self-start sm:self-auto"
           >
             <span className="material-symbols-outlined text-base">upload_file</span>
-            <span>Subir PDF / archivo</span>
+            <span className="whitespace-nowrap">Subir PDF / archivo</span>
           </motion.button>
         </div>
         <div className="relative mt-5 inline-flex max-w-full overflow-x-auto no-scrollbar p-1 rounded-full glass-pill-btn" role="tablist" aria-label="Secciones de la biblioteca">
@@ -400,12 +400,12 @@ export const BibliotecaMaterial = () => {
                   <h3 className="text-base font-black text-[color:var(--t-x181c1f)] mt-3 line-clamp-2 leading-snug">{J.title}</h3>
                   <p className="text-xs text-[color:var(--t-x6f787e)] font-semibold mt-1.5 line-clamp-2">{J.description}</p>
                 </div>
-                <div className="pt-3 border-t border-[color:var(--o-xf1f5f9)] flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-[color:var(--t-x0369a1)] flex items-center gap-1">
+                <div className="pt-3 border-t border-[color:var(--o-xf1f5f9)] flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <span className="text-[11px] font-bold text-[color:var(--t-x0369a1)] flex items-center gap-1 whitespace-nowrap">
                     <span className="material-symbols-outlined text-sm">picture_as_pdf</span>
                     <span>{J.fileSize}</span>
                   </span>
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap justify-end ml-auto">
                     <button
                       onClick={() =>
                         b({

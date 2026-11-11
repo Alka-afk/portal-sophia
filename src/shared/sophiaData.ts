@@ -16,7 +16,7 @@ const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "
 
 const portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
 const appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
-const tz = () => getEnv("PORTAL_TZ") || "America/Santiago";
+const tz = () => getEnv("PORTAL_TZ") || "America/Bogota";
 const nrm = (s: string) => normalize(s).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
 
 /** Valor de Firestore REST → valor normal. */
