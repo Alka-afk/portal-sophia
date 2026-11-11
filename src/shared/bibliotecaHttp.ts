@@ -1,5 +1,5 @@
 /** Rutas /api/biblioteca… (Request/Response web: sirven igual en la Edge Function y en el servidor de la PC). */
-import { LibraryError, deleteDoc, listDocs, streamDocument, updateDoc, uploadPart, MAX_FILE, MAX_TOTAL, PART_BYTES } from "./biblioteca";
+import { LibraryError, deleteDoc, getDocMeta, listDocs, parseRange, setPair, streamDocument, updateDoc, uploadPart, MAX_FILE, MAX_TOTAL, PART_BYTES } from "./biblioteca";
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const dec = (v: string | null) => {
@@ -19,21 +19,28 @@ export async function bibliotecaRoute(req: Request, path: string): Promise<Respo
     }
     let m = /^\/api\/biblioteca\/archivo\/([a-z0-9]{8,32})(?:\/.*)?$/.exec(path);
     if (m && (req.method === "GET" || req.method === "HEAD")) {
-      const r = await streamDocument(m[1]);
-      if (!r) return json({ error: "No encontré ese archivo." }, 404);
+      const meta = await getDocMeta(m[1]);
+      if (!meta) return json({ error: "No encontré ese archivo." }, 404);
+      const range = parseRange(req.headers.get("range"), meta.size);
+      if (range === "invalid") return new Response(null, { status: 416, headers: { "content-range": `bytes */${meta.size}` } });
       const download = new URL(req.url).searchParams.get("descargar") === "1";
-      const ascii = r.meta.nombre.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
-      return new Response(req.method === "HEAD" ? null : r.stream, {
-        headers: {
-          "content-type": r.meta.tipo,
-          "content-length": String(r.meta.size),
-          "content-disposition": `${download ? "attachment" : "inline"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(r.meta.nombre)}`,
-          "cache-control": "private, max-age=3600",
-          "x-content-type-options": "nosniff",
-          // un .html guardado se muestra como texto, nunca se ejecuta dentro del portal
-          ...(r.meta.tipo.startsWith("text/html") ? { "content-security-policy": "sandbox" } : {}),
-        },
-      });
+      const ascii = meta.nombre.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
+      const headers: Record<string, string> = {
+        "content-type": meta.tipo,
+        "accept-ranges": "bytes",
+        "content-disposition": `${download ? "attachment" : "inline"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(meta.nombre)}`,
+        // un archivo nunca cambia (cada subida tiene su propio id): el navegador lo guarda y la 2.ª vez abre al tiro
+        "cache-control": "private, max-age=31536000, immutable",
+        "x-content-type-options": "nosniff",
+        // un .html guardado se muestra como texto, nunca se ejecuta dentro del portal
+        ...(meta.tipo.startsWith("text/html") ? { "content-security-policy": "sandbox" } : {}),
+      };
+      if (req.method === "HEAD") return new Response(null, { headers: { ...headers, "content-length": String(meta.size) } });
+      const r = await streamDocument(m[1], range || undefined);
+      if (!r) return json({ error: "No encontré ese archivo." }, 404);
+      if (range)
+        return new Response(r.stream, { status: 206, headers: { ...headers, "content-length": String(range.end - range.start + 1), "content-range": `bytes ${range.start}-${range.end}/${meta.size}` } });
+      return new Response(r.stream, { headers: { ...headers, "content-length": String(meta.size) } });
     }
     if (req.method === "POST" && path === "/api/biblioteca/subir") {
       const h = req.headers;
@@ -53,6 +60,10 @@ export async function bibliotecaRoute(req: Request, path: string): Promise<Respo
     m = /^\/api\/biblioteca\/([a-z0-9]{8,32})$/.exec(path);
     if (m && req.method === "PATCH") {
       const b: any = await req.json().catch(() => ({}));
+      if ("par" in b) {
+        const docs = await setPair(m[1], b.par ? String(b.par) : null, b.rol === "original" ? "original" : "traduccion");
+        return json({ docs });
+      }
       return json({ doc: await updateDoc(m[1], { nombre: b.nombre, materia: b.materia, resumen: b.resumen }) });
     }
     if (m && req.method === "DELETE") return (await deleteDoc(m[1])) ? json({ ok: true }) : json({ error: "No encontré ese archivo." }, 404);
