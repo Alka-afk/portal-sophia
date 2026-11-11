@@ -107,6 +107,15 @@ r = await req("GET", `/api/biblioteca/archivo/${id}/x.pdf`);
 assert.equal(r.headers.get("content-type"), "application/pdf");
 assert.match(r.headers.get("content-disposition")!, /^inline; .*filename\*=UTF-8''Atlas%20de%20histolog%C3%ADa%20%C3%B1\.pdf/);
 assert.deepEqual(new Uint8Array(await r.arrayBuffer()), file);
+// por rangos (el visor de PDF pide trozos): cruzando el borde entre las dos partes, el final y el comienzo
+for (const [h, a, b] of [[`bytes=${lib.PART_BYTES - 10}-${lib.PART_BYTES + 9}`, lib.PART_BYTES - 10, lib.PART_BYTES + 9], ["bytes=-100", file.length - 100, file.length - 1], ["bytes=0-0", 0, 0], [`bytes=${lib.PART_BYTES}-`, lib.PART_BYTES, file.length - 1]] as [string, number, number][]) {
+  r = await req("GET", `/api/biblioteca/archivo/${id}/x.pdf`, { headers: { range: h } });
+  assert.equal(r.status, 206, h);
+  assert.equal(r.headers.get("content-range"), `bytes ${a}-${b}/${file.length}`);
+  assert.deepEqual(new Uint8Array(await r.arrayBuffer()), file.slice(a, b + 1), h);
+}
+assert.equal((await req("GET", `/api/biblioteca/archivo/${id}/x.pdf`, { headers: { range: `bytes=${file.length}-` } })).status, 416);
+assert.equal((await req("HEAD", `/api/biblioteca/archivo/${id}/x.pdf`)).headers.get("accept-ranges"), "bytes");
 r = await req("GET", `/api/biblioteca/archivo/${id}/x.pdf?descargar=1`);
 assert.match(r.headers.get("content-disposition")!, /^attachment/);
 r = await req("POST", "/api/biblioteca/subir", { headers: { "x-id": "../malo", "x-parte": "0", "x-total": "1", "x-size": "3" }, body: new Uint8Array(3) });

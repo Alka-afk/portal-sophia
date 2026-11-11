@@ -24,7 +24,8 @@ export interface DocMeta {
 
 /* ---------------- almacén ---------------- */
 export interface BlobStore {
-  getBytes(key: string): Promise<Uint8Array | null>;
+  /** fast = puede venir del caché de Netlify (para trozos de archivo, que nunca cambian) */
+  getBytes(key: string, fast?: boolean): Promise<Uint8Array | null>;
   getJSON<T>(key: string): Promise<T | null>;
   setBytes(key: string, data: Uint8Array): Promise<void>;
   setJSON(key: string, data: unknown): Promise<void>;
@@ -77,8 +78,8 @@ async function lib(): Promise<BlobStore> {
     }
   };
   return {
-    async getBytes(k) {
-      const b = await retry((s) => s.get(k, { type: "arrayBuffer" }));
+    async getBytes(k, fast) {
+      const b = await retry((s) => s.get(k, fast ? { type: "arrayBuffer", consistency: "eventual" } : { type: "arrayBuffer" }));
       return b ? new Uint8Array(b) : null;
     },
     async getJSON(k) {
@@ -225,21 +226,53 @@ export async function readDocument(id: string): Promise<{ meta: DocMeta; bytes: 
   return { meta, bytes: out };
 }
 
-/** Para descargar sin juntar todo en memoria. */
-export async function streamDocument(id: string): Promise<{ meta: DocMeta; stream: ReadableStream<Uint8Array> } | null> {
+/**
+ * Para ver o descargar sin juntar todo en memoria. Con `range` entrega solo esos bytes
+ * (el visor de PDF pide primero el final del archivo y luego cada página: así abre mucho antes).
+ * Mientras manda un trozo ya va pidiendo el siguiente.
+ */
+export async function streamDocument(id: string, range?: { start: number; end: number }): Promise<{ meta: DocMeta; stream: ReadableStream<Uint8Array> } | null> {
   const meta = await getDocMeta(id);
   if (!meta) return null;
   const s = await lib();
-  let i = 0;
+  const start = range ? Math.max(0, range.start) : 0;
+  const end = range ? Math.min(meta.size - 1, range.end) : meta.size - 1;
+  // tamaño de cada trozo: todos iguales salvo el último
+  const partSize = PART_BYTES;
+  let i = Math.floor(start / partSize);
+  const last = Math.min(meta.partes - 1, Math.floor(end / partSize));
+  const fetchPart = (n: number) => s.getBytes(`f/${id}/${n}`, true);
+  let next: Promise<Uint8Array | null> | null = i <= last ? fetchPart(i) : null;
   const stream = new ReadableStream<Uint8Array>({
     async pull(ctrl) {
-      if (i >= meta.partes) return ctrl.close();
-      const b = await s.getBytes(`f/${id}/${i++}`);
+      if (!next || i > last) return ctrl.close();
+      const b = await next;
+      const n = i++;
+      next = i <= last ? fetchPart(i) : null;
       if (!b) return ctrl.error(new Error("Falta una parte del archivo."));
-      ctrl.enqueue(b);
+      const off = n * partSize;
+      const from = Math.max(0, start - off);
+      const to = Math.min(b.length, end - off + 1);
+      ctrl.enqueue(from === 0 && to === b.length ? b : b.subarray(from, to));
     },
   });
   return { meta, stream };
+}
+
+/** "bytes=0-99", "bytes=500-", "bytes=-200" → rango válido, o null si no aplica. */
+export function parseRange(header: string | null, size: number): { start: number; end: number } | null | "invalid" {
+  const m = /^bytes=(\d*)-(\d*)$/.exec((header || "").trim());
+  if (!m || (!m[1] && !m[2])) return null;
+  let start: number, end: number;
+  if (!m[1]) {
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  }
+  if (start >= size || start > end) return "invalid";
+  return { start, end };
 }
 
 /* ---------------- cambiar y borrar ---------------- */
