@@ -474,8 +474,18 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
     setBoardKey((k) => k + 1);
   };
 
+  /** Pide una parte de la clase; si falla (corte de conexión, IA ocupada), lo intenta una vez más sola. */
+  const turn = async (body: any) => {
+    try {
+      return await claseTurn(body);
+    } catch (e: any) {
+      if (/demasiadas consultas|falta el tema/i.test(e?.message || "")) throw e;
+      await new Promise((r) => setTimeout(r, 1200));
+      return claseTurn(body);
+    }
+  };
   const call = async (body: any) =>
-    claseTurn({ materia: st.current.materia, tema: st.current.tema, outline: st.current.outline, history: history.current.slice(-8), ...body });
+    turn({ materia: st.current.materia, tema: st.current.tema, outline: st.current.outline, history: history.current.slice(-8), ...body });
 
   /** Mientras habla de una parte, ya se prepara la siguiente (así "seguimos" es instantáneo). */
   const prepareNext = (nextStep: number, total: number) => {
@@ -487,8 +497,9 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
   const fail = async (e: any) => {
     setThinking(false);
     const msg = e?.message || "No pude preparar esta parte.";
-    setNote(msg);
-    await speak("Uy, se me enredó la conexión. ¿Me lo repites o intentamos de nuevo?");
+    setNote(`No pude preparar esta parte: ${msg}`);
+    if (/demasiadas consultas/i.test(msg)) await speak("Uf, voy muy rápido y necesito un respiro. Dame un par de minutos y seguimos.");
+    else await speak("Uy, se me enredó la conexión. ¿Me lo repites o intentamos de nuevo?");
   };
 
   /* -------- acciones -------- */
@@ -504,7 +515,7 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
     history.current = [];
     startMic();
     try {
-      const r = await claseTurn({ mode: "start", materia: m, tema: t, context: contextFor(t) });
+      const r = await turn({ mode: "start", materia: m, tema: t, context: contextFor(t) });
       setThinking(false);
       const ol = r.outline?.length ? r.outline : [t];
       setOutline(ol);

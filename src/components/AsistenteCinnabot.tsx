@@ -581,7 +581,7 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
             title={w ? "Mostrar historial de sesiones" : "Ocultar historial de sesiones"}
           >
             <span className="material-symbols-outlined text-[18px]">history</span>
-            <span className="hidden sm:inline">Historial</span>
+            <span className="hidden lg:inline">Historial</span>
             <span className="text-[10px] font-black opacity-70">{studySessions.length}</span>
           </button>
           <button
@@ -592,7 +592,7 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
             title={focus ? "Salir del modo enfoque (Esc)" : "Modo enfoque: oculta el menú lateral y la barra del portal"}
           >
             <span className="material-symbols-outlined text-[18px]">{focus ? "close_fullscreen" : "open_in_full"}</span>
-            <span className="hidden sm:inline">{focus ? "Salir" : "Enfoque"}</span>
+            <span className="hidden lg:inline">{focus ? "Salir" : "Enfoque"}</span>
           </button>
           <button
             type="button"
@@ -601,7 +601,7 @@ Por favor realiza una s\xEDntesis cl\xEDnica de alto rendimiento con:
             title="Nuevo tema de estudio"
           >
             <span className="material-symbols-outlined text-[18px]">add</span>
-            <span className="hidden sm:inline">Nuevo tema</span>
+            <span className="hidden lg:inline">Nuevo tema</span>
           </button>
         </div>
       </div>

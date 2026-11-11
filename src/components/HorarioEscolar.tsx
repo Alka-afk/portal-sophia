@@ -542,7 +542,7 @@ export const HorarioEscolar = () => {
           </motion.div>
         )}
       </AnimatePresence>
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-2">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pt-2">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-[color:var(--t-slate-700)] tracking-tight flex items-center gap-2">
@@ -562,7 +562,7 @@ export const HorarioEscolar = () => {
             cualquier clase para editarla!
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start xl:self-auto xl:justify-end">
           <button
             onClick={() => T(true)}
             title="Cambiar la vista al horario.html original"
@@ -614,9 +614,9 @@ export const HorarioEscolar = () => {
                 <span className="material-symbols-outlined text-2xl">calendar_view_week</span>
               </div>
               <div>
-                <h2 className="font-display text-xl sm:text-2xl font-bold text-[color:var(--t-slate-700)] tracking-tight flex items-center gap-2">
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[color:var(--t-slate-700)] tracking-tight flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>Horario Semanal Sophia</span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[color:var(--b-pink-50)] text-[color:var(--t-xec4899)] border border-[color:var(--o-pink-200)]/80 shadow-2xs">
+                  <span className="whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[color:var(--b-pink-50)] text-[color:var(--t-xec4899)] border border-[color:var(--o-pink-200)]/80 shadow-2xs">
                     Semestre 2026-2 🌸
                   </span>
                 </h2>
@@ -628,7 +628,7 @@ export const HorarioEscolar = () => {
             <div className="flex items-center gap-2">
               <button
                 onClick={Rr}
-                className="text-[11px] font-bold text-[color:var(--t-sky-600)] hover:text-[color:var(--t-sky-800)] underline px-2 py-1 cursor-pointer"
+                className="text-[11px] font-bold text-[color:var(--t-sky-600)] hover:text-[color:var(--t-sky-800)] underline px-2 py-1 cursor-pointer whitespace-nowrap"
               >
                 Restablecer a 14 clases
               </button>
@@ -772,7 +772,7 @@ export const HorarioEscolar = () => {
                   </span>
                   <span className="text-[10px] font-black tracking-wider text-[color:var(--t-xec4899)] uppercase">Colombia (UTC-5)</span>
                 </div>
-                <h3 className="font-display text-3xl font-black text-[color:var(--t-slate-700)] tracking-tight mt-0.5">{xe}</h3>
+                <h3 className="font-display text-2xl xl:text-3xl font-black text-[color:var(--t-slate-700)] tracking-tight mt-0.5 whitespace-nowrap tabular-nums">{xe}</h3>
               </div>
               <div className="text-right">
                 <span className="text-[11px] font-extrabold text-[color:var(--t-slate-400)] capitalize block">{Se.split(",")[0]}</span>
@@ -913,10 +913,10 @@ export const HorarioEscolar = () => {
             </div>
           </div>
           <div className="liquid-glass p-6 flex flex-col justify-between">
-            <div className="flex items-center justify-between pb-3 border-b border-[color:var(--o-slate-200)]/60">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pb-3 border-b border-[color:var(--o-slate-200)]/60">
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-xl text-[color:var(--t-xec4899)]">calendar_month</span>
-                <h3 className="font-display text-lg font-bold text-[color:var(--t-slate-700)] tracking-tight">Mi Calendario</h3>
+                <h3 className="font-display text-lg font-bold text-[color:var(--t-slate-700)] tracking-tight whitespace-nowrap">Mi Calendario</h3>
               </div>
               <div className="flex items-center gap-2 text-xs font-bold text-[color:var(--t-slate-600)]">
                 <button
@@ -926,7 +926,7 @@ export const HorarioEscolar = () => {
                 >
                   ‹
                 </button>
-                <span className="font-display text-sm font-black text-[color:var(--t-xec4899)]">
+                <span className="font-display text-sm font-black text-[color:var(--t-xec4899)] whitespace-nowrap capitalize">
                   {Rp[cr]} {Hn}
                 </span>
                 <button

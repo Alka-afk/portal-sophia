@@ -111,10 +111,10 @@ const MainContent = () => {
               </div>
               <div className="min-w-0">
                 <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[color:var(--accent)] flex items-center gap-1.5 truncate">
-                  <span>Portal Médico</span>
+                  <span className="hidden lg:inline">Portal Médico</span>
                   <span className="bg-gradient-to-r from-[#ec4899] to-[#f43f5e] dark:from-[#f9a8d4] dark:to-[#fb7185] bg-clip-text text-transparent font-extrabold">Sophia :)</span>
                 </h1>
-                <span className="text-[11px] font-semibold text-[color:var(--ink)]/55 block truncate">Cinnamoroll Medical Scholar 🌸</span>
+                <span className="text-[11px] font-semibold text-[color:var(--ink)]/55 hidden lg:block truncate">Cinnamoroll Medical Scholar 🌸</span>
               </div>
             </div>
             <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
@@ -126,7 +126,7 @@ const MainContent = () => {
                   aria-label="Actividad compartida con Ale. Abrir Mi Perfil para cambiarlo"
                 >
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                  <span className="hidden md:inline">Actividad compartida</span>
+                  <span className="hidden lg:inline">Actividad compartida</span>
                 </button>
               )}
               <button
@@ -136,7 +136,7 @@ const MainContent = () => {
               >
                 <span className="material-symbols-outlined text-base">search</span>
                 <span>Buscar</span>
-                <span className="kbd">{isMac ? "⌘" : "Ctrl"} K</span>
+                <span className="kbd kbd-hint">{isMac ? "⌘" : "Ctrl"} K</span>
               </button>
               <button onClick={() => setPaletteOpen(true)} className="sm:hidden w-9 h-9 rounded-full glass-pill-btn flex items-center justify-center cursor-pointer" aria-label="Buscar">
                 <span className="material-symbols-outlined text-lg text-[color:var(--accent)]">search</span>

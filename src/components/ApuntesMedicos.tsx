@@ -483,7 +483,7 @@ Esta carpeta re\xFAne todos tus PDFs, apuntes y esquemas cl\xEDnicos sobre **${o
       transition={{ duration: 0.3 }}
       className="space-y-6"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <span className="text-xs font-extrabold uppercase tracking-wider text-[color:var(--t-slate-400)]">Cuaderno Clínico</span>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[color:var(--t-slate-700)] tracking-tight">
@@ -493,7 +493,7 @@ Esta carpeta re\xFAne todos tus PDFs, apuntes y esquemas cl\xEDnicos sobre **${o
             Crea apuntes manuales o genera guías clínicas completas de 1 página con IA.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto lg:justify-end">
           <button
             onClick={() => W(true)}
             className="bg-gradient-to-r from-[var(--b-sky-400)] to-[var(--b-indigo-400)] hover:from-[var(--b-sky-500)] hover:to-[var(--b-indigo-500)] text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-md shadow-sky-400/25 hover:scale-103 transition-all flex items-center gap-2 cursor-pointer border border-[color:var(--o-white)]/60"

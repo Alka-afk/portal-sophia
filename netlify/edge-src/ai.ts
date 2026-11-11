@@ -46,7 +46,7 @@ const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =
 /* límite por IP (protege la cuota gratis si alguien abusa del enlace) */
 const hits = new Map<string, { n: number; reset: number }>();
 function limited(ip: string, weight: number): number {
-  const max = Number(Netlify.env.get("AI_RATE_LIMIT")) >= 5 ? Number(Netlify.env.get("AI_RATE_LIMIT")) : 80;
+  const max = Number(Netlify.env.get("AI_RATE_LIMIT")) >= 5 ? Number(Netlify.env.get("AI_RATE_LIMIT")) : 240;
   const now = Date.now();
   let h = hits.get(ip);
   if (!h || h.reset < now) h = { n: 0, reset: now + 600_000 };
@@ -81,7 +81,7 @@ const POST: Record<string, [number, string, (b: any) => Promise<unknown>]> = {
   "/api/library/summarize": [1, "Error resumiendo el artículo", summarizeLibraryTask],
   "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
-  "/api/voice/speak": [0.5, "No pude generar la voz", voiceSpeakTask],
+  "/api/voice/speak": [0.25, "No pude generar la voz", voiceSpeakTask],
   "/api/clase/turn": [1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask],
   "/api/clase/video": [0.5, "No pude buscar el video", claseVideoTask],
 };
