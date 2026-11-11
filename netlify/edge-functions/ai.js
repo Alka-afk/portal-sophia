@@ -2464,7 +2464,7 @@ Resp\xF3ndele (si pide algo concreto como una imagen, un video o una animaci\xF3
 Cada una con 4 alternativas plausibles y una sola correcta (var\xEDa la posici\xF3n de la correcta).
 Devuelve {"say":"1 frase anim\xE1ndola a empezar","questions":[{"q":"enunciado corto","options":["\u2026","\u2026","\u2026","\u2026"],"correct":0,"explanation":"por qu\xE9 es la correcta, 1-2 frases"}]}`;
   }
-  const r = await generate({
+  const base2 = {
     system: CLASS_PROMPT,
     messages: [
       {
@@ -2486,14 +2486,21 @@ ${task}`
         ]
       }
     ],
-    prefer: "anthropic",
     tier: "smart",
     json: true,
     maxTokens,
-    temperature: 0.6,
-    timeoutMs: 25e3
-  });
-  const data = parseJsonLoose(r.text, {});
+    temperature: 0.6
+  };
+  let r;
+  let data;
+  try {
+    r = await generate({ ...base2, prefer: "anthropic", exclude: ["groq", "gemini", "openrouter"], timeoutMs: mode === "quiz" ? 2e4 : 17e3 });
+    data = parseJsonLoose(r.text, {});
+    if (!data?.say && !data?.questions?.length) throw new Error("respuesta incompleta");
+  } catch {
+    r = await generate({ ...base2, exclude: ["anthropic"], timeoutMs: 14e3 });
+    data = parseJsonLoose(r.text, {});
+  }
   const res = { say: cleanSay(data.say), board: cleanBoard(data.board), provider: r.provider };
   if (mode === "start") res.outline = (Array.isArray(data.outline) ? data.outline : []).map((x) => str2(x, "", 120)).filter(Boolean).slice(0, 8);
   if (data.done) res.done = true;
@@ -4403,7 +4410,7 @@ setEnvGetter((k) => {
 var json2 = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra } });
 var hits = /* @__PURE__ */ new Map();
 function limited(ip, weight) {
-  const max = Number(Netlify.env.get("AI_RATE_LIMIT")) >= 5 ? Number(Netlify.env.get("AI_RATE_LIMIT")) : 80;
+  const max = Number(Netlify.env.get("AI_RATE_LIMIT")) >= 5 ? Number(Netlify.env.get("AI_RATE_LIMIT")) : 240;
   const now = Date.now();
   let h = hits.get(ip);
   if (!h || h.reset < now) h = { n: 0, reset: now + 6e5 };
@@ -4436,7 +4443,7 @@ var POST = {
   "/api/library/summarize": [1, "Error resumiendo el art\xEDculo", summarizeLibraryTask],
   "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
-  "/api/voice/speak": [0.5, "No pude generar la voz", voiceSpeakTask],
+  "/api/voice/speak": [0.25, "No pude generar la voz", voiceSpeakTask],
   "/api/clase/turn": [1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask],
   "/api/clase/video": [0.5, "No pude buscar el video", claseVideoTask]
 };

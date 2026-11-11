@@ -97,7 +97,7 @@ Cada una con 4 alternativas plausibles y una sola correcta (varía la posición 
 Devuelve {"say":"1 frase animándola a empezar","questions":[{"q":"enunciado corto","options":["…","…","…","…"],"correct":0,"explanation":"por qué es la correcta, 1-2 frases"}]}`;
   }
 
-  const r = await generate({
+  const base: AiRequest = {
     system: CLASS_PROMPT,
     messages: [
       {
@@ -109,14 +109,23 @@ Devuelve {"say":"1 frase animándola a empezar","questions":[{"q":"enunciado cor
         ],
       },
     ],
-    prefer: "anthropic",
     tier: "smart",
     json: true,
     maxTokens,
     temperature: 0.6,
-    timeoutMs: 25000,
-  });
-  const data: any = parseJsonLoose(r.text, {});
+  };
+  // Netlify corta la respuesta a los 40 s. Por eso se reparte el tiempo: primero Haiku (hasta 17 s)
+  // y, si no alcanza o falla, las otras IAs (hasta 14 s). Así siempre se responde a tiempo.
+  let r: Awaited<ReturnType<typeof generate>>;
+  let data: any;
+  try {
+    r = await generate({ ...base, prefer: "anthropic", exclude: ["groq", "gemini", "openrouter"], timeoutMs: mode === "quiz" ? 20000 : 17000 });
+    data = parseJsonLoose(r.text, {});
+    if (!data?.say && !data?.questions?.length) throw new Error("respuesta incompleta");
+  } catch {
+    r = await generate({ ...base, exclude: ["anthropic"], timeoutMs: 14000 });
+    data = parseJsonLoose(r.text, {});
+  }
   const res: any = { say: cleanSay(data.say), board: cleanBoard(data.board), provider: r.provider };
   if (mode === "start") res.outline = (Array.isArray(data.outline) ? data.outline : []).map((x: any) => str(x, "", 120)).filter(Boolean).slice(0, 8);
   if (data.done) res.done = true;

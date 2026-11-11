@@ -26,7 +26,7 @@ export { buildChatMessages } from "../src/shared/ai/tasks";
 const hits = new Map<string, { n: number; reset: number }>();
 function rateLimit(weight = 1) {
   const configured = Number(process.env.AI_RATE_LIMIT);
-  const max = Number.isFinite(configured) && configured >= 5 ? configured : 80; // peticiones por ventana
+  const max = Number.isFinite(configured) && configured >= 5 ? configured : 240; // peticiones por ventana
   const windowMs = 10 * 60_000;
   return (req: Request, res: Response, next: NextFunction) => {
     const ip = (req.ip || req.socket.remoteAddress || "x") as string;
