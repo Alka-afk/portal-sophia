@@ -109,7 +109,7 @@ export default async function handler(req: Request, context: any) {
         return new Response("firma inválida", { status: 401 });
       }
       const later = (p: Promise<unknown>) => (context?.waitUntil ? context.waitUntil(p) : p.catch(() => {}));
-      return json(handleInteraction(JSON.parse(body), later));
+      return json(await handleInteraction(JSON.parse(body), later));
     }
     /* Biblioteca de documentos (Netlify Blobs) */
     if (path.startsWith("/api/biblioteca")) {

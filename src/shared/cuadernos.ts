@@ -36,6 +36,7 @@ export interface Apunte {
   fondo: Fondo;
   adjuntos: Adjunto[];
   vista?: string; // primeras palabras (para la lista)
+  portada?: string; // foto propia para la tarjeta (si no, se ve la primera hoja)
 }
 export interface Indice {
   materias: Materia[];
@@ -47,7 +48,8 @@ export interface Trazo { id: string; t: "s"; c: string; w: number; hl?: 1; p: nu
 /** Figura: rectángulo, elipse, línea o flecha (w y h pueden ser negativos en línea/flecha). */
 export interface Figura { id: string; t: "r" | "e" | "l" | "a"; x: number; y: number; w: number; h: number; c: string; sw: number; f?: string }
 export interface Texto { id: string; t: "t"; x: number; y: number; w: number; html: string; fs: number }
-export interface Imagen { id: string; t: "i"; x: number; y: number; w: number; h: number; src: string; clip?: "e"; pie?: string }
+/** r = giro en grados (hacia la derecha), alrededor del centro de la imagen */
+export interface Imagen { id: string; t: "i"; x: number; y: number; w: number; h: number; src: string; clip?: "e"; pie?: string; r?: number }
 export type Item = Trazo | Figura | Texto | Imagen;
 export interface Pagina {
   items: Item[];
@@ -114,6 +116,13 @@ export async function paginaVersion(id: string): Promise<string> {
 }
 export const savePagina = (id: string, p: Pagina) => writeDoc(pageDocId(id), { items: p.items });
 export const deletePagina = (id: string) => removeDoc(pageDocId(id));
+
+/** Alto aproximado de una caja de texto (cuando no hay pantalla para medirla: portada, servidor). */
+export function altoTexto(t: Texto): number {
+  const plain = t.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "");
+  const perLine = Math.max(8, t.w / (t.fs * 0.52));
+  return plain.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0) * t.fs * 1.5;
+}
 
 /** Texto plano de una página (para la vista previa y para buscar). */
 export function textoDePagina(p: Pagina): string {

@@ -76,7 +76,7 @@ export function createApp() {
     const body = typeof req.body === "string" ? req.body : "";
     const ok = await verifyDiscord(body, req.get("x-signature-ed25519") || null, req.get("x-signature-timestamp") || null, process.env.DISCORD_PUBLIC_KEY || "");
     if (!ok) return res.status(401).send("firma inválida");
-    res.json(handleInteraction(JSON.parse(body), (p) => void p.catch(() => {})));
+    res.json(await handleInteraction(JSON.parse(body), (p) => void p.catch(() => {})));
   });
   // Biblioteca de documentos (en la PC se guarda en memoria, salvo que el servidor configure otra cosa)
   app.all(/^\/api\/biblioteca(\/.*)?$/, express.raw({ type: "*/*", limit: "8mb" }), async (req: Request, res: Response) => {
