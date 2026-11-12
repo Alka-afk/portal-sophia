@@ -362,3 +362,26 @@ export async function searchDocs(query: string, k = 8): Promise<DocMeta[]> {
 export const docUrl = (d: DocMeta, base = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base}/api/biblioteca/archivo/${d.id}/${encodeURIComponent(d.nombre)}`;
 export const libraryPageUrl = (base = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base}/apps/documentos`;
 export const sizeLabel = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+
+/* ---------------- imágenes de los cuadernos ---------------- */
+/** Fotos y recortes que se pegan en los apuntes. Cada una tiene su id y nunca cambia. */
+export const MAX_IMAGE = 3_400_000;
+export function imageMime(b: Uint8Array): string | null {
+  if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45) return "image/webp";
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif";
+  return null;
+}
+export async function saveImage(bytes: Uint8Array): Promise<string> {
+  if (!bytes.length) throw new LibraryError("La imagen está vacía.");
+  if (bytes.length > MAX_IMAGE) throw new LibraryError("La imagen es muy grande (máx. 3 MB).");
+  if (!imageMime(bytes)) throw new LibraryError("Solo se aceptan imágenes JPG, PNG, WebP o GIF.");
+  const id = newId();
+  await (await lib()).setBytes(`img/${id}`, bytes);
+  return id;
+}
+export async function readImage(id: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  const b = await (await lib()).getBytes(`img/${id}`, true);
+  return b ? { bytes: b, mime: imageMime(b) || "application/octet-stream" } : null;
+}

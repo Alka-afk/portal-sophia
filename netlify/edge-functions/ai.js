@@ -2834,6 +2834,61 @@ Responde estrictamente en JSON con esta forma:
   return { summary, translated: isEnglish, provider: r.provider, cached: !!r.cached };
 }
 
+// src/shared/ai/cuaderno.ts
+var str3 = (v, def = "", max = 4e3) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def;
+async function leerLetraTask(body) {
+  const img = String(body?.image || "");
+  const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(img);
+  if (!m || m[2].length > 55e5) throw new TaskError(400, "Falta la imagen de lo escrito (o es muy grande).");
+  const parts = [
+    {
+      text: `Esta imagen es un apunte escrito A MANO por una estudiante de medicina (en espa\xF1ol; puede tener t\xE9rminos m\xE9dicos, abreviaturas, flechas y f\xF3rmulas).${str3(body?.materia, "", 80) ? ` Materia: ${str3(body?.materia, "", 80)}.` : ""}
+Transcribe EXACTAMENTE lo que est\xE1 escrito, respetando los saltos de l\xEDnea y el orden de lectura. Usa "\u2192" para las flechas. No corrijas el contenido, no agregues explicaciones ni comentarios. Si una palabra es ilegible, escribe [?]. Si no hay texto, responde solo: (sin texto).`
+    },
+    { inline: { mime: m[1], data: m[2] } }
+  ];
+  const r = await generate({ messages: [{ role: "user", parts }], tier: "smart", maxTokens: 1500, temperature: 0.1, timeoutMs: 3e4 });
+  const text = r.text.replace(/^```\w*\s*/, "").replace(/```\s*$/, "").trim();
+  if (!text) throw new TaskError(502, "No pude leer la letra. Prueba de nuevo.");
+  return { text, provider: r.provider };
+}
+async function imagenEjemploTask(body) {
+  const texto = str3(body?.texto, "", 1200);
+  if (!texto) throw new TaskError(400, "Selecciona o escribe el texto que quieres ilustrar.");
+  const materia = str3(body?.materia, "Medicina", 80);
+  let data = {};
+  try {
+    const r = await generate({
+      messages: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `Una estudiante de medicina (materia: ${materia}) quiere una imagen de ejemplo para este fragmento de sus apuntes:
+"""${texto}"""
+Responde SOLO JSON: {"busqueda":"2-4 palabras EN INGL\xC9S para buscar en Wikimedia Commons la imagen que mejor lo muestre (t\xE9rmino anat\xF3mico/histol\xF3gico/cl\xEDnico exacto, sin verbos)","alternativa":"otra b\xFAsqueda en ingl\xE9s, m\xE1s general","pie":"pie de foto corto en espa\xF1ol","dibujo":"prompt EN INGL\xC9S para una ilustraci\xF3n m\xE9dica did\xE1ctica y limpia de este concepto, fondo blanco, estilo atlas, con etiquetas simples"}`
+            }
+          ]
+        }
+      ],
+      tier: "fast",
+      json: true,
+      maxTokens: 300,
+      temperature: 0.3,
+      timeoutMs: 15e3
+    });
+    data = parseJsonLoose(r.text, {});
+  } catch {
+  }
+  const corto = texto.split(/\s+/).slice(0, 5).join(" ");
+  return {
+    busqueda: str3(data?.busqueda, corto, 80),
+    alternativa: str3(data?.alternativa, "", 80),
+    pie: str3(data?.pie, corto, 140),
+    dibujo: str3(data?.dibujo, `clean educational medical illustration of: ${corto}, white background, labeled`, 400)
+  };
+}
+
 // src/shared/search.ts
 var STOP = new Set(
   "a al algo algun alguna algunas alguno algunos ante antes asi aun cada como con contra cual cuales cuando de del desde donde dos e el ella ellas ellos en entre era eran es esa esas ese eso esos esta estaba estan estar este esto estos fue fueron ha hace han hasta hay la las le les lo los mas me mi mis mucho muy no nos o otra otro para pero poco por porque que quien se sea segun ser si sin sobre su sus tambien tan te tiene tienen todo todos tu tus un una uno unos y ya yo the of and in to is are what que cual cuales explica explicame dime sobre acerca tema puedes podrias quiero saber".split(
@@ -3211,6 +3266,26 @@ async function searchDocs(query, k = 8) {
 var docUrl = (d, base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/api/biblioteca/archivo/${d.id}/${encodeURIComponent(d.nombre)}`;
 var libraryPageUrl = (base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/apps/documentos`;
 var sizeLabel = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+var MAX_IMAGE = 34e5;
+function imageMime(b) {
+  if (b[0] === 255 && b[1] === 216) return "image/jpeg";
+  if (b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) return "image/png";
+  if (b[0] === 82 && b[1] === 73 && b[8] === 87 && b[9] === 69) return "image/webp";
+  if (b[0] === 71 && b[1] === 73 && b[2] === 70) return "image/gif";
+  return null;
+}
+async function saveImage(bytes) {
+  if (!bytes.length) throw new LibraryError("La imagen est\xE1 vac\xEDa.");
+  if (bytes.length > MAX_IMAGE) throw new LibraryError("La imagen es muy grande (m\xE1x. 3 MB).");
+  if (!imageMime(bytes)) throw new LibraryError("Solo se aceptan im\xE1genes JPG, PNG, WebP o GIF.");
+  const id = newId();
+  await (await lib()).setBytes(`img/${id}`, bytes);
+  return id;
+}
+async function readImage(id) {
+  const b = await (await lib()).getBytes(`img/${id}`, true);
+  return b ? { bytes: b, mime: imageMime(b) || "application/octet-stream" } : null;
+}
 
 // src/shared/bibliotecaHttp.ts
 var json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -3227,6 +3302,16 @@ async function bibliotecaRoute(req, path) {
     if (req.method === "GET" && path === "/api/biblioteca") {
       const docs = await listDocs();
       return json({ docs, usado: docs.reduce((a, d) => a + d.size, 0), max: MAX_TOTAL, maxArchivo: MAX_FILE, parte: PART_BYTES });
+    }
+    if (req.method === "POST" && path === "/api/biblioteca/imagen") {
+      const id = await saveImage(new Uint8Array(await req.arrayBuffer()));
+      return json({ id, url: `/api/biblioteca/imagen/${id}` });
+    }
+    const im = /^\/api\/biblioteca\/imagen\/([a-z0-9]{8,32})$/.exec(path);
+    if (im && req.method === "GET") {
+      const r = await readImage(im[1]);
+      if (!r) return json({ error: "No encontr\xE9 esa imagen." }, 404);
+      return new Response(r.bytes, { headers: { "content-type": r.mime, "content-length": String(r.bytes.length), "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
     }
     let m = /^\/api\/biblioteca\/archivo\/([a-z0-9]{8,32})(?:\/.*)?$/.exec(path);
     if (m && (req.method === "GET" || req.method === "HEAD")) {
@@ -4444,6 +4529,8 @@ var POST = {
   "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
   "/api/voice/speak": [0.25, "No pude generar la voz", voiceSpeakTask],
+  "/api/cuaderno/leer": [1, "No pude leer la letra", leerLetraTask],
+  "/api/cuaderno/imagen": [0.5, "No pude buscar la imagen", imagenEjemploTask],
   "/api/clase/turn": [1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask],
   "/api/clase/video": [0.5, "No pude buscar el video", claseVideoTask]
 };

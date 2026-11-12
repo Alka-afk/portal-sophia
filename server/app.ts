@@ -17,6 +17,7 @@ import {
 } from "../src/shared/ai/tasks";
 import { claseAnimationTask, claseTurnTask, claseVideoTask } from "../src/shared/ai/clase";
 import { libraryTask, summarizeLibraryTask } from "../src/shared/library";
+import { imagenEjemploTask, leerLetraTask } from "../src/shared/ai/cuaderno";
 import { bibliotecaRoute } from "../src/shared/bibliotecaHttp";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../src/shared/discord";
 
@@ -121,6 +122,8 @@ export function createApp() {
   app.get("/api/ai/diag", rateLimit(4), async (req, res) => res.json(await diagnoseAi({ tts: req.query.tts === "1" })));
 
   post(app, "/api/gemini/chat", 1, "Error procesando la consulta con Cinnabot", chatTask);
+  post(app, "/api/cuaderno/leer", 1, "No pude leer la letra", leerLetraTask);
+  post(app, "/api/cuaderno/imagen", 0.5, "No pude buscar la imagen", imagenEjemploTask);
   post(app, "/api/clase/turn", 1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask);
   app.post("/api/clase/animation", rateLimit(1), async (req, res) => {
     res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");

@@ -19,6 +19,7 @@ const loaders = {
   cinnabot: () => import("./components/AsistenteCinnabot").then((m) => ({ default: m.AsistenteCinnabot })),
   biblioteca: () => import("./components/BibliotecaMaterial").then((m) => ({ default: m.BibliotecaMaterial })),
   apuntes: () => import("./components/ApuntesMedicos").then((m) => ({ default: m.ApuntesMedicos })),
+  cuadernos: () => import("./components/Cuadernos").then((m) => ({ default: m.Cuadernos })),
   perfil: () => import("./components/MiPerfil").then((m) => ({ default: m.MiPerfil })),
   apps: () => import("./components/AppsSection").then((m) => ({ default: m.AppsSection })),
 };
@@ -64,12 +65,12 @@ const MainContent = () => {
 
   // Atajos globales: Ctrl/⌘+K abre la paleta de comandos
   useEffect(() => {
-    const tabs = ["hub", "horario", "calculadora", "cinnabot", "apps", "biblioteca", "apuntes", "perfil"];
+    const tabs = ["hub", "horario", "calculadora", "cinnabot", "apps", "biblioteca", "apuntes", "cuadernos", "perfil"];
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-8]$/.test(e.key)) {
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) {
         e.preventDefault();
         setActiveTab(tabs[Number(e.key) - 1]);
       }

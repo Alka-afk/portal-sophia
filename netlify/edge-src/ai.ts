@@ -27,6 +27,7 @@ import {
 } from "../../src/shared/ai/tasks";
 import { claseAnimationTask, claseTurnTask, claseVideoTask } from "../../src/shared/ai/clase";
 import { libraryTask, summarizeLibraryTask } from "../../src/shared/library";
+import { imagenEjemploTask, leerLetraTask } from "../../src/shared/ai/cuaderno";
 import { bibliotecaRoute } from "../../src/shared/bibliotecaHttp";
 import { cfConfigured } from "../../src/shared/cfBrowser";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../../src/shared/discord";
@@ -82,6 +83,8 @@ const POST: Record<string, [number, string, (b: any) => Promise<unknown>]> = {
   "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
   "/api/voice/speak": [0.25, "No pude generar la voz", voiceSpeakTask],
+  "/api/cuaderno/leer": [1, "No pude leer la letra", leerLetraTask],
+  "/api/cuaderno/imagen": [0.5, "No pude buscar la imagen", imagenEjemploTask],
   "/api/clase/turn": [1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask],
   "/api/clase/video": [0.5, "No pude buscar el video", claseVideoTask],
 };
