@@ -44,6 +44,7 @@ export const CommandPalette: React.FC<{ open: boolean; onClose: () => void }> = 
       { id: "n-apps", group: "Ir a", label: "Apps de estudio", icon: "apps", run: go("apps"), keywords: "paginas clase preguntas atlas parcial lector inmunologia" },
       { id: "n-bib", group: "Ir a", label: "Biblioteca Material", icon: "book_5", run: go("biblioteca"), keywords: "pubmed libros pdf drive" },
       { id: "n-apu", group: "Ir a", label: "Apuntes Médicos", icon: "edit_note", run: go("apuntes"), keywords: "notas resumenes" },
+      { id: "n-cua", group: "Ir a", label: "Cuadernos", icon: "draw", run: go("cuadernos"), keywords: "apuntes escribir dibujar lapiz goodnotes tablero materias" },
       { id: "n-per", group: "Ir a", label: "Mi Perfil", icon: "person", run: go("perfil"), keywords: "perfil ajustes" },
       {
         id: "a-pomo",

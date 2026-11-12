@@ -482,6 +482,16 @@ export async function voiceSpeak(text: string, voice: string, slot = 0, deepgram
 }
 
 
+/* ------------------------- Cuadernos ------------------------- */
+export async function leerLetra(image: string, materia = ""): Promise<{ text: string }> {
+  const body = { image, materia };
+  return run("/api/cuaderno/leer", jsonPost(body), () => import("../shared/ai/cuaderno").then((m) => m.leerLetraTask(body)));
+}
+export async function imagenEjemplo(texto: string, materia = ""): Promise<{ busqueda: string; alternativa: string; pie: string; dibujo: string }> {
+  const body = { texto, materia };
+  return run("/api/cuaderno/imagen", jsonPost(body), () => import("../shared/ai/cuaderno").then((m) => m.imagenEjemploTask(body)));
+}
+
 /* ------------------------- Clases con Cinnabot ------------------------- */
 export async function claseTurn(body: any): Promise<any> {
   return run("/api/clase/turn", jsonPost(body), () => import("../shared/ai/clase").then((m) => m.claseTurnTask(body)));

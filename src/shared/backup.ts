@@ -27,6 +27,8 @@ export const KNOWN_SPACES = [
   "sophia-fuentes-v1",
 ];
 const INDEX_DOC = "sophia-respaldos-indice-v1";
+const CUADERNOS_DOC = "sophia-cuadernos-indice-v1";
+const CUADERNO_PAGE = "sophia-cuaderno-p-";
 const PART_PREFIX = "zz-respaldo-";
 const PART_SIZE = 700_000; // caracteres por documento (Firestore admite ~1 MB)
 export const KEEP = 10;
@@ -145,6 +147,21 @@ export async function takeSnapshot(extraSpaces: string[] = []): Promise<Snapshot
         if (f) docs[`horario/spaces/${id}`] = f;
       }),
   );
+  // cuadernos: el índice dice qué páginas existen (cada página es un documento aparte)
+  const cix = docs[`horario/spaces/${CUADERNOS_DOC}`] || (await getDoc("horario", "spaces", CUADERNOS_DOC).catch(() => null));
+  if (cix && Object.keys(cix).length) {
+    docs[`horario/spaces/${CUADERNOS_DOC}`] = cix;
+    const pages: string[] = (parseArr(cix, "data")?.apuntes || []).flatMap((a: any) => a?.paginas || []);
+    for (let i = 0; i < pages.length; i += 8)
+      await Promise.all(
+        pages.slice(i, i + 8).map(async (pid) => {
+          const id = CUADERNO_PAGE + pid;
+          if (docs[`horario/spaces/${id}`]) return;
+          const f = await getDoc("horario", "spaces", id).catch(() => null);
+          if (f && Object.keys(f).length) docs[`horario/spaces/${id}`] = f;
+        }),
+      );
+  }
   // calculadora de notas
   await Promise.all(
     BACKUP_SOURCES.promedio.collections.map(async (c) => {
@@ -186,6 +203,11 @@ export function describe(s: Snapshot) {
       const goneIds = new Set(Array.isArray(gone) ? gone.map((x: any) => (typeof x === "string" ? x : x?.id)) : Object.keys(gone || {}));
       const n = Array.isArray(letters) ? letters.filter((x: any) => x && !goneIds.has(x.id)).length : 0;
       add("cartas", "Cartas", "💌", key, { cartas: n });
+    } else if (id === CUADERNOS_DOC) {
+      const d = parseArr(f, "data") || {};
+      add("cuadernos", "Cuadernos: materias, apuntes y dibujos", "📓", key, { materias: (d.materias || []).length, apuntes: (d.apuntes || []).length });
+    } else if (id.startsWith(CUADERNO_PAGE)) {
+      add("cuadernos", "Cuadernos: materias, apuntes y dibujos", "📓", key, { páginas: 1 });
     } else if (id.startsWith("sophia-lector-")) {
       add("lector", "Lector: subrayados, notas y tablero", "📖", key, { elementos: Object.keys(f).filter((k) => k.startsWith("i_")).length });
     } else if (f["schedule-v1"] || f["notes-v1"] || f["medical-notes-v1"] || f["sessions-v1"]) {
@@ -342,6 +364,22 @@ function sectionsFor(s: Snapshot, groupId: string): DetailSection[] {
   const g = describe(s)[groupId];
   if (!g) return [];
   const out: DetailSection[] = [];
+  if (groupId === "cuadernos") {
+    const d = parseArr(s.docs[`horario/spaces/${CUADERNOS_DOC}`], "data") || {};
+    const mat = new Map<string, string>((d.materias || []).map((m: any) => [m.id, `${m.icono || "📓"} ${m.nombre}`]));
+    out.push({ title: "Materias", icon: "📚", rows: (d.materias || []).map((m: any) => ({ key: m.id, main: `${m.icono || "📓"} ${m.nombre}` })) });
+    out.push({
+      title: "Apuntes",
+      icon: "📓",
+      rows: (d.apuntes || []).map((a: any) => ({
+        key: a.id,
+        main: a.titulo || "Apunte",
+        sub: [mat.get(a.materiaId) || "", String(a.actualizado || "").slice(0, 10)].filter(Boolean).join(" · "),
+        tag: `${(a.paginas || []).filter((pid: string) => s.docs[`horario/spaces/${CUADERNO_PAGE}${pid}`]).length} de ${(a.paginas || []).length} pág.`,
+      })),
+    });
+    return out;
+  }
   if (groupId.startsWith("space:")) {
     const f = s.docs[g.keys[0]];
     const sched = parseArr(f, "schedule-v1") || [];

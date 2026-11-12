@@ -786,3 +786,55 @@ html.chat-resizing iframe { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .clase-diagram svg * { animation: none !important; }
 }
+
+/* ------------------------------ Cuadernos (tablero de apuntes) ------------------------------ */
+.cuad-texto {
+  font-family: "Nunito", "Nunito Sans", system-ui, sans-serif;
+  font-weight: 500; /* menos de 600: así «negrita» se nota y el navegador no cree que ya lo es */
+  line-height: 1.5;
+  color: #1f2937;
+  outline: none;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  caret-color: #0ea5e9;
+}
+.cuad-texto[contenteditable="true"]:hover {
+  box-shadow: 0 0 0 1.5px rgba(14, 165, 233, 0.25);
+}
+.cuad-texto[contenteditable="true"]:focus {
+  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.55);
+  background: rgba(255, 255, 255, 0.6);
+}
+.cuad-texto[contenteditable="true"]:empty::before {
+  content: "Escribe aquí…";
+  color: #94a3b8;
+}
+.cuad-texto b,
+.cuad-texto strong {
+  font-weight: 800;
+}
+.cuad-texto h2 {
+  font-family: "Baloo 2", "Nunito", sans-serif;
+  font-size: 1.45em;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0c4a6e;
+}
+.cuad-texto ul {
+  list-style: disc;
+  padding-left: 1.3em;
+}
+.cuad-texto ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.cuad-tools,
+.cuad-scroll {
+  scrollbar-width: thin;
+}
+.cuad-pagina {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}

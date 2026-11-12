@@ -1,5 +1,5 @@
 /** Rutas /api/biblioteca… (Request/Response web: sirven igual en la Edge Function y en el servidor de la PC). */
-import { LibraryError, deleteDoc, getDocMeta, listDocs, parseRange, setPair, streamDocument, updateDoc, uploadPart, MAX_FILE, MAX_TOTAL, PART_BYTES } from "./biblioteca";
+import { LibraryError, deleteDoc, getDocMeta, listDocs, parseRange, readImage, saveImage, setPair, streamDocument, updateDoc, uploadPart, MAX_FILE, MAX_TOTAL, PART_BYTES } from "./biblioteca";
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const dec = (v: string | null) => {
@@ -16,6 +16,16 @@ export async function bibliotecaRoute(req: Request, path: string): Promise<Respo
     if (req.method === "GET" && path === "/api/biblioteca") {
       const docs = await listDocs();
       return json({ docs, usado: docs.reduce((a, d) => a + d.size, 0), max: MAX_TOTAL, maxArchivo: MAX_FILE, parte: PART_BYTES });
+    }
+    if (req.method === "POST" && path === "/api/biblioteca/imagen") {
+      const id = await saveImage(new Uint8Array(await req.arrayBuffer()));
+      return json({ id, url: `/api/biblioteca/imagen/${id}` });
+    }
+    const im = /^\/api\/biblioteca\/imagen\/([a-z0-9]{8,32})$/.exec(path);
+    if (im && req.method === "GET") {
+      const r = await readImage(im[1]);
+      if (!r) return json({ error: "No encontré esa imagen." }, 404);
+      return new Response(r.bytes as BodyInit, { headers: { "content-type": r.mime, "content-length": String(r.bytes.length), "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
     }
     let m = /^\/api\/biblioteca\/archivo\/([a-z0-9]{8,32})(?:\/.*)?$/.exec(path);
     if (m && (req.method === "GET" || req.method === "HEAD")) {
