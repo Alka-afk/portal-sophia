@@ -104,15 +104,35 @@ export function Editor({ apunte, materia, onClose, onIndice }: { apunte: Apunte;
     } catch {}
   }, [onIndice]);
 
+  /** Ids que este tablero ya conoce en cada página (lo que no conoce y aparece en la nube es nuevo de otro lado). */
+  const known = React.useRef(new Map<string, Set<string>>());
+  const remember = (pageId: string, items: Item[]) => {
+    const k = known.current.get(pageId) || new Set<string>();
+    items.forEach((i) => k.add(i.id));
+    known.current.set(pageId, k);
+  };
   const flush = React.useCallback(async () => {
     window.clearTimeout(saveTimer.current);
     if (!dirty.current.size) return true;
     setStatus("saving");
     let ok = true;
     for (const id of [...dirty.current]) {
-      const items = pagesRef.current[id];
+      let items = pagesRef.current[id];
       if (!items) continue;
       try {
+        // ¿alguien agregó algo mientras tanto (Discord, el otro dispositivo)? se junta, no se pisa
+        const v = versions.current[id] ? await paginaVersion(id).catch(() => "") : "";
+        if (v && v !== versions.current[id]) {
+          const remote = await loadPagina(id);
+          const k = known.current.get(id) || new Set<string>();
+          const extra = remote.pagina.items.filter((i) => !k.has(i.id));
+          if (extra.length) {
+            items = [...pagesRef.current[id], ...extra];
+            pagesRef.current = { ...pagesRef.current, [id]: items };
+            setPages(pagesRef.current);
+            remember(id, extra);
+          }
+        }
         dirty.current.delete(id);
         versions.current[id] = await savePagina(id, { items });
         if (!dirty.current.has(id)) try { localStorage.removeItem(cacheKey(id)); } catch {}
@@ -134,6 +154,7 @@ export function Editor({ apunte, materia, onClose, onIndice }: { apunte: Apunte;
     setPages(pagesRef.current);
   };
   const setItems = React.useCallback((pageId: string, items: Item[]) => {
+    remember(pageId, items);
     pagesRef.current = { ...pagesRef.current, [pageId]: items };
     setPages(pagesRef.current);
     dirty.current.add(pageId);
@@ -177,6 +198,7 @@ export function Editor({ apunte, materia, onClose, onIndice }: { apunte: Apunte;
         dirty.current.add(id);
         saveTimer.current = window.setTimeout(flush, 800);
       } else pagesRef.current = { ...pagesRef.current, [id]: r.pagina.items };
+      remember(id, r.pagina.items);
     } catch {
       pagesRef.current = { ...pagesRef.current, [id]: Array.isArray(local) ? local : [] };
       if (!Array.isArray(local)) toast.error("No pude abrir una página (¿sin internet?).");
@@ -215,6 +237,7 @@ export function Editor({ apunte, materia, onClose, onIndice }: { apunte: Apunte;
           if (!r || dirty.current.has(id)) continue;
           versions.current[id] = r.updatedAt;
           pagesRef.current = { ...pagesRef.current, [id]: r.pagina.items };
+          remember(id, r.pagina.items);
           setPages(pagesRef.current);
           undo.current = undo.current.filter((u) => u.pageId !== id);
           redo.current = redo.current.filter((u) => u.pageId !== id);

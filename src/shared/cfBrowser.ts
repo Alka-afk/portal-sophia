@@ -60,6 +60,17 @@ export async function screenshotSection(url: string, partes: string[], resumen =
   }
 }
 
+/** Foto de una página del portal cuando aparece `selector` (por ejemplo, una hoja de un cuaderno). */
+export async function screenshotPage(url: string, selector: string, width: number, height: number): Promise<Uint8Array> {
+  return call("screenshot", {
+    url,
+    viewport: { width, height, deviceScaleFactor: 1 },
+    gotoOptions: { waitUntil: "networkidle0", timeout: 30000 },
+    waitForSelector: { selector, timeout: 15000 },
+    screenshotOptions: { type: "jpeg", quality: 85, clip: { x: 0, y: 0, width, height } },
+  });
+}
+
 /** Convierte HTML (por ejemplo, un resumen) en PDF tamaño carta. */
 export async function htmlToPdf(html: string): Promise<Uint8Array> {
   return call("pdf", { html, pdfOptions: { format: "letter", printBackground: true, margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" } } });

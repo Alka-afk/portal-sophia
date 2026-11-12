@@ -55,8 +55,8 @@ var GET_TRACER, getTracer;
 var init_main2 = __esm({
   "node_modules/@netlify/otel/dist/main.js"() {
     GET_TRACER = "__netlify__getTracer";
-    getTracer = (name, version) => {
-      return globalThis[GET_TRACER]?.(name, version);
+    getTracer = (name, version2) => {
+      return globalThis[GET_TRACER]?.(name, version2);
     };
   }
 });
@@ -215,15 +215,15 @@ var init_chunk_SQCJ2S3G = __esm({
     MIN_RETRY_DELAY = 1e3;
     MAX_RETRY = 5;
     RATE_LIMIT_HEADER = "X-RateLimit-Reset";
-    fetchAndRetry = async (fetch2, url, options, attemptsLeft = MAX_RETRY, getRetryUrl) => {
+    fetchAndRetry = async (fetch2, url2, options, attemptsLeft = MAX_RETRY, getRetryUrl) => {
       try {
-        const res = await fetch2(url, options);
+        const res = await fetch2(url2, options);
         const isRetryable = res.status === 429 || res.status >= 500 || getRetryUrl !== void 0 && res.status === 403;
         if (attemptsLeft > 0 && isRetryable) {
           await discardBody(res);
           const delay = getDelay(res.headers.get(RATE_LIMIT_HEADER));
           await sleep(delay);
-          const retryUrl = getRetryUrl ? await getRetryUrl() : url;
+          const retryUrl = getRetryUrl ? await getRetryUrl() : url2;
           return fetchAndRetry(fetch2, retryUrl, options, attemptsLeft - 1, getRetryUrl);
         }
         return res;
@@ -233,7 +233,7 @@ var init_chunk_SQCJ2S3G = __esm({
         }
         const delay = getDelay();
         await sleep(delay);
-        const retryUrl = getRetryUrl ? await getRetryUrl() : url;
+        const retryUrl = getRetryUrl ? await getRetryUrl() : url2;
         return fetchAndRetry(fetch2, retryUrl, options, attemptsLeft - 1, getRetryUrl);
       }
     };
@@ -300,27 +300,27 @@ var init_chunk_SQCJ2S3G = __esm({
           if (this.region) {
             urlPath = `/region:${this.region}${urlPath}`;
           }
-          const url2 = new URL(urlPath, consistency === "strong" ? this.uncachedEdgeURL : this.edgeURL);
+          const url22 = new URL(urlPath, consistency === "strong" ? this.uncachedEdgeURL : this.edgeURL);
           for (const key2 in parameters) {
-            url2.searchParams.set(key2, parameters[key2]);
+            url22.searchParams.set(key2, parameters[key2]);
           }
           return {
             headers,
-            url: url2.toString()
+            url: url22.toString()
           };
         }
         const apiHeaders = { authorization: `Bearer ${this.token}` };
-        const url = new URL(`/api/v1/blobs${urlPath}`, this.apiURL ?? "https://api.netlify.com");
+        const url2 = new URL(`/api/v1/blobs${urlPath}`, this.apiURL ?? "https://api.netlify.com");
         for (const key2 in parameters) {
-          url.searchParams.set(key2, parameters[key2]);
+          url2.searchParams.set(key2, parameters[key2]);
         }
         if (this.region) {
-          url.searchParams.set("region", this.region);
+          url2.searchParams.set("region", this.region);
         }
         if (storeName === void 0 || key === void 0) {
           return {
             headers: apiHeaders,
-            url: url.toString()
+            url: url2.toString()
           };
         }
         if (encodedMetadata) {
@@ -329,10 +329,10 @@ var init_chunk_SQCJ2S3G = __esm({
         if (method === "head" || method === "delete") {
           return {
             headers: apiHeaders,
-            url: url.toString()
+            url: url2.toString()
           };
         }
-        const res = await this.fetch(url.toString(), {
+        const res = await this.fetch(url2.toString(), {
           headers: { ...apiHeaders, accept: SIGNED_URL_ACCEPT_HEADER },
           method
         });
@@ -357,7 +357,7 @@ var init_chunk_SQCJ2S3G = __esm({
         parameters,
         storeName
       }) {
-        const { headers: baseHeaders = {}, url } = await this.getFinalRequest({
+        const { headers: baseHeaders = {}, url: url2 } = await this.getFinalRequest({
           consistency,
           key,
           metadata,
@@ -393,7 +393,7 @@ var init_chunk_SQCJ2S3G = __esm({
             return finalRequest.url;
           };
         }
-        return fetchAndRetry(this.fetch, url, options, void 0, getRetryUrl);
+        return fetchAndRetry(this.fetch, url2, options, void 0, getRetryUrl);
       }
     };
     getClientOptions = (options, contextOverride) => {
@@ -1213,11 +1213,11 @@ function parseJsonLoose(text, fallback) {
   }
   return fallback;
 }
-async function timedFetch(url, init, ms) {
+async function timedFetch(url2, init, ms) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try {
-    return await fetch(url, { ...init, signal: ctl.signal });
+    return await fetch(url2, { ...init, signal: ctl.signal });
   } finally {
     clearTimeout(t);
   }
@@ -2259,11 +2259,11 @@ Incluye: 1) Definici\xF3n clave, 2) Mecanismos / Fisiopatolog\xEDa, 3) Perlas cl
   return { result: r.text, provider: r.provider, cached: !!r.cached };
 }
 var looksSpanish = (t) => /[áéíóúñ¿¡]/i.test(t) || /\b(de|del|la|el|los|las|en|con|para|por|y|una?|que|pediatri[ac]|ni[ñn]os?|enfermedad|tratamiento|diagn[oó]stico)\b/i.test(t);
-async function getJson(url) {
+async function getJson(url2) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 12e3);
   try {
-    const r = await fetch(url, { signal: ctl.signal });
+    const r = await fetch(url2, { signal: ctl.signal });
     if (!r.ok) throw new Error(`NCBI respondi\xF3 ${r.status}`);
     return await r.json();
   } finally {
@@ -2612,11 +2612,11 @@ function guessLang(text) {
 var ES_MARKER = /[áéíóúñ¿¡]|\b(de|del|la|el|los|las|en|con|para|por|y|una?|que|pediatr[ií]a|ni[ñn]os?|enfermedad|tratamiento|diagn[oó]stico|s[ií]ndrome|insuficiencia|infecci[oó]n|cardiopat[ií]a)\b/i;
 var looksSpanishQuery = (t) => ES_MARKER.test(t);
 var userMsg2 = (text) => [{ role: "user", parts: [{ text }] }];
-async function fetchWithTimeout(url, ms = 12e3) {
+async function fetchWithTimeout(url2, ms = 12e3) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
   try {
-    return await fetch(url, { signal: ctl.signal, headers: { Accept: "application/json, application/xml, text/xml, */*" } });
+    return await fetch(url2, { signal: ctl.signal, headers: { Accept: "application/json, application/xml, text/xml, */*" } });
   } catch (e) {
     if (e?.name === "AbortError") throw new TaskError(504, "La biblioteca tard\xF3 demasiado en responder. Intenta de nuevo.");
     throw new TaskError(502, "No se pudo conectar con la biblioteca p\xFAblica. Revisa tu internet.");
@@ -2696,8 +2696,8 @@ function mapEpmc(r) {
 }
 async function searchEpmc(p2) {
   const sortParam = p2.sort === "date" ? "&sort=" + encodeURIComponent("P_PDATE_D desc") : p2.sort === "cited" ? "&sort=" + encodeURIComponent("CITED desc") : "";
-  const url = `${EPMC}/search?query=${encodeURIComponent(epmcQuery(p2.query, p2.lang, p2.openAccess))}&format=json&resultType=core&pageSize=${p2.limit}&page=${p2.page}${sortParam}`;
-  const res = await fetchWithTimeout(url);
+  const url2 = `${EPMC}/search?query=${encodeURIComponent(epmcQuery(p2.query, p2.lang, p2.openAccess))}&format=json&resultType=core&pageSize=${p2.limit}&page=${p2.page}${sortParam}`;
+  const res = await fetchWithTimeout(url2);
   if (!res.ok) throw new TaskError(502, `Europe PMC respondi\xF3 ${res.status}`);
   const data = await res.json();
   const items = (data?.resultList?.result || []).map(mapEpmc).filter(Boolean);
@@ -2705,8 +2705,8 @@ async function searchEpmc(p2) {
 }
 async function fetchAbstractByPmid(pmid) {
   if (!/^\d{1,9}$/.test(pmid)) return null;
-  const url = `${EPMC}/search?query=${encodeURIComponent(`EXT_ID:${pmid} AND SRC:MED`)}&format=json&resultType=core&pageSize=1`;
-  const res = await fetchWithTimeout(url);
+  const url2 = `${EPMC}/search?query=${encodeURIComponent(`EXT_ID:${pmid} AND SRC:MED`)}&format=json&resultType=core&pageSize=1`;
+  const res = await fetchWithTimeout(url2);
   if (!res.ok) return null;
   const data = await res.json();
   const r = data?.resultList?.result?.[0];
@@ -2720,16 +2720,16 @@ function parseMedlinePlus(xml, language) {
   while (m = docRe.exec(xml)) {
     const attrs = m[1];
     const body = m[2];
-    const url = /url="([^"]+)"/.exec(attrs)?.[1];
+    const url2 = /url="([^"]+)"/.exec(attrs)?.[1];
     const content = (name) => {
       const c = new RegExp(`<content\\s+name="${name}"[^>]*>([\\s\\S]*?)</content>`, "i").exec(body);
       return c ? stripTags(c[1]) : "";
     };
     const title = content("title");
-    if (!url || !title) continue;
+    if (!url2 || !title) continue;
     const full = content("FullSummary") || content("snippet");
     items.push({
-      id: `mplus-${hashText(url)}`,
+      id: `mplus-${hashText(url2)}`,
       source: "medlineplus",
       title,
       authors: content("organizationName") || "MedlinePlus (NIH / Biblioteca Nacional de Medicina de EE. UU.)",
@@ -2738,7 +2738,7 @@ function parseMedlinePlus(xml, language) {
       abstract: full,
       language,
       isOpenAccess: true,
-      url: decodeEntities(url),
+      url: decodeEntities(url2),
       types: ["Tema de salud"],
       organization: content("organizationName") || void 0
     });
@@ -2748,8 +2748,8 @@ function parseMedlinePlus(xml, language) {
 async function searchMedlinePlus(p2) {
   const language = p2.lang === "en" ? "en" : "es";
   const db = language === "es" ? "healthTopicsSpanish" : "healthTopics";
-  const url = `${MPLUS}?db=${db}&term=${encodeURIComponent(p2.query)}&retmax=${p2.limit}&retstart=${(p2.page - 1) * p2.limit}&rettype=brief&tool=portal-sophia`;
-  const res = await fetchWithTimeout(url);
+  const url2 = `${MPLUS}?db=${db}&term=${encodeURIComponent(p2.query)}&retmax=${p2.limit}&retstart=${(p2.page - 1) * p2.limit}&rettype=brief&tool=portal-sophia`;
+  const res = await fetchWithTimeout(url2);
   if (!res.ok) throw new TaskError(502, `MedlinePlus respondi\xF3 ${res.status}`);
   return parseMedlinePlus(await res.text(), language);
 }
@@ -3396,12 +3396,12 @@ async function call(action, body) {
   }
   throw new BrowserError(`Cloudflare respondi\xF3 ${last}`);
 }
-async function screenshotSection(url, partes, resumen = false) {
+async function screenshotSection(url2, partes, resumen = false) {
   const msg = JSON.stringify({ type: "cinnabot:ir", partes, resumen, id: "foto" });
   const script = `setTimeout(function(){window.postMessage(${msg},"*")},700);`;
   const style = ".cinnabot-aqui{animation:none!important;outline:3px solid #ec4899!important;outline-offset:3px;background:rgba(253,224,71,.35)!important}";
   const body = {
-    url,
+    url: url2,
     viewport: { width: 1280, height: 900, deviceScaleFactor: 1 },
     gotoOptions: { waitUntil: "networkidle0", timeout: 3e4 },
     addScriptTag: [{ content: script }],
@@ -3415,6 +3415,15 @@ async function screenshotSection(url, partes, resumen = false) {
     if (e instanceof BrowserError && /minutos|token|configurar/.test(e.message)) throw e;
     return call("screenshot", body);
   }
+}
+async function screenshotPage(url2, selector, width, height) {
+  return call("screenshot", {
+    url: url2,
+    viewport: { width, height, deviceScaleFactor: 1 },
+    gotoOptions: { waitUntil: "networkidle0", timeout: 3e4 },
+    waitForSelector: { selector, timeout: 15e3 },
+    screenshotOptions: { type: "jpeg", quality: 85, clip: { x: 0, y: 0, width, height } }
+  });
 }
 async function htmlToPdf(html) {
   return call("pdf", { html, pdfOptions: { format: "letter", printBackground: true, margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" } } });
@@ -3480,8 +3489,8 @@ var BASE = "https://firestore.googleapis.com/v1";
 var docsUrl = (src2) => `${BASE}/projects/${BACKUP_SOURCES[src2].project}/databases/(default)/documents`;
 var keyQ = (src2) => `key=${BACKUP_SOURCES[src2].key}`;
 var enc = (id) => encodeURIComponent(id);
-async function fsFetch(url, init) {
-  const r = await fetch(url, { cache: "no-store", ...init });
+async function fsFetch(url2, init) {
+  const r = await fetch(url2, { cache: "no-store", ...init });
   if (!r.ok && r.status !== 404) {
     const t = await r.text().catch(() => "");
     throw Object.assign(new Error(`La nube respondi\xF3 ${r.status}${t ? ": " + t.slice(0, 160) : ""}`), { status: r.status });
@@ -3509,11 +3518,89 @@ async function getDoc(src2, coll, id) {
 }
 
 // src/shared/cuadernos.ts
+var PAGE_H = 1414;
 var CUADERNOS_INDEX = "sophia-cuadernos-indice-v1";
 var pageDocId = (id) => `sophia-cuaderno-p-${id}`;
+var uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+var fechaCorta = (d = /* @__PURE__ */ new Date()) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+var BASE2 = "https://firestore.googleapis.com/v1";
 var src = BACKUP_SOURCES.horario;
+var url = (id, q = "") => `${BASE2}/projects/${src.project}/databases/(default)/documents/spaces/${encodeURIComponent(id)}?key=${src.key}${q}`;
+var version = (f) => (f?.updatedAt?.stringValue || "") + (f?.restauradoEn?.stringValue ? "|" + f.restauradoEn.stringValue : "");
+async function readDoc(id, mask = "") {
+  const r = await fetch(url(id, mask), { cache: "no-store" });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`La nube respondi\xF3 ${r.status}`);
+  const f = (await r.json()).fields || {};
+  let data = null;
+  try {
+    data = f.data?.stringValue ? JSON.parse(f.data.stringValue) : null;
+  } catch {
+  }
+  return { data, updatedAt: version(f) };
+}
+async function writeDoc(id, data) {
+  const text = JSON.stringify(data);
+  if (text.length > 95e4) throw new Error("Esta p\xE1gina est\xE1 muy llena. Agrega una p\xE1gina nueva para seguir.");
+  const updatedAt = (/* @__PURE__ */ new Date()).toISOString() + "-" + uid().slice(0, 4);
+  const r = await fetch(url(id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: { data: { stringValue: text }, updatedAt: { stringValue: updatedAt } } }) });
+  if (!r.ok) throw new Error(`La nube respondi\xF3 ${r.status}`);
+  return updatedAt;
+}
+var cleanIndex = (d) => ({
+  materias: Array.isArray(d?.materias) ? d.materias.filter((m) => m?.id && m?.nombre) : [],
+  apuntes: Array.isArray(d?.apuntes) ? d.apuntes.filter((a) => a?.id && Array.isArray(a?.paginas)).map((a) => ({ fondo: "lineas", adjuntos: [], ...a })) : []
+});
+async function loadIndice() {
+  return cleanIndex((await readDoc(CUADERNOS_INDEX))?.data);
+}
+async function mutateIndice(fn) {
+  const ix = await loadIndice();
+  fn(ix);
+  await writeDoc(CUADERNOS_INDEX, ix);
+  return ix;
+}
+async function loadPagina(id) {
+  const d = await readDoc(pageDocId(id));
+  return { pagina: { items: Array.isArray(d?.data?.items) ? d.data.items : [] }, updatedAt: d?.updatedAt || "" };
+}
+var savePagina = (id, p2) => writeDoc(pageDocId(id), { items: p2.items });
+function altoTexto(t) {
+  const plain = t.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "");
+  const perLine = Math.max(8, t.w / (t.fs * 0.52));
+  return plain.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0) * t.fs * 1.5;
+}
 function textoDePagina(p2) {
   return p2.items.filter((i) => i.t === "t").sort((a, b) => a.y - b.y).map((i) => i.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")).join("\n").replace(/\n{2,}/g, "\n").trim();
+}
+
+// src/lib/cuadernoDraw.ts
+function rotPt(x, y, cx, cy, deg) {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return { x: cx + (x - cx) * c - (y - cy) * s, y: cy + (x - cx) * s + (y - cy) * c };
+}
+var centerOf = (i) => ({ x: i.x + i.w / 2, y: i.y + i.h / 2 });
+function boxOf(it, textH = () => 40) {
+  if (it.t === "s") {
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (let i = 0; i < it.p.length; i += 2) {
+      x1 = Math.min(x1, it.p[i]);
+      x2 = Math.max(x2, it.p[i]);
+      y1 = Math.min(y1, it.p[i + 1]);
+      y2 = Math.max(y2, it.p[i + 1]);
+    }
+    const m = it.w / 2;
+    return { x: x1 - m, y: y1 - m, w: x2 - x1 + it.w, h: y2 - y1 + it.w };
+  }
+  if (it.t === "t") return { x: it.x, y: it.y, w: it.w, h: textH(it.id) };
+  if (it.t === "i") {
+    if (!it.r) return { x: it.x, y: it.y, w: it.w, h: it.h };
+    const c = centerOf(it);
+    const pts = [[it.x, it.y], [it.x + it.w, it.y], [it.x, it.y + it.h], [it.x + it.w, it.y + it.h]].map(([x, y]) => rotPt(x, y, c.x, c.y, it.r));
+    const xs = pts.map((p2) => p2.x), ys = pts.map((p2) => p2.y);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  }
+  return { x: Math.min(it.x, it.x + it.w), y: Math.min(it.y, it.y + it.h), w: Math.abs(it.w), h: Math.abs(it.h) };
 }
 
 // src/shared/cuadernosBuscar.ts
@@ -3647,8 +3734,75 @@ ${lista(r.otros)}` : "");
     text: `${head}
 ${body || "(No tiene texto escrito; solo dibujos o escritura a mano.)"}${nota2}
 Expl\xEDcale o resp\xF3ndele usando este apunte: es lo que ella escribi\xF3. Puedes complementar con conocimiento m\xE9dico, diciendo qu\xE9 es complemento.`,
-    links: [{ label: `\u{1F4D3} ${a.titulo} \xB7 ${matName(a.materiaId)}`, url: apunteUrl(a) }]
+    links: [{ label: `\u{1F4D3} ${a.titulo} \xB7 ${matName(a.materiaId)}`, url: apunteUrl(a) }],
+    apunte: { id: a.id, titulo: a.titulo, paginas: a.paginas.length, tinta: ink }
   };
+}
+var escHtml = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var NUEVO = "__nuevo__";
+var recientes = (l) => [...l].sort((a, b) => b.actualizado.localeCompare(a.actualizado));
+function opcionesCuaderno(ix, escrito) {
+  const q = norm(escrito);
+  return ix.materias.filter((m) => !q || norm(m.nombre).includes(q)).slice(0, 25).map((m) => ({ name: `${m.icono || "\u{1F4D3}"} ${m.nombre}`.slice(0, 100), value: m.id }));
+}
+function opcionesApunte(ix, cuaderno, escrito, now = /* @__PURE__ */ new Date()) {
+  const mat = ix.materias.find((m) => m.id === cuaderno) || materiaPedida(cuaderno || "", ix.materias);
+  const q = norm(escrito);
+  const lista = recientes(ix.apuntes.filter((a) => (!mat || a.materiaId === mat.id) && (!q || norm(a.titulo).includes(q))));
+  const hoy = fechaCorta(/* @__PURE__ */ new Date(localDate(now) + "T12:00:00Z"));
+  return [{ name: `\uFF0B Apunte nuevo (${hoy})`, value: NUEVO }, ...lista.slice(0, 24).map((a) => ({ name: `${a.titulo} \xB7 ${a.paginas.length} p\xE1g.`.slice(0, 100), value: a.id }))];
+}
+async function agregarNota(o) {
+  const now = o.now || /* @__PURE__ */ new Date();
+  const texto = o.texto.trim().slice(0, 1800);
+  if (!texto) throw new Error("Escribe el texto que quieres anotar.");
+  let ix = await loadIndice();
+  const mat = ix.materias.find((m) => m.id === o.cuaderno) || materiaPedida(o.cuaderno, ix.materias);
+  if (!mat) throw new Error(ix.materias.length ? `No encontr\xE9 el cuaderno \xAB${o.cuaderno}\xBB. Tus cuadernos: ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todav\xEDa no tienes cuadernos. Crea uno en el portal (Cuadernos \u2192 Nueva materia).");
+  let a = o.apunte && o.apunte !== NUEVO ? ix.apuntes.find((x) => x.id === o.apunte && x.materiaId === mat.id) : void 0;
+  if (o.apunte && o.apunte !== NUEVO && !a) a = recientes(ix.apuntes.filter((x) => x.materiaId === mat.id && norm(x.titulo).includes(norm(o.apunte))))[0];
+  if (!a && o.apunte !== NUEVO) a = recientes(ix.apuntes.filter((x) => x.materiaId === mat.id))[0];
+  let creado = false;
+  if (!a) {
+    const iso = now.toISOString();
+    a = { id: uid(), materiaId: mat.id, titulo: fechaCorta(/* @__PURE__ */ new Date(localDate(now) + "T12:00:00Z")), creado: iso, actualizado: iso, paginas: [uid()], fondo: "lineas", adjuntos: [] };
+    const nuevo = a;
+    ix = await mutateIndice((i) => void i.apuntes.push(nuevo));
+    creado = true;
+  }
+  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const html = `<span style="color:#7c3aed">\u{1F4AC} Discord \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}</span><br><span style="color:#312e81;text-decoration:underline;text-decoration-color:#8b5cf6;text-decoration-thickness:2px">${escHtml(texto).replace(/\n/g, "<br>")}</span>`;
+  const nota2 = { id: uid(), t: "t", x: 70, y: 62, w: 860, fs: 20, html };
+  const alto = altoTexto(nota2);
+  let n = a.paginas.length - 1;
+  let pid = a.paginas[n];
+  const { pagina } = await loadPagina(pid);
+  const est = (id2) => {
+    const t = pagina.items.find((i) => i.id === id2);
+    return t ? altoTexto(t) : 40;
+  };
+  const fondo = pagina.items.reduce((m, i) => Math.max(m, ((b) => b.y + b.h)(boxOf(i, est))), 0);
+  let items = pagina.items;
+  nota2.y = pagina.items.length ? Math.round(fondo + 80) : 62;
+  if (nota2.y + alto > PAGE_H - 50) {
+    pid = uid();
+    items = [];
+    nota2.y = 62;
+    const id2 = a.id;
+    ix = await mutateIndice((i) => {
+      const x = i.apuntes.find((y) => y.id === id2);
+      if (x) x.paginas.push(pid);
+    });
+    n = (ix.apuntes.find((y) => y.id === id2)?.paginas.length || a.paginas.length + 1) - 1;
+  }
+  await savePagina(pid, { items: [...items, nota2] });
+  const id = a.id;
+  ix = await mutateIndice((i) => {
+    const x = i.apuntes.find((y) => y.id === id);
+    if (x) x.actualizado = now.toISOString();
+  });
+  const final = ix.apuntes.find((y) => y.id === id) || a;
+  return { apunte: final, materia: mat, pagina: n + 1, creado, url: apunteUrl(final) };
 }
 
 // src/shared/discordApi.ts
@@ -3676,7 +3830,7 @@ function toDiscordChunks(text, limit = 1950, max = 5) {
   return out.slice(0, max);
 }
 async function webhook(appId, token, method, content, files = []) {
-  const url = `${discordApi()}/webhooks/${appId}/${token}${method === "PATCH" ? "/messages/@original" : ""}`;
+  const url2 = `${discordApi()}/webhooks/${appId}/${token}${method === "PATCH" ? "/messages/@original" : ""}`;
   const payload = { content, allowed_mentions: { parse: [] } };
   let init;
   if (files.length) {
@@ -3688,7 +3842,7 @@ async function webhook(appId, token, method, content, files = []) {
   } else {
     init = { method, headers: { "content-type": "application/json" }, body: JSON.stringify(payload) };
   }
-  const r = await fetch(url, init);
+  const r = await fetch(url2, init);
   if (!r.ok) {
     const t = (await r.text()).slice(0, 200);
     console.warn("Discord webhook", method, r.status, t);
@@ -3700,9 +3854,9 @@ async function reply(it, text, files = [], max = 5) {
   await webhook(it.application_id, it.token, "PATCH", chunks[0], files);
   for (const c of chunks.slice(1)) await webhook(it.application_id, it.token, "POST", c);
 }
-async function fetchAttachment(url, max) {
+async function fetchAttachment(url2, max) {
   try {
-    const r = await fetch(url);
+    const r = await fetch(url2);
     if (!r.ok) return null;
     const len = Number(r.headers.get("content-length") || 0);
     if (len && len > max) return null;
@@ -4065,8 +4219,8 @@ async function searchStudy(query, k = 5) {
   const { index, names } = await loadStudyIndex();
   return index.search(query, { k, perSource: 3 }).map((h) => {
     const info = names.get(h.sourceId);
-    const url = h.link.kind === "app" ? sectionUrl(h.link.slug, h.title) : h.link.kind === "url" ? h.link.url : portalUrl2();
-    return { ...h, url, app: info?.nombre || h.sourceId };
+    const url2 = h.link.kind === "app" ? sectionUrl(h.link.slug, h.title) : h.link.kind === "url" ? h.link.url : portalUrl2();
+    return { ...h, url: url2, app: info?.nombre || h.sourceId };
   });
 }
 async function findAppByName(text) {
@@ -4294,6 +4448,18 @@ var DISCORD_COMMANDS = [
   { name: "Preguntar a Cinnabot", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] },
   { name: "Guardar en la biblioteca", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] },
   {
+    name: "apuntar",
+    type: 1,
+    description: "Agrega una nota a un cuaderno \u{1F4D3} (queda subrayada en morado)",
+    options: [
+      { type: 3, name: "cuaderno", description: "El cuaderno (materia)", required: true, autocomplete: true },
+      { type: 3, name: "texto", description: "Lo que quieres anotar", required: true, max_length: 1800 },
+      { type: 3, name: "apunte", description: "En qu\xE9 apunte (si no eliges: el \xFAltimo de ese cuaderno)", required: false, autocomplete: true }
+    ],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2]
+  },
+  {
     name: "guardar",
     type: 1,
     description: "Guarda un archivo en la biblioteca del portal \u{1F4DA}",
@@ -4399,6 +4565,7 @@ async function portalContext(question) {
   const q = sinTildes3(question);
   const blocks = [];
   const links = [];
+  let apunte;
   const cuaderno = WANTS_CUADERNO.test(q);
   const horario = WANTS_HORARIO.test(q) && (!cuaderno || /\b(clases?|horarios?|toca|entro|salgo|recordatorios?)\b/.test(q));
   const notas = WANTS_NOTAS.test(q);
@@ -4425,6 +4592,7 @@ ${scheduleSummary(d, localNow()).text}`)).catch(() => void blocks.push("[HORARIO
       cuadernoContexto(question).then((r) => {
         blocks.push(r.text);
         links.push(...r.links);
+        apunte = r.apunte;
       }).catch(() => void blocks.push("[CUADERNOS] No pude leer los apuntes de la nube ahora mismo."))
     );
   if (!(horario || notas || cuaderno) || q.length > 90)
@@ -4457,7 +4625,7 @@ ${body}`);
       })
     );
   await Promise.all(jobs);
-  return { text: blocks.join("\n\n"), links: links.slice(0, 4) };
+  return { text: blocks.join("\n\n"), links: links.slice(0, 4), apunte };
 }
 function linksBlock(links) {
   if (!links.length) return "";
@@ -4512,6 +4680,21 @@ async function answerInteraction(it, p2) {
       ctx.text = `[ARCHIVO DE LA BIBLIOTECA ADJUNTO: \xAB${fromLib.meta.nombre}\xBB${fromLib.meta.materia ? ` (${fromLib.meta.materia})` : ""}]
 ` + ctx.text;
     }
+    const files = [];
+    const qn = sinTildes3(p2.texto || "");
+    const wantsPhoto = WANTS_SHOW.test(qn) || /\b(foto|imagen|transcrib\w*|letra|lapiz|a mano)\b/.test(qn);
+    if (ctx.apunte && cfConfigured() && (wantsPhoto || ctx.apunte.tinta > 0)) {
+      const n = Math.min(ctx.apunte.paginas, Number(/\bpagina\s*(\d{1,2})\b/.exec(qn)?.[1]) || 1);
+      try {
+        const jpg = await screenshotPage(`${apunteUrl({ id: ctx.apunte.id })}&foto=${n}`, "[data-foto-listo]", 1e3, 1414);
+        imgs.push({ inline: { mime: "image/jpeg", data: toBase64(jpg) } });
+        ctx.text = ctx.text.replace(/\n\(Además tiene \d+ trazo\(s\)[^)]*\)/, "") + `
+[La imagen adjunta es la p\xE1gina ${n} de ${ctx.apunte.paginas} del apunte, tal como se ve (incluye lo escrito a mano: l\xE9elo y transcr\xEDbelo si lo piden).]`;
+        if (wantsPhoto) files.push({ name: `apunte-pagina-${n}.jpg`, bytes: jpg, mime: "image/jpeg" });
+      } catch (e) {
+        console.warn("Foto del apunte:", e?.message);
+      }
+    }
     const r = await generate(discordRequest(p2, imgs, ctx.text));
     const pie = `
 -# \u{1F338} Cinnabot \xB7 ${PROVIDER_NAME[r.provider] || r.provider}${p2.pensar ? " \xB7 pens\xF3 a fondo" : ""}`;
@@ -4525,7 +4708,7 @@ async function answerInteraction(it, p2) {
 \u{1F4C4} Le\xED **${fromLib.meta.nombre}** de la biblioteca.` : ""), 1950 - pie.length - Math.min(head.length, 320));
     chunks[0] = head + chunks[0];
     chunks[chunks.length - 1] += pie;
-    await webhook(appId, token, "PATCH", chunks[0]);
+    await webhook(appId, token, "PATCH", chunks[0], files);
     for (const c of chunks.slice(1)) await webhook(appId, token, "POST", c);
   } catch (e) {
     console.warn("Discord IA:", e?.message);
@@ -4582,10 +4765,45 @@ async function runQuick(it) {
     });
   }
 }
+async function runApuntar(it) {
+  const opt = (n) => (it.data?.options || []).find((o) => o.name === n)?.value;
+  const user = it?.member?.user || it?.user || {};
+  try {
+    const r = await agregarNota({ cuaderno: String(opt("cuaderno") || ""), apunte: opt("apunte") ? String(opt("apunte")) : void 0, texto: String(opt("texto") || ""), autor: user.global_name || user.username || "Discord" });
+    const texto = String(opt("texto") || "").trim();
+    await reply(
+      it,
+      `\u{1F4D3} Anotado en **\xAB${r.apunte.titulo}\xBB** (${r.materia.icono || "\u{1F4D3}"} ${r.materia.nombre}) \xB7 p\xE1gina ${r.pagina}${r.creado ? " \xB7 _apunte nuevo_" : ""}
+> ${texto.slice(0, 300).replace(/\n+/g, "\n> ")}${texto.length > 300 ? "\u2026" : ""}
+[Abrir el apunte](<${r.url}>)
+-# \u{1F338} Cinnabot \xB7 queda al final, subrayado en morado`
+    );
+  } catch (e) {
+    await reply(it, `No pude anotarlo \u{1F63F} ${String(e?.message || e).slice(0, 300)}`).catch(() => {
+    });
+  }
+}
+async function autocomplete(it) {
+  const opts = it.data?.options || [];
+  const focused = opts.find((o) => o.focused);
+  if (it.data?.name !== "apuntar" || !focused) return { type: 8, data: { choices: [] } };
+  try {
+    const ix = await loadIndice();
+    const choices = focused.name === "cuaderno" ? opcionesCuaderno(ix, String(focused.value || "")) : opcionesApunte(ix, String(opts.find((o) => o.name === "cuaderno")?.value || ""), String(focused.value || ""));
+    return { type: 8, data: { choices } };
+  } catch {
+    return { type: 8, data: { choices: [] } };
+  }
+}
 function handleInteraction(it, later) {
   if (it?.type === 1) return { type: 1 };
+  if (it?.type === 4) return autocomplete(it);
   if (it?.type !== 2) return { type: 4, data: { content: "\u{1F338}", flags: 64 } };
   const name = it?.data?.name;
+  if (name === "apuntar") {
+    later(runApuntar(it));
+    return { type: 5 };
+  }
   if (name === "horario" || name === "notas") {
     later(runQuick(it));
     return { type: 5 };
@@ -4624,7 +4842,7 @@ async function registerCommands() {
     headers: { "content-type": "application/json", authorization: `Bot ${token}` },
     body: JSON.stringify(DISCORD_COMMANDS)
   });
-  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot, /horario, /notas, /guardar, /biblioteca, /archivo, "Preguntar a Cinnabot" y "Guardar en la biblioteca" (app ${appId}).` };
+  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot, /apuntar, /horario, /notas, /guardar, /biblioteca, /archivo, "Preguntar a Cinnabot" y "Guardar en la biblioteca" (app ${appId}).` };
   const msg = (await r.text()).slice(0, 200);
   return { ok: false, detail: r.status === 401 ? "El DISCORD_BOT_TOKEN no es v\xE1lido (\xBFlo copiaste completo o lo reseteaste?)." : `Discord respondi\xF3 ${r.status}: ${msg}` };
 }
@@ -4687,8 +4905,8 @@ var POST = {
   "/api/clase/video": [0.5, "No pude buscar el video", claseVideoTask]
 };
 async function handler(req, context) {
-  const url = new URL(req.url);
-  const path = url.pathname.replace(/\/+$/, "");
+  const url2 = new URL(req.url);
+  const path = url2.pathname.replace(/\/+$/, "");
   const ip = context?.ip || "x";
   try {
     if (path === "/api/discord") {
@@ -4706,7 +4924,7 @@ async function handler(req, context) {
       }
       const later = (p2) => context?.waitUntil ? context.waitUntil(p2) : p2.catch(() => {
       });
-      return json2(handleInteraction(JSON.parse(body), later));
+      return json2(await handleInteraction(JSON.parse(body), later));
     }
     if (path.startsWith("/api/biblioteca")) {
       if (req.method !== "GET" && req.method !== "HEAD") {
@@ -4721,9 +4939,9 @@ async function handler(req, context) {
       if (path === "/api/ai/diag") {
         const wait = limited(ip + ":diag", 4);
         if (wait) return json2({ error: "Espera unos minutos para volver a diagnosticar", retryAfterSec: wait }, 429);
-        return json2(await diagnoseAi({ tts: url.searchParams.get("tts") === "1" }));
+        return json2(await diagnoseAi({ tts: url2.searchParams.get("tts") === "1" }));
       }
-      const q = Object.fromEntries(url.searchParams);
+      const q = Object.fromEntries(url2.searchParams);
       if (path === "/api/medical/pubmed-search" || path === "/api/library/search") {
         const wait = limited(ip, 1);
         if (wait) return json2({ error: "Demasiadas consultas seguidas. Espera un momento \u{1F338}", retryAfterSec: wait }, 429, { "retry-after": String(wait) });

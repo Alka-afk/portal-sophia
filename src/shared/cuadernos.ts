@@ -117,6 +117,13 @@ export async function paginaVersion(id: string): Promise<string> {
 export const savePagina = (id: string, p: Pagina) => writeDoc(pageDocId(id), { items: p.items });
 export const deletePagina = (id: string) => removeDoc(pageDocId(id));
 
+/** Alto aproximado de una caja de texto (cuando no hay pantalla para medirla: portada, servidor). */
+export function altoTexto(t: Texto): number {
+  const plain = t.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "");
+  const perLine = Math.max(8, t.w / (t.fs * 0.52));
+  return plain.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0) * t.fs * 1.5;
+}
+
 /** Texto plano de una página (para la vista previa y para buscar). */
 export function textoDePagina(p: Pagina): string {
   return p.items

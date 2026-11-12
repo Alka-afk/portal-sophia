@@ -18,7 +18,9 @@
 import { generate, getEnv, type AiPart, type AiRequest } from "./ai/ai";
 import { CINNABOT_COMPACT_PROMPT, CINNABOT_SYSTEM_PROMPT } from "./ai/prompts";
 import { pickBrain } from "./ai/tasks";
-import { cuadernoContexto } from "./cuadernosBuscar";
+import { agregarNota, apunteUrl, cuadernoContexto, opcionesApunte, opcionesCuaderno, type ApunteVisto } from "./cuadernosBuscar";
+import { cfConfigured, screenshotPage } from "./cfBrowser";
+import { loadIndice } from "./cuadernos";
 import { reply, toBase64, toDiscordChunks, webhook, fetchAttachment } from "./discordApi";
 import { WANTS_SHOW, fileCommand, findSection, libraryAttachmentFor, listCommand, saveCommand, saveFromMessage, showSection } from "./discordLibrary";
 export { toDiscordChunks };
@@ -43,6 +45,18 @@ export const DISCORD_COMMANDS = [
   },
   { name: "Preguntar a Cinnabot", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] },
   { name: "Guardar en la biblioteca", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] },
+  {
+    name: "apuntar",
+    type: 1,
+    description: "Agrega una nota a un cuaderno 📓 (queda subrayada en morado)",
+    options: [
+      { type: 3, name: "cuaderno", description: "El cuaderno (materia)", required: true, autocomplete: true },
+      { type: 3, name: "texto", description: "Lo que quieres anotar", required: true, max_length: 1800 },
+      { type: 3, name: "apunte", description: "En qué apunte (si no eliges: el último de ese cuaderno)", required: false, autocomplete: true },
+    ],
+    integration_types: [0, 1],
+    contexts: [0, 1, 2],
+  },
   {
     name: "guardar",
     type: 1,
@@ -172,12 +186,14 @@ const WANTS_APP = /\b(muestra(me)?|abre|abrir|ensena(me)?|link|enlace|donde (est
 export interface PortalContext {
   text: string;
   links: { label: string; url: string }[];
+  apunte?: ApunteVisto;
 }
 
 export async function portalContext(question: string): Promise<PortalContext> {
   const q = sinTildes(question);
   const blocks: string[] = [];
   const links: { label: string; url: string }[] = [];
+  let apunte: ApunteVisto | undefined;
   const cuaderno = WANTS_CUADERNO.test(q);
   // «el apunte del lunes» habla de un apunte, no del horario
   const horario = WANTS_HORARIO.test(q) && (!cuaderno || /\b(clases?|horarios?|toca|entro|salgo|recordatorios?)\b/.test(q));
@@ -209,6 +225,7 @@ export async function portalContext(question: string): Promise<PortalContext> {
         .then((r) => {
           blocks.push(r.text);
           links.push(...r.links);
+          apunte = r.apunte;
         })
         .catch(() => void blocks.push("[CUADERNOS] No pude leer los apuntes de la nube ahora mismo.")),
     );
@@ -245,7 +262,7 @@ export async function portalContext(question: string): Promise<PortalContext> {
         .catch(() => {}),
     );
   await Promise.all(jobs);
-  return { text: blocks.join("\n\n"), links: links.slice(0, 4) };
+  return { text: blocks.join("\n\n"), links: links.slice(0, 4), apunte };
 }
 
 export function linksBlock(links: { label: string; url: string }[]): string {
@@ -296,12 +313,27 @@ export async function answerInteraction(it: any, p: Pregunta) {
     }
     const [imgs, ctx, fromLib] = await Promise.all([
       imageParts(p.imagenes),
-      p.texto ? portalContext(p.texto).catch(() => ({ text: "", links: [] })) : Promise.resolve({ text: "", links: [] } as PortalContext),
+      p.texto ? portalContext(p.texto).catch((): PortalContext => ({ text: "", links: [] })) : Promise.resolve({ text: "", links: [] } as PortalContext),
       !p.imagenes.length && p.texto ? libraryAttachmentFor(p.texto).catch(() => null) : Promise.resolve(null),
     ]);
     if (fromLib) {
       imgs.push({ inline: { mime: fromLib.meta.tipo.split(";")[0], data: toBase64(fromLib.bytes) } });
       ctx.text = `[ARCHIVO DE LA BIBLIOTECA ADJUNTO: «${fromLib.meta.nombre}»${fromLib.meta.materia ? ` (${fromLib.meta.materia})` : ""}]\n` + ctx.text;
+    }
+    // apunte de un cuaderno: foto de la hoja (para mostrarla y para que la IA lea la letra a mano)
+    const files: { name: string; bytes: Uint8Array; mime: string }[] = [];
+    const qn = sinTildes(p.texto || "");
+    const wantsPhoto = WANTS_SHOW.test(qn) || /\b(foto|imagen|transcrib\w*|letra|lapiz|a mano)\b/.test(qn);
+    if (ctx.apunte && cfConfigured() && (wantsPhoto || ctx.apunte.tinta > 0)) {
+      const n = Math.min(ctx.apunte.paginas, Number(/\bpagina\s*(\d{1,2})\b/.exec(qn)?.[1]) || 1);
+      try {
+        const jpg = await screenshotPage(`${apunteUrl({ id: ctx.apunte.id } as any)}&foto=${n}`, "[data-foto-listo]", 1000, 1414);
+        imgs.push({ inline: { mime: "image/jpeg", data: toBase64(jpg) } });
+        ctx.text = ctx.text.replace(/\n\(Además tiene \d+ trazo\(s\)[^)]*\)/, "") + `\n[La imagen adjunta es la página ${n} de ${ctx.apunte.paginas} del apunte, tal como se ve (incluye lo escrito a mano: léelo y transcríbelo si lo piden).]`;
+        if (wantsPhoto) files.push({ name: `apunte-pagina-${n}.jpg`, bytes: jpg, mime: "image/jpeg" });
+      } catch (e: any) {
+        console.warn("Foto del apunte:", e?.message);
+      }
     }
     const r = await generate(discordRequest(p, imgs, ctx.text));
     const pie = `\n-# 🌸 Cinnabot · ${PROVIDER_NAME[r.provider] || r.provider}${p.pensar ? " · pensó a fondo" : ""}`;
@@ -309,7 +341,7 @@ export async function answerInteraction(it: any, p: Pregunta) {
     const chunks = toDiscordChunks(r.text + linksBlock(ctx.links) + (fromLib ? `\n\n📄 Leí **${fromLib.meta.nombre}** de la biblioteca.` : ""), 1950 - pie.length - Math.min(head.length, 320));
     chunks[0] = head + chunks[0];
     chunks[chunks.length - 1] += pie;
-    await webhook(appId, token, "PATCH", chunks[0]);
+    await webhook(appId, token, "PATCH", chunks[0], files);
     for (const c of chunks.slice(1)) await webhook(appId, token, "POST", c);
   } catch (e: any) {
     console.warn("Discord IA:", e?.message);
@@ -361,10 +393,50 @@ async function runQuick(it: any) {
   }
 }
 
+/** /apuntar: el texto va al final del apunte, subrayado en morado. */
+async function runApuntar(it: any) {
+  const opt = (n: string) => (it.data?.options || []).find((o: any) => o.name === n)?.value;
+  const user = it?.member?.user || it?.user || {};
+  try {
+    const r = await agregarNota({ cuaderno: String(opt("cuaderno") || ""), apunte: opt("apunte") ? String(opt("apunte")) : undefined, texto: String(opt("texto") || ""), autor: user.global_name || user.username || "Discord" });
+    const texto = String(opt("texto") || "").trim();
+    await reply(
+      it,
+      `📓 Anotado en **«${r.apunte.titulo}»** (${r.materia.icono || "📓"} ${r.materia.nombre}) · página ${r.pagina}${r.creado ? " · _apunte nuevo_" : ""}\n` +
+        `> ${texto.slice(0, 300).replace(/\n+/g, "\n> ")}${texto.length > 300 ? "…" : ""}\n` +
+        `[Abrir el apunte](<${r.url}>)\n-# 🌸 Cinnabot · queda al final, subrayado en morado`,
+    );
+  } catch (e: any) {
+    await reply(it, `No pude anotarlo 😿 ${String(e?.message || e).slice(0, 300)}`).catch(() => {});
+  }
+}
+
+/** Autocompletar las opciones de /apuntar (Discord pide la lista mientras escribes). */
+async function autocomplete(it: any) {
+  const opts = it.data?.options || [];
+  const focused = opts.find((o: any) => o.focused);
+  if (it.data?.name !== "apuntar" || !focused) return { type: 8, data: { choices: [] } };
+  try {
+    const ix = await loadIndice();
+    const choices =
+      focused.name === "cuaderno"
+        ? opcionesCuaderno(ix, String(focused.value || ""))
+        : opcionesApunte(ix, String(opts.find((o: any) => o.name === "cuaderno")?.value || ""), String(focused.value || ""));
+    return { type: 8, data: { choices } };
+  } catch {
+    return { type: 8, data: { choices: [] } };
+  }
+}
+
 export function handleInteraction(it: any, later: (p: Promise<unknown>) => void): unknown {
   if (it?.type === 1) return { type: 1 }; // PING
+  if (it?.type === 4) return autocomplete(it); // (es una promesa: quien llama la espera)
   if (it?.type !== 2) return { type: 4, data: { content: "🌸", flags: 64 } };
   const name = it?.data?.name;
+  if (name === "apuntar") {
+    later(runApuntar(it));
+    return { type: 5 };
+  }
   if (name === "horario" || name === "notas") {
     later(runQuick(it));
     return { type: 5 };
@@ -403,7 +475,7 @@ export async function registerCommands(): Promise<{ ok: boolean; detail: string 
     headers: { "content-type": "application/json", authorization: `Bot ${token}` },
     body: JSON.stringify(DISCORD_COMMANDS),
   });
-  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot, /horario, /notas, /guardar, /biblioteca, /archivo, "Preguntar a Cinnabot" y "Guardar en la biblioteca" (app ${appId}).` };
+  if (r.ok) return { ok: true, detail: `Comandos listos: /cinnabot, /apuntar, /horario, /notas, /guardar, /biblioteca, /archivo, "Preguntar a Cinnabot" y "Guardar en la biblioteca" (app ${appId}).` };
   const msg = (await r.text()).slice(0, 200);
   return { ok: false, detail: r.status === 401 ? "El DISCORD_BOT_TOKEN no es válido (¿lo copiaste completo o lo reseteaste?)." : `Discord respondió ${r.status}: ${msg}` };
 }

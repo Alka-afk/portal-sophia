@@ -4,7 +4,9 @@ import http from "node:http";
 import { _setFirestoreBase, backupDetails, createBackup, describe, listBackups, loadBackup, restoreBackup, takeSnapshot } from "../src/shared/backup.ts";
 import { _setCuadernosBase, deletePagina, loadIndice, loadPagina, mutateIndice, paginaVersion, savePagina, textoDePagina, uid, type Item } from "../src/shared/cuadernos.ts";
 import { boxOf, hits, moved, resized, simplify, strokePath } from "../src/lib/cuadernoDraw.ts";
-import { buscarApunte, cuadernoContexto, fechaPedida } from "../src/shared/cuadernosBuscar.ts";
+import { NUEVO, agregarNota, buscarApunte, cuadernoContexto, fechaPedida, opcionesApunte, opcionesCuaderno } from "../src/shared/cuadernosBuscar.ts";
+import { handleInteraction } from "../src/shared/discord.ts";
+import { PAGE_H, altoTexto, type Texto } from "../src/shared/cuadernos.ts";
 
 const db = new Map<string, Record<string, any>>();
 let denyList = true; // la nube real no deja listar la colección: el respaldo debe encontrar las páginas por el índice
@@ -150,6 +152,44 @@ assert.match(c.text, /1 trazo\(s\) escritos a mano/);
 assert.equal(c.links[0].url, "https://sophii.netlify.app/?cuaderno=a1");
 assert.match((await cuadernoContexto("apunte de anatomía", now)).text, /Ciclo de Krebs|Riñón/, "si no existe esa materia, ofrece los que sí hay");
 ok("Discord encuentra el apunte por materia, fecha (12/11, ayer, lunes, «3 de noviembre») o tema, y arma su texto");
+
+/* ---------- /apuntar desde Discord ---------- */
+const later8 = new Date("2026-11-12T13:30:00Z");
+const before1 = (await loadPagina("p1")).pagina.items;
+const lowest = Math.max(...before1.map((i) => ((b) => b.y + b.h)(boxOf(i, (id) => altoTexto(before1.find((x) => x.id === id) as Texto)))));
+let r1 = await agregarNota({ cuaderno: "fisio", texto: "Ojo: el potasio sale en la repolarización", autor: "Ale", now: later8 });
+assert.equal(r1.apunte.id, "a1", "sin elegir apunte: el último que se usó del cuaderno");
+assert.equal(r1.pagina, 1); assert.equal(r1.creado, false);
+let after = (await loadPagina("p1")).pagina.items;
+const nota = after[after.length - 1] as Texto;
+assert.equal(after.length, before1.length + 1, "lo anterior queda igual");
+assert.ok(nota.y >= lowest + 70 && nota.y <= lowest + 90, `2–3 renglones más abajo (${lowest} → ${nota.y})`);
+assert.match(nota.html, /💬 Discord · Ale · 12\/11 08:30/);
+assert.match(nota.html, /text-decoration:underline;text-decoration-color:#8b5cf6/);
+assert.match(nota.html, />Ojo: el potasio sale en la repolarización</);
+const r2 = await agregarNota({ cuaderno: "m1", texto: "segunda <b>nota</b>\notra línea", autor: "Sophia", now: later8 });
+after = (await loadPagina("p1")).pagina.items;
+const n2 = after[after.length - 1] as Texto;
+assert.ok(n2.y > nota.y + altoTexto(nota) + 70, "cada nota va debajo de la anterior");
+assert.match(n2.html, /segunda &lt;b&gt;nota&lt;\/b&gt;<br>otra línea/, "el texto de Discord no se vuelve código");
+assert.equal(r2.url, "https://sophii.netlify.app/?cuaderno=a1");
+// si no cabe en la hoja: página nueva
+await savePagina("p2", { items: [{ id: "big", t: "t", x: 70, y: PAGE_H - 220, w: 860, fs: 20, html: "casi al final" }] });
+const r3 = await agregarNota({ cuaderno: "Fisiología", apunte: "a2", texto: "x ".repeat(300), autor: "Ale", now: new Date("2026-11-12T14:00:00Z") });
+assert.equal(r3.pagina, 2); assert.equal((await loadIndice()).apuntes.find((a) => a.id === "a2")!.paginas.length, 2);
+// apunte nuevo con la fecha de hoy
+const r4 = await agregarNota({ cuaderno: "Bioquímica", apunte: NUEVO, texto: "Glucólisis", autor: "Ale", now: later8 });
+assert.equal(r4.creado, true); assert.equal(r4.apunte.titulo, "12/11/2026"); assert.equal(r4.materia.nombre, "Bioquímica");
+assert.equal((await loadPagina(r4.apunte.paginas[0])).pagina.items[0].y, 62);
+await assert.rejects(agregarNota({ cuaderno: "Astronomía", texto: "x", autor: "Ale" }), /No encontré el cuaderno «Astronomía». Tus cuadernos: Fisiología, Bioquímica/);
+// autocompletar
+const ix2 = await loadIndice();
+assert.deepEqual(opcionesCuaderno(ix2, "bio").map((c) => c.value), ["m2"]);
+const oa = opcionesApunte(ix2, "m1", "", later8);
+assert.equal(oa[0].value, NUEVO); assert.match(oa[0].name, /Apunte nuevo \(12\/11\/2026\)/); assert.equal(oa[1].value, "a2", "el más reciente primero");
+const ac: any = await handleInteraction({ type: 4, data: { name: "apuntar", options: [{ name: "cuaderno", value: "fis", focused: true }] } }, () => {});
+assert.deepEqual(ac, { type: 8, data: { choices: [{ name: "🫀 Fisiología", value: "m1" }] } });
+ok("/apuntar: agrega la nota abajo (2–3 renglones), subrayada en morado, con página nueva si no cabe, y autocompleta cuadernos y apuntes");
 
 srv.close();
 console.log("✔ cuadernos: todo OK");

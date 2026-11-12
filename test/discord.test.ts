@@ -130,7 +130,7 @@ assert.equal(reg.ok, true, reg.detail);
 assert.equal(hooks[0].method, "PUT");
 assert.ok(hooks[0].url.endsWith("/applications/123456789012345678/commands"));
 assert.match(hooks[0].auth || "", /^Bot /);
-assert.deepEqual(hooks[0].body.map((c: any) => c.name), ["cinnabot", "Preguntar a Cinnabot", "Guardar en la biblioteca", "guardar", "biblioteca", "archivo", "horario", "notas"]);
+assert.deepEqual(hooks[0].body.map((c: any) => c.name), ["cinnabot", "Preguntar a Cinnabot", "Guardar en la biblioteca", "apuntar", "guardar", "biblioteca", "archivo", "horario", "notas"]);
 ok("registra /cinnabot y «Preguntar a Cinnabot» sacando el ID de la app del token");
 
 /* ---------- por HTTP (servidor de la PC) ---------- */

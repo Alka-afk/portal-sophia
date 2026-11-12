@@ -4,7 +4,8 @@
  */
 import { getEnv } from "./ai/ai";
 import { getDoc } from "./backup";
-import { CUADERNOS_INDEX, pageDocId, textoDePagina, type Apunte, type Imagen, type Indice, type Item, type Materia } from "./cuadernos";
+import { CUADERNOS_INDEX, PAGE_H, altoTexto, fechaCorta, loadIndice, loadPagina, mutateIndice, pageDocId, savePagina, textoDePagina, uid, type Apunte, type Imagen, type Indice, type Item, type Materia, type Texto } from "./cuadernos";
+import { boxOf } from "../lib/cuadernoDraw";
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ/ ]+/g, " ").replace(/\s+/g, " ").trim();
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -129,7 +130,13 @@ const fechaBonita = (iso: string) => {
 };
 
 /** Bloque de contexto para Cinnabot + enlaces. */
-export async function cuadernoContexto(q: string, now = new Date()): Promise<{ text: string; links: { label: string; url: string }[] }> {
+export interface ApunteVisto {
+  id: string;
+  titulo: string;
+  paginas: number;
+  tinta: number; // trazos a mano
+}
+export async function cuadernoContexto(q: string, now = new Date()): Promise<{ text: string; links: { label: string; url: string }[]; apunte?: ApunteVisto }> {
   const ix = await leerIndice();
   if (!ix.apuntes.length) return { text: "[CUADERNOS] Sophia todavía no tiene apuntes en Cuadernos.", links: [] };
   const r = buscarApunte(q, ix, now);
@@ -163,5 +170,96 @@ export async function cuadernoContexto(q: string, now = new Date()): Promise<{ t
   return {
     text: `${head}\n${body || "(No tiene texto escrito; solo dibujos o escritura a mano.)"}${nota}\nExplícale o respóndele usando este apunte: es lo que ella escribió. Puedes complementar con conocimiento médico, diciendo qué es complemento.`,
     links: [{ label: `📓 ${a.titulo} · ${matName(a.materiaId)}`, url: apunteUrl(a) }],
+    apunte: { id: a.id, titulo: a.titulo, paginas: a.paginas.length, tinta: ink },
   };
+}
+
+/* ---------------- anotar desde Discord (/apuntar) ---------------- */
+const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const NUEVO = "__nuevo__";
+const recientes = (l: Apunte[]) => [...l].sort((a, b) => b.actualizado.localeCompare(a.actualizado));
+
+/** Opciones para el autocompletado de Discord (máx. 25). */
+export function opcionesCuaderno(ix: Indice, escrito: string) {
+  const q = norm(escrito);
+  return ix.materias
+    .filter((m) => !q || norm(m.nombre).includes(q))
+    .slice(0, 25)
+    .map((m) => ({ name: `${m.icono || "📓"} ${m.nombre}`.slice(0, 100), value: m.id }));
+}
+export function opcionesApunte(ix: Indice, cuaderno: string, escrito: string, now = new Date()) {
+  const mat = ix.materias.find((m) => m.id === cuaderno) || materiaPedida(cuaderno || "", ix.materias);
+  const q = norm(escrito);
+  const lista = recientes(ix.apuntes.filter((a) => (!mat || a.materiaId === mat.id) && (!q || norm(a.titulo).includes(q))));
+  const hoy = fechaCorta(new Date(localDate(now) + "T12:00:00Z"));
+  return [{ name: `＋ Apunte nuevo (${hoy})`, value: NUEVO }, ...lista.slice(0, 24).map((a) => ({ name: `${a.titulo} · ${a.paginas.length} pág.`.slice(0, 100), value: a.id }))];
+}
+
+export interface Anotado {
+  apunte: Apunte;
+  materia: Materia;
+  pagina: number;
+  creado: boolean;
+  url: string;
+}
+
+/**
+ * Agrega el texto al final del apunte (2–3 renglones más abajo de lo último escrito), subrayado en morado
+ * con una etiqueta «Discord · quién · hora». Si no cabe, empieza una página nueva.
+ * Sin apunte elegido: el último que se usó de ese cuaderno (o uno nuevo con la fecha de hoy si no hay).
+ */
+export async function agregarNota(o: { cuaderno: string; apunte?: string; texto: string; autor: string; now?: Date }): Promise<Anotado> {
+  const now = o.now || new Date();
+  const texto = o.texto.trim().slice(0, 1800);
+  if (!texto) throw new Error("Escribe el texto que quieres anotar.");
+  let ix = await loadIndice();
+  const mat = ix.materias.find((m) => m.id === o.cuaderno) || materiaPedida(o.cuaderno, ix.materias);
+  if (!mat) throw new Error(ix.materias.length ? `No encontré el cuaderno «${o.cuaderno}». Tus cuadernos: ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todavía no tienes cuadernos. Crea uno en el portal (Cuadernos → Nueva materia).");
+  let a = o.apunte && o.apunte !== NUEVO ? ix.apuntes.find((x) => x.id === o.apunte && x.materiaId === mat.id) : undefined;
+  if (o.apunte && o.apunte !== NUEVO && !a) a = recientes(ix.apuntes.filter((x) => x.materiaId === mat.id && norm(x.titulo).includes(norm(o.apunte!))))[0];
+  if (!a && o.apunte !== NUEVO) a = recientes(ix.apuntes.filter((x) => x.materiaId === mat.id))[0];
+  let creado = false;
+  if (!a) {
+    const iso = now.toISOString();
+    a = { id: uid(), materiaId: mat.id, titulo: fechaCorta(new Date(localDate(now) + "T12:00:00Z")), creado: iso, actualizado: iso, paginas: [uid()], fondo: "lineas", adjuntos: [] };
+    const nuevo = a;
+    ix = await mutateIndice((i) => void i.apuntes.push(nuevo));
+    creado = true;
+  }
+  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const html =
+    `<span style="color:#7c3aed">💬 Discord · ${escHtml(o.autor.slice(0, 40))} · ${hora}</span><br>` +
+    `<span style="color:#312e81;text-decoration:underline;text-decoration-color:#8b5cf6;text-decoration-thickness:2px">${escHtml(texto).replace(/\n/g, "<br>")}</span>`;
+  const nota: Texto = { id: uid(), t: "t", x: 70, y: 62, w: 860, fs: 20, html };
+  const alto = altoTexto(nota);
+  let n = a.paginas.length - 1;
+  let pid = a.paginas[n];
+  const { pagina } = await loadPagina(pid);
+  const est = (id: string) => {
+    const t = pagina.items.find((i) => i.id === id) as Texto | undefined;
+    return t ? altoTexto(t) : 40;
+  };
+  const fondo = pagina.items.reduce((m, i) => Math.max(m, ((b) => b.y + b.h)(boxOf(i, est))), 0);
+  let items = pagina.items;
+  nota.y = pagina.items.length ? Math.round(fondo + 80) : 62; // ≈ 2–3 renglones de separación
+  if (nota.y + alto > PAGE_H - 50) {
+    // no cabe: página nueva al final
+    pid = uid();
+    items = [];
+    nota.y = 62;
+    const id = a.id;
+    ix = await mutateIndice((i) => {
+      const x = i.apuntes.find((y) => y.id === id);
+      if (x) x.paginas.push(pid);
+    });
+    n = (ix.apuntes.find((y) => y.id === id)?.paginas.length || a.paginas.length + 1) - 1;
+  }
+  await savePagina(pid, { items: [...items, nota] });
+  const id = a.id;
+  ix = await mutateIndice((i) => {
+    const x = i.apuntes.find((y) => y.id === id);
+    if (x) x.actualizado = now.toISOString();
+  });
+  const final = ix.apuntes.find((y) => y.id === id) || a;
+  return { apunte: final, materia: mat, pagina: n + 1, creado, url: apunteUrl(final) };
 }

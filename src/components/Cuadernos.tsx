@@ -92,6 +92,38 @@ function Portada({ a, color }: { a: Apunte; color: string }) {
   );
 }
 
+/* ------------------------------ foto de una página (para Discord) ------------------------------ */
+/** /?cuaderno=<id>&foto=<n>: la hoja n a tamaño real, sola, para que Cloudflare le saque una foto. */
+function FotoApunte({ a, n }: { a: Apunte; n: number }) {
+  const [items, setItems] = React.useState<Item[] | null>(null);
+  const [listo, setListo] = React.useState(false);
+  const pid = a.paginas[Math.min(Math.max(1, n), a.paginas.length) - 1];
+  React.useEffect(() => {
+    loadPagina(pid)
+      .then((r) => setItems(r.pagina.items))
+      .catch(() => setItems([]));
+  }, [pid]);
+  React.useEffect(() => {
+    if (!items) return;
+    let alive = true;
+    (async () => {
+      await document.fonts?.ready;
+      const imgs = [...document.querySelectorAll<HTMLImageElement>("[data-foto-apunte] img")];
+      await Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => ((i.onload = r), (i.onerror = r))))));
+      await new Promise((r) => setTimeout(r, 150));
+      if (alive) setListo(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [items]);
+  return (
+    <div className="fixed left-0 top-0 z-[9999] bg-white" style={{ width: 1000, height: 1414 }} data-foto-apunte {...(listo ? { "data-foto-listo": "" } : {})}>
+      {items && <MiniPagina items={items.map((i) => (i.t === "i" ? { ...i, src: i.src } : i))} fondo={a.fondo} width={1000} height={1414} full />}
+    </div>
+  );
+}
+
 /* ------------------------------ crear / editar materia ------------------------------ */
 function MateriaDialog({ inicial, onClose, onSave, onDelete }: { inicial?: Materia; onClose: () => void; onSave: (m: Omit<Materia, "id">) => void; onDelete?: () => void }) {
   const [nombre, setNombre] = React.useState(inicial?.nombre || "");
@@ -277,9 +309,13 @@ export function Cuadernos() {
   }, [put]);
   // Enlace directo a un apunte (por ejemplo, desde Discord): /?cuaderno=<id>
   const deep = React.useRef(typeof location !== "undefined" ? new URLSearchParams(location.search).get("cuaderno") : null);
+  const [foto, setFoto] = React.useState<{ id: string; n: number } | null>(() => {
+    const q = typeof location !== "undefined" ? new URLSearchParams(location.search) : null;
+    return q?.get("cuaderno") && q.get("foto") ? { id: q.get("cuaderno")!, n: Number(q.get("foto")) || 1 } : null;
+  });
   React.useEffect(() => {
     const want = deep.current;
-    if (!want || !ix) return;
+    if (!want || !ix || foto) return;
     const a = ix.apuntes.find((x) => x.id === want);
     if (!a && !fresh) return; // puede que la copia guardada en el dispositivo sea vieja: se espera la de la nube
     deep.current = null;
@@ -292,7 +328,8 @@ export function Cuadernos() {
       setMateriaId(a.materiaId);
       setAbierto(a.id);
     } else toast.info("No encontré ese apunte (¿lo borraron?).");
-  }, [ix, fresh]);
+  }, [ix, fresh, foto]);
+
   React.useEffect(() => {
     load();
     const iv = setInterval(() => !document.hidden && load(), 30000);
@@ -408,6 +445,8 @@ export function Cuadernos() {
     );
   };
 
+  const fotoApunte = foto && ix ? ix.apuntes.find((x) => x.id === foto.id) : null;
+  if (foto && fotoApunte) return <FotoApunte a={fotoApunte} n={foto.n} />;
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease }} className="space-y-5" data-cuadernos>
       <div className="liquid-glass relative overflow-hidden px-5 py-6 sm:px-7" style={{ isolation: "isolate" }}>

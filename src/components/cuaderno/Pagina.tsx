@@ -1,6 +1,6 @@
 /** Una página del cuaderno: papel + imágenes + texto + trazos, y todo lo que se hace con lápiz, dedo o mouse. */
 import React from "react";
-import { PAGE_H, PAGE_W, uid, type Figura, type Fondo, type Imagen, type Item, type Texto, type Trazo } from "../../shared/cuadernos";
+import { PAGE_H, PAGE_W, altoTexto, uid, type Figura, type Fondo, type Imagen, type Item, type Texto, type Trazo } from "../../shared/cuadernos";
 import { arrowHead, boxOf, centerOf, cleanHtml, hits, intersects, moved, resized, rotPt, simplify, strokePath, unionBox, type Box } from "../../lib/cuadernoDraw";
 
 export type Tool = "sel" | "txt" | "pen" | "hl" | "era" | "r" | "e" | "l" | "a";
@@ -472,16 +472,13 @@ export const Pagina = React.memo(function Pagina(p: PaginaProps) {
 });
 
 /** La hoja en chiquito (portada de la tarjeta): solo se muestra, no se edita. */
-export const MiniPagina = React.memo(function MiniPagina({ items, fondo, width, height }: { items: Item[]; fondo: Fondo; width: number; height: number }) {
-  // se acerca a donde hay contenido (para que se lea), sin pasar de la hoja
+export const MiniPagina = React.memo(function MiniPagina({ items, fondo, width, height, full }: { items: Item[]; fondo: Fondo; width: number; height: number; full?: boolean }) {
+  // se acerca a donde hay contenido (para que se lea), sin pasar de la hoja; `full` = la hoja entera
   const est = (id: string) => {
     const t = items.find((i) => i.id === id) as Texto | undefined;
-    if (!t) return 40;
-    const plain = t.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "");
-    const perLine = Math.max(8, t.w / (t.fs * 0.52));
-    return plain.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0) * t.fs * 1.5;
+    return t ? altoTexto(t) : 40;
   };
-  const b = unionBox(items.map((i) => boxOf(i, est)));
+  const b = full ? null : unionBox(items.map((i) => boxOf(i, est)));
   let vw = PAGE_W, vx = 0, vy = 0;
   if (b) {
     vw = Math.max(440, Math.min(PAGE_W, b.w + 80, ((b.h + 80) * width) / height));
