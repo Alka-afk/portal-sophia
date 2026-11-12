@@ -58,6 +58,13 @@ export function arrowHead(f: Figura): string {
 }
 
 /** Caja que ocupa un elemento. La altura de un texto la da la pantalla (textH). */
+/** Gira el punto (x, y) `deg` grados alrededor de (cx, cy). */
+export function rotPt(x: number, y: number, cx: number, cy: number, deg: number) {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return { x: cx + (x - cx) * c - (y - cy) * s, y: cy + (x - cx) * s + (y - cy) * c };
+}
+export const centerOf = (i: Imagen) => ({ x: i.x + i.w / 2, y: i.y + i.h / 2 });
+
 export function boxOf(it: Item, textH: (id: string) => number = () => 40): Box {
   if (it.t === "s") {
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
@@ -69,7 +76,13 @@ export function boxOf(it: Item, textH: (id: string) => number = () => 40): Box {
     return { x: x1 - m, y: y1 - m, w: x2 - x1 + it.w, h: y2 - y1 + it.w };
   }
   if (it.t === "t") return { x: it.x, y: it.y, w: it.w, h: textH(it.id) };
-  if (it.t === "i") return { x: it.x, y: it.y, w: it.w, h: it.h };
+  if (it.t === "i") {
+    if (!it.r) return { x: it.x, y: it.y, w: it.w, h: it.h };
+    const c = centerOf(it);
+    const pts = [[it.x, it.y], [it.x + it.w, it.y], [it.x, it.y + it.h], [it.x + it.w, it.y + it.h]].map(([x, y]) => rotPt(x, y, c.x, c.y, it.r!));
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  }
   return { x: Math.min(it.x, it.x + it.w), y: Math.min(it.y, it.y + it.h), w: Math.abs(it.w), h: Math.abs(it.h) };
 }
 export const unionBox = (bs: Box[]): Box | null => {
@@ -94,6 +107,11 @@ export function hits(it: Item, x: number, y: number, tol: number, textH?: (id: s
     return false;
   }
   if (it.t === "l" || it.t === "a") return segDist(x, y, it.x, it.y, it.x + it.w, it.y + it.h) <= tol + it.sw;
+  if (it.t === "i" && it.r) {
+    const c = centerOf(it);
+    const p = rotPt(x, y, c.x, c.y, -it.r); // el punto, visto desde la imagen sin girar
+    return p.x >= it.x - tol && p.x <= it.x + it.w + tol && p.y >= it.y - tol && p.y <= it.y + it.h + tol;
+  }
   const b = boxOf(it, textH);
   if (x < b.x - tol || x > b.x + b.w + tol || y < b.y - tol || y > b.y + b.h + tol) return false;
   if ((it.t === "r" || it.t === "e") && !it.f) {
@@ -142,6 +160,14 @@ export function strokesToPng(items: Item[], maxSide = 1500): string {
     g.stroke(new Path2D(strokePath(s.p)));
   }
   return c.toDataURL("image/png");
+}
+
+/** Lo escrito a mano de varias páginas, una debajo de otra, en una sola imagen (para que Cinnabot lo lea). */
+export function notePng(pages: Item[][], maxPages = 4): string {
+  const withInk = pages.map((p, n) => ({ n, st: p.filter((i): i is Trazo => i.t === "s" && !i.hl) })).filter((x) => x.st.length).slice(0, maxPages);
+  if (!withInk.length) return "";
+  const all: Trazo[] = withInk.flatMap(({ n, st }) => st.map((s) => moved(s, 0, n * 1500)));
+  return strokesToPng(all, 2000);
 }
 
 /* ------------------------------ imágenes ------------------------------ */

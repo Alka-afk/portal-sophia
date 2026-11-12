@@ -195,6 +195,7 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
   };
   const [activeTab, setActiveTabState] = useState<string>(() => {
     if (parseAppsPath()) return "apps";
+    if (typeof location !== "undefined" && new URLSearchParams(location.search).has("cuaderno")) return "cuadernos";
     const saved = localStorage.getItem(LS.lastTab);
     return saved && ["hub", "horario", "calculadora", "cinnabot", "biblioteca", "apuntes", "cuadernos", "perfil", "apps"].includes(saved) ? saved : "horario";
   });

@@ -1,7 +1,7 @@
 /** Una página del cuaderno: papel + imágenes + texto + trazos, y todo lo que se hace con lápiz, dedo o mouse. */
 import React from "react";
 import { PAGE_H, PAGE_W, uid, type Figura, type Fondo, type Imagen, type Item, type Texto, type Trazo } from "../../shared/cuadernos";
-import { arrowHead, boxOf, cleanHtml, hits, intersects, moved, resized, simplify, strokePath, unionBox, type Box } from "../../lib/cuadernoDraw";
+import { arrowHead, boxOf, centerOf, cleanHtml, hits, intersects, moved, resized, rotPt, simplify, strokePath, unionBox, type Box } from "../../lib/cuadernoDraw";
 
 export type Tool = "sel" | "txt" | "pen" | "hl" | "era" | "r" | "e" | "l" | "a";
 export interface UI {
@@ -55,7 +55,7 @@ const FiguraEl = React.memo(function FiguraEl({ it }: { it: Figura }) {
 });
 const ImagenEl = React.memo(function ImagenEl({ it }: { it: Imagen }) {
   return (
-    <div className="absolute" style={{ left: it.x, top: it.y, width: it.w }}>
+    <div className="absolute" style={{ left: it.x, top: it.y, width: it.w, ...(it.r ? { transform: `rotate(${it.r}deg)`, transformOrigin: `${it.w / 2}px ${it.h / 2}px` } : {}) }}>
       <div style={{ width: it.w, height: it.h, borderRadius: it.clip ? "50%" : 8, overflow: "hidden", boxShadow: "0 2px 10px rgba(30,41,59,.14)", background: "#f1f5f9" }}>
         <img src={it.src} alt={it.pie || ""} draggable={false} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", userSelect: "none" }} />
       </div>
@@ -102,6 +102,35 @@ function TextoEl({ it, editable, focusMe, onInput, onFocus, onBlur, reg }: { it:
   );
 }
 
+/** Si lo seleccionado es una sola foto, esa foto. */
+const soloImg = (list: Item[], ids: string[]): Imagen | null => {
+  if (ids.length !== 1) return null;
+  const it = list.find((i) => i.id === ids[0]);
+  return it?.t === "i" ? it : null;
+};
+
+/** Marco de una foto seleccionada: gira con ella; abajo a la derecha cambia el tamaño, las otras esquinas la giran. */
+function SelFoto({ im, hs, scale }: { im: Imagen; hs: number; scale: number }) {
+  const c = centerOf(im), P = 5;
+  const rot = (cx: number, cy: number) => (
+    <g key={`${cx}-${cy}`} data-girar>
+      <circle cx={cx} cy={cy} r={hs * 1.15} fill="#fff" stroke="#ec4899" strokeWidth={2.2 / scale} />
+      <path d={`M${cx - hs * 0.5} ${cy - hs * 0.15}A${hs * 0.52} ${hs * 0.52} 0 1 1 ${cx - hs * 0.12} ${cy + hs * 0.5}`} fill="none" stroke="#ec4899" strokeWidth={2 / scale} strokeLinecap="round" />
+      <path d={`M${cx - hs * 0.78} ${cy - hs * 0.42}L${cx - hs * 0.5} ${cy - hs * 0.08}L${cx - hs * 0.15} ${cy - hs * 0.4}`} fill="none" stroke="#ec4899" strokeWidth={2 / scale} strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  );
+  return (
+    <g transform={im.r ? `rotate(${im.r} ${c.x} ${c.y})` : undefined}>
+      <rect x={im.x - P} y={im.y - P} width={im.w + P * 2} height={im.h + P * 2} rx={8} fill="rgba(56,189,248,.06)" stroke="#0ea5e9" strokeWidth={1.6 / scale} strokeDasharray={`${7 / scale} ${4 / scale}`} />
+      {rot(im.x - P, im.y - P)}
+      {rot(im.x + im.w + P, im.y - P)}
+      {rot(im.x - P, im.y + im.h + P)}
+      <circle cx={im.x + im.w + P} cy={im.y + im.h + P} r={hs} fill="#fff" stroke="#0ea5e9" strokeWidth={2.4 / scale} />
+      <path d={`M${im.x + im.w + P - hs * 0.4} ${im.y + im.h + P + hs * 0.4}L${im.x + im.w + P + hs * 0.4} ${im.y + im.h + P - hs * 0.4}`} stroke="#0ea5e9" strokeWidth={2 / scale} strokeLinecap="round" />
+    </g>
+  );
+}
+
 /* ------------------------------ la página ------------------------------ */
 type Action =
   | { k: "draw"; pts: number[]; hl: boolean }
@@ -109,6 +138,8 @@ type Action =
   | { k: "erase"; gone: Set<string> }
   | { k: "move"; x: number; y: number; base: Item[]; did: boolean }
   | { k: "resize"; from: Box; base: Item[] }
+  | { k: "resizeImg"; img: Imagen; base: Item[] }
+  | { k: "rotate"; img: Imagen; a0: number; base: Item[] }
   | { k: "marquee"; x: number; y: number };
 
 export const Pagina = React.memo(function Pagina(p: PaginaProps) {
@@ -186,7 +217,23 @@ export const Pagina = React.memo(function Pagina(p: PaginaProps) {
       const ids = selRef.current;
       const sb = ids.length ? selBox(itemsRef.current, ids) : null;
       const hr = Math.max(14, 20 / scale);
-      if (sb && Math.abs(x - (sb.x + sb.w)) < hr && Math.abs(y - (sb.y + sb.h)) < hr) {
+      const img = soloImg(itemsRef.current, ids);
+      if (img) {
+        // una foto: esquina de abajo a la derecha = tamaño; las otras tres = girar
+        const c = centerOf(img);
+        const lp = rotPt(x, y, c.x, c.y, -(img.r || 0));
+        const corner = (cx: number, cy: number) => Math.abs(lp.x - cx) < hr && Math.abs(lp.y - cy) < hr;
+        const P = 5;
+        if (corner(img.x + img.w + P, img.y + img.h + P)) {
+          act.current = { k: "resizeImg", img, base: itemsRef.current };
+          return;
+        }
+        if (corner(img.x - P, img.y - P) || corner(img.x + img.w + P, img.y - P) || corner(img.x - P, img.y + img.h + P)) {
+          act.current = { k: "rotate", img, a0: Math.atan2(y - c.y, x - c.x), base: itemsRef.current };
+          return;
+        }
+      }
+      if (sb && !img && Math.abs(x - (sb.x + sb.w)) < hr && Math.abs(y - (sb.y + sb.h)) < hr) {
         act.current = { k: "resize", from: sb, base: itemsRef.current };
         return;
       }
@@ -262,6 +309,24 @@ export const Pagina = React.memo(function Pagina(p: PaginaProps) {
         a.did = true;
         const ids = selRef.current;
         setPreview(a.base.map((i) => (ids.includes(i.id) ? moved(i, dx, dy) : i)));
+      } else if (a.k === "rotate") {
+        const c = centerOf(a.img);
+        let deg = (a.img.r || 0) + ((Math.atan2(y - c.y, x - c.x) - a.a0) * 180) / Math.PI;
+        deg = ((deg % 360) + 360) % 360;
+        const step = e.shiftKey ? 15 : 90;
+        const near = Math.round(deg / step) * step;
+        if (e.shiftKey || Math.abs(deg - near) < 6) deg = near % 360; // se «pega» a 0°, 90°, 180°, 270°
+        deg = Math.round(deg * 10) / 10;
+        setPreview(a.base.map((i) => (i.id === a.img.id ? { ...(i as Imagen), r: deg || undefined } : i)));
+      } else if (a.k === "resizeImg") {
+        const im = a.img, r = im.r || 0, c = centerOf(im);
+        const lp = rotPt(x, y, c.x, c.y, -r);
+        const w = Math.max(30, lp.x - im.x), h = (w * im.h) / (im.w || 1);
+        // la esquina de arriba a la izquierda queda quieta (aunque la foto esté girada)
+        const A = rotPt(im.x, im.y, c.x, c.y, r);
+        const nc = { x: A.x + (w / 2) * Math.cos((r * Math.PI) / 180) - (h / 2) * Math.sin((r * Math.PI) / 180), y: A.y + (w / 2) * Math.sin((r * Math.PI) / 180) + (h / 2) * Math.cos((r * Math.PI) / 180) };
+        const r1 = (n: number) => Math.round(n * 10) / 10;
+        setPreview(a.base.map((i) => (i.id === im.id ? { ...(i as Imagen), x: r1(nc.x - w / 2), y: r1(nc.y - h / 2), w: r1(w), h: r1(h) } : i)));
       } else if (a.k === "resize") {
         const ids = selRef.current;
         const chosen = a.base.filter((i) => ids.includes(i.id));
@@ -309,10 +374,10 @@ export const Pagina = React.memo(function Pagina(p: PaginaProps) {
       setGhost(null);
       const m = { x: Math.min(a.x, x), y: Math.min(a.y, y), w: Math.abs(x - a.x), h: Math.abs(y - a.y) };
       if (m.w > 6 || m.h > 6) p.onSelect(id, cur.filter((i) => intersects(boxOf(i, textH), m)).map((i) => i.id));
-    } else if (a.k === "move" || a.k === "resize") {
+    } else if (a.k === "move" || a.k === "resize" || a.k === "resizeImg" || a.k === "rotate") {
       const next = preview;
       setPreview(null);
-      if (next && (a.k === "resize" || a.did)) p.apply(id, next, a.base);
+      if (next && (a.k !== "move" || a.did)) p.apply(id, next, a.base);
     }
   };
 
@@ -342,6 +407,7 @@ export const Pagina = React.memo(function Pagina(p: PaginaProps) {
 
   const sb = sel.length ? selBox(shown, sel) : null;
   const hs = Math.max(9, 12 / scale);
+  const selImg = soloImg(shown, sel);
   const drawing = tool !== "txt";
 
   return (
@@ -376,7 +442,8 @@ export const Pagina = React.memo(function Pagina(p: PaginaProps) {
           {ghost && "t" in ghost && <FiguraEl it={ghost} />}
           {ghost && !("t" in ghost) && <rect x={ghost.x} y={ghost.y} width={ghost.w} height={ghost.h} fill="rgba(56,189,248,.12)" stroke="#38bdf8" strokeWidth={1.5 / scale} strokeDasharray={`${6 / scale} ${4 / scale}`} />}
           <path ref={livePath} data-vivo fill="none" strokeLinejoin="round" />
-          {sb && tool === "sel" && (
+          {selImg && tool === "sel" && <SelFoto im={selImg} hs={hs} scale={scale} />}
+          {sb && !selImg && tool === "sel" && (
             <g>
               <rect x={sb.x - 5} y={sb.y - 5} width={sb.w + 10} height={sb.h + 10} rx={8} fill="rgba(56,189,248,.06)" stroke="#0ea5e9" strokeWidth={1.6 / scale} strokeDasharray={`${7 / scale} ${4 / scale}`} />
               <circle cx={sb.x + sb.w + 5} cy={sb.y + sb.h + 5} r={hs} fill="#fff" stroke="#0ea5e9" strokeWidth={2.4 / scale} />
@@ -400,6 +467,40 @@ export const Pagina = React.memo(function Pagina(p: PaginaProps) {
         }}
       />
       <span className="absolute -bottom-6 right-1 text-[11px] font-bold opacity-50 select-none">{p.n}</span>
+    </div>
+  );
+});
+
+/** La hoja en chiquito (portada de la tarjeta): solo se muestra, no se edita. */
+export const MiniPagina = React.memo(function MiniPagina({ items, fondo, width, height }: { items: Item[]; fondo: Fondo; width: number; height: number }) {
+  // se acerca a donde hay contenido (para que se lea), sin pasar de la hoja
+  const est = (id: string) => {
+    const t = items.find((i) => i.id === id) as Texto | undefined;
+    if (!t) return 40;
+    const plain = t.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "");
+    const perLine = Math.max(8, t.w / (t.fs * 0.52));
+    return plain.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0) * t.fs * 1.5;
+  };
+  const b = unionBox(items.map((i) => boxOf(i, est)));
+  let vw = PAGE_W, vx = 0, vy = 0;
+  if (b) {
+    vw = Math.max(440, Math.min(PAGE_W, b.w + 80, ((b.h + 80) * width) / height));
+    vx = Math.max(0, Math.min(PAGE_W - vw, b.x - 30)); // desde el margen izquierdo del contenido (así se lee el comienzo)
+    vy = Math.max(0, Math.min(PAGE_H - (vw * height) / width, b.y - 40));
+  }
+  const k = width / vw;
+  return (
+    <div className="pointer-events-none relative overflow-hidden bg-white" style={{ width, height }} aria-hidden>
+      <div className="absolute left-0 top-0 origin-top-left" style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${k}) translate(${-vx}px, ${-vy}px)`, ...PAPER[fondo] }}>
+        {items.map((it) => (it.t === "i" ? <ImagenEl key={it.id} it={it} /> : null))}
+        {items.map((it) =>
+          it.t === "t" ? <div key={it.id} className="cuad-texto absolute" style={{ left: it.x, top: it.y, width: it.w, fontSize: it.fs }} dangerouslySetInnerHTML={{ __html: cleanHtml(it.html) }} /> : null,
+        )}
+        <svg className="absolute inset-0" width={PAGE_W} height={PAGE_H} viewBox={`0 0 ${PAGE_W} ${PAGE_H}`}>
+          {items.map((it) => (it.t === "s" && it.hl ? <TrazoEl key={it.id} it={it} /> : null))}
+          {items.map((it) => (it.t === "s" ? it.hl ? null : <TrazoEl key={it.id} it={it} /> : it.t === "t" || it.t === "i" ? null : <FiguraEl key={it.id} it={it} />))}
+        </svg>
+      </div>
     </div>
   );
 });

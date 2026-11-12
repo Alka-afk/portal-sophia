@@ -18,6 +18,7 @@
 import { generate, getEnv, type AiPart, type AiRequest } from "./ai/ai";
 import { CINNABOT_COMPACT_PROMPT, CINNABOT_SYSTEM_PROMPT } from "./ai/prompts";
 import { pickBrain } from "./ai/tasks";
+import { cuadernoContexto } from "./cuadernosBuscar";
 import { reply, toBase64, toDiscordChunks, webhook, fetchAttachment } from "./discordApi";
 import { WANTS_SHOW, fileCommand, findSection, libraryAttachmentFor, listCommand, saveCommand, saveFromMessage, showSection } from "./discordLibrary";
 export { toDiscordChunks };
@@ -165,6 +166,7 @@ const DISCORD_RULES = `
 const sinTildes = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const WANTS_HORARIO = /\b(clases?|horarios?|toca|entro|salgo|agenda|recordatorios?|pendientes?|hoy|manana|ahora|semana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/;
 const WANTS_NOTAS = /\b(notas?|promedios?|calificacion(es)?|aprob\w*|pasar|paso|reprob\w*|como voy|necesito sacar|ramos?|quiz(es)?|parciales)\b/;
+const WANTS_CUADERNO = /\b(apuntes?|cuadernos?)\b/;
 const WANTS_APP = /\b(muestra(me)?|abre|abrir|ensena(me)?|link|enlace|donde (esta|veo|encuentro))\b/;
 
 export interface PortalContext {
@@ -176,7 +178,9 @@ export async function portalContext(question: string): Promise<PortalContext> {
   const q = sinTildes(question);
   const blocks: string[] = [];
   const links: { label: string; url: string }[] = [];
-  const horario = WANTS_HORARIO.test(q);
+  const cuaderno = WANTS_CUADERNO.test(q);
+  // «el apunte del lunes» habla de un apunte, no del horario
+  const horario = WANTS_HORARIO.test(q) && (!cuaderno || /\b(clases?|horarios?|toca|entro|salgo|recordatorios?)\b/.test(q));
   const notas = WANTS_NOTAS.test(q);
   const jobs: Promise<void>[] = [];
   if (horario)
@@ -199,7 +203,16 @@ export async function portalContext(question: string): Promise<PortalContext> {
         })
         .catch(() => void blocks.push("[NOTAS] No pude leer la calculadora de notas ahora mismo.")),
     );
-  if (!(horario || notas) || q.length > 90)
+  if (cuaderno)
+    jobs.push(
+      cuadernoContexto(question)
+        .then((r) => {
+          blocks.push(r.text);
+          links.push(...r.links);
+        })
+        .catch(() => void blocks.push("[CUADERNOS] No pude leer los apuntes de la nube ahora mismo.")),
+    );
+  if (!(horario || notas || cuaderno) || q.length > 90)
     jobs.push(
       searchStudy(question, 5)
         .then((hits: StudyHit[]) => {
@@ -277,7 +290,7 @@ export async function answerInteraction(it: any, p: Pregunta) {
   const token = it.token;
   try {
     // «muéstrame el resumen del documento 2 del lector comparado» → foto + texto de esa parte (sin IA)
-    if (p.texto && !p.autorCitado && !p.imagenes.length && WANTS_SHOW.test(sinTildes(p.texto))) {
+    if (p.texto && !p.autorCitado && !p.imagenes.length && WANTS_SHOW.test(sinTildes(p.texto)) && !WANTS_CUADERNO.test(sinTildes(p.texto))) {
       const v = await findSection(p.texto).catch(() => null);
       if (v) return await showSection(it, v, p.quien, p.texto);
     }

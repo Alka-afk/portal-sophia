@@ -4,8 +4,9 @@
  */
 import React from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { deletePagina, fechaCorta, loadIndice, mutateIndice, uid, type Adjunto, type Apunte, type Fondo, type Indice, type Materia } from "../shared/cuadernos";
-import { iconFromFile } from "../lib/cuadernoDraw";
+import { deletePagina, fechaCorta, loadIndice, loadPagina, mutateIndice, uid, type Adjunto, type Apunte, type Fondo, type Indice, type Item, type Materia } from "../shared/cuadernos";
+import { fileToCanvas, iconFromFile, uploadCanvas } from "../lib/cuadernoDraw";
+import { MiniPagina } from "./cuaderno/Pagina";
 import { toast } from "../lib/toast";
 import { BibliotecaPicker, Icon, Modal } from "./cuaderno/Dialogos";
 
@@ -24,6 +25,70 @@ function MateriaIcon({ m, size = 56 }: { m: Pick<Materia, "icono" | "foto" | "co
     <span className="grid shrink-0 place-items-center overflow-hidden rounded-2xl shadow-sm" style={{ width: size, height: size, fontSize: size * 0.5, background: `linear-gradient(140deg, ${m.color}55, ${m.color}22)` }} aria-hidden>
       {m.foto ? <img src={m.foto} alt="" className="h-full w-full object-cover" /> : m.icono}
     </span>
+  );
+}
+
+/* ------------------------------ portada de un apunte ------------------------------ */
+const thumbs = new Map<string, Promise<Item[]>>();
+/** La primera hoja (guardada en el dispositivo hasta que el apunte cambie). */
+function primeraHoja(a: Apunte): Promise<Item[]> {
+  const pid = a.paginas[0];
+  const key = `cuad.mini.${pid}`;
+  const mem = `${pid}|${a.actualizado}`;
+  if (!thumbs.has(mem)) {
+    thumbs.set(
+      mem,
+      (async () => {
+        try {
+          const c = JSON.parse(localStorage.getItem(key) || "null");
+          if (c && c.v === a.actualizado && Array.isArray(c.items)) return c.items;
+        } catch {}
+        const { pagina } = await loadPagina(pid);
+        try {
+          localStorage.setItem(key, JSON.stringify({ v: a.actualizado, items: pagina.items }));
+        } catch {}
+        return pagina.items;
+      })().catch(() => []),
+    );
+  }
+  return thumbs.get(mem)!;
+}
+
+function Portada({ a, color }: { a: Apunte; color: string }) {
+  const box = React.useRef<HTMLDivElement>(null);
+  const [w, setW] = React.useState(0);
+  const [h, setH] = React.useState(0);
+  const [items, setItems] = React.useState<Item[] | null>(null);
+  React.useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => (setW(el.clientWidth), setH(el.clientHeight)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  React.useEffect(() => {
+    if (a.portada || !a.paginas[0]) return;
+    let alive = true;
+    primeraHoja(a).then((it) => alive && setItems(it));
+    return () => {
+      alive = false;
+    };
+  }, [a.portada, a.paginas[0], a.actualizado]);
+  return (
+    <div ref={box} className="relative h-40 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-inner dark:border-white/10" data-portada>
+      {a.portada ? (
+        <img src={a.portada} alt="" loading="lazy" className="h-full w-full object-cover" />
+      ) : items === null ? (
+        <div className="skeleton h-full w-full" />
+      ) : items.length ? (
+        w > 0 && <MiniPagina items={items} fondo={a.fondo} width={w} height={h} />
+      ) : (
+        <div className="grid h-full place-items-center text-[12px] font-bold text-slate-400" style={{ backgroundImage: "linear-gradient(to bottom, transparent 17px, #dbe6f3 17px, #dbe6f3 18px)", backgroundSize: "100% 18px" }}>
+          Hoja en blanco ✏️
+        </div>
+      )}
+      <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: color }} />
+    </div>
   );
 }
 
@@ -188,12 +253,16 @@ export function Cuadernos() {
     }
   });
   const [error, setError] = React.useState("");
+  const [fresh, setFresh] = React.useState(false);
   const [materiaId, setMateriaId] = React.useState<string | null>(null);
   const [abierto, setAbierto] = React.useState<string | null>(null);
   const [dlgMateria, setDlgMateria] = React.useState<Materia | "nueva" | null>(null);
   const [dlgApunte, setDlgApunte] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [delId, setDelId] = React.useState<string | null>(null);
+  const [portadaMenu, setPortadaMenu] = React.useState<string | null>(null);
+  const portadaFor = React.useRef<Apunte | null>(null);
+  const portadaFile = React.useRef<HTMLInputElement>(null);
 
   const put = React.useCallback((n: Indice) => {
     setIx(n);
@@ -203,9 +272,27 @@ export function Cuadernos() {
   }, []);
   const load = React.useCallback(() => {
     loadIndice()
-      .then((n) => (put(n), setError("")))
+      .then((n) => (put(n), setError(""), setFresh(true)))
       .catch((e) => setError(e.message || "Sin conexión"));
   }, [put]);
+  // Enlace directo a un apunte (por ejemplo, desde Discord): /?cuaderno=<id>
+  const deep = React.useRef(typeof location !== "undefined" ? new URLSearchParams(location.search).get("cuaderno") : null);
+  React.useEffect(() => {
+    const want = deep.current;
+    if (!want || !ix) return;
+    const a = ix.apuntes.find((x) => x.id === want);
+    if (!a && !fresh) return; // puede que la copia guardada en el dispositivo sea vieja: se espera la de la nube
+    deep.current = null;
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete("cuaderno");
+      history.replaceState(history.state, "", u.pathname + u.search);
+    } catch {}
+    if (a) {
+      setMateriaId(a.materiaId);
+      setAbierto(a.id);
+    } else toast.info("No encontré ese apunte (¿lo borraron?).");
+  }, [ix, fresh]);
   React.useEffect(() => {
     load();
     const iv = setInterval(() => !document.hidden && load(), 30000);
@@ -254,6 +341,14 @@ export function Cuadernos() {
     const a: Apunte = { id: uid(), materiaId: materia.id, titulo: d.titulo, creado: now, actualizado: now, paginas: [uid()], fondo: d.fondo, adjuntos: d.adjuntos };
     if (await change((i) => void i.apuntes.push(a))) setAbierto(a.id);
   };
+  const setPortada = async (a: Apunte, url: string | undefined) => {
+    await change((i) => {
+      const x = i.apuntes.find((y) => y.id === a.id);
+      if (!x) return;
+      if (url) x.portada = url;
+      else delete x.portada;
+    }, url ? "🖼️ Portada cambiada" : "Ahora se ve la primera hoja");
+  };
   const deleteApunte = async (a: Apunte) => {
     setDelId(null);
     if (await change((i) => void (i.apuntes = i.apuntes.filter((x) => x.id !== a.id)), `Se eliminó «${a.titulo}»`)) a.paginas.forEach(deletePagina);
@@ -264,10 +359,7 @@ export function Cuadernos() {
     return (
       <motion.article key={a.id} layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.35, delay: Math.min(i, 8) * 0.03, ease }} className="materia-card group flex flex-col gap-2 p-4" data-apunte={a.titulo}>
         <button type="button" onClick={() => setAbierto(a.id)} className="flex cursor-pointer flex-col gap-2 text-left" aria-label={`Abrir ${a.titulo}`}>
-          <div className="relative h-24 overflow-hidden rounded-xl border border-slate-200/80 bg-white px-3 py-2 dark:border-white/10" style={{ backgroundImage: "linear-gradient(to bottom, transparent 17px, #dbe6f3 17px, #dbe6f3 18px)", backgroundSize: "100% 18px" }}>
-            <p className="line-clamp-4 whitespace-pre-line text-[11px] font-semibold leading-[18px] text-slate-600">{a.vista || "✏️"}</p>
-            <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: m?.color || "#4db6f2" }} />
-          </div>
+          <Portada a={a} color={m?.color || "#4db6f2"} />
           <h3 className="font-display line-clamp-2 text-[15px] font-bold leading-snug">{a.titulo}</h3>
         </button>
         <div className="mt-auto flex items-center gap-2 text-[11px] font-bold opacity-60">
@@ -275,6 +367,26 @@ export function Cuadernos() {
           <span className="whitespace-nowrap">{fmtFecha(a.actualizado)}</span>
           <span className="whitespace-nowrap">· {a.paginas.length} pág.</span>
           {a.adjuntos?.length > 0 && <span title="Tiene PDF adjunto">· 📎</span>}
+          {!conMateria && delId !== a.id && (
+            <span className="relative ml-auto">
+              <button type="button" onClick={() => setPortadaMenu(portadaMenu === a.id ? null : a.id)} className="grid h-7 w-7 cursor-pointer place-items-center rounded-full hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-white/10" aria-label={`Cambiar la portada de ${a.titulo}`} title="Cambiar portada">
+                <Icon name="wallpaper" className="!text-[16px]" />
+              </button>
+              {portadaMenu === a.id && (
+                <>
+                  <span className="fixed inset-0 z-10" onClick={() => setPortadaMenu(null)} />
+                  <span className="absolute bottom-full right-0 z-20 mb-1.5 flex w-52 flex-col rounded-2xl border border-slate-200 bg-white p-1.5 text-[12.5px] font-bold text-slate-700 opacity-100 shadow-2xl dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" data-menu-portada>
+                    <button type="button" onClick={() => (setPortadaMenu(null), portadaFor.current = a, portadaFile.current?.click())} className="flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-white/10">
+                      <Icon name="add_photo_alternate" className="!text-[18px]" /> Poner una foto
+                    </button>
+                    <button type="button" disabled={!a.portada} onClick={() => (setPortadaMenu(null), setPortada(a, undefined))} className="flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-white/10">
+                      <Icon name="description" className="!text-[18px]" /> Mostrar la primera hoja
+                    </button>
+                  </span>
+                </>
+              )}
+            </span>
+          )}
           {!conMateria &&
             (delId === a.id ? (
               <span className="ml-auto flex items-center gap-1.5 opacity-100">
@@ -287,7 +399,7 @@ export function Cuadernos() {
                 </button>
               </span>
             ) : (
-              <button type="button" onClick={() => setDelId(a.id)} className="ml-auto grid h-7 w-7 cursor-pointer place-items-center rounded-full hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-white/10" aria-label={`Eliminar ${a.titulo}`} title="Eliminar apunte">
+              <button type="button" onClick={() => setDelId(a.id)} className="grid h-7 w-7 cursor-pointer place-items-center rounded-full hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-white/10" aria-label={`Eliminar ${a.titulo}`} title="Eliminar apunte">
                 <Icon name="delete" className="!text-[16px]" />
               </button>
             ))}
@@ -415,6 +527,24 @@ export function Cuadernos() {
         </div>
       )}
 
+      <input
+        ref={portadaFile}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          const a = portadaFor.current;
+          if (!f || !a) return;
+          try {
+            toast.info("Subiendo la portada…");
+            setPortada(a, (await uploadCanvas(await fileToCanvas(f, 900))).src);
+          } catch (err: any) {
+            toast.error(err.message || "No se pudo subir la foto");
+          }
+        }}
+      />
       <AnimatePresence>
         {dlgMateria && <MateriaDialog inicial={dlgMateria === "nueva" ? undefined : dlgMateria} onClose={() => setDlgMateria(null)} onSave={saveMateria} onDelete={dlgMateria !== "nueva" ? () => deleteMateria(dlgMateria) : undefined} />}
         {dlgApunte && <ApunteDialog onClose={() => setDlgApunte(false)} onCreate={createApunte} />}

@@ -3467,6 +3467,190 @@ code{background:#f1f5f9;padding:1px 4px;border-radius:4px}.sub{color:#94a3b8;fon
 </style></head><body><header><h1>${esc(title)}</h1><p>\u{1F338} Cinnabot \xB7 Portal M\xE9dico Sophia \xB7 ${fecha}</p></header>${out.join("\n")}</body></html>`;
 }
 
+// src/shared/backup.ts
+var BACKUP_SOURCES = {
+  horario: { project: "horario-dc8c8", key: "AIzaSyArspGM7-LaHsXi1QtWDMw2UksANsLm_g4", collections: ["spaces"] },
+  promedio: {
+    project: "promedio-c6830",
+    key: "AIzaSyBPM4LgAAbSrVVBgebGOKyaKxwP40XbYcY",
+    collections: ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos", "orden_evaluaciones"]
+  }
+};
+var BASE = "https://firestore.googleapis.com/v1";
+var docsUrl = (src2) => `${BASE}/projects/${BACKUP_SOURCES[src2].project}/databases/(default)/documents`;
+var keyQ = (src2) => `key=${BACKUP_SOURCES[src2].key}`;
+var enc = (id) => encodeURIComponent(id);
+async function fsFetch(url, init) {
+  const r = await fetch(url, { cache: "no-store", ...init });
+  if (!r.ok && r.status !== 404) {
+    const t = await r.text().catch(() => "");
+    throw Object.assign(new Error(`La nube respondi\xF3 ${r.status}${t ? ": " + t.slice(0, 160) : ""}`), { status: r.status });
+  }
+  return r;
+}
+async function listCollection(src2, coll) {
+  const out = {};
+  let token = "";
+  for (let page = 0; page < 50; page++) {
+    const r = await fetch(`${docsUrl(src2)}/${coll}?pageSize=300&${keyQ(src2)}${token ? `&pageToken=${enc(token)}` : ""}`, { cache: "no-store" });
+    if (r.status === 403 || r.status === 401) return null;
+    if (!r.ok) throw new Error(`No pude leer ${coll} (${r.status})`);
+    const d = await r.json();
+    for (const doc of d.documents || []) out[String(doc.name).split("/").pop()] = doc.fields || {};
+    token = d.nextPageToken || "";
+    if (!token) break;
+  }
+  return out;
+}
+async function getDoc(src2, coll, id) {
+  const r = await fsFetch(`${docsUrl(src2)}/${coll}/${enc(id)}?${keyQ(src2)}`);
+  if (r.status === 404) return null;
+  return (await r.json()).fields || {};
+}
+
+// src/shared/cuadernos.ts
+var CUADERNOS_INDEX = "sophia-cuadernos-indice-v1";
+var pageDocId = (id) => `sophia-cuaderno-p-${id}`;
+var src = BACKUP_SOURCES.horario;
+function textoDePagina(p2) {
+  return p2.items.filter((i) => i.t === "t").sort((a, b) => a.y - b.y).map((i) => i.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")).join("\n").replace(/\n{2,}/g, "\n").trim();
+}
+
+// src/shared/cuadernosBuscar.ts
+var norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ/ ]+/g, " ").replace(/\s+/g, " ").trim();
+var MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+var DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+var tz = () => getEnv("PORTAL_TZ") || "America/Bogota";
+function localDate(d, zone = tz()) {
+  const p2 = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p2.year}-${p2.month}-${p2.day}`;
+}
+var addDays = (iso, n) => {
+  const d = /* @__PURE__ */ new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+function fechaPedida(q, now = /* @__PURE__ */ new Date()) {
+  const t = norm(q);
+  const today = localDate(now);
+  if (/\banteayer\b/.test(t)) return { date: addDays(today, -2), anyYear: false };
+  if (/\bayer\b/.test(t)) return { date: addDays(today, -1), anyYear: false };
+  if (/\bhoy\b/.test(t)) return { date: today, anyYear: false };
+  let m = /\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/.exec(t);
+  if (m) {
+    const y = m[3] ? m[3].length === 2 ? "20" + m[3] : m[3] : today.slice(0, 4);
+    return { date: `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`, anyYear: !m[3] };
+  }
+  m = new RegExp(`\\b(\\d{1,2}) de (${MESES.join("|")})(?: (?:de |del )?(\\d{4}))?`).exec(t);
+  if (m) return { date: `${m[3] || today.slice(0, 4)}-${String(MESES.indexOf(m[2]) + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`, anyYear: !m[3] };
+  m = new RegExp(`\\b(${DIAS.join("|")})\\b`).exec(t);
+  if (m) {
+    const todayDow = (/* @__PURE__ */ new Date(today + "T12:00:00Z")).getUTCDay();
+    const back = (todayDow - DIAS.indexOf(m[1]) + 7) % 7;
+    return { date: addDays(today, -back), anyYear: false };
+  }
+  return null;
+}
+function fechasDe(a) {
+  const out = [localDate(new Date(a.creado))];
+  const m = /\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/.exec(a.titulo);
+  if (m) out.push(`${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`);
+  return out;
+}
+var STOP2 = new Set("apunte apuntes cuaderno cuadernos de del la el los las mi mis sobre que me hablame habla explicame explica resume resumeme dime cuentame muestrame tengo hay en un una por favor con y o a al lo le es tema dia fecha materia".split(" "));
+function materiaPedida(q, materias) {
+  const t = norm(q);
+  let best = null, score = 0;
+  for (const m of materias) {
+    const name = norm(m.nombre);
+    let s = 0;
+    if (t.includes(name)) s = 100 + name.length;
+    else
+      for (const w of name.split(" ").filter((w2) => w2.length > 3))
+        if (t.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s += 20 + w.length;
+    if (s > score) best = m, score = s;
+  }
+  return best;
+}
+function buscarApunte(q, ix, now = /* @__PURE__ */ new Date()) {
+  const materia = materiaPedida(q, ix.materias);
+  const f = fechaPedida(q, now);
+  const byDate = (a) => !f || fechasDe(a).some((d) => f.anyYear ? d.slice(5) === f.date.slice(5) : d === f.date);
+  let pool = ix.apuntes.filter((a) => !materia || a.materiaId === materia.id);
+  const recent = (l) => [...l].sort((a, b) => b.actualizado.localeCompare(a.actualizado));
+  const words = norm(q).split(" ").filter((w) => w.length > 3 && !STOP2.has(w) && !(materia && norm(materia.nombre).includes(w)) && !MESES.includes(w) && !DIAS.includes(w) && !/^\d/.test(w));
+  const topicScore = (a) => words.filter((w) => norm(`${a.titulo} ${a.vista || ""}`).includes(w)).length;
+  if (f) {
+    const hit = recent(pool.filter(byDate)).sort((a, b) => topicScore(b) - topicScore(a));
+    if (hit.length) return { apunte: hit[0], materia, fecha: f.date, otros: hit.slice(1, 6), motivo: "exacto" };
+    return { apunte: null, materia, fecha: f.date, otros: recent(pool).slice(0, 6), motivo: "sin-fecha" };
+  }
+  if (words.length) {
+    const scored = recent(pool).map((a) => [a, topicScore(a)]).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]);
+    if (scored.length) return { apunte: scored[0][0], materia, fecha: null, otros: scored.slice(1, 6).map(([a]) => a), motivo: "exacto" };
+  }
+  if (!pool.length) pool = materia ? [] : ix.apuntes;
+  const r = recent(pool);
+  return { apunte: r[0] || null, materia, fecha: null, otros: r.slice(1, 6), motivo: r.length ? "reciente" : "nada" };
+}
+var fieldData = (f) => {
+  try {
+    return JSON.parse(f?.data?.stringValue || "null");
+  } catch {
+    return null;
+  }
+};
+async function leerIndice() {
+  const d = fieldData(await getDoc("horario", "spaces", CUADERNOS_INDEX));
+  return { materias: Array.isArray(d?.materias) ? d.materias : [], apuntes: Array.isArray(d?.apuntes) ? d.apuntes : [] };
+}
+async function leerPaginas(a) {
+  return Promise.all(a.paginas.slice(0, 30).map(async (id) => fieldData(await getDoc("horario", "spaces", pageDocId(id)).catch(() => null))?.items || []));
+}
+var portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
+var apunteUrl = (a) => `${portalUrl()}/?cuaderno=${encodeURIComponent(a.id)}`;
+var fechaBonita = (iso) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} de ${MESES[m - 1]} de ${y}`;
+};
+async function cuadernoContexto(q, now = /* @__PURE__ */ new Date()) {
+  const ix = await leerIndice();
+  if (!ix.apuntes.length) return { text: "[CUADERNOS] Sophia todav\xEDa no tiene apuntes en Cuadernos.", links: [] };
+  const r = buscarApunte(q, ix, now);
+  const matName = (id) => ix.materias.find((m) => m.id === id)?.nombre || "sin materia";
+  const lista = (l) => l.map((a2) => `- \xAB${a2.titulo}\xBB (${matName(a2.materiaId)}, ${localDate(new Date(a2.creado))})`).join("\n");
+  if (!r.apunte) {
+    const quePidio = [r.materia ? `de ${r.materia.nombre}` : "", r.fecha ? `del ${fechaBonita(r.fecha)}` : ""].filter(Boolean).join(" ");
+    return {
+      text: `[CUADERNOS] No hay ning\xFAn apunte ${quePidio || "que calce"}.${r.otros.length ? ` Apuntes que s\xED existen${r.materia ? ` de ${r.materia.nombre}` : ""}:
+${lista(r.otros)}` : ""}
+D\xEDselo con cari\xF1o y ofr\xE9cele los que s\xED existen.`,
+      links: []
+    };
+  }
+  const a = r.apunte;
+  const pages = await leerPaginas(a);
+  let ink = 0;
+  const body = pages.map((items, n) => {
+    ink += items.filter((i) => i.t === "s" && !i.hl).length;
+    const pies = items.filter((i) => i.t === "i").map((i) => `[imagen${i.pie ? `: ${i.pie}` : ""}]`);
+    const t = [textoDePagina({ items }), ...pies].filter(Boolean).join("\n");
+    return t ? `--- P\xE1gina ${n + 1} ---
+${t}` : "";
+  }).filter(Boolean).join("\n\n").slice(0, 14e3);
+  const head = `[APUNTE DE SOPHIA (Cuadernos) \u2014 \xAB${a.titulo}\xBB, materia ${matName(a.materiaId)}, creado el ${fechaBonita(localDate(new Date(a.creado)))}, ${a.paginas.length} p\xE1gina(s)${a.adjuntos?.length ? `, con PDF adjunto: ${a.adjuntos.map((x) => x.nombre).join(", ")}` : ""}]`;
+  const nota2 = (r.motivo === "reciente" ? "\n(No dijo una fecha o tema exacto: es su apunte m\xE1s reciente" + (r.materia ? ` de ${r.materia.nombre}` : "") + ". Menci\xF3nalo.)" : "") + (ink ? `
+(Adem\xE1s tiene ${ink} trazo(s) escritos a mano que desde Discord no se pueden leer; si parece que falta contenido, sugi\xE9rele usar \xABLeer letra\xBB en el portal.)` : "") + (r.otros.length ? `
+Otros apuntes que tambi\xE9n calzan:
+${lista(r.otros)}` : "");
+  return {
+    text: `${head}
+${body || "(No tiene texto escrito; solo dibujos o escritura a mano.)"}${nota2}
+Expl\xEDcale o resp\xF3ndele usando este apunte: es lo que ella escribi\xF3. Puedes complementar con conocimiento m\xE9dico, diciendo qu\xE9 es complemento.`,
+    links: [{ label: `\u{1F4D3} ${a.titulo} \xB7 ${matName(a.materiaId)}`, url: apunteUrl(a) }]
+  };
+}
+
 // src/shared/discordApi.ts
 var discordApi = () => (getEnv("DISCORD_API_BASE") || "https://discord.com/api/v10").replace(/\/+$/, "");
 var DISCORD_MAX_UPLOAD = 98e5;
@@ -3536,7 +3720,7 @@ function toBase64(buf) {
 
 // src/lib/claseApps.ts
 var nrm = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ]+/g, " ").trim();
-var STOP2 = /* @__PURE__ */ new Set(["de", "del", "la", "el", "las", "los", "y", "en", "con", "desde", "para", "una", "un", "app"]);
+var STOP3 = /* @__PURE__ */ new Set(["de", "del", "la", "el", "las", "los", "y", "en", "con", "desde", "para", "una", "un", "app"]);
 var GENERIC_SLUGS = /* @__PURE__ */ new Set(["clase", "preguntas", "quiz", "parcial"]);
 var OPEN_VERB = /\b(abre|abrir|abreme|revisa|revisemos|revisar|muestra|muestrame|mira|miremos|veamos|ve a|vamos a|lee|leeme|leamos|explicame|explica|repasa|repasemos|en el|en la|del|de la)\b/;
 function findApp(text, apps) {
@@ -3547,7 +3731,7 @@ function findApp(text, apps) {
     if (!name) continue;
     let score = t.includes(` ${name} `) ? 1 : 0;
     if (!score) {
-      const words = name.split(" ").filter((w) => w.length >= 3 && !STOP2.has(w));
+      const words = name.split(" ").filter((w) => w.length >= 3 && !STOP3.has(w));
       if (!words.length) continue;
       score = words.filter((w) => t.includes(` ${w} `)).length / words.length;
     }
@@ -3576,7 +3760,7 @@ function resolveSection(text, app, frags, retrieve) {
   if (cap) hit = pool.find((f) => new RegExp(`^cap[i\xED]tulo\\s*${cap}\\b`, "i").test(f.title.trim()) || new RegExp(`\\bcap[i\xED]tulo\\s*${cap}\\b`, "i").test(f.title));
   if (!hit) {
     const nameWords = new Set(nrm(app.nombre).split(" "));
-    const clean = q.split(" ").filter((w) => !nameWords.has(w) && !STOP2.has(w)).join(" ");
+    const clean = q.split(" ").filter((w) => !nameWords.has(w) && !STOP3.has(w)).join(" ");
     const rf2 = clean.trim() ? retrieve(clean, { only: ids }) : null;
     const c = rf2?.citations?.[0];
     if (c) hit = mine.find((f) => f.title === c.title && f.section === (c.section || "")) || { sourceId: c.sourceId, title: c.title, section: c.section || "", text: "" };
@@ -3596,47 +3780,6 @@ ${f.text}`).join("\n\n").slice(0, 9e3);
 ${hit.text}
 
 ` : "") + (rf?.context || ""), seccion: hit.title.replace("\u2192", "\u203A"), resumen: wantsSummary || /resumen/i.test(hit.section) };
-}
-
-// src/shared/backup.ts
-var BACKUP_SOURCES = {
-  horario: { project: "horario-dc8c8", key: "AIzaSyArspGM7-LaHsXi1QtWDMw2UksANsLm_g4", collections: ["spaces"] },
-  promedio: {
-    project: "promedio-c6830",
-    key: "AIzaSyBPM4LgAAbSrVVBgebGOKyaKxwP40XbYcY",
-    collections: ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos", "orden_evaluaciones"]
-  }
-};
-var BASE = "https://firestore.googleapis.com/v1";
-var docsUrl = (src) => `${BASE}/projects/${BACKUP_SOURCES[src].project}/databases/(default)/documents`;
-var keyQ = (src) => `key=${BACKUP_SOURCES[src].key}`;
-var enc = (id) => encodeURIComponent(id);
-async function fsFetch(url, init) {
-  const r = await fetch(url, { cache: "no-store", ...init });
-  if (!r.ok && r.status !== 404) {
-    const t = await r.text().catch(() => "");
-    throw Object.assign(new Error(`La nube respondi\xF3 ${r.status}${t ? ": " + t.slice(0, 160) : ""}`), { status: r.status });
-  }
-  return r;
-}
-async function listCollection(src, coll) {
-  const out = {};
-  let token = "";
-  for (let page = 0; page < 50; page++) {
-    const r = await fetch(`${docsUrl(src)}/${coll}?pageSize=300&${keyQ(src)}${token ? `&pageToken=${enc(token)}` : ""}`, { cache: "no-store" });
-    if (r.status === 403 || r.status === 401) return null;
-    if (!r.ok) throw new Error(`No pude leer ${coll} (${r.status})`);
-    const d = await r.json();
-    for (const doc of d.documents || []) out[String(doc.name).split("/").pop()] = doc.fields || {};
-    token = d.nextPageToken || "";
-    if (!token) break;
-  }
-  return out;
-}
-async function getDoc(src, coll, id) {
-  const r = await fsFetch(`${docsUrl(src)}/${coll}/${enc(id)}?${keyQ(src)}`);
-  if (r.status === 404) return null;
-  return (await r.json()).fields || {};
 }
 
 // src/shared/defaultEvals.ts
@@ -3687,9 +3830,9 @@ var DEFAULT_EVALS = {
 var PASS_GRADE = 3;
 var MAX_GRADE = 5;
 var DAYS = ["domingo", "lunes", "martes", "mi\xE9rcoles", "jueves", "viernes", "s\xE1bado"];
-var portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
+var portalUrl2 = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
 var appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
-var tz = () => getEnv("PORTAL_TZ") || "America/Bogota";
+var tz2 = () => getEnv("PORTAL_TZ") || "America/Bogota";
 var nrm2 = (s) => normalize(s).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
 function fsPlain(v) {
   if (!v || typeof v !== "object") return v;
@@ -3704,7 +3847,7 @@ function fsPlain(v) {
   return null;
 }
 var fieldsPlain = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsPlain(v)]));
-function localNow(now = /* @__PURE__ */ new Date(), zone = tz()) {
+function localNow(now = /* @__PURE__ */ new Date(), zone = tz2()) {
   const p2 = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value])
   );
@@ -3714,7 +3857,7 @@ function localNow(now = /* @__PURE__ */ new Date(), zone = tz()) {
   const month = new Intl.DateTimeFormat("es-CL", { timeZone: zone, month: "long" }).format(now);
   return { day, minutes: hh * 60 + mm, date, label: `${DAYS[day]} ${Number(p2.day)} de ${month}, ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` };
 }
-var addDays = (iso, n) => {
+var addDays2 = (iso, n) => {
   const d = /* @__PURE__ */ new Date(iso + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
@@ -3767,7 +3910,7 @@ function scheduleSummary(d, now = localNow()) {
   const ahora = (current ? `En curso: ${classLine(current)} (termina en ${toMin(current.end) - now.minutes} min).` : "Ahora no hay clase.") + (next ? ` Siguiente hoy: ${classLine(next)} (en ${toMin(next.start) - now.minutes} min).` : nextDay ? ` Hoy ya no quedan clases; la pr\xF3xima es ${nextDay}.` : "");
   const tomorrow = (now.day + 1) % 7;
   const semana = [1, 2, 3, 4, 5, 6, 0].filter((x) => byDay(x).length).map((x) => `${DAYS[x]}: ${byDay(x).map(classLine).join("; ")}`).join("\n");
-  const until = addDays(now.date, 14);
+  const until = addDays2(now.date, 14);
   const rec = d.reminders.filter((r) => !r.done && (r.date >= now.date && r.date <= until || r.repeat !== "none" && r.date <= until)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 15).map((r) => `${r.date}${r.time ? " " + r.time : ""}: ${r.text}${r.repeat !== "none" ? ` (se repite ${r.repeat})` : ""}`).join("\n");
   const text = `Fecha y hora actual de Sophia: ${now.label}.
 ${ahora}
@@ -3912,17 +4055,17 @@ async function studyCatalog() {
   return { apps: c.apps, frags: c.frags, index: c.index };
 }
 var appDirectUrl = (slug) => `${appsOrigin()}/${encodeURIComponent(slug)}/`;
-var portalAppUrl = (slug, partes = [], resumen = false) => `${portalUrl()}/apps/${encodeURIComponent(slug)}${partes.length ? `?ir=${encodeURIComponent(partes.join("|"))}${resumen ? "&resumen=1" : ""}` : ""}`;
+var portalAppUrl = (slug, partes = [], resumen = false) => `${portalUrl2()}/apps/${encodeURIComponent(slug)}${partes.length ? `?ir=${encodeURIComponent(partes.join("|"))}${resumen ? "&resumen=1" : ""}` : ""}`;
 function sectionUrl(slug, title) {
   const bits = title.split(/\s*[→›]\s*/).map((x) => x.replace(/\(\d+\/\d+\)/g, "").trim()).filter(Boolean);
   const partes = [...new Set([bits[bits.length - 1], bits[0]].filter(Boolean))].join("|");
-  return `${portalUrl()}/apps/${encodeURIComponent(slug)}${partes ? `?ir=${encodeURIComponent(partes)}` : ""}`;
+  return `${portalUrl2()}/apps/${encodeURIComponent(slug)}${partes ? `?ir=${encodeURIComponent(partes)}` : ""}`;
 }
 async function searchStudy(query, k = 5) {
   const { index, names } = await loadStudyIndex();
   return index.search(query, { k, perSource: 3 }).map((h) => {
     const info = names.get(h.sourceId);
-    const url = h.link.kind === "app" ? sectionUrl(h.link.slug, h.title) : h.link.kind === "url" ? h.link.url : portalUrl();
+    const url = h.link.kind === "app" ? sectionUrl(h.link.slug, h.title) : h.link.kind === "url" ? h.link.url : portalUrl2();
     return { ...h, url, app: info?.nombre || h.sourceId };
   });
 }
@@ -3936,7 +4079,7 @@ async function findAppByName(text) {
     const n = words.filter((w) => q.includes(w)).length + (q.includes(info.slug.replace(/-/g, " ")) ? 2 : 0);
     if (n > bestN && n >= Math.min(2, words.length)) {
       bestN = n;
-      best = { nombre: info.nombre, url: `${portalUrl()}/apps/${encodeURIComponent(info.slug)}` };
+      best = { nombre: info.nombre, url: `${portalUrl2()}/apps/${encodeURIComponent(info.slug)}` };
     }
   }
   return best;
@@ -4250,12 +4393,14 @@ var DISCORD_RULES = `
 var sinTildes3 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 var WANTS_HORARIO = /\b(clases?|horarios?|toca|entro|salgo|agenda|recordatorios?|pendientes?|hoy|manana|ahora|semana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/;
 var WANTS_NOTAS = /\b(notas?|promedios?|calificacion(es)?|aprob\w*|pasar|paso|reprob\w*|como voy|necesito sacar|ramos?|quiz(es)?|parciales)\b/;
+var WANTS_CUADERNO = /\b(apuntes?|cuadernos?)\b/;
 var WANTS_APP = /\b(muestra(me)?|abre|abrir|ensena(me)?|link|enlace|donde (esta|veo|encuentro))\b/;
 async function portalContext(question) {
   const q = sinTildes3(question);
   const blocks = [];
   const links = [];
-  const horario = WANTS_HORARIO.test(q);
+  const cuaderno = WANTS_CUADERNO.test(q);
+  const horario = WANTS_HORARIO.test(q) && (!cuaderno || /\b(clases?|horarios?|toca|entro|salgo|recordatorios?)\b/.test(q));
   const notas = WANTS_NOTAS.test(q);
   const jobs = [];
   if (horario)
@@ -4275,7 +4420,14 @@ ${scheduleSummary(d, localNow()).text}`)).catch(() => void blocks.push("[HORARIO
         );
       }).catch(() => void blocks.push("[NOTAS] No pude leer la calculadora de notas ahora mismo."))
     );
-  if (!(horario || notas) || q.length > 90)
+  if (cuaderno)
+    jobs.push(
+      cuadernoContexto(question).then((r) => {
+        blocks.push(r.text);
+        links.push(...r.links);
+      }).catch(() => void blocks.push("[CUADERNOS] No pude leer los apuntes de la nube ahora mismo."))
+    );
+  if (!(horario || notas || cuaderno) || q.length > 90)
     jobs.push(
       searchStudy(question, 5).then((hits2) => {
         if (!hits2.length) return;
@@ -4346,7 +4498,7 @@ async function answerInteraction(it, p2) {
   const appId = it.application_id;
   const token = it.token;
   try {
-    if (p2.texto && !p2.autorCitado && !p2.imagenes.length && WANTS_SHOW.test(sinTildes3(p2.texto))) {
+    if (p2.texto && !p2.autorCitado && !p2.imagenes.length && WANTS_SHOW.test(sinTildes3(p2.texto)) && !WANTS_CUADERNO.test(sinTildes3(p2.texto))) {
       const v = await findSection(p2.texto).catch(() => null);
       if (v) return await showSection(it, v, p2.quien, p2.texto);
     }

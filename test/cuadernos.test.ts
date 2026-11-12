@@ -4,6 +4,7 @@ import http from "node:http";
 import { _setFirestoreBase, backupDetails, createBackup, describe, listBackups, loadBackup, restoreBackup, takeSnapshot } from "../src/shared/backup.ts";
 import { _setCuadernosBase, deletePagina, loadIndice, loadPagina, mutateIndice, paginaVersion, savePagina, textoDePagina, uid, type Item } from "../src/shared/cuadernos.ts";
 import { boxOf, hits, moved, resized, simplify, strokePath } from "../src/lib/cuadernoDraw.ts";
+import { buscarApunte, cuadernoContexto, fechaPedida } from "../src/shared/cuadernosBuscar.ts";
 
 const db = new Map<string, Record<string, any>>();
 let denyList = true; // la nube real no deja listar la colección: el respaldo debe encontrar las páginas por el índice
@@ -102,6 +103,53 @@ assert.deepEqual(boxOf(moved(rect, 10, -20)), { x: 110, y: 80, w: 200, h: 100 })
 const doble = resized(trazo, boxOf(trazo), { ...boxOf(trazo), w: boxOf(trazo).w * 2, h: boxOf(trazo).h * 2 });
 assert.ok(Math.abs(boxOf(doble).w - boxOf(trazo).w * 2) < 3);
 ok("trazos: se simplifican, se suavizan, y tocar / mover / agrandar funciona");
+
+/* ---------- fotos giradas ---------- */
+const foto: Item = { id: "f", t: "i", x: 100, y: 100, w: 200, h: 100, src: "x", r: 90 };
+const fb = boxOf(foto);
+assert.deepEqual([Math.round(fb.x), Math.round(fb.y), Math.round(fb.w), Math.round(fb.h)], [150, 50, 100, 200], "girada 90°: la caja queda parada");
+assert.equal(hits(foto, 200, 60, 4), true, "arriba (donde ahora está la foto girada)");
+assert.equal(hits(foto, 110, 150, 4), false, "donde estaba antes de girar");
+ok("fotos giradas: su caja y el toque siguen a la foto");
+
+/* ---------- buscar apuntes (Discord) ---------- */
+process.env.PORTAL_TZ = "America/Bogota";
+const now = new Date("2026-11-12T15:00:00Z"); // jueves 12/11/2026, 10:00 en Bogotá
+assert.deepEqual(fechaPedida("el apunte del 12/11", now), { date: "2026-11-12", anyYear: true });
+assert.deepEqual(fechaPedida("de ayer", now), { date: "2026-11-11", anyYear: false });
+assert.deepEqual(fechaPedida("del 3 de noviembre", now), { date: "2026-11-03", anyYear: true });
+assert.deepEqual(fechaPedida("el del lunes", now), { date: "2026-11-09", anyYear: false });
+assert.equal(fechaPedida("háblame de fisiología", now), null);
+const IX = {
+  materias: [{ id: "m1", nombre: "Fisiología", icono: "🫀", color: "" }, { id: "m2", nombre: "Bioquímica", icono: "🧪", color: "" }],
+  apuntes: [
+    { id: "a1", materiaId: "m1", titulo: "12/11/2026", creado: "2026-11-12T13:00:00Z", actualizado: "2026-11-12T14:00:00Z", paginas: ["p1"], fondo: "lineas" as const, adjuntos: [], vista: "Potencial de acción" },
+    { id: "a2", materiaId: "m1", titulo: "Riñón y nefrona", creado: "2026-11-09T20:00:00Z", actualizado: "2026-11-10T14:00:00Z", paginas: ["p2"], fondo: "lineas" as const, adjuntos: [] },
+    { id: "a3", materiaId: "m2", titulo: "Ciclo de Krebs", creado: "2026-11-11T03:00:00Z", actualizado: "2026-11-11T04:00:00Z", paginas: ["p3"], fondo: "lineas" as const, adjuntos: [] },
+  ],
+};
+assert.equal(buscarApunte("háblame del apunte de fisiología del 12/11", IX, now).apunte?.id, "a1");
+assert.equal(buscarApunte("el apunte de fisio del lunes", IX, now).apunte?.id, "a2");
+assert.equal(buscarApunte("mi apunte de bioquímica de ayer", IX, now).apunte?.id, undefined, "creado el 11 a las 03:00 UTC = 10 de noviembre en Bogotá");
+assert.equal(buscarApunte("mi apunte de bioquímica del 10/11", IX, now).apunte?.id, "a3");
+assert.equal(buscarApunte("el apunte de la nefrona", IX, now).apunte?.id, "a2", "por tema");
+const nada = buscarApunte("apunte de fisiología del 1/10", IX, now);
+assert.equal(nada.apunte, null); assert.equal(nada.motivo, "sin-fecha"); assert.equal(nada.otros.length, 2);
+assert.equal(buscarApunte("mis apuntes de fisiología", IX, now).motivo, "reciente");
+// con la nube: arma el texto y el enlace
+await mutateIndice((i) => {
+  i.materias = IX.materias;
+  i.apuntes = IX.apuntes;
+});
+await savePagina("p1", { items: [items[0], items[1], { id: "i9", t: "i", x: 0, y: 0, w: 10, h: 10, src: "x", pie: "Canal de sodio" }] });
+const c = await cuadernoContexto("háblame del apunte de fisiología del 12/11", now);
+assert.match(c.text, /«12\/11\/2026», materia Fisiología/);
+assert.match(c.text, /Potencial de acción\nEntra sodio/);
+assert.match(c.text, /\[imagen: Canal de sodio\]/);
+assert.match(c.text, /1 trazo\(s\) escritos a mano/);
+assert.equal(c.links[0].url, "https://sophii.netlify.app/?cuaderno=a1");
+assert.match((await cuadernoContexto("apunte de anatomía", now)).text, /Ciclo de Krebs|Riñón/, "si no existe esa materia, ofrece los que sí hay");
+ok("Discord encuentra el apunte por materia, fecha (12/11, ayer, lunes, «3 de noviembre») o tema, y arma su texto");
 
 srv.close();
 console.log("✔ cuadernos: todo OK");

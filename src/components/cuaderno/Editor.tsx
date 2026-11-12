@@ -5,12 +5,13 @@
 import React from "react";
 import { AnimatePresence } from "motion/react";
 import { PAGE_H, PAGE_W, deletePagina, loadPagina, mutateIndice, paginaVersion, savePagina, textoDePagina, uid, type Apunte, type Fondo, type Imagen, type Indice, type Item, type Materia, type Texto } from "../../shared/cuadernos";
-import { boxOf, fileToCanvas, moved, strokesToPng, unionBox, uploadCanvas } from "../../lib/cuadernoDraw";
+import { boxOf, fileToCanvas, moved, notePng, strokesToPng, unionBox, uploadCanvas } from "../../lib/cuadernoDraw";
 import { toast } from "../../lib/toast";
 import { Pagina, type Tool, type UI } from "./Pagina";
 import { BibliotecaPicker, Icon, ImagenEjemploDialog, LeerLetraDialog, libUrl, type LibDoc } from "./Dialogos";
 
 const PdfPanel = React.lazy(() => import("./PdfPanel").then((m) => ({ default: m.PdfPanel })));
+const CinnabotPanel = React.lazy(() => import("./CinnabotPanel"));
 
 const COLORS = ["#1f2937", "#ef4444", "#f97316", "#16a34a", "#0ea5e9", "#6366f1", "#ec4899"];
 const HL = ["#fde047", "#86efac", "#f9a8d4", "#93c5fd", "#fdba74"];
@@ -78,7 +79,10 @@ export function Editor({ apunte, materia, onClose, onIndice }: { apunte: Apunte;
 
   const [menu, setMenu] = React.useState(false);
   const [picker, setPicker] = React.useState(false);
-  const [pdfOpen, setPdfOpen] = React.useState(false);
+  // al lado de las hojas: el PDF adjunto o Cinnabot
+  const [side, setSide] = React.useState<"pdf" | "bot" | null>(null);
+  const pdfOpen = side === "pdf";
+  const setPdfOpen = (v: boolean) => setSide(v ? "pdf" : null);
   const [adj, setAdj] = React.useState(apunte.adjuntos[0]?.id || "");
   const [ejemplo, setEjemplo] = React.useState<string | null>(null);
   const [leer, setLeer] = React.useState<{ png: string; pageId: string; y: number } | null>(null);
@@ -297,6 +301,7 @@ export function Editor({ apunte, materia, onClose, onIndice }: { apunte: Apunte;
     return { pageId: best, cx, cy };
   };
   const insertImage = (img: { src: string; w: number; h: number; pie?: string }, circle = false) => {
+    (document.activeElement as HTMLElement | null)?.blur?.(); // si estabas escribiendo, se cierra el texto
     const { pageId, cx, cy } = where();
     const w = Math.min(circle ? 300 : 460, img.w, PAGE_W - 100);
     const h = (w * img.h) / (img.w || 1);
@@ -622,6 +627,12 @@ export function Editor({ apunte, materia, onClose, onIndice }: { apunte: Apunte;
             <span className="hidden lg:inline">Imagen</span>
           </span>
         </TB>
+        <TB title="Preguntarle a Cinnabot sobre este apunte" on={side === "bot"} wide onClick={() => setSide(side === "bot" ? null : "bot")}>
+          <span className={`flex items-center gap-1 ${side === "bot" ? "" : "text-violet-600 dark:text-violet-300"}`}>
+            <Icon name="smart_toy" className="!text-[19px]" />
+            <span className="hidden lg:inline">Cinnabot</span>
+          </span>
+        </TB>
         <TB title="Que la IA lea lo escrito con lápiz" wide onClick={askLeer}>
           <span className="flex items-center gap-1 text-sky-600 dark:text-sky-300">
             <Icon name="document_scanner" className="!text-[19px]" />
@@ -691,6 +702,16 @@ export function Editor({ apunte, materia, onClose, onIndice }: { apunte: Apunte;
                 <Icon name="flip_to_back" className="!text-[20px]" />
               </TB>
               {oneImg && (
+                <>
+                  <TB title="Girar a la izquierda" onClick={() => changeSel((l, ids) => l.map((i) => (ids.includes(i.id) && i.t === "i" ? { ...i, r: ((((i.r || 0) - 90) % 360) + 360) % 360 || undefined } : i)))}>
+                    <Icon name="rotate_left" className="!text-[20px]" />
+                  </TB>
+                  <TB title="Girar a la derecha" onClick={() => changeSel((l, ids) => l.map((i) => (ids.includes(i.id) && i.t === "i" ? { ...i, r: (((i.r || 0) + 90) % 360) || undefined } : i)))}>
+                    <Icon name="rotate_right" className="!text-[20px]" />
+                  </TB>
+                </>
+              )}
+              {oneImg && (
                 <TB title={oneImg.clip ? "Mostrar cuadrada" : "Recortar en círculo"} wide onClick={() => changeSel((l, ids) => l.map((i) => (ids.includes(i.id) && i.t === "i" ? (i.clip ? (({ clip, ...r }) => r)(i) : { ...i, clip: "e" as const }) : i)))}>
                   <span className="flex items-center gap-1">
                     <Icon name={oneImg.clip ? "crop_square" : "circle"} className="!text-[18px]" /> {oneImg.clip ? "Cuadrada" : "En círculo"}
@@ -746,6 +767,37 @@ export function Editor({ apunte, materia, onClose, onIndice }: { apunte: Apunte;
             </button>
           </div>
         </div>
+        {side === "bot" && (
+          <div className={wideScreen ? "w-[38%] min-w-[340px] max-w-[520px] shrink-0 border-l border-slate-300/70 dark:border-white/10" : "h-[50%] shrink-0 border-t border-slate-300/70 dark:border-white/10"}>
+            <React.Suspense fallback={<div className="skeleton h-full w-full" />}>
+              <CinnabotPanel
+                onClose={() => setSide(null)}
+                ctx={() => {
+                  const ps = noteRef.current.paginas.map((id) => pagesRef.current[id] || []);
+                  const texto = ps
+                    .map((items, n) => {
+                      const t = textoDePagina({ items });
+                      const pies = items.filter((i): i is Imagen => i.t === "i" && !!i.pie).map((i) => `[imagen: ${i.pie}]`);
+                      const body = [t, ...pies].filter(Boolean).join("\n");
+                      return body ? `--- Página ${n + 1} ---\n${body}` : "";
+                    })
+                    .filter(Boolean)
+                    .join("\n\n");
+                  return { titulo: noteRef.current.titulo, materia: materia.nombre, texto: texto.slice(0, 120_000), tinta: notePng(ps) };
+                }}
+                onPegar={(txt) => {
+                  const { pageId, cy } = where();
+                  const html = esc(txt.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "").replace(/^\s*[-*]\s+/gm, "• ")).replace(/\n/g, "<br>");
+                  const it: Texto = { id: uid(), t: "t", x: 70, y: Math.round(Math.max(40, Math.min(PAGE_H - 200, cy - 60))), w: 860, fs: 18, html };
+                  apply(pageId, [...(pagesRef.current[pageId] || []), it]);
+                  setToolState("sel");
+                  setSel({ pageId, ids: [it.id] });
+                  toast.success("Pegado en el apunte ✨");
+                }}
+              />
+            </React.Suspense>
+          </div>
+        )}
         {pdfOpen && note.adjuntos.length > 0 && (
           <div className={wideScreen ? "w-[44%] max-w-[640px] shrink-0 border-l border-slate-300/70 dark:border-white/10" : "h-[46%] shrink-0 border-t border-slate-300/70 dark:border-white/10"}>
             <React.Suspense fallback={<div className="skeleton h-full w-full" />}>
