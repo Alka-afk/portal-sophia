@@ -12,7 +12,7 @@
  *
  * Variable en Netlify: VOZ_CLAVE (la misma que en el .env del PC).
  */
-import { generate, getEnv, type AiMessage, type AiPart } from "./ai/ai";
+import { generate, generateStream, getEnv, type AiMessage, type AiPart, type AiRequest } from "./ai/ai";
 import { CINNABOT_SYSTEM_PROMPT } from "./ai/prompts";
 import { TaskError, VOICE_PROMPT } from "./ai/tasks";
 import { docUrl, searchDocs } from "./biblioteca";
@@ -178,7 +178,7 @@ const VOZ_DISCORD = `
 - Si viene un ARCHIVO QUE MANDARON AL CHAT, respóndele sobre ese archivo.
 - Si no se entendió bien la pregunta (la transcripción puede tener errores), interpreta lo más probable o pide que lo repitan.`;
 
-export async function conversar(o: { texto: string; quien: string; historial?: { rol: string; texto: string }[]; adjunto?: { nombre: string; texto?: string; imagen?: { mime: string; data: string } } }): Promise<VozRespuesta> {
+export async function conversar(o: { texto: string; quien: string; historial?: { rol: string; texto: string }[]; adjunto?: { nombre: string; texto?: string; imagen?: { mime: string; data: string } } }, onText?: (t: string) => void): Promise<VozRespuesta> {
   const ctx = await portalContext(o.texto).catch(() => ({ text: "", links: [] }));
   const msgs: AiMessage[] = [];
   for (const h of (o.historial || []).slice(-8)) {
@@ -195,7 +195,7 @@ export async function conversar(o: { texto: string; quien: string; historial?: {
   }
   msgs.push({ role: "user", parts: [{ text: `${pre}${o.quien} dice: ${o.texto}` }, ...parts] });
   const pideLargo = /\b(resum\w*|explica\w*|detalle|a fondo|todo sobre|completo)\b/.test(sinTildes(o.texto));
-  const r = await generate({
+  const req: AiRequest = {
     system: VOICE_PROMPT + VOZ_DISCORD,
     systemCompact: VOICE_PROMPT + VOZ_DISCORD,
     messages: msgs,
@@ -204,11 +204,13 @@ export async function conversar(o: { texto: string; quien: string; historial?: {
     maxTokens: pideLargo ? 900 : 500,
     temperature: 0.6,
     timeoutMs: 20000,
-  });
+  };
+  // con onText: el PC empieza a hablar con la primera frase mientras la IA sigue escribiendo
+  const r = onText ? await generateStream(req, onText) : await generate(req);
   return { tipo: "respuesta", texto: paraHablar(r.text) || "Perdón, no alcancé a responder. ¿Me lo repites?", proveedor: r.provider };
 }
 
-export async function vozTask(body: any): Promise<VozRespuesta> {
+export async function vozTask(body: any, onText?: (t: string) => void): Promise<VozRespuesta> {
   if (body?.modo === "transcribir") {
     const im = body?.imagen;
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6_000_000) throw new TaskError(400, "Falta la imagen de la página.");
@@ -222,10 +224,13 @@ export async function vozTask(body: any): Promise<VozRespuesta> {
   if (/^(anota|apunta)/.test(verbo) || (verbo && /\b(cuaderno|apunte|apuntes|nota)\b/.test(q))) return anotar(texto, quien);
   if (QUIERE_LEER.test(q) && !body?.adjunto) return leer(texto);
   const adj = body?.adjunto && typeof body.adjunto === "object" ? body.adjunto : undefined;
-  return conversar({
+  return conversar(
+    {
     texto,
     quien,
     historial: Array.isArray(body?.historial) ? body.historial : [],
     adjunto: adj ? { nombre: str(adj.nombre, 120) || "archivo", texto: str(adj.texto, 30000) || undefined, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6_000_000 ? adj.imagen : undefined } : undefined,
-  });
+    },
+    onText,
+  );
 }

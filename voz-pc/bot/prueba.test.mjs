@@ -60,3 +60,23 @@ test("audio: de Discord (48 kHz estéreo, Opus) a Whisper (16 kHz mono)", async 
   assert.ok(rms(Buffer.alloc(32000)) === 0, "silencio = 0");
   assert.equal(plin().length % 4, 0);
 });
+
+test("habla mientras la IA escribe: saca frases terminadas, la primera rápido", async () => {
+  const { cortarListas } = await import("./frases.mjs");
+  let r = cortarListas("Claro, la repolarización", true);
+  assert.deepEqual(r.listas, []);
+  r = cortarListas("Claro, la repolarización es cuando sale potasio. Y luego", true);
+  assert.deepEqual(r.listas, ["Claro, la repolarización es cuando sale potasio."]);
+  assert.equal(r.resto, "Y luego");
+  r = cortarListas("Sí. Eso es.", false);
+  assert.deepEqual(r.listas, []); // muy cortas: espera más texto (o el final)
+  r = cortarListas("En la fase tres del potencial de acción cardíaco, los canales de potasio se abren y la célula vuelve a su potencial de reposo", true);
+  assert.equal(r.listas.length, 1);
+  assert.match(r.listas[0], /cardíaco,$/);
+  // simular la IA escribiendo de a pedacitos
+  const texto = "La glucólisis ocurre en el citoplasma. Produce dos ATP netos y dos piruvatos. ¿Quieres que sigamos con el ciclo de Krebs?";
+  let resto = "", primera = true; const dichas = [];
+  for (let i = 0; i < texto.length; i += 7) { const x = cortarListas(resto + texto.slice(i, i + 7), primera); resto = x.resto; if (x.listas.length) primera = false; dichas.push(...x.listas); }
+  if (resto.trim()) dichas.push(resto.trim());
+  assert.deepEqual(dichas, ["La glucólisis ocurre en el citoplasma.", "Produce dos ATP netos y dos piruvatos.", "¿Quieres que sigamos con el ciclo de Krebs?"]);
+});

@@ -50,8 +50,9 @@ Si hay **una** persona en la llamada, responde a todo. Si hay **varias**, hay qu
 
 - `CANAL_VOZ=Estudio` → solo entra a ese canal.
 - `ENTRAR=llamado` → solo entra si escriben «cinnabot ven».
-- `VOZ_MOTOR=edge` → voz de Microsoft (más natural, chilena por defecto, usa internet).
-  Con `piper` la voz es 100 % de tu PC.
+- `VOZ_MOTOR=edge` (por defecto) → voz de Microsoft, natural, chilena (Catalina). Usa internet;
+  si se cae, habla con la voz local. `VOZ_MOTOR=piper` → voz 100 % de tu PC (más robótica).
+- Responde **mientras la IA escribe**: dice la primera frase apenas está lista.
 - `ESCRIBIR_EN_CHAT=no` → no escribe en el chat lo que oyó y respondió.
 
 Después de cambiar algo: `detener.bat` y `iniciar.bat`.

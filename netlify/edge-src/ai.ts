@@ -121,11 +121,32 @@ export default async function handler(req: Request, context: any) {
       if (!ok) return json({ error: "Clave incorrecta." }, 401);
       const wait = limited(ip + ":voz", 1);
       if (wait) return json({ error: "Demasiadas preguntas seguidas; espera un poco.", retryAfterSec: wait }, 429);
+      let body: any = {};
       try {
-        return json(await vozTask(await req.json()));
-      } catch (e) {
-        return fail(e, "Cinnabot no pudo responder");
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inválido" }, 400);
       }
+      if (!body?.stream)
+        try {
+          return json(await vozTask(body));
+        } catch (e) {
+          return fail(e, "Cinnabot no pudo responder");
+        }
+      // en vivo: {d: "texto…"} mientras la IA escribe y al final {done: true, tipo, texto…}
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o: unknown) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          try {
+            send({ done: true, ...(await vozTask(body, (t) => send({ d: t }))) });
+          } catch (e: any) {
+            send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          }
+          ctl.close();
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
     }
     /* Biblioteca de documentos (Netlify Blobs) */
     if (path.startsWith("/api/biblioteca")) {

@@ -97,6 +97,8 @@ export const trozosLectura = (texto) => frases(texto, 420);
 /** Lo que no conviene decir en voz alta. */
 export const paraVoz = (t) =>
   String(t || "")
+    .replace(/^\s*\**IMAGEN\**\s*:.*$/gim, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/https?:\/\/\S+/g, "")
     .replace(/\p{Extended_Pictographic}️?/gu, "")
     .replace(/[*_#`>|~]/g, "")
@@ -104,3 +106,29 @@ export const paraVoz = (t) =>
     .replace(/[ \t]+/g, " ")
     .replace(/\s+([,.])/g, "$1")
     .trim();
+
+/** Saca del texto las frases ya terminadas. La primera se corta antes (en una coma) para empezar a hablar rápido. */
+export function cortarListas(buf, primera) {
+  const listas = [];
+  for (;;) {
+    const m = /[.!?…]+["»)]*(?=\s)|\n/.exec(buf);
+    if (m && (m.index >= 12 || m[0] === "\n")) {
+      const fin = m.index + m[0].length;
+      const f = buf.slice(0, fin).trim();
+      if (f) listas.push(f);
+      buf = buf.slice(fin).replace(/^\s+/, "");
+      continue;
+    }
+    if (primera && !listas.length && buf.length > 110) {
+      const c = buf.lastIndexOf(",", 100);
+      const cut = c > 40 ? c + 1 : buf.lastIndexOf(" ", 100);
+      if (cut > 20) {
+        listas.push(buf.slice(0, cut).trim());
+        buf = buf.slice(cut).replace(/^\s+/, "");
+        continue;
+      }
+    }
+    return { listas, resto: buf };
+  }
+}
+

@@ -41,7 +41,7 @@ PUERTO = int(os.environ.get("SERVICIO_PUERTO", "5310"))
 PORTAL = os.environ.get("PORTAL_URL", "https://sophii.netlify.app").rstrip("/")
 CLAVE = os.environ.get("VOZ_CLAVE", "")
 MODELO = os.environ.get("WHISPER_MODELO", "large-v3-turbo")
-MOTOR = os.environ.get("VOZ_MOTOR", "piper").lower()
+MOTOR = os.environ.get("VOZ_MOTOR", "edge").lower()
 VOZ_PIPER = os.environ.get("VOZ_PIPER", "es_AR-daniela-high")
 VOZ_EDGE = os.environ.get("VOZ_EDGE", "es-CL-CatalinaNeural")
 CARPETA_VOCES = os.path.join(AQUI, "voces")
@@ -360,8 +360,7 @@ class Manejador(BaseHTTPRequestHandler):
 def preparar():
     """Para el instalador: descarga los modelos y prueba la tarjeta de video."""
     whisper()
-    if MOTOR != "edge":
-        voz_piper()
+    voz_piper()  # también con Edge: es la voz de respaldo si se cae internet
     pcm = hablar("Hola, soy Cinnabot.")
     log(f"Prueba de voz: {len(pcm) / 192000:.1f} s de audio. Todo listo.")
 
