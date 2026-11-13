@@ -263,5 +263,37 @@ const hEsq = htmlEsquema({ titulo: "Krebs <b>", flujo: ["Acetil-CoA", "Citrato"]
 assert.match(hEsq, /Krebs &lt;b&gt;/); assert.match(hEsq, /Acetil-CoA<\/div><div class="flecha">→/); assert.match(hEsq, /<li>3 NADH<\/li>/); assert.match(hEsq, /💡 En la mitocondria/);
 ok("voz: anota y crea apuntes por voz, guarda archivos del chat en la biblioteca y los adjunta al apunte, esquemas, y lee el apunte");
 
+/* ---------- voz: la IA entiende el pedido aunque se diga de otra forma ---------- */
+let pedidoIA = "";
+const iaSrv = http.createServer((req, res) => {
+  let b = "";
+  req.on("data", (c) => (b += c));
+  req.on("end", () => {
+    const body = JSON.parse(b || "{}");
+    pedidoIA = JSON.stringify(body.messages);
+    const dijo = /Dijo: «([^»]*)»/.exec(pedidoIA)?.[1] || "";
+    const out = /agrega este apunte/.test(dijo)
+      ? { accion: "nuevo", cuaderno: "Fisiología", titulo: "", contenido: "El sodio entra en la fase cero.", usar: "dictado" }
+      : { accion: "ninguna", cuaderno: "", titulo: "", contenido: "", usar: "dictado" };
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify(out) } }], model: "x" }));
+  });
+});
+await new Promise<void>((r) => iaSrv.listen(0, r));
+process.env.GROQ_API_KEY = "gsk_prueba";
+process.env.GROQ_BASE_URL = `http://127.0.0.1:${(iaSrv.address() as any).port}`;
+const antes = (await loadIndice()).apuntes.length;
+v = await vozTask({ texto: "En el cuaderno de fisio a gotita agrega este apunte: el sodio entra en la fase cero", quien: "Ale" });
+assert.match(v.texto, /^Listo, creé el apunte .* en Fisiología\. Ya lo puedes ver/, "no lo lee entero: crea el apunte y avisa corto");
+assert.match(pedidoIA, /Fisiolog/, "a la IA le pasa los cuadernos");
+const ixIA = await loadIndice();
+assert.equal(ixIA.apuntes.length, antes + 1);
+const nuevoIA = ixIA.apuntes.filter((a) => a.materiaId === "m1").sort((a, b) => b.creado.localeCompare(a.creado))[0];
+assert.match(((await loadPagina(nuevoIA.paginas[0])).pagina.items[1] as Texto).html, /El sodio entra en la fase cero\./);
+delete process.env.GROQ_API_KEY;
+delete process.env.GROQ_BASE_URL;
+iaSrv.close();
+ok("voz: entiende «agrega este apunte» dicho de cualquier forma (la IA separa cuaderno y texto) y responde corto");
+
 srv.close();
 console.log("✔ cuadernos: todo OK");
