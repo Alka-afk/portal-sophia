@@ -4854,6 +4854,185 @@ function discordStatus() {
   };
 }
 
+// src/shared/voz.ts
+var sinTildes4 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+var plano = (t) => Array.from(t.toLowerCase(), (c) => c.normalize("NFD")[0] || c).join("");
+var str4 = (v, max = 4e3) => typeof v === "string" ? v.trim().slice(0, max) : "";
+var QUIERE_ANOTAR = /^(?:(?:oye|ya|ok|cinnabot|porfa|por favor)[\s,]+)*(anota(?:me|lo)?|apunta(?:me|lo)?|agrega|anade|guarda(?:me)?|escribe)\b/;
+var QUIERE_LEER = /\b(leeme|leenos|lee(?:lo|la)?|leer|me lees|me puedes leer|en voz alta)\b/;
+function vozClaveOk(given) {
+  const want = getEnv("VOZ_CLAVE") || "";
+  if (want.length < 16) return "sin-clave";
+  if (!given || given.length !== want.length) return false;
+  let d = 0;
+  for (let i = 0; i < want.length; i++) d |= want.charCodeAt(i) ^ given.charCodeAt(i);
+  return d === 0;
+}
+function paraHablar(t) {
+  return t.replace(/^\s*\**IMAGEN\**\s*:.*$/gim, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "").replace(/[*_#`>|~]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\p{Extended_Pictographic}️?/gu, "").replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim();
+}
+var textoLeible = (t) => t.replace(/^#{1,6}\s*(.+)$/gm, "$1.").replace(/\s*›\s*/g, ", ").replace(/\(\d+\/\d+\)/g, "").trim();
+async function transcribir(img, pista = "") {
+  const r = await generate({
+    messages: [
+      {
+        role: "user",
+        parts: [
+          {
+            text: `Esta imagen es una p\xE1gina (impresa, escaneada o escrita a mano) de material de estudio de medicina en espa\xF1ol.${pista ? ` ${pista}` : ""}
+Transcribe EXACTAMENTE todo el texto en orden de lectura, respetando los saltos de l\xEDnea. Usa "\u2192" para las flechas. No agregues comentarios ni explicaciones. Si una palabra es ilegible escribe [?]. Si no hay texto, responde solo: (sin texto).`
+          },
+          { inline: img }
+        ]
+      }
+    ],
+    tier: "smart",
+    maxTokens: 2500,
+    temperature: 0.1,
+    timeoutMs: 4e4
+  });
+  const t = r.text.replace(/^```\w*\s*/, "").replace(/```\s*$/, "").trim();
+  return /^\(sin texto\)\.?$/i.test(t) ? "" : t;
+}
+async function anotar(texto, quien) {
+  const ix = await leerIndice();
+  const p2 = plano(texto);
+  const mat = materiaPedida(texto, ix.materias);
+  const nombres = ix.materias.map((m) => m.nombre).join(", ");
+  if (!mat) return { tipo: "respuesta", texto: ix.materias.length ? `\xBFEn qu\xE9 cuaderno lo anoto? Tienes ${nombres}.` : "Todav\xEDa no tienes cuadernos en el portal. Crea uno y lo anoto ah\xED." };
+  let corte = -1;
+  const nombre = plano(mat.nombre);
+  for (const w of [nombre, ...nombre.split(/\s+/).filter((w2) => w2.length > 3), ...nombre.split(/\s+/).filter((w2) => w2.length > 3).map((w2) => w2.slice(0, 5))]) {
+    const i = p2.indexOf(w);
+    if (i >= 0) {
+      let j = i + w.length;
+      while (j < p2.length && /[a-zñ]/.test(p2[j])) j++;
+      corte = j;
+      break;
+    }
+  }
+  let nota2 = (corte >= 0 ? texto.slice(corte) : texto.replace(QUIERE_ANOTAR, "")).replace(/^[\s,.:;-]*(?:que|lo siguiente|esto)?[\s,.:;-]*/i, "").trim();
+  if (nota2.length < 2) return { tipo: "respuesta", texto: `\xBFQu\xE9 anoto en ${mat.nombre}? D\xEDmelo de nuevo con la nota, por ejemplo: anota en ${mat.nombre} que el potasio sale en la fase tres.` };
+  nota2 = nota2.charAt(0).toUpperCase() + nota2.slice(1);
+  const r = await agregarNota({ cuaderno: mat.id, texto: nota2, autor: quien });
+  return { tipo: "respuesta", texto: `Listo, lo anot\xE9 en ${r.materia.nombre}, en el apunte ${r.apunte.titulo}${r.pagina > 1 ? `, p\xE1gina ${r.pagina}` : ""}.` };
+}
+async function leerApunte(texto) {
+  const ix = await leerIndice();
+  if (!ix.apuntes.length) return null;
+  const r = buscarApunte(texto, ix);
+  if (!r.apunte) return { tipo: "respuesta", texto: `No encontr\xE9 ese apunte${r.materia ? ` de ${r.materia.nombre}` : ""}. ${r.otros.length ? `Tienes, por ejemplo, ${r.otros.slice(0, 3).map((a2) => a2.titulo).join(", ")}.` : ""}`.trim() };
+  const a = r.apunte;
+  const pages = await leerPaginas(a);
+  const conTinta = pages.map((items) => items.some((i) => i.t === "s" && !i.hl));
+  const partes = [];
+  let aviso = "";
+  for (let n = 0; n < pages.length; n++) {
+    let t = textoDePagina({ items: pages[n] });
+    if (conTinta[n]) {
+      if (cfConfigured() && n < 6) {
+        try {
+          const jpg = await screenshotPage(`${apunteUrl(a)}&foto=${n + 1}`, "[data-foto-listo]", 1e3, 1414);
+          const leido = await transcribir({ mime: "image/jpeg", data: toBase64(jpg) }, "Es una p\xE1gina de su cuaderno digital (texto tipeado y escrito a mano con l\xE1piz).");
+          if (leido) t = leido;
+        } catch {
+          aviso = "Una parte est\xE1 escrita a mano y no la pude leer.";
+        }
+      } else aviso = "Tiene partes escritas a mano que no pude leer.";
+    }
+    t = t.replace(/^💬 Discord · ([^·\n]+) · .*$/gm, "Nota de $1:");
+    if (t.trim()) partes.push(pages.length > 1 ? `P\xE1gina ${n + 1}.
+${t}` : t);
+  }
+  const mat = ix.materias.find((m) => m.id === a.materiaId)?.nombre || "";
+  if (!partes.length) return { tipo: "respuesta", texto: `El apunte ${a.titulo} no tiene texto para leer.` };
+  return { tipo: "leer", titulo: `${a.titulo}${mat ? ` (${mat})` : ""}`, texto: partes.join("\n\n"), aviso: aviso || void 0 };
+}
+async function leer(texto) {
+  const q = sinTildes4(texto);
+  if (/\b(apuntes?|cuadernos?)\b/.test(q)) {
+    const r = await leerApunte(texto).catch(() => null);
+    if (r) return r;
+  }
+  const v = await findSection(texto).catch(() => null);
+  if (v?.texto) return { tipo: "leer", titulo: `${v.app.nombre}, ${v.seccion.replace(/\s*›\s*/g, ", ")}`, texto: textoLeible(v.texto) };
+  const limpio = q.replace(/\b(leeme|leenos|lee|lo|la|leer|me|puedes|lees|en|voz|alta|el|la|los|las|de|del|mi|mis|un|una|que|por|favor|cinnabot|documento|archivo|biblioteca|pdf)\b/g, " ").replace(/\s+/g, " ").trim();
+  if (limpio.length > 2) {
+    const [d] = await searchDocs(limpio, 1).catch(() => []);
+    if (d) return { tipo: "archivo", titulo: d.nombre.replace(/\.[a-z0-9]+$/i, ""), url: docUrl(d), mime: d.tipo };
+  }
+  if (v) return { tipo: "respuesta", texto: `Encontr\xE9 la app ${v.app.nombre}, pero dime qu\xE9 parte te leo, por ejemplo el resumen del documento 1.` };
+  return { tipo: "respuesta", texto: "No encontr\xE9 qu\xE9 leerte. Dime el nombre del documento, la app y la parte, o tu apunte con la materia y el d\xEDa." };
+}
+var VOZ_DISCORD = `
+
+[EST\xC1S EN UNA LLAMADA DE DISCORD]
+- Te hablan por voz en una llamada; lo que escribas se dir\xE1 en voz alta con una voz sint\xE9tica. Puede haber m\xE1s de una persona: quien te habla viene indicado.
+- No digas enlaces ni URLs. No describas im\xE1genes en pantalla (no hay pantalla compartida). Nada de la l\xEDnea IMAGEN.
+- Si arriba vienen DATOS DEL PORTAL (horario, notas, apuntes, material de sus apps), \xFAsalos: son los reales. Las cuentas de notas ya vienen hechas.
+- Si viene un ARCHIVO QUE MANDARON AL CHAT, resp\xF3ndele sobre ese archivo.
+- Si no se entendi\xF3 bien la pregunta (la transcripci\xF3n puede tener errores), interpreta lo m\xE1s probable o pide que lo repitan.`;
+async function conversar(o) {
+  const ctx = await portalContext(o.texto).catch(() => ({ text: "", links: [] }));
+  const msgs = [];
+  for (const h of (o.historial || []).slice(-8)) {
+    const t = str4(h?.texto, 1500);
+    if (t) msgs.push({ role: h.rol === "bot" ? "assistant" : "user", parts: [{ text: t }] });
+  }
+  while (msgs.length && msgs[0].role !== "user") msgs.shift();
+  let pre = ctx.text ? `${ctx.text}
+
+[FIN DE LOS DATOS DEL PORTAL]
+
+` : "";
+  const parts = [];
+  if (o.adjunto?.texto) pre = `[ARCHIVO QUE MANDARON AL CHAT: \xAB${o.adjunto.nombre}\xBB]
+${o.adjunto.texto.slice(0, 24e3)}
+[FIN DEL ARCHIVO]
+
+` + pre;
+  if (o.adjunto?.imagen) {
+    pre = `[IMAGEN QUE MANDARON AL CHAT: \xAB${o.adjunto.nombre}\xBB (adjunta)]
+
+` + pre;
+    parts.push({ inline: o.adjunto.imagen });
+  }
+  msgs.push({ role: "user", parts: [{ text: `${pre}${o.quien} dice: ${o.texto}` }, ...parts] });
+  const pideLargo = /\b(resum\w*|explica\w*|detalle|a fondo|todo sobre|completo)\b/.test(sinTildes4(o.texto));
+  const r = await generate({
+    system: VOICE_PROMPT + VOZ_DISCORD,
+    systemCompact: VOICE_PROMPT + VOZ_DISCORD,
+    messages: msgs,
+    tier: o.adjunto || pideLargo ? "smart" : "fast",
+    reasoning: "low",
+    maxTokens: pideLargo ? 900 : 500,
+    temperature: 0.6,
+    timeoutMs: 2e4
+  });
+  return { tipo: "respuesta", texto: paraHablar(r.text) || "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?", proveedor: r.provider };
+}
+async function vozTask(body) {
+  if (body?.modo === "transcribir") {
+    const im = body?.imagen;
+    if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6e6) throw new TaskError(400, "Falta la imagen de la p\xE1gina.");
+    return { tipo: "transcripcion", texto: await transcribir({ mime: im.mime, data: im.data }) };
+  }
+  const texto = str4(body?.texto, 2e3);
+  const quien = str4(body?.quien, 60) || "Sophia";
+  if (!texto) throw new TaskError(400, "Falta lo que dijeron.");
+  const q = sinTildes4(texto);
+  const verbo = QUIERE_ANOTAR.exec(q)?.[1] || "";
+  if (/^(anota|apunta)/.test(verbo) || verbo && /\b(cuaderno|apunte|apuntes|nota)\b/.test(q)) return anotar(texto, quien);
+  if (QUIERE_LEER.test(q) && !body?.adjunto) return leer(texto);
+  const adj = body?.adjunto && typeof body.adjunto === "object" ? body.adjunto : void 0;
+  return conversar({
+    texto,
+    quien,
+    historial: Array.isArray(body?.historial) ? body.historial : [],
+    adjunto: adj ? { nombre: str4(adj.nombre, 120) || "archivo", texto: str4(adj.texto, 3e4) || void 0, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6e6 ? adj.imagen : void 0 } : void 0
+  });
+}
+
 // netlify/edge-src/ai.ts
 setEnvGetter((k) => {
   try {
@@ -4925,6 +5104,20 @@ async function handler(req, context) {
       const later = (p2) => context?.waitUntil ? context.waitUntil(p2) : p2.catch(() => {
       });
       return json2(await handleInteraction(JSON.parse(body), later));
+    }
+    if (path === "/api/voz") {
+      const ok = vozClaveOk(req.headers.get("x-voz-clave"));
+      if (req.method === "GET") return json2({ claveConfigurada: ok !== "sin-clave", claveCorrecta: ok === true });
+      if (req.method !== "POST") return json2({ error: "M\xE9todo no permitido" }, 405);
+      if (ok === "sin-clave") return json2({ error: "Falta VOZ_CLAVE en Netlify (la misma del .env del PC)." }, 503);
+      if (!ok) return json2({ error: "Clave incorrecta." }, 401);
+      const wait = limited(ip + ":voz", 1);
+      if (wait) return json2({ error: "Demasiadas preguntas seguidas; espera un poco.", retryAfterSec: wait }, 429);
+      try {
+        return json2(await vozTask(await req.json()));
+      } catch (e) {
+        return fail(e, "Cinnabot no pudo responder");
+      }
     }
     if (path.startsWith("/api/biblioteca")) {
       if (req.method !== "GET" && req.method !== "HEAD") {

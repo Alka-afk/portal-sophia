@@ -1,0 +1,66 @@
+# Cinnabot en las llamadas de Discord 🎧🌸
+
+Programa para tu PC: Cinnabot entra a la llamada, escucha, responde con voz, lee documentos
+y anota en los cuadernos. Escuchar y hablar lo hace **tu tarjeta de video**; lo que piensa
+(con el horario, las notas, los apuntes y la biblioteca) sigue viniendo del portal.
+
+Funciona mientras el PC esté prendido. Sophia no instala nada: entra a la llamada y le habla.
+
+## Instalar (una vez)
+
+1. **Discord Developer Portal → tu app → Bot**
+   - Activa **Message Content Intent** (para que pueda recibir archivos en el chat de la llamada).
+   - Si no tienes el token a mano: **Reset Token** y cópialo. Si lo cambias, cámbialo también en Netlify.
+2. Descomprime esta carpeta en un lugar fijo, por ejemplo `C:\CinnabotVoz`.
+3. Doble clic en **`instalar.bat`**.
+   - Si instala Node o Python, te pide cerrar y abrirlo de nuevo.
+   - La primera vez baja ~3–4 GB (Whisper, CUDA y la voz). Tarda.
+4. Al final se abre el Bloc de notas con el archivo `.env`:
+   - Pega tu `DISCORD_BOT_TOKEN=` y guarda.
+   - Copia el valor de `VOZ_CLAVE=` (lo creó el instalador).
+5. **Netlify → Site configuration → Environment variables → Add variable**:
+   `VOZ_CLAVE` = ese mismo valor. Luego **Deploys → Trigger deploy**.
+6. Doble clic en **`iniciar.bat`**. Debería decir:
+   - `🔊 Servicio de voz: … en la tarjeta de video`
+   - `🌐 Portal conectado`
+   - `✅ Conectado como Cinnabot…`
+   - Si dice que el bot no está en ningún servidor (o no puede entrar a la llamada),
+     abre el enlace de invitación que muestra: le da permiso de conectarse y hablar.
+
+Para que arranque solo al prender el PC (sin ventanas): **`inicio-con-windows.bat`**.
+Para apagarlo: **`detener.bat`**.
+
+## Usarlo
+
+Entra a un canal de voz y Cinnabot entra solo (o escribe «cinnabot ven» en un chat).
+Si hay **una** persona en la llamada, responde a todo. Si hay **varias**, hay que llamarlo:
+«**Cinnabot**, …». Después de que responde, puedes seguirle hablando ~25 s sin nombrarlo.
+
+- «Cinnabot, ¿qué clase tengo mañana?» · «¿cómo voy en fisiología?»
+- «Cinnabot, explícame la repolarización»
+- «Léeme el documento 2 del lector comparado» · «léeme el PDF de bioquímica de la biblioteca»
+- «Léeme mi apunte de fisio de ayer» (también lo escrito a mano)
+- «Anota en el cuaderno de fisio que el potasio sale en la fase tres»
+- Manda un PDF, Word o foto **al chat de la llamada** → «léelo», «resúmelo», «hazme preguntas de esto»
+- Mientras habla o lee: «**para**», «**sigue**», «**repite**», «**más lento**», «**más rápido**»,
+  «**sáltate esto**», «**vuelve**», «**desde el principio**», «**chao Cinnabot**»
+- Mientras lee, puedes preguntarle algo de lo que está leyendo: «Cinnabot, ¿qué significa eso?»
+
+## Ajustes (`.env`)
+
+- `CANAL_VOZ=Estudio` → solo entra a ese canal.
+- `ENTRAR=llamado` → solo entra si escriben «cinnabot ven».
+- `VOZ_MOTOR=edge` → voz de Microsoft (más natural, chilena por defecto, usa internet).
+  Con `piper` la voz es 100 % de tu PC.
+- `ESCRIBIR_EN_CHAT=no` → no escribe en el chat lo que oyó y respondió.
+
+Después de cambiar algo: `detener.bat` y `iniciar.bat`.
+
+## Si algo falla
+
+- Ventana de `iniciar.bat` (o `logs\bot.log` y `logs\servicio.log` si arrancó sin ventanas).
+- «sin GPU»: el instalador no pudo poner CUDA; funciona igual, pero más lento.
+- «Clave incorrecta»: `VOZ_CLAVE` del `.env` y de Netlify no son iguales (y haz deploy).
+- No entra a la llamada: vuelve a invitar al bot con el enlace que muestra al iniciar.
+
+No compartas el `.env`: tiene el token del bot.

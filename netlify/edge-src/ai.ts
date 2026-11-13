@@ -31,6 +31,7 @@ import { imagenEjemploTask, leerLetraTask } from "../../src/shared/ai/cuaderno";
 import { bibliotecaRoute } from "../../src/shared/bibliotecaHttp";
 import { cfConfigured } from "../../src/shared/cfBrowser";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../../src/shared/discord";
+import { vozClaveOk, vozTask } from "../../src/shared/voz";
 
 declare const Netlify: { env: { get(k: string): string | undefined } };
 setEnvGetter((k) => {
@@ -110,6 +111,21 @@ export default async function handler(req: Request, context: any) {
       }
       const later = (p: Promise<unknown>) => (context?.waitUntil ? context.waitUntil(p) : p.catch(() => {}));
       return json(await handleInteraction(JSON.parse(body), later));
+    }
+    /* Cinnabot por voz: el programa del PC (voz-pc/) pregunta aquí */
+    if (path === "/api/voz") {
+      const ok = vozClaveOk(req.headers.get("x-voz-clave"));
+      if (req.method === "GET") return json({ claveConfigurada: ok !== "sin-clave", claveCorrecta: ok === true });
+      if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
+      if (ok === "sin-clave") return json({ error: "Falta VOZ_CLAVE en Netlify (la misma del .env del PC)." }, 503);
+      if (!ok) return json({ error: "Clave incorrecta." }, 401);
+      const wait = limited(ip + ":voz", 1);
+      if (wait) return json({ error: "Demasiadas preguntas seguidas; espera un poco.", retryAfterSec: wait }, 429);
+      try {
+        return json(await vozTask(await req.json()));
+      } catch (e) {
+        return fail(e, "Cinnabot no pudo responder");
+      }
     }
     /* Biblioteca de documentos (Netlify Blobs) */
     if (path.startsWith("/api/biblioteca")) {
