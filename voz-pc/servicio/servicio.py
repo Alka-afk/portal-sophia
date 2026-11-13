@@ -243,10 +243,55 @@ def recortar_silencio(pcm: bytes) -> bytes:
     return a[ini:fin].tobytes() + bytes(int(48000 * PAUSA_MS / 1000) * 4)
 
 
+# ---- voz natural (Chatterbox) en su propio proceso
+CB_PUERTO = int(os.environ.get("CHATTERBOX_PUERTO", "5311"))
+_cb_proc = None
+
+
+def iniciar_chatterbox():
+    """Arranca chatterbox_srv.py con su propio Python (servicio/.venv-cb), si está instalado."""
+    global _cb_proc
+    import subprocess
+
+    win = os.path.join(AQUI, ".venv-cb", "Scripts", "python.exe")
+    nix = os.path.join(AQUI, ".venv-cb", "bin", "python")
+    py = win if os.path.exists(win) else nix if os.path.exists(nix) else ""
+    if not py:
+        log("⚠️  VOZ_MOTOR=chatterbox pero falta instalarla: abre instalar-voz-natural.bat. Mientras, uso Edge.")
+        return
+    os.makedirs(os.path.join(RAIZ, "logs"), exist_ok=True)
+    salida = open(os.path.join(RAIZ, "logs", "voz-natural.log"), "a", encoding="utf-8")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    _cb_proc = subprocess.Popen([py, os.path.join(AQUI, "chatterbox_srv.py")], cwd=RAIZ, stdout=salida, stderr=subprocess.STDOUT, creationflags=flags)
+    import atexit
+
+    atexit.register(lambda: _cb_proc and _cb_proc.poll() is None and _cb_proc.kill())
+    log("Voz natural (Chatterbox) iniciándose…")
+
+
+def hablar_chatterbox(texto: str) -> bytes:
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{CB_PUERTO}/hablar", data=json.dumps({"texto": texto}).encode(), method="POST", headers={"content-type": "application/json"}
+    )
+    with urllib.request.urlopen(req, timeout=60) as r:
+        sr = int(r.headers.get("x-sr") or 24000)
+        x = np.frombuffer(r.read(), dtype=np.int16).astype(np.float32) / 32768.0
+    return a_48k_estereo(x, sr)
+
+
 def hablar(texto: str, velocidad: float = 1.0) -> bytes:
     texto = texto.strip()
     if not texto:
         return b""
+    if MOTOR == "chatterbox":
+        try:
+            return recortar_silencio(hablar_chatterbox(texto))
+        except Exception as e:
+            log("La voz natural no respondió (¿todavía cargando?), uso Edge:", str(e)[:160])
+        try:
+            return recortar_silencio(hablar_edge(texto, velocidad))
+        except Exception:
+            pass
     if MOTOR == "edge":
         try:
             return recortar_silencio(hablar_edge(texto, velocidad))
@@ -350,7 +395,7 @@ class Manejador(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/salud"):
-            return self._json({"ok": True, "escucha": _whisper_info, "voz": MOTOR + ":" + (VOZ_EDGE if MOTOR == "edge" else VOZ_PIPER)})
+            return self._json({"ok": True, "escucha": _whisper_info, "voz": MOTOR + ":" + (VOZ_EDGE if MOTOR == "edge" else os.environ.get("VOZ_MUESTRA", "voz por defecto") if MOTOR == "chatterbox" else VOZ_PIPER)})
         self._json({"error": "no existe"}, 404)
 
     def do_POST(self):
@@ -397,7 +442,9 @@ def main():
     log("Cinnabot voz: preparando (la primera vez descarga los modelos, puede tardar unos minutos)…")
     srv = ThreadingHTTPServer(("127.0.0.1", PUERTO), Manejador)
     threading.Thread(target=whisper, daemon=True).start()
-    threading.Thread(target=lambda: MOTOR == "edge" or voz_piper(), daemon=True).start()
+    threading.Thread(target=lambda: MOTOR in ("edge", "chatterbox") or voz_piper(), daemon=True).start()
+    if MOTOR == "chatterbox":
+        iniciar_chatterbox()
     log(f"Servicio de voz escuchando en http://127.0.0.1:{PUERTO}")
     srv.serve_forever()
 

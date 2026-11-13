@@ -20,7 +20,7 @@ if (-not $creado) { exit }
 # ---------------------------------------------------------------- encender / apagar
 function Procesos {
   @(Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='python.exe' OR Name='pythonw.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -match 'cinnabot-voz\.mjs|servicio\\servicio\.py' })
+    Where-Object { $_.CommandLine -match 'cinnabot-voz\.mjs|servicio\\servicio\.py|chatterbox_srv\.py' })
 }
 
 function Estado {
