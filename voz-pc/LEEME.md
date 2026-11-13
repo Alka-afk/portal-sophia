@@ -45,6 +45,9 @@ Si hay **una** persona en la llamada, responde a todo. Si hay **varias**, hay qu
 - Mientras habla o lee: «**para**», «**sigue**», «**repite**», «**más lento**», «**más rápido**»,
   «**sáltate esto**», «**vuelve**», «**desde el principio**», «**chao Cinnabot**»
 - Mientras lee, puedes preguntarle algo de lo que está leyendo: «Cinnabot, ¿qué significa eso?»
+- Lee **página por página**: mientras lee una, la IA prepara la siguiente (quita encabezados, nombre de
+  la universidad, números de página, y dice «HTA» como «hipertensión arterial»). «Siguiente página»,
+  «página anterior», «página 3». Para que lea todo tal cual: «léelo tal cual» (o `LECTURA=literal`).
 
 ## Ajustes (`.env`)
 

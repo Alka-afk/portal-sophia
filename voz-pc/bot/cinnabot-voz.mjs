@@ -17,8 +17,9 @@ import { Readable } from "node:stream";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { crearLector } from "./lector.mjs";
 import { a16kMono, plin, rms, segundos16k } from "./audio.mjs";
-import { cortarListas, frases, hablaDelAdjunto, leerAdjunto, llamado, norm, orden, paraVoz, sinNombre, trozosLectura } from "./frases.mjs";
+import { cortarListas, frases, hablaDelAdjunto, quiereLiteral, leerAdjunto, llamado, norm, orden, paraVoz, sinNombre } from "./frases.mjs";
 
 /* ------------------------------------------------------------------ configuración */
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -290,31 +291,8 @@ function vozEnVivo(s, turno) {
   };
 }
 
-/* ------------------------------------------------------------------ leer documentos */
-async function leerDesde(s, anunciar = false) {
-  const L = s.lector;
-  if (!L) return;
-  const turno = ++s.turno;
-  s.hablando = true;
-  if (anunciar) await decir(s, `Te leo ${L.titulo}.${L.aviso ? " " + L.aviso : ""}`, { turno });
-  while (L.i < L.trozos.length && s.turno === turno) {
-    await decir(s, L.trozos[L.i], { turno });
-    if (s.turno !== turno) return; // la interrumpieron: L.i queda donde iba
-    L.i++;
-  }
-  if (s.turno === turno && L.i >= L.trozos.length) {
-    await decir(s, "Eso es todo.", { turno });
-    L.terminado = true;
-  }
-}
-
-function empezarLectura(s, titulo, texto, aviso) {
-  const trozos = trozosLectura(paraVoz(texto));
-  if (!trozos.length) return decir(s, "No encontré texto para leer ahí.");
-  s.lector = { titulo, trozos, i: 0, aviso, texto };
-  enviarChat(s, `📖 Leyendo **${titulo}** (${trozos.length} partes). Di «para», «sigue», «repite», «salta» o «vuelve».`);
-  return leerDesde(s, true);
-}
+/* ------------------------------------------------------------------ leer documentos (lector.mjs) */
+const { leerDesde, empezarLectura, LECTURA_LITERAL } = crearLector({ decir, sintetizar, reproducir, portal, enviarChat: (...a) => enviarChat(...a), log });
 
 /* ------------------------------------------------------------------ atender lo que dijeron */
 async function enviarChat(s, texto) {
@@ -349,7 +327,7 @@ async function atender(s, miembro, texto) {
 
   if (s.adjunto && leerAdjunto(q)) {
     if (!s.adjunto.texto) return decir(s, "No pude sacar texto de ese archivo.");
-    return empezarLectura(s, s.adjunto.nombre, s.adjunto.texto, s.adjunto.aviso);
+    return empezarLectura(s, s.adjunto.nombre, s.adjunto.texto, s.adjunto.aviso, s.adjunto.partes, quiereLiteral(q) || LECTURA_LITERAL);
   }
   // preguntas sobre lo que se está leyendo, o sobre el archivo del chat
   let adjunto;
@@ -374,7 +352,7 @@ async function atender(s, miembro, texto) {
     if (r.tipo === "leer") {
       vivo.cerrar();
       enviarChat(s, `🎙️ **${quien}:** ${q}`);
-      return await empezarLectura(s, r.titulo, r.texto, r.aviso);
+      return await empezarLectura(s, r.titulo, r.texto, r.aviso, null, true); // apuntes y apps ya vienen limpios
     }
     if (r.tipo === "archivo") {
       vivo.cerrar();
@@ -382,9 +360,9 @@ async function atender(s, miembro, texto) {
       const bytes = Buffer.from(await (await fetch(r.url)).arrayBuffer());
       const leido = await leerArchivo(r.titulo, bytes);
       if (s.turno !== turno) return;
-      s.adjunto = { nombre: r.titulo, texto: leido.texto, cuando: Date.now(), aviso: leido.avisos?.[0] };
+      s.adjunto = { nombre: r.titulo, texto: leido.texto, partes: leido.partes, cuando: Date.now(), aviso: leido.avisos?.[0] };
       enviarChat(s, `🎙️ **${quien}:** ${q}`);
-      return await empezarLectura(s, r.titulo, leido.texto, leido.avisos?.[0]);
+      return await empezarLectura(s, r.titulo, leido.texto, leido.avisos?.[0], leido.partes, quiereLiteral(q) || LECTURA_LITERAL);
     }
     const resp = r.texto || "";
     if (!vivo.recibio) vivo.texto(resp); // respuesta sin «en vivo» (anotar, avisos)
@@ -408,41 +386,60 @@ async function atender(s, miembro, texto) {
 
 async function ejecutarOrden(s, ord) {
   const L = s.lector;
+  const leyendo = L && !L.terminado;
+  const sinLectura = () => decir(s, "No estoy leyendo nada ahora.");
+  const ir = (p, i = 0) => {
+    callar(s);
+    L.p = Math.max(0, Math.min(L.partes.length - 1, p));
+    L.i = Math.max(0, i);
+    return leerDesde(s);
+  };
   switch (ord) {
     case "parar":
       callar(s);
       return;
     case "seguir":
-      if (L && L.i < L.trozos.length) return leerDesde(s);
-      if (L?.terminado) return decir(s, "Ya terminé de leerlo. ¿Quieres que lo lea desde el principio?");
+      if (leyendo) return leerDesde(s);
+      if (L?.terminado) return decir(s, "Ya terminé de leerlo. Si quieres, dime «desde el principio».");
       return decir(s, "Te escucho.");
-    case "repetir":
+    case "repetir": {
+      const hablaba = s.hablando;
       callar(s);
-      if (L && !L.terminado) return (L.i = Math.max(0, L.i - (s.hablando ? 0 : 1))), leerDesde(s);
+      if (leyendo) return (L.i = Math.max(0, L.i - (hablaba ? 0 : 1))), leerDesde(s);
       return s.ultimaRespuesta ? decir(s, s.ultimaRespuesta) : decir(s, "No he dicho nada todavía.");
+    }
     case "lento":
     case "rapido":
-      s.velocidad = Math.max(0.7, Math.min(1.5, s.velocidad * (ord === "lento" ? 0.88 : 1.12)));
+      s.velocidad = Math.max(0.7, Math.min(1.6, s.velocidad * (ord === "lento" ? 0.88 : 1.12)));
       callar(s);
       await decir(s, ord === "lento" ? "Ok, más lento." : "Ok, más rápido.");
-      if (L && !L.terminado) return leerDesde(s);
+      if (leyendo) return leerDesde(s);
       return;
     case "saltar":
     case "atras":
-      if (!L) return decir(s, "No estoy leyendo nada ahora.");
-      callar(s);
-      L.i = Math.max(0, Math.min(L.trozos.length - 1, L.i + (ord === "saltar" ? 3 : -3)));
-      L.terminado = false;
-      return leerDesde(s);
+      if (!L) return sinLectura();
+      return ir(L.p, L.i + (ord === "saltar" ? 4 : -4));
+    case "pagina+1":
+      if (!L) return sinLectura();
+      if (L.p + 1 >= L.partes.length) return decir(s, "Esa era la última página.");
+      return ir(L.p + 1);
+    case "pagina-1":
+      if (!L) return sinLectura();
+      return ir(L.p - 1);
     case "inicio":
-      if (!L) return decir(s, "No estoy leyendo nada ahora.");
-      callar(s);
-      L.i = 0;
-      L.terminado = false;
-      return leerDesde(s);
+      if (!L) return sinLectura();
+      return ir(0);
     case "salir":
       callar(s);
       return salir(s.guildId, true);
+    default: {
+      const n = /^pagina:(\d+)$/.exec(ord)?.[1];
+      if (n && L) {
+        if (+n > L.partes.length) return decir(s, `Tiene ${L.partes.length} páginas no más.`);
+        return ir(+n - 1);
+      }
+      if (n) return sinLectura();
+    }
   }
 }
 
@@ -506,6 +503,7 @@ async function iniciar(conContenido = true) {
       s.adjunto = {
         nombre: a.name.replace(/\.[a-z0-9]+$/i, ""),
         texto: leido.texto,
+        partes: leido.partes,
         aviso: leido.avisos?.[0],
         imagen: esImg && bytes.length < 4_000_000 ? { mime: a.contentType.split(";")[0], data: bytes.toString("base64") } : undefined,
         cuando: Date.now(),

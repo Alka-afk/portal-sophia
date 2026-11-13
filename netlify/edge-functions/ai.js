@@ -5012,7 +5012,38 @@ ${o.adjunto.texto.slice(0, 24e3)}
   const r = onText ? await generateStream(req, onText) : await generate(req);
   return { tipo: "respuesta", texto: paraHablar(r.text) || "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?", proveedor: r.provider };
 }
+var PREPARAR = `Vas a preparar UNA p\xE1gina de un documento para que una voz sint\xE9tica la LEA EN VOZ ALTA a una estudiante de medicina.
+Reglas:
+- NO resumas ni cambies el contenido: todo lo cl\xEDnico y lo que se ense\xF1a debe quedar (datos del paciente, antecedentes, examen f\xEDsico, resultados, preguntas).
+- QUITA lo que no se lee: encabezados y pies de p\xE1gina repetidos, nombre de la universidad/facultad/hospital, logos, c\xF3digos de curso, n\xFAmeros de p\xE1gina, fechas de impresi\xF3n, "p\xE1gina X de Y", URLs, marcas de agua.
+- Convierte campos de formulario y tablas en frases naturales y fluidas: "Nombre: Juan P\xE9rez / Edad: 45" \u2192 "Nombre: Juan P\xE9rez, 45 a\xF1os." Una tabla de laboratorio \u2192 "Hemoglobina 10,2 gramos por decilitro; leucocitos 12.500 por mil\xEDmetro c\xFAbico\u2026".
+- Une las l\xEDneas cortadas en oraciones completas, con puntuaci\xF3n correcta para que la voz no haga pausas raras.
+- Escribe las abreviaturas y unidades como se dicen: HTA \u2192 hipertensi\xF3n arterial, FC \u2192 frecuencia card\xEDaca, PA 120/80 mmHg \u2192 presi\xF3n arterial 120 sobre 80 mil\xEDmetros de mercurio, mg/dL \u2192 miligramos por decilitro, c/8h \u2192 cada 8 horas, VO \u2192 v\xEDa oral, Rx \u2192 radiograf\xEDa. Si una abreviatura es ambigua, d\xE9jala.
+- Sin markdown, vi\xF1etas, emojis ni comentarios tuyos. Responde SOLO el texto a leer. Si la p\xE1gina no tiene nada que leer (portada vac\xEDa, solo logos), responde solo: (nada).`;
+async function prepararLectura(body) {
+  const texto = str4(body?.texto, 9e3);
+  if (texto.length < 30) return { tipo: "transcripcion", texto };
+  const titulo = str4(body?.titulo, 120);
+  const pag = Number(body?.pagina) || 1;
+  const total = Number(body?.total) || 1;
+  const r = await generate({
+    system: PREPARAR,
+    systemCompact: PREPARAR,
+    messages: [{ role: "user", parts: [{ text: `Documento: \xAB${titulo}\xBB, p\xE1gina ${pag} de ${total}.${pag > 1 ? " (Las p\xE1ginas anteriores ya se leyeron: no repitas el encabezado.)" : ""}
+"""
+${texto}
+"""` }] }],
+    tier: "fast",
+    reasoning: "low",
+    maxTokens: Math.min(4e3, Math.round(texto.length / 2.2) + 300),
+    temperature: 0.2,
+    timeoutMs: 25e3
+  });
+  const t = paraHablar(r.text);
+  return { tipo: "transcripcion", texto: /^\(nada\)\.?$/i.test(t) ? "" : t };
+}
 async function vozTask(body, onText) {
+  if (body?.modo === "preparar-lectura") return prepararLectura(body);
   if (body?.modo === "transcribir") {
     const im = body?.imagen;
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6e6) throw new TaskError(400, "Falta la imagen de la p\xE1gina.");

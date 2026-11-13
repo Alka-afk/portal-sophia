@@ -210,7 +210,38 @@ export async function conversar(o: { texto: string; quien: string; historial?: {
   return { tipo: "respuesta", texto: paraHablar(r.text) || "Perdón, no alcancé a responder. ¿Me lo repites?", proveedor: r.provider };
 }
 
+/* ---------------- preparar una página para leerla en voz alta ---------------- */
+const PREPARAR = `Vas a preparar UNA página de un documento para que una voz sintética la LEA EN VOZ ALTA a una estudiante de medicina.
+Reglas:
+- NO resumas ni cambies el contenido: todo lo clínico y lo que se enseña debe quedar (datos del paciente, antecedentes, examen físico, resultados, preguntas).
+- QUITA lo que no se lee: encabezados y pies de página repetidos, nombre de la universidad/facultad/hospital, logos, códigos de curso, números de página, fechas de impresión, "página X de Y", URLs, marcas de agua.
+- Convierte campos de formulario y tablas en frases naturales y fluidas: "Nombre: Juan Pérez / Edad: 45" → "Nombre: Juan Pérez, 45 años." Una tabla de laboratorio → "Hemoglobina 10,2 gramos por decilitro; leucocitos 12.500 por milímetro cúbico…".
+- Une las líneas cortadas en oraciones completas, con puntuación correcta para que la voz no haga pausas raras.
+- Escribe las abreviaturas y unidades como se dicen: HTA → hipertensión arterial, FC → frecuencia cardíaca, PA 120/80 mmHg → presión arterial 120 sobre 80 milímetros de mercurio, mg/dL → miligramos por decilitro, c/8h → cada 8 horas, VO → vía oral, Rx → radiografía. Si una abreviatura es ambigua, déjala.
+- Sin markdown, viñetas, emojis ni comentarios tuyos. Responde SOLO el texto a leer. Si la página no tiene nada que leer (portada vacía, solo logos), responde solo: (nada).`;
+
+async function prepararLectura(body: any): Promise<VozRespuesta> {
+  const texto = str(body?.texto, 9000);
+  if (texto.length < 30) return { tipo: "transcripcion", texto };
+  const titulo = str(body?.titulo, 120);
+  const pag = Number(body?.pagina) || 1;
+  const total = Number(body?.total) || 1;
+  const r = await generate({
+    system: PREPARAR,
+    systemCompact: PREPARAR,
+    messages: [{ role: "user", parts: [{ text: `Documento: «${titulo}», página ${pag} de ${total}.${pag > 1 ? " (Las páginas anteriores ya se leyeron: no repitas el encabezado.)" : ""}\n"""\n${texto}\n"""` }] }],
+    tier: "fast",
+    reasoning: "low",
+    maxTokens: Math.min(4000, Math.round(texto.length / 2.2) + 300),
+    temperature: 0.2,
+    timeoutMs: 25000,
+  });
+  const t = paraHablar(r.text);
+  return { tipo: "transcripcion", texto: /^\(nada\)\.?$/i.test(t) ? "" : t };
+}
+
 export async function vozTask(body: any, onText?: (t: string) => void): Promise<VozRespuesta> {
+  if (body?.modo === "preparar-lectura") return prepararLectura(body);
   if (body?.modo === "transcribir") {
     const im = body?.imagen;
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6_000_000) throw new TaskError(400, "Falta la imagen de la página.");
