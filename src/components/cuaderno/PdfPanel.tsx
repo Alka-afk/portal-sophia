@@ -2,6 +2,7 @@
 import React from "react";
 import type { Adjunto } from "../../shared/cuadernos";
 import { Icon, libUrl } from "./Dialogos";
+import { pdfDeWord } from "../../lib/docxPdf";
 
 type Crop = "rect" | "circ" | null;
 
@@ -28,7 +29,14 @@ export function PdfPanel({ adjuntos, activo, onActivo, onAttach, onQuitar, onClo
       try {
         const lib: any = await import("pdfjs-dist");
         lib.GlobalWorkerOptions.workerSrc = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
-        task = lib.getDocument({ url: libUrl(doc), rangeChunkSize: 262144 });
+        // un Word adjunto: se abre su versión en PDF (si no existe, se crea)
+        let src: { id: string; nombre: string } = doc;
+        if (/\.docx$/i.test(doc.nombre)) {
+          const meta = ((await fetch("/api/biblioteca").then((r) => r.json())).docs || []).find((x: any) => x.id === doc.id);
+          if (meta) src = await pdfDeWord(meta);
+        }
+        if (!alive) return;
+        task = lib.getDocument({ url: libUrl(src), rangeChunkSize: 262144 });
         const d = await task.promise;
         if (alive) setPdf(d);
       } catch (e: any) {

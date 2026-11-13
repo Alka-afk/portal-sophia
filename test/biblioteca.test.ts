@@ -216,6 +216,38 @@ await flush();
 assert.ok(!hooks[0].multipart); assert.match(hooks[0].body, /Pregunta 65/); assert.match(hooks[0].body, /falta conectar Cloudflare/);
 ok("sin Cloudflare manda el texto de la parte y avisa qué falta para la foto");
 
+/* ---------- Word → PDF ---------- */
+process.env.CF_ACCOUNT_ID = "acc123";
+const word = await lib.addDocument(new Uint8Array([80, 75, 3, 4, 1, 2, 3]), { nombre: "Caso clínico.docx", materia: "Fisiología", origen: "discord", autor: "Ale" });
+cf.length = 0;
+let rr = await bibliotecaRoute(new Request(`https://x/api/biblioteca/convertir/${word.id}`, { method: "POST", body: "<h1>Caso</h1><p>Paciente de 45 años</p>" }), `/api/biblioteca/convertir/${word.id}`);
+let jj: any = await rr!.json();
+assert.equal(rr!.status, 200, JSON.stringify(jj));
+assert.equal(jj.doc.nombre, "Caso clínico.pdf"); assert.equal(jj.doc.desde, word.id); assert.equal(jj.doc.materia, "Fisiología");
+assert.equal((await lib.getDocMeta(word.id))!.pdf, jj.doc.id);
+assert.deepEqual(Buffer.from((await lib.readDocument(jj.doc.id))!.bytes), PDF);
+const cfPdf = cf.find((c) => c.url.endsWith("/pdf"))!;
+assert.match(cfPdf.body.html, /<p>Paciente de 45 años<\/p>/); assert.equal(cfPdf.body.pdfOptions.format, "a4");
+// la 2.ª vez no convierte de nuevo
+cf.length = 0;
+rr = await bibliotecaRoute(new Request(`https://x/api/biblioteca/convertir/${word.id}`, { method: "POST", body: "<p>x</p>" }), `/api/biblioteca/convertir/${word.id}`);
+assert.equal(((await rr!.json()) as any).doc.id, jj.doc.id); assert.equal(cf.length, 0);
+// un PDF no se «convierte»
+rr = await bibliotecaRoute(new Request(`https://x/api/biblioteca/convertir/${jj.doc.id}`, { method: "POST", body: "<p>x</p>" }), `/api/biblioteca/convertir/${jj.doc.id}`);
+assert.equal(rr!.status, 400);
+// cambiar la materia o el nombre del Word arrastra su PDF; borrar el Word borra su PDF
+await lib.updateDoc(word.id, { materia: "Bioquímica", nombre: "Caso 2" });
+assert.equal((await lib.getDocMeta(jj.doc.id))!.materia, "Bioquímica"); assert.equal((await lib.getDocMeta(jj.doc.id))!.nombre, "Caso 2.pdf");
+await lib.deleteDoc(word.id);
+assert.equal(await lib.getDocMeta(jj.doc.id), null);
+// esquemas: foto del HTML armado (PNG, alto según contenido)
+cf.length = 0;
+await cfb.screenshotHtml("<div id=e>hola</div>", "#e", 1100);
+const sh = cf.find((c) => c.url.endsWith("/screenshot"))!;
+assert.equal(sh.body.html, "<div id=e>hola</div>"); assert.equal(sh.body.screenshotOptions.fullPage, true); assert.equal(sh.body.viewport.deviceScaleFactor, 2);
+delete process.env.CF_ACCOUNT_ID;
+ok("Word → PDF: se guarda unido al Word (sigue su nombre y materia, se borra con él) y no se repite; foto de esquemas");
+
 assert.equal(L.titleFromText("> **Ale:** x\n\n### Ciclo de Krebs\nhola"), "Ciclo de Krebs");
 server.close();
 console.log("✔ biblioteca y Discord: todo OK");

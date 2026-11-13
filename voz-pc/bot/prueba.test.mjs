@@ -174,3 +174,15 @@ test("lector: sabe qué leyó y dónde va (para «explica eso» o «repite la pr
   assert.match(c.posicion, /página \d de 2/);
   assert.match(c.posicion, /Lo último que leíste fue: «/);
 });
+
+test("archivos del chat: guardar en la biblioteca o adjuntar al apunte", async () => {
+  const { quiereAdjuntar, quiereGuardarArchivo } = await import("./frases.mjs");
+  assert.ok(quiereAdjuntar("Cinnabot, adjunta este archivo al apunte de fisio de hoy"));
+  assert.ok(quiereAdjuntar("pon el PDF en el apunte de bioquímica"));
+  assert.ok(!quiereAdjuntar("guarda eso en el cuaderno de fisio"));
+  assert.ok(quiereGuardarArchivo("guarda el archivo en la biblioteca de fisiología"));
+  assert.ok(quiereGuardarArchivo("Cinnabot, súbelo a la biblioteca"));
+  assert.ok(quiereGuardarArchivo("guarda este PDF"));
+  assert.ok(!quiereGuardarArchivo("adjunta el pdf al apunte"));
+  assert.ok(!quiereGuardarArchivo("guarda eso en el cuaderno de fisio"));
+});

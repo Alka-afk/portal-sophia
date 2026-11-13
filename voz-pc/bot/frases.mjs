@@ -176,3 +176,15 @@ export function partirTexto(t, max = 3000) {
   if (cur.trim()) out.push(cur);
   return out;
 }
+
+/** «adjunta este archivo al apunte de fisio de hoy» */
+export function quiereAdjuntar(t) {
+  const n = norm(sinNombre(t));
+  return /\badjunt\w*/.test(n) || (/\b(archivo|documento|pdf|word)\b/.test(n) && /\bapuntes?\b/.test(n) && /\b(pega\w*|pon\w*|agrega\w*|mete\w*|guarda\w*|sube\w*|pasa\w*)\b/.test(n));
+}
+/** «guarda el archivo en la biblioteca (de fisio)» */
+export function quiereGuardarArchivo(t) {
+  const n = norm(sinNombre(t));
+  if (quiereAdjuntar(t)) return false;
+  return /\b(guarda\w*|sube\w*|agrega\w*|pon\w*|mete\w*|deja\w*)\b/.test(n) && (/\bbiblioteca\b/.test(n) || (/\b(archivo|documento|pdf|word)\b/.test(n) && !/\b(apuntes?|cuadernos?)\b/.test(n)));
+}

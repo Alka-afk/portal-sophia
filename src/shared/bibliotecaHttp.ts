@@ -1,5 +1,6 @@
 /** Rutas /api/biblioteca… (Request/Response web: sirven igual en la Edge Function y en el servidor de la PC). */
-import { LibraryError, deleteDoc, getDocMeta, listDocs, parseRange, readImage, saveImage, setPair, streamDocument, updateDoc, uploadPart, MAX_FILE, MAX_TOTAL, PART_BYTES } from "./biblioteca";
+import { cfConfigured, htmlToPdf } from "./cfBrowser";
+import { LibraryError, deleteDoc, esWord, getDocMeta, guardarVersionPdf, listDocs, plantillaWord, parseRange, readImage, saveImage, setPair, streamDocument, updateDoc, uploadPart, MAX_FILE, MAX_TOTAL, PART_BYTES } from "./biblioteca";
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const dec = (v: string | null) => {
@@ -66,6 +67,21 @@ export async function bibliotecaRoute(req: Request, path: string): Promise<Respo
         bytes,
       });
       return json({ ok: true, listo: !!meta, doc: meta });
+    }
+    // Word → PDF: el navegador (o el PC) manda el Word ya pasado a HTML; Cloudflare lo imprime en PDF
+    m = /^\/api\/biblioteca\/convertir\/([a-z0-9]{8,32})$/.exec(path);
+    if (m && req.method === "POST") {
+      const w = await getDocMeta(m[1]);
+      if (!w) return json({ error: "No encontré ese archivo." }, 404);
+      if (!esWord(w)) return json({ error: "Solo se convierten archivos Word (.docx)." }, 400);
+      const ya = w.pdf ? await getDocMeta(w.pdf) : null;
+      if (ya && !new URL(req.url).searchParams.has("rehacer")) return json({ doc: ya });
+      if (!cfConfigured()) return json({ error: "Para pasar Word a PDF falta configurar Cloudflare (CF_ACCOUNT_ID y CF_BROWSER_TOKEN)." }, 503);
+      const html = await req.text();
+      if (html.length < 10) return json({ error: "Llegó vacío." }, 400);
+      if (html.length > 9_000_000) return json({ error: "El Word es muy grande para pasarlo a PDF (muchas imágenes)." }, 413);
+      const pdf = await htmlToPdf(plantillaWord(html, w.nombre), { a4: true });
+      return json({ doc: await guardarVersionPdf(w.id, pdf) });
     }
     m = /^\/api\/biblioteca\/([a-z0-9]{8,32})$/.exec(path);
     if (m && req.method === "PATCH") {

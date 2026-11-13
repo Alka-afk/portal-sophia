@@ -22,6 +22,8 @@ export interface DocMeta {
   resumen?: string; // de qué trata (para buscar y para Cinnabot)
   par?: string; // id del otro PDF de la pareja (traducción ⇄ original)
   rol?: "traduccion" | "original";
+  pdf?: string; // Word (.docx): id de su versión en PDF (para el visor y los apuntes)
+  desde?: string; // la versión en PDF: id del Word del que salió (no se muestra aparte en la lista)
 }
 
 /* ---------------- almacén ---------------- */
@@ -289,8 +291,49 @@ export async function updateDoc(id: string, ch: { nombre?: string; materia?: str
   }
   if (ch.materia !== undefined) d.materia = cleanName(ch.materia, "").slice(0, 60);
   if (ch.resumen !== undefined) d.resumen = String(ch.resumen).slice(0, 600);
+  // la versión en PDF de un Word sigue a su Word
+  const v = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
+  if (v) {
+    if (ch.materia !== undefined) v.materia = d.materia;
+    if (ch.nombre !== undefined) v.nombre = d.nombre.replace(/\.[a-z0-9]{1,5}$/i, "") + ".pdf";
+  }
   await saveIndex(docs);
   return d;
+}
+
+/* ---------------- Word → PDF ---------------- */
+export const esWord = (d: Pick<DocMeta, "nombre" | "tipo">) => /wordprocessingml/.test(d.tipo) || extOf(d.nombre) === "docx";
+
+/** Guarda el PDF hecho a partir de un Word y los deja unidos (si ya tenía uno, lo reemplaza). */
+export async function guardarVersionPdf(wordId: string, pdf: Uint8Array): Promise<DocMeta> {
+  const w = await getDocMeta(wordId);
+  if (!w) throw new LibraryError("No encontré ese Word.", 404);
+  if (!esWord(w)) throw new LibraryError("Solo se convierten archivos Word (.docx).");
+  const viejo = w.pdf;
+  const meta = await addDocument(pdf, { nombre: w.nombre.replace(/\.[a-z0-9]{1,5}$/i, "") + ".pdf", tipo: "application/pdf", materia: w.materia, origen: w.origen, autor: w.autor, resumen: w.resumen });
+  const docs = await listDocs();
+  const a = docs.find((x) => x.id === wordId);
+  const b = docs.find((x) => x.id === meta.id);
+  if (a && b) {
+    a.pdf = b.id;
+    b.desde = a.id;
+    await saveIndex(docs);
+  }
+  if (viejo && viejo !== meta.id) await deleteDoc(viejo).catch(() => {});
+  return b || meta;
+}
+
+/** HTML de un Word (convertido con mammoth) → página lista para imprimir como PDF. */
+export function plantillaWord(cuerpo: string, titulo: string): string {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>
+@page{size:A4;margin:20mm 18mm}
+body{font-family:Calibri,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;font-size:11.5pt;line-height:1.45}
+h1{font-size:19pt;color:#0c4a6e;margin:0 0 10px}h2{font-size:15pt;color:#0369a1;margin:16px 0 6px}h3{font-size:13pt;color:#be185d;margin:12px 0 4px}h4,h5,h6{font-size:12pt;margin:10px 0 4px}
+p{margin:0 0 7px}ul,ol{margin:4px 0 8px 22px;padding:0}li{margin:2px 0}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:10.5pt}td,th{border:1px solid #cbd5e1;padding:4px 6px;vertical-align:top}th{background:#f1f5f9}
+img{max-width:100%;height:auto}a{color:#0369a1}
+</style></head><body>${cuerpo}</body></html>`;
 }
 
 /**
@@ -338,9 +381,13 @@ export async function deleteDoc(id: string): Promise<boolean> {
     delete p.par;
     delete p.rol;
   }
-  await saveIndex(docs.filter((x) => x.id !== id));
+  // borrar un Word también borra su versión en PDF (y al revés, el Word queda sin versión)
+  const v = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
+  const w = d.desde ? docs.find((x) => x.id === d.desde) : null;
+  if (w) delete w.pdf;
+  await saveIndex(docs.filter((x) => x.id !== id && x.id !== v?.id));
   const s = await lib();
-  for (let i = 0; i < d.partes; i++) await s.delete(`f/${id}/${i}`).catch(() => {});
+  for (const x of [d, v].filter(Boolean) as DocMeta[]) for (let i = 0; i < x.partes; i++) await s.delete(`f/${x.id}/${i}`).catch(() => {});
   return true;
 }
 

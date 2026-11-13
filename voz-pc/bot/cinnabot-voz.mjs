@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crearLector } from "./lector.mjs";
 import { a16kMono, plin, rms, segundos16k } from "./audio.mjs";
-import { cortarListas, frases, hablaDelAdjunto, quiereLiteral, leerAdjunto, llamado, norm, orden, paraVoz, sinNombre } from "./frases.mjs";
+import { cortarListas, frases, hablaDelAdjunto, quiereAdjuntar, quiereGuardarArchivo, quiereLiteral, leerAdjunto, llamado, norm, orden, paraVoz, sinNombre } from "./frases.mjs";
 
 /* ------------------------------------------------------------------ configuración */
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,6 +39,8 @@ const C = {
   chat: !/^(no|0|false)$/i.test(process.env.ESCRIBIR_EN_CHAT || "si"),
   nombre: process.env.NOMBRE_EXTRA || "", // otra palabra para llamarlo, además de «Cinnabot»
   siempre: /^(si|1|true)$/i.test(process.env.RESPONDER_SIEMPRE || "no"), // responder sin que lo nombren aunque haya varias personas
+  // solo responde si dicen «Cinnabot» (aunque esté una sola persona). Sin nombre solo acepta «para», «sigue»… mientras habla.
+  soloNombre: !/^(no|0|false)$/i.test(process.env.SOLO_CON_NOMBRE || "si"),
 };
 const log = (...a) => console.log(new Date().toLocaleTimeString("es-CL"), ...a);
 if (!C.token) {
@@ -91,6 +93,45 @@ async function portalEnVivo(body, onDelta, signal) {
   }
   if (!fin) throw new Error("el portal cortó la respuesta");
   return fin;
+}
+
+/* ------------------------------------------------------------------ biblioteca del portal */
+const PARTE = 3_500_000;
+const idSubida = () => Array.from({ length: 14 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join("");
+
+/** Sube el archivo del chat a la biblioteca (una sola vez). Un Word se pasa también a PDF. */
+async function subirBiblioteca(s) {
+  const a = s.adjunto;
+  if (a.guardado) return a.guardado;
+  const id = idSubida();
+  const total = Math.max(1, Math.ceil(a.bytes.length / PARTE));
+  let doc = null;
+  for (let i = 0; i < total; i++) {
+    const r = await fetch(C.portal + "/api/biblioteca/subir", {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream", "x-id": id, "x-parte": String(i), "x-total": String(total), "x-size": String(a.bytes.length), "x-nombre": encodeURIComponent(a.archivo), "x-tipo": a.mime || "", "x-materia": "" },
+      body: a.bytes.subarray(i * PARTE, (i + 1) * PARTE),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `biblioteca ${r.status}`);
+    if (j.doc) doc = j.doc;
+  }
+  if (!doc) throw new Error("la biblioteca no confirmó el archivo");
+  if (/\.docx$/i.test(a.archivo)) {
+    try {
+      const mammoth = (await import("mammoth")).default;
+      const { value: html } = await mammoth.convertToHtml({ buffer: a.bytes });
+      const r = await fetch(C.portal + `/api/biblioteca/convertir/${doc.id}`, { method: "POST", headers: { "content-type": "text/html; charset=utf-8" }, body: html });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.doc) doc.pdf = j.doc.id;
+      else log("⚠️  Word → PDF:", j.error || r.status);
+    } catch (e) {
+      log("⚠️  Word → PDF:", e.message);
+    }
+  }
+  a.guardado = doc;
+  log(`📚 Guardado en la biblioteca: ${a.archivo}`);
+  return doc;
 }
 
 /* ------------------------------------------------------------------ sesiones (una por servidor) */
@@ -154,7 +195,7 @@ async function entrar(canal, saludo = true) {
     return null;
   }
   conn.receiver.speaking.on("start", (userId) => capturar(s, userId));
-  if (saludo) decir(s, humanosEn(canal) > 1 ? "Hola, soy Cinnabot. Llámenme por mi nombre cuando me necesiten." : "Hola, soy Cinnabot. Te escucho.");
+  if (saludo) decir(s, C.soloNombre || humanosEn(canal) > 1 ? "Hola, soy Cinnabot. Llámenme por mi nombre cuando me necesiten." : "Hola, soy Cinnabot. Te escucho.");
   return s;
 }
 
@@ -179,6 +220,8 @@ function capturar(s, userId) {
   const miembro = s.canal.guild.members.cache.get(userId);
   if (!miembro || miembro.user.bot) return;
   s.escuchando.add(userId);
+  if (!s.oidos) s.oidos = new Set();
+  if (!s.oidos.has(userId)) s.oidos.add(userId), log(`👂 Escuchando a ${miembro.displayName}`);
   const opus = s.conn.receiver.subscribe(userId, { end: { behavior: EndBehaviorType.AfterSilence, duration: Number(process.env.SILENCIO_MS || 900) } });
   const dec = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
   const trozos = [];
@@ -196,10 +239,13 @@ function capturar(s, userId) {
       dec.end();
     } catch {}
     const pcm16 = a16kMono(Buffer.concat(trozos));
-    if (segundos16k(pcm16) < 0.4 || rms(pcm16) < 0.004) return;
+    const dur = segundos16k(pcm16), vol = rms(pcm16);
+    if (dur < 0.4) return;
+    if (vol < 0.004) return log(`🔇 ${miembro.displayName}: muy bajito (${dur.toFixed(1)} s) — ¿micrófono silenciado o muy lejos?`);
     try {
       const texto = (await escuchar(pcm16)).trim();
       if (texto) await atender(s, miembro, texto);
+      else if (dur > 1.2) log(`🤷 ${miembro.displayName}: no entendí lo que dijo (${dur.toFixed(1)} s)`);
     } catch (e) {
       log("⚠️ ", e.message);
     }
@@ -306,21 +352,23 @@ async function atender(s, miembro, texto) {
   const quien = miembro.displayName || miembro.user.globalName || miembro.user.username;
   const humanos = humanosEn(s.canal);
   const nombrado = llamado(texto, C.nombre);
-  const conversando = Date.now() - s.ultimaVez < 25_000 && s.ultimoHablante === miembro.id;
+  const conversando = !C.soloNombre && Date.now() - s.ultimaVez < 25_000 && s.ultimoHablante === miembro.id;
   const ord = orden(texto);
-  const atento = nombrado || humanos <= 1 || C.siempre;
+  const atento = nombrado || (!C.soloNombre && (humanos <= 1 || C.siempre));
 
   // órdenes cortas: al tiro
-  if (ord && (atento || conversando || s.hablando || s.lector)) {
+  if (ord && (atento || conversando || s.hablando || (!C.soloNombre && s.lector))) {
     log(`🎙️ ${quien}: ${texto}  → ${ord}`);
     return ejecutarOrden(s, ord);
   }
-  if (!(atento || conversando)) return; // hablan entre ellos
+  // «sí» justo después de «¿sigo leyendo?»
+  const siSigue = s.lector && !s.lector.terminado && !s.hablando && Date.now() - s.ultimaVez < 15_000 && /^(si|si porfa|si por favor|si sigue|si dale|si continua|dale sigue|ok sigue|ya sigue|sigamos)$/.test(norm(texto));
+  if (!(atento || conversando || siSigue)) return log(`💤 ${quien}: «${texto}» (no me nombraron: di «Cinnabot, …»)`); // hablan entre ellos
   // leyendo y no lo llamaron: no interrumpe la lectura (salvo que esté sola en la llamada)
-  if (s.hablando && s.lector && !nombrado && humanos > 1) return;
+  if (s.hablando && s.lector && !nombrado && humanos > 1) return log(`💤 ${quien}: «${texto}» (estoy leyendo; para preguntarme, di «Cinnabot, …»)`);
 
   const q = sinNombre(texto);
-  if (s.lector && !s.lector.terminado && !s.hablando && /^(si|si porfa|si por favor|si sigue|si dale|si continua|dale sigue|ok sigue|ya sigue|sigamos)$/.test(norm(q))) {
+  if (s.lector && !s.lector.terminado && !s.hablando && /^(si|si porfa|si por favor|si sigue|si dale|si continua|dale sigue|ok sigue|ya sigue|sigamos)$/.test(norm(q || texto))) {
     log(`🎙️ ${quien}: ${texto}  → seguir leyendo`);
     return leerDesde(s);
   }
@@ -329,6 +377,21 @@ async function atender(s, miembro, texto) {
   callar(s);
   s.ultimoHablante = miembro.id;
 
+  if (s.adjunto && (quiereAdjuntar(q) || quiereGuardarArchivo(q))) {
+    const adjuntar = quiereAdjuntar(q);
+    if (!s.adjunto.bytes) return decir(s, "Ese archivo ya no lo tengo; mándalo de nuevo al chat.");
+    const turno = ++s.turno;
+    reproducir(s, PLIN, turno).catch(() => {});
+    try {
+      const doc = await subirBiblioteca(s);
+      const r = await portal({ modo: "archivo-guardado", id: doc.id, texto: q, quien, adjuntar });
+      enviarChat(s, `🎙️ **${quien}:** ${q}\n📚 ${r.texto}`);
+      return decir(s, r.texto, { turno });
+    } catch (e) {
+      log("⚠️ ", e.message);
+      return decir(s, "No pude guardar el archivo en el portal. Prueba de nuevo en un rato.", { turno });
+    }
+  }
   if (s.adjunto && leerAdjunto(q)) {
     if (!s.adjunto.texto) return decir(s, "No pude sacar texto de ese archivo.");
     return empezarLectura(s, s.adjunto.nombre, s.adjunto.texto, s.adjunto.aviso, s.adjunto.partes, quiereLiteral(q) || LECTURA_LITERAL);
@@ -371,6 +434,10 @@ async function atender(s, miembro, texto) {
       return await empezarLectura(s, r.titulo, leido.texto, leido.avisos?.[0], leido.partes, quiereLiteral(q) || LECTURA_LITERAL);
     }
     const resp = r.texto || "";
+    if (r.imagen?.data)
+      s.canal
+        .send({ content: `🗺️ **${r.imagen.titulo || "Esquema"}** · pedido por ${quien}`, files: [{ attachment: Buffer.from(r.imagen.data, "base64"), name: r.imagen.nombre || "esquema.png" }], allowedMentions: { parse: [] } })
+        .catch((e) => log("⚠️  no pude mandar el esquema:", e.message));
     if (!vivo.recibio) vivo.texto(resp); // respuesta sin «en vivo» (anotar, avisos)
     s.historial.push({ rol: "user", texto: `${quien}: ${q}` }, { rol: "bot", texto: resp });
     s.historial = s.historial.slice(-12);
@@ -507,6 +574,9 @@ async function iniciar(conContenido = true) {
       const esImg = /^image\/(png|jpe?g|webp|gif)/.test(a.contentType || "");
       const leido = await leerArchivo(a.name, bytes).catch((e) => ({ texto: "", paginas: 0, avisos: [e.message] }));
       s.adjunto = {
+        archivo: a.name,
+        bytes,
+        mime: (a.contentType || "").split(";")[0],
         nombre: a.name.replace(/\.[a-z0-9]+$/i, ""),
         texto: leido.texto,
         partes: leido.partes,
@@ -515,7 +585,7 @@ async function iniciar(conContenido = true) {
         cuando: Date.now(),
       };
       const pags = leido.paginas > 1 ? ` (${leido.paginas} páginas)` : "";
-      await msg.reply(`📄 Listo, tengo **${a.name}**${pags}. Díganme «léelo», «resúmelo» o pregúntenme lo que quieran.${leido.avisos?.length ? `\n-# ${leido.avisos.join(" · ")}` : ""}`).catch(() => {});
+      await msg.reply(`📄 Listo, tengo **${a.name}**${pags}. Díganme «léelo», «resúmelo», «guárdalo en la biblioteca», «adjúntalo al apunte de …» o pregúntenme lo que quieran.${leido.avisos?.length ? `\n-# ${leido.avisos.join(" · ")}` : ""}`).catch(() => {});
       log(`📄 Archivo recibido: ${a.name}${pags}`);
     } catch (e) {
       log("⚠️  archivo:", e.message);

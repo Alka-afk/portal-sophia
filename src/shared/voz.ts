@@ -15,16 +15,16 @@
 import { generate, generateStream, getEnv, type AiMessage, type AiPart, type AiRequest } from "./ai/ai";
 import { CINNABOT_SYSTEM_PROMPT } from "./ai/prompts";
 import { TaskError, VOICE_PROMPT } from "./ai/tasks";
-import { docUrl, searchDocs } from "./biblioteca";
-import { cfConfigured, screenshotPage } from "./cfBrowser";
-import { textoDePagina } from "./cuadernos";
+import { docUrl, getDocMeta, searchDocs, updateDoc } from "./biblioteca";
+import { cfConfigured, screenshotHtml, screenshotPage } from "./cfBrowser";
+import { mutateIndice, textoDePagina } from "./cuadernos";
 import { agregarNota, apunteUrl, buscarApunte, crearApunte, leerIndice, leerPaginas, materiaPedida } from "./cuadernosBuscar";
 import { portalContext } from "./discord";
 import { toBase64 } from "./discordApi";
 import { findSection } from "./discordLibrary";
 
 export type VozRespuesta =
-  | { tipo: "respuesta"; texto: string; proveedor?: string }
+  | { tipo: "respuesta"; texto: string; proveedor?: string; imagen?: { mime: string; data: string; nombre: string; titulo: string } }
   | { tipo: "leer"; titulo: string; texto: string; aviso?: string }
   | { tipo: "archivo"; titulo: string; url: string; mime: string }
   | { tipo: "transcripcion"; texto: string };
@@ -122,7 +122,8 @@ async function anotar(texto: string, quien: string, historial: { rol: string; te
 }
 
 /* ---------------- crear un apunte nuevo ---------------- */
-export const QUIERE_CREAR = /\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|abre(me)?|guarda(me)?|pasa(lo|me)?)\b[^.]*\b(un |una |el )?(apunte|nota) nuev[oa]\b|\b(apunte|nota) nuev[oa]\b|\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?)\b[^.]*\bapunte\b/;
+export const QUIERE_CREAR =
+  /\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|abre(me)?|guarda(me|lo)?|pasa(lo|me)?|sube(lo|me)?|subir|subelo)\b[^.]*\b(un |una |el )?(apunte|nota) nuev[oa]\b|\b(apunte|nota) nuev[oa]\b|\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|sube(lo|me)?|subir)\b[^.]*\bapuntes?\b|\b(guarda(lo|me)?|pasa(lo)?|deja(lo)?)\b[^.]*\bcomo (un )?apunte\b/;
 const PIDE_RESUMEN = /\b(resum\w*|apunte de estudio|con lo (que|mas importante)|con lo que (dice|leiste|lei)|del (archivo|documento|pdf|caso)|de (esto|eso|este|esta))\b/;
 const SE_REFIERE_A_LO_DICHO = /\b(eso|lo que (me )?(dijiste|explicaste|respondiste)|tu respuesta|la explicacion)\b/;
 
@@ -227,6 +228,7 @@ const VOZ_DISCORD = `
 [ESTÁS EN UNA LLAMADA DE DISCORD]
 - Te hablan por voz en una llamada; lo que escribas se dirá en voz alta con una voz sintética. Puede haber más de una persona: quien te habla viene indicado.
 - No digas enlaces ni URLs. No describas imágenes en pantalla (no hay pantalla compartida). Nada de la línea IMAGEN.
+- Puedes dejar un ESQUEMA como imagen en el chat de la llamada: si ayudaría verlo (un mecanismo, una clasificación, una comparación), ofrécelo al final con una frase corta («¿Te dejo un esquema en el chat?»). No lo dibujes tú en texto.
 - Si arriba vienen DATOS DEL PORTAL (horario, notas, apuntes, material de sus apps), úsalos: son los reales. Las cuentas de notas ya vienen hechas.
 - Si viene un ARCHIVO QUE MANDARON AL CHAT (o un DOCUMENTO QUE ESTÁS LEYENDO EN VOZ ALTA), respóndele sobre ese documento.
 - Si estás leyendo un documento: «eso», «esa parte», «lo último», «lo que acabas de decir» es lo último que leíste. Si te piden repetir una parte o una pregunta del documento, búscala en el texto y dila de nuevo completa y textual (puedes decir las abreviaturas como se pronuncian). Si te piden explicarla mejor, explícala con calma y con ejemplos clínicos. Si piden la respuesta de una pregunta del caso, razónala con los datos del caso. Al terminar, si la lectura iba por la mitad, pregunta corto si sigues leyendo.
@@ -297,8 +299,94 @@ async function prepararLectura(body: any): Promise<VozRespuesta> {
   return { tipo: "transcripcion", texto: /^\(nada\)\.?$/i.test(t) ? "" : t };
 }
 
+/* ---------------- archivo del chat → biblioteca (y al apunte) ---------------- */
+const QUITAR_ORDEN = /\b(adjunt\w*|guarda\w*|sube\w*|agrega\w*|pon\w*|pega\w*|deja\w*|este|esta|ese|esa|el|la|archivo|documento|pdf|word|biblioteca|al|a|en|del|de|mi|tambien|y)\b/g;
+
+async function archivoGuardado(body: any): Promise<VozRespuesta> {
+  const id = str(body?.id, 40);
+  const texto = str(body?.texto, 600);
+  const doc = id ? await getDocMeta(id) : null;
+  if (!doc) throw new TaskError(404, "No encontré el archivo en la biblioteca.");
+  const pdf = doc.pdf ? await getDocMeta(doc.pdf) : null;
+  const ix = await leerIndice();
+  const mat = materiaPedida(texto, ix.materias);
+  if (mat && !doc.materia) await updateDoc(doc.id, { materia: mat.nombre }).catch(() => {});
+  const donde = mat ? ` de ${mat.nombre}` : "";
+  const extra = doc.pdf || !/\.docx$/i.test(doc.nombre) ? "" : " Cuando lo abras en el portal se pasa a PDF.";
+  if (!body?.adjuntar) return { tipo: "respuesta", texto: `Listo, guardé ${doc.nombre.replace(/\.[a-z0-9]+$/i, "")} en la biblioteca${donde}.${extra}` };
+  // ¿a qué apunte?
+  const pedido = sinTildes(texto).replace(QUITAR_ORDEN, " ").replace(/\s+/g, " ");
+  const r = buscarApunte(`apunte ${pedido}`, ix);
+  if (!r.apunte) return { tipo: "respuesta", texto: `Lo guardé en la biblioteca${donde}, pero no encontré ${mat ? `apuntes de ${mat.nombre}` : "a qué apunte adjuntarlo"}. Dime por ejemplo: adjúntalo al apunte de fisio de hoy.` };
+  const a = r.apunte;
+  const adj = { id: pdf?.id || doc.id, nombre: (pdf || doc).nombre };
+  await mutateIndice((i) => {
+    const x = i.apuntes.find((y) => y.id === a.id);
+    if (x && !x.adjuntos.some((z) => z.id === adj.id || z.id === doc.id)) x.adjuntos = [...(x.adjuntos || []), adj];
+  });
+  const matA = ix.materias.find((m) => m.id === a.materiaId)?.nombre || "";
+  return { tipo: "respuesta", texto: `Listo, lo guardé en la biblioteca y lo adjunté al apunte ${a.titulo}${matA ? ` de ${matA}` : ""}. Lo ves con el botón PDF del apunte.${extra}` };
+}
+
+/* ---------------- esquemas (imagen en el chat de la llamada) ---------------- */
+export const QUIERE_ESQUEMA = /\b(esquema\w*|diagrama\w*|mapa conceptual|mapa mental|cuadro (resumen|comparativo|sinoptico)|dibuja\w*|grafica\w*|tabla comparativa)\b/;
+const AFIRMA = /^(si|sii+|si porfa|si por favor|dale|ya|ok|okay|bueno|claro|si muestramelo|si hazlo|hazlo|muestramelo|por favor)\b/;
+
+const ESQUEMA_PROMPT = `Arma un ESQUEMA visual para estudiar medicina. Responde SOLO JSON válido, sin texto extra:
+{"titulo": "corto", "flujo": ["paso 1", "paso 2", "..."], "bloques": [{"titulo": "…", "puntos": ["…", "…"]}], "nota": "una línea clave (opcional)"}
+- "flujo": solo si hay una secuencia o mecanismo (2 a 7 pasos de pocas palabras); si no, [].
+- "bloques": 2 a 6 cajas con 2 a 5 puntos cortos cada una (máx. 12 palabras por punto).
+- Español, contenido correcto y útil para estudiar.`;
+
+const escH = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export function htmlEsquema(e: { titulo?: string; flujo?: string[]; bloques?: { titulo?: string; puntos?: string[] }[]; nota?: string }): string {
+  const colores = ["#7c3aed", "#0ea5e9", "#ec4899", "#10b981", "#f59e0b", "#6366f1"];
+  const flujo = (e.flujo || []).filter(Boolean).slice(0, 8);
+  const bloques = (e.bloques || []).filter((b) => b && (b.titulo || b.puntos?.length)).slice(0, 6);
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;padding:28px;width:1100px;background:linear-gradient(135deg,#fdf4ff,#eff6ff);font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b}
+h1{margin:0 0 18px;font-size:30px;color:#4c1d95;text-align:center}
+.flujo{display:flex;align-items:stretch;justify-content:center;flex-wrap:wrap;gap:8px;margin:0 0 22px}
+.paso{background:#fff;border:2px solid #a78bfa;border-radius:14px;padding:10px 14px;font-weight:600;font-size:17px;max-width:200px;text-align:center;box-shadow:0 2px 6px #0001;display:flex;align-items:center}
+.flecha{display:flex;align-items:center;font-size:26px;color:#7c3aed;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(${bloques.length <= 2 ? bloques.length || 1 : bloques.length === 4 ? 2 : 3},1fr);gap:16px}
+.caja{background:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 3px 10px #0001;border-top:6px solid var(--c)}
+.caja h2{margin:0 0 8px;font-size:20px;color:var(--c)}ul{margin:0;padding-left:20px}li{margin:4px 0;font-size:16.5px;line-height:1.35}
+.nota{margin-top:20px;background:#fef3c7;border-left:6px solid #f59e0b;border-radius:10px;padding:10px 14px;font-size:17px;font-weight:600}
+.pie{margin-top:14px;text-align:right;font-size:13px;color:#94a3b8}
+</style></head><body><div id="esquema">
+<h1>${escH(e.titulo || "Esquema")}</h1>
+${flujo.length ? `<div class="flujo">${flujo.map((p, i) => `${i ? '<div class="flecha">→</div>' : ""}<div class="paso">${escH(p)}</div>`).join("")}</div>` : ""}
+${bloques.length ? `<div class="grid">${bloques.map((b, i) => `<div class="caja" style="--c:${colores[i % colores.length]}"><h2>${escH(b.titulo || "")}</h2><ul>${(b.puntos || []).slice(0, 7).map((p) => `<li>${escH(p)}</li>`).join("")}</ul></div>`).join("")}</div>` : ""}
+${e.nota ? `<div class="nota">💡 ${escH(e.nota)}</div>` : ""}
+<div class="pie">🌸 Cinnabot</div></div></body></html>`;
+}
+
+async function esquema(texto: string, quien: string, historial: { rol: string; texto: string }[], adjunto?: { nombre: string; texto?: string }): Promise<VozRespuesta> {
+  if (!cfConfigured()) return { tipo: "respuesta", texto: "Para dibujar esquemas falta configurar Cloudflare en el portal." };
+  const ctx = historial.slice(-6).map((h) => `${h.rol === "bot" ? "Cinnabot" : "Persona"}: ${h.texto}`).join("\n");
+  const r = await generate({
+    system: ESQUEMA_PROMPT,
+    systemCompact: ESQUEMA_PROMPT,
+    messages: [{ role: "user", parts: [{ text: `${adjunto?.texto ? `[DOCUMENTO «${adjunto.nombre}»]\n${adjunto.texto.slice(0, 20000)}\n\n` : ""}${ctx ? `[CONVERSACIÓN RECIENTE]\n${ctx}\n\n` : ""}${quien} pide: ${texto}\n(Si pide «sí» o «muéstramelo», el esquema es del tema de la conversación.)` }] }],
+    tier: "smart",
+    maxTokens: 1200,
+    temperature: 0.3,
+    timeoutMs: 30000,
+  });
+  let e: any = null;
+  try {
+    e = JSON.parse(/\{[\s\S]*\}/.exec(r.text)?.[0] || "null");
+  } catch {}
+  if (!e || !(e.bloques?.length || e.flujo?.length)) return { tipo: "respuesta", texto: "No me salió el esquema esta vez. ¿Me lo pides de nuevo con el tema?" };
+  const png = await screenshotHtml(htmlEsquema(e), "#esquema", 1100);
+  const titulo = String(e.titulo || "Esquema").slice(0, 80);
+  return { tipo: "respuesta", texto: `Listo, te dejé el esquema de ${titulo} en el chat de la llamada.`, imagen: { mime: "image/png", data: toBase64(png), nombre: "esquema.png", titulo } };
+}
+
 export async function vozTask(body: any, onText?: (t: string) => void): Promise<VozRespuesta> {
   if (body?.modo === "preparar-lectura") return prepararLectura(body);
+  if (body?.modo === "archivo-guardado") return archivoGuardado(body);
   if (body?.modo === "transcribir") {
     const im = body?.imagen;
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6_000_000) throw new TaskError(400, "Falta la imagen de la página.");
@@ -311,6 +399,8 @@ export async function vozTask(body: any, onText?: (t: string) => void): Promise<
   const historial = Array.isArray(body?.historial) ? body.historial : [];
   const adjunto0 = body?.adjunto && typeof body.adjunto === "object" ? { nombre: str(body.adjunto.nombre, 120) || "archivo", texto: str(body.adjunto.texto, 30000) } : undefined;
   if (QUIERE_CREAR.test(q)) return crear(texto, quien, adjunto0, historial);
+  const ofrecio = /\b(esquema|diagrama|mapa)\b/.test(sinTildes([...historial].reverse().find((h: any) => h?.rol === "bot")?.texto || ""));
+  if (QUIERE_ESQUEMA.test(q) || (ofrecio && AFIRMA.test(q) && q.split(" ").length <= 5)) return esquema(texto, quien, historial, adjunto0);
   const verbo = QUIERE_ANOTAR.exec(q)?.[1] || "";
   if (/^(anota|apunta)/.test(verbo) || (verbo && /\b(cuaderno|apunte|apuntes|nota)\b/.test(q))) return anotar(texto, quien, historial);
   if (QUIERE_LEER.test(q) && !body?.adjunto) return leer(texto);

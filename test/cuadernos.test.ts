@@ -6,7 +6,7 @@ import { _setCuadernosBase, deletePagina, loadIndice, loadPagina, mutateIndice, 
 import { boxOf, hits, moved, resized, simplify, strokePath } from "../src/lib/cuadernoDraw.ts";
 import { NUEVO, agregarNota, crearApunte, buscarApunte, cuadernoContexto, fechaPedida, opcionesApunte, opcionesCuaderno } from "../src/shared/cuadernosBuscar.ts";
 import { handleInteraction } from "../src/shared/discord.ts";
-import { paraHablar, vozClaveOk, vozTask } from "../src/shared/voz.ts";
+import { htmlEsquema, paraHablar, vozClaveOk, vozTask } from "../src/shared/voz.ts";
 import { PAGE_H, altoTexto, type Texto } from "../src/shared/cuadernos.ts";
 
 const db = new Map<string, Record<string, any>>();
@@ -241,7 +241,27 @@ assert.ok(rl.pagina >= 2, `reparte en páginas (${rl.pagina})`);
 const pl1 = (await loadPagina(rl.apunte.paginas[0])).pagina.items as Texto[];
 assert.ok(pl1.every((t) => t.y + altoTexto(t) <= PAGE_H - 40), "nada se sale de la hoja");
 assert.match(pl1[1].html, /<b style="color:#4c1d95">Tema 1<\/b><br>• punto uno/);
-ok("voz: anota y crea apuntes nuevos por voz (con lo dictado, con «eso» o repartido en páginas), pregunta el cuaderno si no entiende y lee el apunte");
+// archivo del chat → biblioteca y apunte
+const { addDocument, getDocMeta } = await import("../src/shared/biblioteca.ts");
+const pdfDoc = await addDocument(new Uint8Array([37, 80, 68, 70, 1, 2]), { nombre: "Caso IAM.pdf", origen: "discord", autor: "Ale" });
+v = await vozTask({ modo: "archivo-guardado", id: pdfDoc.id, texto: "guárdalo en la biblioteca de fisio", quien: "Ale" });
+assert.match(v.texto, /guardé Caso IAM en la biblioteca de Fisiología/);
+assert.equal((await getDocMeta(pdfDoc.id))!.materia, "Fisiología");
+v = await vozTask({ modo: "archivo-guardado", id: pdfDoc.id, texto: "adjunta este archivo al apunte de fisio", quien: "Ale", adjuntar: true });
+assert.match(v.texto, /lo adjunté al apunte .* de Fisiología/);
+ixc = await loadIndice();
+const conAdj = ixc.apuntes.filter((a) => a.materiaId === "m1" && a.adjuntos.some((x) => x.id === pdfDoc.id));
+assert.equal(conAdj.length, 1, "queda adjunto a un apunte de Fisiología");
+await vozTask({ modo: "archivo-guardado", id: pdfDoc.id, texto: "adjunta este archivo al apunte de fisio", quien: "Ale", adjuntar: true });
+assert.equal((await loadIndice()).apuntes.find((a) => a.id === conAdj[0].id)!.adjuntos.filter((x) => x.id === pdfDoc.id).length, 1, "no se repite");
+// esquema: lo pide, o dice «sí» cuando Cinnabot lo ofreció (sin Cloudflare avisa)
+v = await vozTask({ texto: "hazme un esquema del potencial de acción", quien: "Ale" });
+assert.match(v.texto, /Para dibujar esquemas falta configurar Cloudflare/);
+v = await vozTask({ texto: "sí, porfa", quien: "Ale", historial: [{ rol: "bot", texto: "La fase 3 es la salida de potasio. ¿Te dejo un esquema en el chat?" }] });
+assert.match(v.texto, /Para dibujar esquemas/);
+const hEsq = htmlEsquema({ titulo: "Krebs <b>", flujo: ["Acetil-CoA", "Citrato"], bloques: [{ titulo: "Produce", puntos: ["3 NADH", "1 FADH2"] }], nota: "En la mitocondria" });
+assert.match(hEsq, /Krebs &lt;b&gt;/); assert.match(hEsq, /Acetil-CoA<\/div><div class="flecha">→/); assert.match(hEsq, /<li>3 NADH<\/li>/); assert.match(hEsq, /💡 En la mitocondria/);
+ok("voz: anota y crea apuntes por voz, guarda archivos del chat en la biblioteca y los adjunta al apunte, esquemas, y lee el apunte");
 
 srv.close();
 console.log("✔ cuadernos: todo OK");
