@@ -71,6 +71,8 @@ cuando estás sola: `SOLO_CON_NOMBRE=no` en el `.env`.
 - Responde **mientras la IA escribe**: dice la primera frase apenas está lista.
 - **Voz más natural (Chatterbox, gratis, en tu tarjeta de video):** abre `instalar-voz-natural.bat`.
   Instala, te hace escuchar una prueba (`voz-prueba.wav`) y te pregunta si la quieres usar.
+  Por defecto Chatterbox habla con voz de hombre: abre **`voz-de-mujer.bat`** y elige una voz
+  (Catalina, Salomé, Dalia o Elena) o tu propia grabación.
   Para darle otra voz: graba ~10 s hablando en español, guárdalo como `muestra.wav` en esta carpeta y
   pon `VOZ_MUESTRA=muestra.wav` (y reinicia). `VOZ_EMOCION` y `VOZ_RITMO` la ajustan.
   Si Chatterbox no responde, usa la voz de Edge mientras tanto. Para volver: `VOZ_MOTOR=edge`.
