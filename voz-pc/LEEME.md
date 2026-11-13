@@ -20,15 +20,20 @@ Funciona mientras el PC esté prendido. Sophia no instala nada: entra a la llama
    - Copia el valor de `VOZ_CLAVE=` (lo creó el instalador).
 5. **Netlify → Site configuration → Environment variables → Add variable**:
    `VOZ_CLAVE` = ese mismo valor. Luego **Deploys → Trigger deploy**.
-6. Doble clic en **`iniciar.bat`**. Debería decir:
+6. En el escritorio queda el ícono **Cinnabot** (si no, abre `crear-acceso-directo.bat`). Ábrelo y toca
+   **Encender**. Ese panel muestra si está encendido y lo que oye y responde; al cerrarlo queda junto al
+   reloj (clic derecho en el ícono para encender o apagar). La casilla «Encender solo al prender el PC»
+   lo deja automático.
+
+   Para ver todo en una ventana negra (si algo falla), usa **`iniciar.bat`**. Debería decir:
    - `🔊 Servicio de voz: … en la tarjeta de video`
    - `🌐 Portal conectado`
    - `✅ Conectado como Cinnabot…`
    - Si dice que el bot no está en ningún servidor (o no puede entrar a la llamada),
      abre el enlace de invitación que muestra: le da permiso de conectarse y hablar.
 
-Para que arranque solo al prender el PC (sin ventanas): **`inicio-con-windows.bat`**.
-Para apagarlo: **`detener.bat`**.
+Para que arranque solo al prender el PC: la casilla del panel (o **`inicio-con-windows.bat`**).
+Para apagarlo: botón **Apagar** del panel (o **`detener.bat`**).
 
 ## Usarlo
 
@@ -64,6 +69,11 @@ cuando estás sola: `SOLO_CON_NOMBRE=no` en el `.env`.
 - `VOZ_MOTOR=edge` (por defecto) → voz de Microsoft, natural, chilena (Catalina). Usa internet;
   si se cae, habla con la voz local. `VOZ_MOTOR=piper` → voz 100 % de tu PC (más robótica).
 - Responde **mientras la IA escribe**: dice la primera frase apenas está lista.
+- **Voz más natural (Chatterbox, gratis, en tu tarjeta de video):** abre `instalar-voz-natural.bat`.
+  Instala, te hace escuchar una prueba (`voz-prueba.wav`) y te pregunta si la quieres usar.
+  Para darle otra voz: graba ~10 s hablando en español, guárdalo como `muestra.wav` en esta carpeta y
+  pon `VOZ_MUESTRA=muestra.wav` (y reinicia). `VOZ_EMOCION` y `VOZ_RITMO` la ajustan.
+  Si Chatterbox no responde, usa la voz de Edge mientras tanto. Para volver: `VOZ_MOTOR=edge`.
 - `ESCRIBIR_EN_CHAT=no` → no escribe en el chat lo que oyó y respondió.
 
 Después de cambiar algo: `detener.bat` y `iniciar.bat`.
