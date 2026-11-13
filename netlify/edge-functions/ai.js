@@ -4970,9 +4970,10 @@ var VOZ_DISCORD = `
 - Te hablan por voz en una llamada; lo que escribas se dir\xE1 en voz alta con una voz sint\xE9tica. Puede haber m\xE1s de una persona: quien te habla viene indicado.
 - No digas enlaces ni URLs. No describas im\xE1genes en pantalla (no hay pantalla compartida). Nada de la l\xEDnea IMAGEN.
 - Si arriba vienen DATOS DEL PORTAL (horario, notas, apuntes, material de sus apps), \xFAsalos: son los reales. Las cuentas de notas ya vienen hechas.
-- Si viene un ARCHIVO QUE MANDARON AL CHAT, resp\xF3ndele sobre ese archivo.
+- Si viene un ARCHIVO QUE MANDARON AL CHAT (o un DOCUMENTO QUE EST\xC1S LEYENDO EN VOZ ALTA), resp\xF3ndele sobre ese documento.
+- Si est\xE1s leyendo un documento: \xABeso\xBB, \xABesa parte\xBB, \xABlo \xFAltimo\xBB, \xABlo que acabas de decir\xBB es lo \xFAltimo que le\xEDste. Si te piden repetir una parte o una pregunta del documento, b\xFAscala en el texto y dila de nuevo completa y textual (puedes decir las abreviaturas como se pronuncian). Si te piden explicarla mejor, expl\xEDcala con calma y con ejemplos cl\xEDnicos. Si piden la respuesta de una pregunta del caso, raz\xF3nala con los datos del caso. Al terminar, si la lectura iba por la mitad, pregunta corto si sigues leyendo.
 - Si no se entendi\xF3 bien la pregunta (la transcripci\xF3n puede tener errores), interpreta lo m\xE1s probable o pide que lo repitan.`;
-async function conversar(o) {
+async function conversar(o, onText) {
   const ctx = await portalContext(o.texto).catch(() => ({ text: "", links: [] }));
   const msgs = [];
   for (const h of (o.historial || []).slice(-8)) {
@@ -4986,7 +4987,13 @@ async function conversar(o) {
 
 ` : "";
   const parts = [];
-  if (o.adjunto?.texto) pre = `[ARCHIVO QUE MANDARON AL CHAT: \xAB${o.adjunto.nombre}\xBB]
+  if (o.adjunto?.texto)
+    pre = o.adjunto.posicion ? `[DOCUMENTO QUE EST\xC1S LEYENDO EN VOZ ALTA: \xAB${o.adjunto.nombre}\xBB]
+${o.adjunto.texto.slice(0, 28e3)}
+[FIN DEL DOCUMENTO]
+[D\xD3NDE VA LA LECTURA] ${o.adjunto.posicion}
+
+` + pre : `[ARCHIVO QUE MANDARON AL CHAT: \xAB${o.adjunto.nombre}\xBB]
 ${o.adjunto.texto.slice(0, 24e3)}
 [FIN DEL ARCHIVO]
 
@@ -4999,7 +5006,7 @@ ${o.adjunto.texto.slice(0, 24e3)}
   }
   msgs.push({ role: "user", parts: [{ text: `${pre}${o.quien} dice: ${o.texto}` }, ...parts] });
   const pideLargo = /\b(resum\w*|explica\w*|detalle|a fondo|todo sobre|completo)\b/.test(sinTildes4(o.texto));
-  const r = await generate({
+  const req = {
     system: VOICE_PROMPT + VOZ_DISCORD,
     systemCompact: VOICE_PROMPT + VOZ_DISCORD,
     messages: msgs,
@@ -5008,10 +5015,42 @@ ${o.adjunto.texto.slice(0, 24e3)}
     maxTokens: pideLargo ? 900 : 500,
     temperature: 0.6,
     timeoutMs: 2e4
-  });
+  };
+  const r = onText ? await generateStream(req, onText) : await generate(req);
   return { tipo: "respuesta", texto: paraHablar(r.text) || "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?", proveedor: r.provider };
 }
-async function vozTask(body) {
+var PREPARAR = `Vas a preparar UNA p\xE1gina de un documento para que una voz sint\xE9tica la LEA EN VOZ ALTA a una estudiante de medicina.
+Reglas:
+- NO resumas ni cambies el contenido: todo lo cl\xEDnico y lo que se ense\xF1a debe quedar (datos del paciente, antecedentes, examen f\xEDsico, resultados, preguntas).
+- QUITA lo que no se lee: encabezados y pies de p\xE1gina repetidos, nombre de la universidad/facultad/hospital, logos, c\xF3digos de curso, n\xFAmeros de p\xE1gina, fechas de impresi\xF3n, "p\xE1gina X de Y", URLs, marcas de agua.
+- Convierte campos de formulario y tablas en frases naturales y fluidas: "Nombre: Juan P\xE9rez / Edad: 45" \u2192 "Nombre: Juan P\xE9rez, 45 a\xF1os." Una tabla de laboratorio \u2192 "Hemoglobina 10,2 gramos por decilitro; leucocitos 12.500 por mil\xEDmetro c\xFAbico\u2026".
+- Une las l\xEDneas cortadas en oraciones completas, con puntuaci\xF3n correcta para que la voz no haga pausas raras.
+- Escribe las abreviaturas y unidades como se dicen: HTA \u2192 hipertensi\xF3n arterial, FC \u2192 frecuencia card\xEDaca, PA 120/80 mmHg \u2192 presi\xF3n arterial 120 sobre 80 mil\xEDmetros de mercurio, mg/dL \u2192 miligramos por decilitro, c/8h \u2192 cada 8 horas, VO \u2192 v\xEDa oral, Rx \u2192 radiograf\xEDa. Si una abreviatura es ambigua, d\xE9jala.
+- Sin markdown, vi\xF1etas, emojis ni comentarios tuyos. Responde SOLO el texto a leer. Si la p\xE1gina no tiene nada que leer (portada vac\xEDa, solo logos), responde solo: (nada).`;
+async function prepararLectura(body) {
+  const texto = str4(body?.texto, 9e3);
+  if (texto.length < 30) return { tipo: "transcripcion", texto };
+  const titulo = str4(body?.titulo, 120);
+  const pag = Number(body?.pagina) || 1;
+  const total = Number(body?.total) || 1;
+  const r = await generate({
+    system: PREPARAR,
+    systemCompact: PREPARAR,
+    messages: [{ role: "user", parts: [{ text: `Documento: \xAB${titulo}\xBB, p\xE1gina ${pag} de ${total}.${pag > 1 ? " (Las p\xE1ginas anteriores ya se leyeron: no repitas el encabezado.)" : ""}
+"""
+${texto}
+"""` }] }],
+    tier: "fast",
+    reasoning: "low",
+    maxTokens: Math.min(4e3, Math.round(texto.length / 2.2) + 300),
+    temperature: 0.2,
+    timeoutMs: 25e3
+  });
+  const t = paraHablar(r.text);
+  return { tipo: "transcripcion", texto: /^\(nada\)\.?$/i.test(t) ? "" : t };
+}
+async function vozTask(body, onText) {
+  if (body?.modo === "preparar-lectura") return prepararLectura(body);
   if (body?.modo === "transcribir") {
     const im = body?.imagen;
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6e6) throw new TaskError(400, "Falta la imagen de la p\xE1gina.");
@@ -5025,12 +5064,15 @@ async function vozTask(body) {
   if (/^(anota|apunta)/.test(verbo) || verbo && /\b(cuaderno|apunte|apuntes|nota)\b/.test(q)) return anotar(texto, quien);
   if (QUIERE_LEER.test(q) && !body?.adjunto) return leer(texto);
   const adj = body?.adjunto && typeof body.adjunto === "object" ? body.adjunto : void 0;
-  return conversar({
-    texto,
-    quien,
-    historial: Array.isArray(body?.historial) ? body.historial : [],
-    adjunto: adj ? { nombre: str4(adj.nombre, 120) || "archivo", texto: str4(adj.texto, 3e4) || void 0, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6e6 ? adj.imagen : void 0 } : void 0
-  });
+  return conversar(
+    {
+      texto,
+      quien,
+      historial: Array.isArray(body?.historial) ? body.historial : [],
+      adjunto: adj ? { nombre: str4(adj.nombre, 120) || "archivo", texto: str4(adj.texto, 3e4) || void 0, posicion: str4(adj.posicion, 1600) || void 0, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6e6 ? adj.imagen : void 0 } : void 0
+    },
+    onText
+  );
 }
 
 // netlify/edge-src/ai.ts
@@ -5113,11 +5155,31 @@ async function handler(req, context) {
       if (!ok) return json2({ error: "Clave incorrecta." }, 401);
       const wait = limited(ip + ":voz", 1);
       if (wait) return json2({ error: "Demasiadas preguntas seguidas; espera un poco.", retryAfterSec: wait }, 429);
+      let body = {};
       try {
-        return json2(await vozTask(await req.json()));
-      } catch (e) {
-        return fail(e, "Cinnabot no pudo responder");
+        body = await req.json();
+      } catch {
+        return json2({ error: "Pedido inv\xE1lido" }, 400);
       }
+      if (!body?.stream)
+        try {
+          return json2(await vozTask(body));
+        } catch (e) {
+          return fail(e, "Cinnabot no pudo responder");
+        }
+      const enc2 = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
+          try {
+            send({ done: true, ...await vozTask(body, (t) => send({ d: t })) });
+          } catch (e) {
+            send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
     }
     if (path.startsWith("/api/biblioteca")) {
       if (req.method !== "GET" && req.method !== "HEAD") {

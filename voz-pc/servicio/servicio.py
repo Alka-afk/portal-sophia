@@ -41,7 +41,7 @@ PUERTO = int(os.environ.get("SERVICIO_PUERTO", "5310"))
 PORTAL = os.environ.get("PORTAL_URL", "https://sophii.netlify.app").rstrip("/")
 CLAVE = os.environ.get("VOZ_CLAVE", "")
 MODELO = os.environ.get("WHISPER_MODELO", "large-v3-turbo")
-MOTOR = os.environ.get("VOZ_MOTOR", "piper").lower()
+MOTOR = os.environ.get("VOZ_MOTOR", "edge").lower()
 VOZ_PIPER = os.environ.get("VOZ_PIPER", "es_AR-daniela-high")
 VOZ_EDGE = os.environ.get("VOZ_EDGE", "es-CL-CatalinaNeural")
 CARPETA_VOCES = os.path.join(AQUI, "voces")
@@ -198,7 +198,6 @@ def hablar_piper(texto: str, velocidad: float) -> bytes:
     if not trozos:
         return b""
     x = np.concatenate(trozos).astype(np.float32) / 32768.0
-    x = np.concatenate([x, np.zeros(int(sr * 0.12), dtype=np.float32)])  # respiro entre frases
     return a_48k_estereo(x, sr)
 
 
@@ -219,7 +218,23 @@ def hablar_edge(texto: str, velocidad: float) -> bytes:
 
     mp3 = asyncio.run(bajar())
     dec = miniaudio.decode(mp3, output_format=miniaudio.SampleFormat.SIGNED16, nchannels=2, sample_rate=48000)
-    return dec.samples.tobytes() + bytes(48000 * 2 * 2 // 8)
+    return dec.samples.tobytes()
+
+
+PAUSA_MS = int(os.environ.get("PAUSA_ENTRE_FRASES_MS", "90"))
+
+
+def recortar_silencio(pcm: bytes) -> bytes:
+    """Quita el silencio del principio y del final (las voces lo traen) y deja una pausa corta y pareja."""
+    a = np.frombuffer(pcm, dtype=np.int16).reshape(-1, 2)
+    if not len(a):
+        return pcm
+    fuerte = np.nonzero(np.abs(a[:, 0].astype(np.int32)) > 400)[0]
+    if not len(fuerte):
+        return b""
+    ini = max(0, fuerte[0] - int(48000 * 0.02))
+    fin = min(len(a), fuerte[-1] + int(48000 * 0.04))
+    return a[ini:fin].tobytes() + bytes(int(48000 * PAUSA_MS / 1000) * 4)
 
 
 def hablar(texto: str, velocidad: float = 1.0) -> bytes:
@@ -228,10 +243,10 @@ def hablar(texto: str, velocidad: float = 1.0) -> bytes:
         return b""
     if MOTOR == "edge":
         try:
-            return hablar_edge(texto, velocidad)
+            return recortar_silencio(hablar_edge(texto, velocidad))
         except Exception as e:
             log("La voz de Edge falló, uso la local:", str(e)[:200])
-    return hablar_piper(texto, velocidad)
+    return recortar_silencio(hablar_piper(texto, velocidad))
 
 
 # ---------------------------------------------------------------- leer archivos
@@ -286,7 +301,12 @@ def leer_archivo(nombre: str, datos: bytes) -> dict:
                     avisos.append(f"Tiene muchas páginas escaneadas: leí las primeras {MAX_OCR}.")
                     ocr += 1
             paginas.append(t)
-        return {"texto": "\n\n".join(f"Página {n + 1}.\n{t}" if len(paginas) > 1 else t for n, t in enumerate(paginas) if t), "paginas": len(paginas), "avisos": avisos}
+        return {
+            "texto": "\n\n".join(f"Página {n + 1}.\n{t}" if len(paginas) > 1 else t for n, t in enumerate(paginas) if t),
+            "partes": paginas,  # una por página: el bot prepara y lee de a una
+            "paginas": len(paginas),
+            "avisos": avisos,
+        }
     if ext == "docx":
         import docx
 
@@ -360,8 +380,7 @@ class Manejador(BaseHTTPRequestHandler):
 def preparar():
     """Para el instalador: descarga los modelos y prueba la tarjeta de video."""
     whisper()
-    if MOTOR != "edge":
-        voz_piper()
+    voz_piper()  # también con Edge: es la voz de respaldo si se cae internet
     pcm = hablar("Hola, soy Cinnabot.")
     log(f"Prueba de voz: {len(pcm) / 192000:.1f} s de audio. Todo listo.")
 

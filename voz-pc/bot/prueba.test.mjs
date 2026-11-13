@@ -60,3 +60,117 @@ test("audio: de Discord (48 kHz estéreo, Opus) a Whisper (16 kHz mono)", async 
   assert.ok(rms(Buffer.alloc(32000)) === 0, "silencio = 0");
   assert.equal(plin().length % 4, 0);
 });
+
+test("habla mientras la IA escribe: saca frases terminadas, la primera rápido", async () => {
+  const { cortarListas } = await import("./frases.mjs");
+  let r = cortarListas("Claro, la repolarización", true);
+  assert.deepEqual(r.listas, []);
+  r = cortarListas("Claro, la repolarización es cuando sale potasio. Y luego", true);
+  assert.deepEqual(r.listas, ["Claro, la repolarización es cuando sale potasio."]);
+  assert.equal(r.resto, "Y luego");
+  r = cortarListas("Sí. Eso es.", false);
+  assert.deepEqual(r.listas, []); // muy cortas: espera más texto (o el final)
+  r = cortarListas("En la fase tres del potencial de acción cardíaco, los canales de potasio se abren y la célula vuelve a su potencial de reposo", true);
+  assert.equal(r.listas.length, 1);
+  assert.match(r.listas[0], /cardíaco,$/);
+  // simular la IA escribiendo de a pedacitos
+  const texto = "La glucólisis ocurre en el citoplasma. Produce dos ATP netos y dos piruvatos. ¿Quieres que sigamos con el ciclo de Krebs?";
+  let resto = "", primera = true; const dichas = [];
+  for (let i = 0; i < texto.length; i += 7) { const x = cortarListas(resto + texto.slice(i, i + 7), primera); resto = x.resto; if (x.listas.length) primera = false; dichas.push(...x.listas); }
+  if (resto.trim()) dichas.push(resto.trim());
+  assert.deepEqual(dichas, ["La glucólisis ocurre en el citoplasma.", "Produce dos ATP netos y dos piruvatos.", "¿Quieres que sigamos con el ciclo de Krebs?"]);
+});
+
+test("lectura de PDFs: une líneas cortadas, páginas y órdenes de página", async () => {
+  const { juntarLineas, partirTexto, quiereLiteral } = await import("./frases.mjs");
+  assert.equal(juntarLineas("Nombre:\nJuan Pérez\nEdad:\n45 años\nAntecedentes\nHTA en tratamiento\ncon losartán"), "Nombre: Juan Pérez. Edad: 45 años. Antecedentes. HTA en tratamiento con losartán");
+  assert.equal(juntarLineas("Motivo de consulta.\n\nDolor torácico\nopresivo"), "Motivo de consulta.\n\nDolor torácico opresivo");
+  const f = frases(juntarLineas("Nombre:\nJuan\nEdad:\n45"), 300);
+  assert.equal(f.length, 1, "una sola frase: sin pausas entre cada campo");
+  assert.equal(partirTexto("a".repeat(2000) + "\n\n" + "b".repeat(2000) + "\n\n" + "c".repeat(500)).length, 2);
+  assert.equal(orden("siguiente página"), "pagina+1");
+  assert.equal(orden("Cinnabot, página anterior"), "pagina-1");
+  assert.equal(orden("ve a la página 3"), "pagina:3");
+  assert.equal(orden("página dos"), "pagina:2");
+  assert.ok(quiereLiteral("léelo tal cual"));
+  assert.ok(leerAdjunto("léelo tal cual"));
+  assert.ok(leerAdjunto("léelo completo"));
+});
+
+test("lector: prepara la página siguiente mientras lee, y sin silencios entre frases", async () => {
+  const { crearLector } = await import("./lector.mjs");
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  const t0 = Date.now(), ev = [];
+  const s = { turno: 0, hablando: false, velocidad: 1 };
+  const deps = {
+    log: () => {},
+    enviarChat: () => {},
+    sintetizar: async (t) => (await espera(40), Buffer.from(t)),
+    reproducir: async (s2, pcm, turno) => { if (!pcm || s2.turno !== turno) return; ev.push({ ini: Date.now() - t0, t: pcm.toString() }); await espera(120); ev[ev.length - 1].fin = Date.now() - t0; },
+    portal: async (b) => { ev.push({ prep: b.pagina, en: Date.now() - t0 }); await espera(200); return { texto: b.texto.replace(/UNIVERSIDAD X\n/g, "").replace(/HTA/g, "hipertensión arterial") }; },
+    decir: async (s2, texto, { turno } = {}) => { await deps.reproducir(s2, Buffer.from(texto), turno ?? ++s2.turno); },
+  };
+  const { empezarLectura } = crearLector(deps);
+  await empezarLectura(s, "Caso clínico", "", undefined, [
+    "UNIVERSIDAD X\nNombre:\nJuan Pérez\nAntecedentes:\nHTA desde hace 10 años y diabetes tipo 2 en tratamiento",
+    "UNIVERSIDAD X\nExamen físico:\nPA 150/90, FC 88 lpm, afebril y sin signos de dificultad respiratoria",
+  ], false);
+  const dichas = ev.filter((e) => e.t).map((e) => e.t);
+  assert.deepEqual(dichas, [
+    "Te leo Caso clínico.",
+    "Nombre: Juan Pérez. Antecedentes: hipertensión arterial desde hace 10 años y diabetes tipo 2 en tratamiento",
+    "Examen físico: PA 150/90, FC 88 lpm, afebril y sin signos de dificultad respiratoria",
+    "Eso es todo.",
+  ]);
+  const prep2 = ev.find((e) => e.prep === 2).en, lee1 = ev.find((e) => e.t?.startsWith("Nombre")).ini;
+  assert.ok(prep2 <= lee1 + 5, "la página 2 se prepara mientras se lee la 1");
+  const frasesDoc = ev.filter((e) => e.t && !/^(Te leo|Eso es)/.test(e.t));
+  assert.ok(frasesDoc[1].ini - frasesDoc[0].fin < 15, `sin silencio al cambiar de página (${frasesDoc[1].ini - frasesDoc[0].fin} ms)`);
+});
+
+test("lector: «para» y «sigue» retoma en la misma frase", async () => {
+  const { crearLector } = await import("./lector.mjs");
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  const dichas = [];
+  const s = { turno: 0, hablando: false, velocidad: 1 };
+  const deps = {
+    log: () => {}, enviarChat: () => {}, portal: async (b) => ({ texto: b.texto }),
+    sintetizar: async (t) => Buffer.from(t),
+    reproducir: async (s2, pcm, turno) => { if (!pcm || s2.turno !== turno) return; dichas.push(pcm.toString()); await espera(60); },
+    decir: async (s2, texto, { turno } = {}) => deps.reproducir(s2, Buffer.from(texto), turno ?? ++s2.turno),
+  };
+  const { empezarLectura, leerDesde } = crearLector(deps);
+  const frs = Array.from({ length: 6 }, (_, i) => `Esta es la frase número ${i + 1} del caso clínico de prueba.`);
+  const p = empezarLectura(s, "Caso", "", undefined, [frs.join(" ".repeat(1) + "\n\n")], true);
+  await espera(150); // «Te leo», frase 1, empezando la 2
+  s.turno++; // «para»
+  await p;
+  const corte = dichas.length;
+  await leerDesde(s); // «sigue»
+  assert.equal(dichas[corte], dichas[corte - 1], "repite la frase que quedó cortada");
+  assert.equal(dichas.at(-1), "Eso es todo.");
+  assert.equal(new Set(dichas.filter((d) => d.startsWith("Esta"))).size, 6, "no se salta ninguna");
+});
+
+test("lector: sabe qué leyó y dónde va (para «explica eso» o «repite la pregunta»)", async () => {
+  const { crearLector } = await import("./lector.mjs");
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  const s = { turno: 0, hablando: false, velocidad: 1 };
+  const deps = {
+    log: () => {}, enviarChat: () => {},
+    portal: async (b) => ({ texto: b.texto.replace("UNIVERSIDAD X\n", "") }),
+    sintetizar: async (t) => Buffer.from(t),
+    reproducir: async (s2, pcm, turno) => { if (pcm && s2.turno === turno) await espera(60); },
+    decir: async (s2, texto, { turno } = {}) => deps.reproducir(s2, Buffer.from(texto), turno ?? ++s2.turno),
+  };
+  const { empezarLectura, contextoLectura } = crearLector(deps);
+  const p = empezarLectura(s, "Caso clínico", "", undefined, ["UNIVERSIDAD X\nPaciente de 45 años con dolor torácico opresivo de 2 horas de evolución.", "UNIVERSIDAD X\nPregunta 1: ¿Cuál es el diagnóstico más probable? Pregunta 2: ¿Qué examen pide primero?"], false);
+  await espera(100);
+  s.turno++; // la interrumpen con una pregunta
+  await p;
+  const c = contextoLectura(s.lector);
+  assert.match(c.texto, /Página 2\.\nPregunta 1/);
+  assert.doesNotMatch(c.texto, /UNIVERSIDAD/, "manda el texto ya limpio");
+  assert.match(c.posicion, /página \d de 2/);
+  assert.match(c.posicion, /Lo último que leíste fue: «/);
+});

@@ -33,6 +33,8 @@ export function sinNombre(texto) {
   return t.replace(/^[\s,.;:!?]+/, "").trim();
 }
 
+const NUM = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
+
 /** Órdenes cortas que se atienden al tiro, sin preguntarle a la IA. */
 export function orden(texto) {
   const n = norm(sinNombre(texto)).replace(/^(oye|ya|ok|okay|ya ok|porfa|por favor)\s+/, "").replace(/\s+(porfa|por favor|gracias)$/, "");
@@ -45,6 +47,10 @@ export function orden(texto) {
   if (/^(salta(te)?( eso| esta parte)?|siguiente( parte)?|adelanta|avanza|saltate eso)$/.test(n)) return "saltar";
   if (/^(vuelve|vuelve atras|atras|retrocede|anterior|la parte anterior)$/.test(n)) return "atras";
   if (/\b(desde el (principio|inicio|comienzo))\b/.test(n)) return "inicio";
+  if (/^(siguiente pagina|pasa (a )?la (siguiente|otra) pagina|otra pagina|pagina siguiente|sigue con la (siguiente|otra) pagina)$/.test(n)) return "pagina+1";
+  if (/^(pagina anterior|la pagina anterior|vuelve a la pagina anterior|vuelve una pagina)$/.test(n)) return "pagina-1";
+  const pag = /^(?:(?:ve|anda|pasa|salta(?:te)?|lee(?:me)?)\s+(?:a\s+)?(?:la\s+)?)?pagina\s+(\d{1,3}|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)$/.exec(n);
+  if (pag) return "pagina:" + (NUM[pag[1]] || pag[1]);
   if (/^(vete|chao|chau|adios|sal(te)? de la llamada|sal del canal|desconectate|nos vemos|eso es todo|ya te puedes ir)$/.test(n)) return "salir";
   return null;
 }
@@ -52,7 +58,7 @@ export function orden(texto) {
 /** «léelo», «léeme el archivo que te mandé», «lee el pdf de recién». */
 export function leerAdjunto(texto) {
   const n = norm(sinNombre(texto));
-  return /^(lee(lo|la|melo|mela|nos)?|leemelo|leemela|leelo en voz alta)$/.test(n) || (/\b(lee|leeme|leelo|leer)\b/.test(n) && /\b(archivo|documento|pdf|imagen|foto|lo que (te )?(mande|envie|pase|subi)|de recien|que mande|ese|eso|esto)\b/.test(n) && !/\b(biblioteca|lector|apunte|cuaderno|app)\b/.test(n));
+  return /^(lee(lo|la|melo|mela|nos)?|leemelo|leemela)( en voz alta| tal cual| literal(mente)?| completo| entero| todo| palabra por palabra)?$/.test(n) || (/\b(lee|leeme|leelo|leer)\b/.test(n) && /\b(archivo|documento|pdf|imagen|foto|lo que (te )?(mande|envie|pase|subi)|de recien|que mande|ese|eso|esto)\b/.test(n) && !/\b(biblioteca|lector|apunte|cuaderno|app)\b/.test(n));
 }
 
 /** ¿Habla del archivo que mandaron al chat? */
@@ -97,6 +103,8 @@ export const trozosLectura = (texto) => frases(texto, 420);
 /** Lo que no conviene decir en voz alta. */
 export const paraVoz = (t) =>
   String(t || "")
+    .replace(/^\s*\**IMAGEN\**\s*:.*$/gim, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/https?:\/\/\S+/g, "")
     .replace(/\p{Extended_Pictographic}️?/gu, "")
     .replace(/[*_#`>|~]/g, "")
@@ -104,3 +112,67 @@ export const paraVoz = (t) =>
     .replace(/[ \t]+/g, " ")
     .replace(/\s+([,.])/g, "$1")
     .trim();
+
+/** Saca del texto las frases ya terminadas. La primera se corta antes (en una coma) para empezar a hablar rápido. */
+export function cortarListas(buf, primera) {
+  const listas = [];
+  for (;;) {
+    const m = /[.!?…]+["»)]*(?=\s)|\n/.exec(buf);
+    if (m && (m.index >= 12 || m[0] === "\n")) {
+      const fin = m.index + m[0].length;
+      const f = buf.slice(0, fin).trim();
+      if (f) listas.push(f);
+      buf = buf.slice(fin).replace(/^\s+/, "");
+      continue;
+    }
+    if (primera && !listas.length && buf.length > 110) {
+      const c = buf.lastIndexOf(",", 100);
+      const cut = c > 40 ? c + 1 : buf.lastIndexOf(" ", 100);
+      if (cut > 20) {
+        listas.push(buf.slice(0, cut).trim());
+        buf = buf.slice(cut).replace(/^\s+/, "");
+        continue;
+      }
+    }
+    return { listas, resto: buf };
+  }
+}
+
+
+/** «léelo tal cual / literal / completo»: sin que la IA limpie la página. */
+export const quiereLiteral = (t) => /\b(literal|literalmente|tal cual|tal como esta|palabra por palabra|todo todo)\b/.test(norm(t));
+
+/**
+ * Une las líneas cortadas de un PDF (formularios, columnas) para que la voz no pare en cada una:
+ * «Nombre:\nJuan» → «Nombre: Juan»; «Antecedentes\nHTA» → «Antecedentes. HTA».
+ */
+export function juntarLineas(t) {
+  let out = "";
+  for (const l0 of String(t || "").split(/\n/)) {
+    const l = l0.trim();
+    if (!l) {
+      if (out && !out.endsWith("\n\n")) out += "\n\n";
+      continue;
+    }
+    if (!out || out.endsWith("\n\n")) {
+      out += l;
+      continue;
+    }
+    const prev = out.trimEnd();
+    if (/[.!?;:]$/.test(prev) || /[,(\-–]$/.test(prev) || /^[a-zñáéíóúü(,]/.test(l)) out = prev + " " + l;
+    else out = prev + ". " + l;
+  }
+  return out.trim();
+}
+
+/** Texto largo sin páginas → partes de ~3000 letras (cortando entre párrafos). */
+export function partirTexto(t, max = 3000) {
+  const out = [];
+  let cur = "";
+  for (const p of String(t || "").split(/\n{2,}/)) {
+    if (cur && (cur + "\n\n" + p).length > max) out.push(cur), (cur = p);
+    else cur = cur ? cur + "\n\n" + p : p;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+}

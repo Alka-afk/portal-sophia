@@ -17,8 +17,9 @@ import { Readable } from "node:stream";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { crearLector } from "./lector.mjs";
 import { a16kMono, plin, rms, segundos16k } from "./audio.mjs";
-import { frases, hablaDelAdjunto, leerAdjunto, llamado, norm, orden, paraVoz, sinNombre, trozosLectura } from "./frases.mjs";
+import { cortarListas, frases, hablaDelAdjunto, quiereLiteral, leerAdjunto, llamado, norm, orden, paraVoz, sinNombre } from "./frases.mjs";
 
 /* ------------------------------------------------------------------ configuración */
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -62,6 +63,34 @@ async function portal(body) {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || `portal ${r.status}`);
   return d;
+}
+
+/** Pregunta en vivo: onDelta recibe el texto a medida que la IA lo escribe. Devuelve el resultado final. */
+async function portalEnVivo(body, onDelta, signal) {
+  const r = await fetch(C.portal + "/api/voz", { method: "POST", headers: { "content-type": "application/json", "x-voz-clave": C.clave }, body: JSON.stringify({ ...body, stream: true }), signal });
+  if (!r.ok || !/ndjson/.test(r.headers.get("content-type") || "")) {
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `portal ${r.status}`);
+    return d;
+  }
+  const dec = new TextDecoder();
+  let buf = "";
+  let fin = null;
+  for await (const chunk of r.body) {
+    buf += dec.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      const o = JSON.parse(line);
+      if (o.error) throw new Error(o.error);
+      if (o.d) onDelta(o.d);
+      if (o.done) fin = o;
+    }
+  }
+  if (!fin) throw new Error("el portal cortó la respuesta");
+  return fin;
 }
 
 /* ------------------------------------------------------------------ sesiones (una por servidor) */
@@ -210,31 +239,60 @@ async function decir(s, texto, { turno = ++s.turno } = {}) {
   if (s.turno === turno) s.hablando = false;
 }
 
-/* ------------------------------------------------------------------ leer documentos */
-async function leerDesde(s, anunciar = false) {
-  const L = s.lector;
-  if (!L) return;
-  const turno = ++s.turno;
-  s.hablando = true;
-  if (anunciar) await decir(s, `Te leo ${L.titulo}.${L.aviso ? " " + L.aviso : ""}`, { turno });
-  while (L.i < L.trozos.length && s.turno === turno) {
-    await decir(s, L.trozos[L.i], { turno });
-    if (s.turno !== turno) return; // la interrumpieron: L.i queda donde iba
-    L.i++;
-  }
-  if (s.turno === turno && L.i >= L.trozos.length) {
-    await decir(s, "Eso es todo.", { turno });
-    L.terminado = true;
-  }
+/**
+ * Habla mientras la IA escribe: cada frase completa se manda a la voz al tiro (en paralelo)
+ * y se reproducen en orden.
+ */
+function vozEnVivo(s, turno) {
+  const cola = [];
+  let resto = "";
+  let primera = true;
+  let cerrado = false;
+  let despertar = null;
+  let recibio = false;
+  const avisar = () => (despertar?.(), (despertar = null));
+  const meter = (txt) => {
+    for (const f of frases(paraVoz(txt))) cola.push(sintetizar(f, s.velocidad).catch((e) => (log("⚠️ voz:", e.message), null)));
+    avisar();
+  };
+  const fin = (async () => {
+    s.hablando = true;
+    for (;;) {
+      if (s.turno !== turno) return;
+      if (!cola.length) {
+        if (cerrado) break;
+        await new Promise((r) => (despertar = r));
+        continue;
+      }
+      await reproducir(s, await cola.shift(), turno);
+    }
+    if (s.turno === turno) s.hablando = false;
+  })();
+  return {
+    texto(d) {
+      if (s.turno !== turno) return;
+      recibio = true;
+      resto += d;
+      const r = cortarListas(resto, primera);
+      resto = r.resto;
+      if (r.listas.length) primera = false;
+      for (const f of r.listas) meter(f);
+    },
+    cerrar() {
+      if (resto.trim()) meter(resto);
+      resto = "";
+      cerrado = true;
+      avisar();
+      return fin;
+    },
+    get recibio() {
+      return recibio;
+    },
+  };
 }
 
-function empezarLectura(s, titulo, texto, aviso) {
-  const trozos = trozosLectura(paraVoz(texto));
-  if (!trozos.length) return decir(s, "No encontré texto para leer ahí.");
-  s.lector = { titulo, trozos, i: 0, aviso, texto };
-  enviarChat(s, `📖 Leyendo **${titulo}** (${trozos.length} partes). Di «para», «sigue», «repite», «salta» o «vuelve».`);
-  return leerDesde(s, true);
-}
+/* ------------------------------------------------------------------ leer documentos (lector.mjs) */
+const { leerDesde, empezarLectura, contextoLectura, LECTURA_LITERAL } = crearLector({ decir, sintetizar, reproducir, portal, enviarChat: (...a) => enviarChat(...a), log });
 
 /* ------------------------------------------------------------------ atender lo que dijeron */
 async function enviarChat(s, texto) {
@@ -262,6 +320,10 @@ async function atender(s, miembro, texto) {
   if (s.hablando && s.lector && !nombrado && humanos > 1) return;
 
   const q = sinNombre(texto);
+  if (s.lector && !s.lector.terminado && !s.hablando && /^(si|si porfa|si por favor|si sigue|si dale|si continua|dale sigue|ok sigue|ya sigue|sigamos)$/.test(norm(q))) {
+    log(`🎙️ ${quien}: ${texto}  → seguir leyendo`);
+    return leerDesde(s);
+  }
   log(`🎙️ ${quien}: ${texto}`);
   if (!q) return decir(s, "¿Sí? Dime.");
   callar(s);
@@ -269,91 +331,121 @@ async function atender(s, miembro, texto) {
 
   if (s.adjunto && leerAdjunto(q)) {
     if (!s.adjunto.texto) return decir(s, "No pude sacar texto de ese archivo.");
-    return empezarLectura(s, s.adjunto.nombre, s.adjunto.texto, s.adjunto.aviso);
+    return empezarLectura(s, s.adjunto.nombre, s.adjunto.texto, s.adjunto.aviso, s.adjunto.partes, quiereLiteral(q) || LECTURA_LITERAL);
   }
   // preguntas sobre lo que se está leyendo, o sobre el archivo del chat
   let adjunto;
   const reciente = s.adjunto && Date.now() - s.adjunto.cuando < 30 * 60_000;
-  if (s.lector && !s.lector.terminado && !/\b(lee|leeme|anota|apunta)\b/.test(norm(q))) adjunto = { nombre: s.lector.titulo, texto: s.lector.texto.slice(0, 28000) };
+  const L = s.lector;
+  const conLectura = L && (!L.terminado || Date.now() - L.cuando < 30 * 60_000);
+  if (conLectura && !/\b(leeme|anota|apunta)\b/.test(norm(q))) adjunto = contextoLectura(L);
   else if (reciente && (hablaDelAdjunto(q) || Date.now() - s.adjunto.cuando < 3 * 60_000)) adjunto = { nombre: s.adjunto.nombre, texto: s.adjunto.texto?.slice(0, 28000), imagen: s.adjunto.imagen };
 
   if (s.ocupado) return;
   s.ocupado = true;
   const turno = ++s.turno;
   reproducir(s, PLIN, turno).catch(() => {});
+  const vivo = vozEnVivo(s, turno);
+  const corte = new AbortController();
+  const vigia = setInterval(() => s.turno !== turno && corte.abort(), 300);
   let esperando = null;
-  const espera = setTimeout(() => s.turno === turno && (esperando = decir(s, "Dame un segundo.", { turno })), 6000);
+  const espera = setTimeout(() => s.turno === turno && !vivo.recibio && (esperando = decir(s, "Dame un segundo.", { turno })), 7000);
   try {
-    const r = await portal({ texto: q, quien, historial: s.historial.slice(-8), adjunto });
+    const r = await portalEnVivo({ texto: q, quien, historial: s.historial.slice(-8), adjunto }, (d) => (clearTimeout(espera), vivo.texto(d)), corte.signal);
     clearTimeout(espera);
     await esperando;
     if (s.turno !== turno) return;
     if (r.tipo === "leer") {
+      vivo.cerrar();
       enviarChat(s, `🎙️ **${quien}:** ${q}`);
-      return await empezarLectura(s, r.titulo, r.texto, r.aviso);
+      return await empezarLectura(s, r.titulo, r.texto, r.aviso, null, true); // apuntes y apps ya vienen limpios
     }
     if (r.tipo === "archivo") {
+      vivo.cerrar();
       decir(s, `Abro ${r.titulo}.`, { turno });
       const bytes = Buffer.from(await (await fetch(r.url)).arrayBuffer());
       const leido = await leerArchivo(r.titulo, bytes);
       if (s.turno !== turno) return;
-      s.adjunto = { nombre: r.titulo, texto: leido.texto, cuando: Date.now(), aviso: leido.avisos?.[0] };
+      s.adjunto = { nombre: r.titulo, texto: leido.texto, partes: leido.partes, cuando: Date.now(), aviso: leido.avisos?.[0] };
       enviarChat(s, `🎙️ **${quien}:** ${q}`);
-      return await empezarLectura(s, r.titulo, leido.texto, leido.avisos?.[0]);
+      return await empezarLectura(s, r.titulo, leido.texto, leido.avisos?.[0], leido.partes, quiereLiteral(q) || LECTURA_LITERAL);
     }
     const resp = r.texto || "";
+    if (!vivo.recibio) vivo.texto(resp); // respuesta sin «en vivo» (anotar, avisos)
     s.historial.push({ rol: "user", texto: `${quien}: ${q}` }, { rol: "bot", texto: resp });
     s.historial = s.historial.slice(-12);
     s.ultimaRespuesta = resp;
     enviarChat(s, `🎙️ **${quien}:** ${q}\n🌸 ${resp}`);
-    await decir(s, resp, { turno });
+    await vivo.cerrar();
     s.ultimaVez = Date.now();
   } catch (e) {
     clearTimeout(espera);
+    vivo.cerrar();
+    if (s.turno !== turno) return; // la interrumpieron
     log("⚠️ ", e.message);
-    if (s.turno === turno) await decir(s, /clave/i.test(e.message) ? "No puedo hablar con el portal: revisa la clave de voz." : "Uy, se me enredó la conexión con el portal. ¿Me lo repites?", { turno });
+    await decir(s, /clave/i.test(e.message) ? "No puedo hablar con el portal: revisa la clave de voz." : "Uy, se me enredó la conexión con el portal. ¿Me lo repites?");
   } finally {
+    clearInterval(vigia);
     s.ocupado = false;
   }
 }
 
 async function ejecutarOrden(s, ord) {
   const L = s.lector;
+  const leyendo = L && !L.terminado;
+  const sinLectura = () => decir(s, "No estoy leyendo nada ahora.");
+  const ir = (p, i = 0) => {
+    callar(s);
+    L.p = Math.max(0, Math.min(L.partes.length - 1, p));
+    L.i = Math.max(0, i);
+    return leerDesde(s);
+  };
   switch (ord) {
     case "parar":
       callar(s);
       return;
     case "seguir":
-      if (L && L.i < L.trozos.length) return leerDesde(s);
-      if (L?.terminado) return decir(s, "Ya terminé de leerlo. ¿Quieres que lo lea desde el principio?");
+      if (leyendo) return leerDesde(s);
+      if (L?.terminado) return decir(s, "Ya terminé de leerlo. Si quieres, dime «desde el principio».");
       return decir(s, "Te escucho.");
-    case "repetir":
+    case "repetir": {
+      const hablaba = s.hablando;
       callar(s);
-      if (L && !L.terminado) return (L.i = Math.max(0, L.i - (s.hablando ? 0 : 1))), leerDesde(s);
+      if (leyendo) return (L.i = Math.max(0, L.i - (hablaba ? 0 : 1))), leerDesde(s);
       return s.ultimaRespuesta ? decir(s, s.ultimaRespuesta) : decir(s, "No he dicho nada todavía.");
+    }
     case "lento":
     case "rapido":
-      s.velocidad = Math.max(0.7, Math.min(1.5, s.velocidad * (ord === "lento" ? 0.88 : 1.12)));
+      s.velocidad = Math.max(0.7, Math.min(1.6, s.velocidad * (ord === "lento" ? 0.88 : 1.12)));
       callar(s);
       await decir(s, ord === "lento" ? "Ok, más lento." : "Ok, más rápido.");
-      if (L && !L.terminado) return leerDesde(s);
+      if (leyendo) return leerDesde(s);
       return;
     case "saltar":
     case "atras":
-      if (!L) return decir(s, "No estoy leyendo nada ahora.");
-      callar(s);
-      L.i = Math.max(0, Math.min(L.trozos.length - 1, L.i + (ord === "saltar" ? 3 : -3)));
-      L.terminado = false;
-      return leerDesde(s);
+      if (!L) return sinLectura();
+      return ir(L.p, L.i + (ord === "saltar" ? 4 : -4));
+    case "pagina+1":
+      if (!L) return sinLectura();
+      if (L.p + 1 >= L.partes.length) return decir(s, "Esa era la última página.");
+      return ir(L.p + 1);
+    case "pagina-1":
+      if (!L) return sinLectura();
+      return ir(L.p - 1);
     case "inicio":
-      if (!L) return decir(s, "No estoy leyendo nada ahora.");
-      callar(s);
-      L.i = 0;
-      L.terminado = false;
-      return leerDesde(s);
+      if (!L) return sinLectura();
+      return ir(0);
     case "salir":
       callar(s);
       return salir(s.guildId, true);
+    default: {
+      const n = /^pagina:(\d+)$/.exec(ord)?.[1];
+      if (n && L) {
+        if (+n > L.partes.length) return decir(s, `Tiene ${L.partes.length} páginas no más.`);
+        return ir(+n - 1);
+      }
+      if (n) return sinLectura();
+    }
   }
 }
 
@@ -417,6 +509,7 @@ async function iniciar(conContenido = true) {
       s.adjunto = {
         nombre: a.name.replace(/\.[a-z0-9]+$/i, ""),
         texto: leido.texto,
+        partes: leido.partes,
         aviso: leido.avisos?.[0],
         imagen: esImg && bytes.length < 4_000_000 ? { mime: a.contentType.split(";")[0], data: bytes.toString("base64") } : undefined,
         cuando: Date.now(),

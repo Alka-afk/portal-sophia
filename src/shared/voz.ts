@@ -12,7 +12,7 @@
  *
  * Variable en Netlify: VOZ_CLAVE (la misma que en el .env del PC).
  */
-import { generate, getEnv, type AiMessage, type AiPart } from "./ai/ai";
+import { generate, generateStream, getEnv, type AiMessage, type AiPart, type AiRequest } from "./ai/ai";
 import { CINNABOT_SYSTEM_PROMPT } from "./ai/prompts";
 import { TaskError, VOICE_PROMPT } from "./ai/tasks";
 import { docUrl, searchDocs } from "./biblioteca";
@@ -175,10 +175,11 @@ const VOZ_DISCORD = `
 - Te hablan por voz en una llamada; lo que escribas se dirá en voz alta con una voz sintética. Puede haber más de una persona: quien te habla viene indicado.
 - No digas enlaces ni URLs. No describas imágenes en pantalla (no hay pantalla compartida). Nada de la línea IMAGEN.
 - Si arriba vienen DATOS DEL PORTAL (horario, notas, apuntes, material de sus apps), úsalos: son los reales. Las cuentas de notas ya vienen hechas.
-- Si viene un ARCHIVO QUE MANDARON AL CHAT, respóndele sobre ese archivo.
+- Si viene un ARCHIVO QUE MANDARON AL CHAT (o un DOCUMENTO QUE ESTÁS LEYENDO EN VOZ ALTA), respóndele sobre ese documento.
+- Si estás leyendo un documento: «eso», «esa parte», «lo último», «lo que acabas de decir» es lo último que leíste. Si te piden repetir una parte o una pregunta del documento, búscala en el texto y dila de nuevo completa y textual (puedes decir las abreviaturas como se pronuncian). Si te piden explicarla mejor, explícala con calma y con ejemplos clínicos. Si piden la respuesta de una pregunta del caso, razónala con los datos del caso. Al terminar, si la lectura iba por la mitad, pregunta corto si sigues leyendo.
 - Si no se entendió bien la pregunta (la transcripción puede tener errores), interpreta lo más probable o pide que lo repitan.`;
 
-export async function conversar(o: { texto: string; quien: string; historial?: { rol: string; texto: string }[]; adjunto?: { nombre: string; texto?: string; imagen?: { mime: string; data: string } } }): Promise<VozRespuesta> {
+export async function conversar(o: { texto: string; quien: string; historial?: { rol: string; texto: string }[]; adjunto?: { nombre: string; texto?: string; posicion?: string; imagen?: { mime: string; data: string } } }, onText?: (t: string) => void): Promise<VozRespuesta> {
   const ctx = await portalContext(o.texto).catch(() => ({ text: "", links: [] }));
   const msgs: AiMessage[] = [];
   for (const h of (o.historial || []).slice(-8)) {
@@ -188,14 +189,17 @@ export async function conversar(o: { texto: string; quien: string; historial?: {
   while (msgs.length && msgs[0].role !== "user") msgs.shift();
   let pre = ctx.text ? `${ctx.text}\n\n[FIN DE LOS DATOS DEL PORTAL]\n\n` : "";
   const parts: AiPart[] = [];
-  if (o.adjunto?.texto) pre = `[ARCHIVO QUE MANDARON AL CHAT: «${o.adjunto.nombre}»]\n${o.adjunto.texto.slice(0, 24000)}\n[FIN DEL ARCHIVO]\n\n` + pre;
+  if (o.adjunto?.texto)
+    pre = o.adjunto.posicion
+      ? `[DOCUMENTO QUE ESTÁS LEYENDO EN VOZ ALTA: «${o.adjunto.nombre}»]\n${o.adjunto.texto.slice(0, 28000)}\n[FIN DEL DOCUMENTO]\n[DÓNDE VA LA LECTURA] ${o.adjunto.posicion}\n\n` + pre
+      : `[ARCHIVO QUE MANDARON AL CHAT: «${o.adjunto.nombre}»]\n${o.adjunto.texto.slice(0, 24000)}\n[FIN DEL ARCHIVO]\n\n` + pre;
   if (o.adjunto?.imagen) {
     pre = `[IMAGEN QUE MANDARON AL CHAT: «${o.adjunto.nombre}» (adjunta)]\n\n` + pre;
     parts.push({ inline: o.adjunto.imagen });
   }
   msgs.push({ role: "user", parts: [{ text: `${pre}${o.quien} dice: ${o.texto}` }, ...parts] });
   const pideLargo = /\b(resum\w*|explica\w*|detalle|a fondo|todo sobre|completo)\b/.test(sinTildes(o.texto));
-  const r = await generate({
+  const req: AiRequest = {
     system: VOICE_PROMPT + VOZ_DISCORD,
     systemCompact: VOICE_PROMPT + VOZ_DISCORD,
     messages: msgs,
@@ -204,11 +208,44 @@ export async function conversar(o: { texto: string; quien: string; historial?: {
     maxTokens: pideLargo ? 900 : 500,
     temperature: 0.6,
     timeoutMs: 20000,
-  });
+  };
+  // con onText: el PC empieza a hablar con la primera frase mientras la IA sigue escribiendo
+  const r = onText ? await generateStream(req, onText) : await generate(req);
   return { tipo: "respuesta", texto: paraHablar(r.text) || "Perdón, no alcancé a responder. ¿Me lo repites?", proveedor: r.provider };
 }
 
-export async function vozTask(body: any): Promise<VozRespuesta> {
+/* ---------------- preparar una página para leerla en voz alta ---------------- */
+const PREPARAR = `Vas a preparar UNA página de un documento para que una voz sintética la LEA EN VOZ ALTA a una estudiante de medicina.
+Reglas:
+- NO resumas ni cambies el contenido: todo lo clínico y lo que se enseña debe quedar (datos del paciente, antecedentes, examen físico, resultados, preguntas).
+- QUITA lo que no se lee: encabezados y pies de página repetidos, nombre de la universidad/facultad/hospital, logos, códigos de curso, números de página, fechas de impresión, "página X de Y", URLs, marcas de agua.
+- Convierte campos de formulario y tablas en frases naturales y fluidas: "Nombre: Juan Pérez / Edad: 45" → "Nombre: Juan Pérez, 45 años." Una tabla de laboratorio → "Hemoglobina 10,2 gramos por decilitro; leucocitos 12.500 por milímetro cúbico…".
+- Une las líneas cortadas en oraciones completas, con puntuación correcta para que la voz no haga pausas raras.
+- Escribe las abreviaturas y unidades como se dicen: HTA → hipertensión arterial, FC → frecuencia cardíaca, PA 120/80 mmHg → presión arterial 120 sobre 80 milímetros de mercurio, mg/dL → miligramos por decilitro, c/8h → cada 8 horas, VO → vía oral, Rx → radiografía. Si una abreviatura es ambigua, déjala.
+- Sin markdown, viñetas, emojis ni comentarios tuyos. Responde SOLO el texto a leer. Si la página no tiene nada que leer (portada vacía, solo logos), responde solo: (nada).`;
+
+async function prepararLectura(body: any): Promise<VozRespuesta> {
+  const texto = str(body?.texto, 9000);
+  if (texto.length < 30) return { tipo: "transcripcion", texto };
+  const titulo = str(body?.titulo, 120);
+  const pag = Number(body?.pagina) || 1;
+  const total = Number(body?.total) || 1;
+  const r = await generate({
+    system: PREPARAR,
+    systemCompact: PREPARAR,
+    messages: [{ role: "user", parts: [{ text: `Documento: «${titulo}», página ${pag} de ${total}.${pag > 1 ? " (Las páginas anteriores ya se leyeron: no repitas el encabezado.)" : ""}\n"""\n${texto}\n"""` }] }],
+    tier: "fast",
+    reasoning: "low",
+    maxTokens: Math.min(4000, Math.round(texto.length / 2.2) + 300),
+    temperature: 0.2,
+    timeoutMs: 25000,
+  });
+  const t = paraHablar(r.text);
+  return { tipo: "transcripcion", texto: /^\(nada\)\.?$/i.test(t) ? "" : t };
+}
+
+export async function vozTask(body: any, onText?: (t: string) => void): Promise<VozRespuesta> {
+  if (body?.modo === "preparar-lectura") return prepararLectura(body);
   if (body?.modo === "transcribir") {
     const im = body?.imagen;
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6_000_000) throw new TaskError(400, "Falta la imagen de la página.");
@@ -222,10 +259,13 @@ export async function vozTask(body: any): Promise<VozRespuesta> {
   if (/^(anota|apunta)/.test(verbo) || (verbo && /\b(cuaderno|apunte|apuntes|nota)\b/.test(q))) return anotar(texto, quien);
   if (QUIERE_LEER.test(q) && !body?.adjunto) return leer(texto);
   const adj = body?.adjunto && typeof body.adjunto === "object" ? body.adjunto : undefined;
-  return conversar({
+  return conversar(
+    {
     texto,
     quien,
     historial: Array.isArray(body?.historial) ? body.historial : [],
-    adjunto: adj ? { nombre: str(adj.nombre, 120) || "archivo", texto: str(adj.texto, 30000) || undefined, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6_000_000 ? adj.imagen : undefined } : undefined,
-  });
+    adjunto: adj ? { nombre: str(adj.nombre, 120) || "archivo", texto: str(adj.texto, 30000) || undefined, posicion: str(adj.posicion, 1600) || undefined, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6_000_000 ? adj.imagen : undefined } : undefined,
+    },
+    onText,
+  );
 }
