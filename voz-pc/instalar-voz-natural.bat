@@ -23,7 +23,6 @@ echo.
 echo  [3/3] Probando la voz (descarga el modelo la primera vez)...
 servicio\.venv-cb\Scripts\python.exe servicio\chatterbox_srv.py --prueba
 if errorlevel 1 goto error
-if exist voz-prueba.wav 
 echo.
 echo  Se abrio la prueba para escucharla.
 echo  Para que suene con otra voz: graba 10 segundos hablando en espanol, guardalo en esta
