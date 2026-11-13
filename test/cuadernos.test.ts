@@ -6,6 +6,7 @@ import { _setCuadernosBase, deletePagina, loadIndice, loadPagina, mutateIndice, 
 import { boxOf, hits, moved, resized, simplify, strokePath } from "../src/lib/cuadernoDraw.ts";
 import { NUEVO, agregarNota, buscarApunte, cuadernoContexto, fechaPedida, opcionesApunte, opcionesCuaderno } from "../src/shared/cuadernosBuscar.ts";
 import { handleInteraction } from "../src/shared/discord.ts";
+import { paraHablar, vozClaveOk, vozTask } from "../src/shared/voz.ts";
 import { PAGE_H, altoTexto, type Texto } from "../src/shared/cuadernos.ts";
 
 const db = new Map<string, Record<string, any>>();
@@ -180,7 +181,7 @@ assert.equal(r3.pagina, 2); assert.equal((await loadIndice()).apuntes.find((a) =
 // apunte nuevo con la fecha de hoy
 const r4 = await agregarNota({ cuaderno: "Bioquímica", apunte: NUEVO, texto: "Glucólisis", autor: "Ale", now: later8 });
 assert.equal(r4.creado, true); assert.equal(r4.apunte.titulo, "12/11/2026"); assert.equal(r4.materia.nombre, "Bioquímica");
-assert.equal((await loadPagina(r4.apunte.paginas[0])).pagina.items[0].y, 62);
+assert.equal(((await loadPagina(r4.apunte.paginas[0])).pagina.items[0] as Texto).y, 62);
 await assert.rejects(agregarNota({ cuaderno: "Astronomía", texto: "x", autor: "Ale" }), /No encontré el cuaderno «Astronomía». Tus cuadernos: Fisiología, Bioquímica/);
 // autocompletar
 const ix2 = await loadIndice();
@@ -190,6 +191,28 @@ assert.equal(oa[0].value, NUEVO); assert.match(oa[0].name, /Apunte nuevo \(12\/1
 const ac: any = await handleInteraction({ type: 4, data: { name: "apuntar", options: [{ name: "cuaderno", value: "fis", focused: true }] } }, () => {});
 assert.deepEqual(ac, { type: 8, data: { choices: [{ name: "🫀 Fisiología", value: "m1" }] } });
 ok("/apuntar: agrega la nota abajo (2–3 renglones), subrayada en morado, con página nueva si no cabe, y autocompleta cuadernos y apuntes");
+
+/* ---------- voz (programa del PC) ---------- */
+const later9 = new Date();
+let v: any = await vozTask({ texto: "Cinnabot, anota en el cuaderno de bioquímica que la glucólisis gasta dos ATP al inicio", quien: "Ale" });
+assert.equal(v.tipo, "respuesta"); assert.match(v.texto, /Listo, lo anoté en Bioquímica/);
+const ixv = await loadIndice();
+const ab = ixv.apuntes.filter((a) => a.materiaId === "m2").sort((a, b) => b.actualizado.localeCompare(a.actualizado))[0];
+const itv = (await loadPagina(ab.paginas[ab.paginas.length - 1])).pagina.items;
+assert.match((itv[itv.length - 1] as Texto).html, /💬 Discord · Ale · .*>La glucólisis gasta dos ATP al inicio</);
+v = await vozTask({ texto: "anota en fisio: repasar el ECG", quien: "Sophia" });
+assert.match(v.texto, /Fisiología/);
+v = await vozTask({ texto: "anota en el cuaderno de astronomía que hay luna llena", quien: "Ale" });
+assert.match(v.texto, /¿En qué cuaderno lo anoto\? Tienes Fisiología, Bioquímica/);
+v = await vozTask({ texto: "anota en el cuaderno de bioquímica", quien: "Ale" });
+assert.match(v.texto, /¿Qué anoto en Bioquímica\?/);
+v = await vozTask({ texto: "léeme mi apunte de fisiología de hoy", quien: "Ale" });
+assert.equal(v.tipo, "leer"); assert.match(v.titulo, /Fisiología/); assert.match(v.texto, /Nota de Ale:\nOjo: el potasio/); assert.doesNotMatch(v.texto, /💬/);
+assert.equal(paraHablar("### Hola **Sophia** 🌸\n- uno\n- [link](https://x.y)\nIMAGEN: heart | corazón"), "Hola Sophia\nuno\nlink");
+process.env.VOZ_CLAVE = "x".repeat(20);
+assert.equal(vozClaveOk("x".repeat(20)), true); assert.equal(vozClaveOk("y".repeat(20)), false); assert.equal(vozClaveOk(null), false);
+delete process.env.VOZ_CLAVE; assert.equal(vozClaveOk("x"), "sin-clave");
+ok("voz: anota en el cuaderno por voz (y pregunta cuál si no entiende), lee el apunte y deja el texto listo para hablar");
 
 srv.close();
 console.log("✔ cuadernos: todo OK");

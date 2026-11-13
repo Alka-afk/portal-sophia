@@ -20,6 +20,7 @@ import { libraryTask, summarizeLibraryTask } from "../src/shared/library";
 import { imagenEjemploTask, leerLetraTask } from "../src/shared/ai/cuaderno";
 import { bibliotecaRoute } from "../src/shared/bibliotecaHttp";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../src/shared/discord";
+import { vozClaveOk, vozTask } from "../src/shared/voz";
 
 export { buildChatMessages } from "../src/shared/ai/tasks";
 
@@ -101,6 +102,21 @@ export function createApp() {
     res.json({ ...st, comandos: reg.detail, listo: st.publicKey && reg.ok });
   });
   app.use(express.json({ limit: process.env.BODY_LIMIT || "30mb" }));
+  // Cinnabot por voz (programa del PC, carpeta voz-pc/)
+  app.get("/api/voz", (req, res) => {
+    const ok = vozClaveOk(req.get("x-voz-clave") || null);
+    res.json({ claveConfigurada: ok !== "sin-clave", claveCorrecta: ok === true });
+  });
+  app.post("/api/voz", rateLimit(1), async (req, res) => {
+    const ok = vozClaveOk(req.get("x-voz-clave") || null);
+    if (ok === "sin-clave") return res.status(503).json({ error: "Falta VOZ_CLAVE (la misma del .env del PC)." });
+    if (!ok) return res.status(401).json({ error: "Clave incorrecta." });
+    try {
+      res.json(await vozTask(req.body));
+    } catch (e) {
+      fail(res, e, "Cinnabot no pudo responder");
+    }
+  });
 
   // CORS solo para la app empaquetada (APK de Capacitor) y los orígenes que tú añadas con CORS_ORIGINS.
   const allowedOrigins = (process.env.CORS_ORIGINS || "https://localhost,http://localhost,capacitor://localhost").split(",").map((o) => o.trim()).filter(Boolean);

@@ -446,7 +446,7 @@ Responde estrictamente en JSON: [{"id":"pmid-...","titleEs":"título en español
 /* ============================================================================
  * MODO VOZ
  * ========================================================================== */
-const VOICE_PROMPT = `Eres Cinnabot, el tutor de medicina de Sophia (estudiante de medicina), y ahora estás HABLANDO con ella en voz alta.
+export const VOICE_PROMPT = `Eres Cinnabot, el tutor de medicina de Sophia (estudiante de medicina), y ahora estás HABLANDO con ella en voz alta.
 Reglas para hablar:
 - Responde en español, cálido y natural, como un compañero que explica bien. Tutéala.
 - Sé breve: 2 a 5 oraciones (máximo ~90 palabras), salvo que te pida explícitamente más detalle.

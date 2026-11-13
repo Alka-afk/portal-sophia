@@ -1,0 +1,106 @@
+// Entender lo que dicen (ya pasado a texto): ¿llamaron a Cinnabot? ¿es una orden (para, sigue…)?
+
+export const norm = (t) =>
+  String(t || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9ñ ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+// Whisper escribe el nombre de muchas formas: «Cinnabot», «Sinabot», «cina bot», «cinnamon bot»…
+const NOMBRE = String.raw`(?:c|s|z|x)i+n+[ae]?(?:mon)?\s?(?:b|v)o+t?h?s?|cinnamoroll|sinamon|cinnamon`;
+const NOMBRE_RE = new RegExp(String.raw`(^|\s)(?:oye\s+|hola\s+|ey\s+|hey\s+)?${NOMBRE}(?=\s|$)`, "");
+
+export function llamado(texto, extra = "") {
+  const n = norm(texto);
+  if (NOMBRE_RE.test(n)) return true;
+  return !!extra && n.split(" ").includes(norm(extra));
+}
+
+/** Quita «oye Cinnabot,» del principio (o del final) para dejar solo la pregunta. */
+export function sinNombre(texto) {
+  const re = new RegExp(String.raw`^\s*(?:(?:oye|hola|ey|hey)[\s,]+)?(?:${NOMBRE})[\s,.:;!?]*`, "i");
+  let t = String(texto || "").trim();
+  const plano = Array.from(t.toLowerCase(), (c) => c.normalize("NFD")[0] || c).join("");
+  const m = re.exec(plano);
+  if (m) t = t.slice(m[0].length);
+  else {
+    const fin = new RegExp(String.raw`[\s,]+(?:${NOMBRE})[\s.!?]*$`, "i").exec(plano.slice(0, t.length));
+    if (fin) t = t.slice(0, fin.index);
+  }
+  return t.replace(/^[\s,.;:!?]+/, "").trim();
+}
+
+/** Órdenes cortas que se atienden al tiro, sin preguntarle a la IA. */
+export function orden(texto) {
+  const n = norm(sinNombre(texto)).replace(/^(oye|ya|ok|okay|ya ok|porfa|por favor)\s+/, "").replace(/\s+(porfa|por favor|gracias)$/, "");
+  if (n.split(" ").length > 7) return null;
+  if (/^(para|parale|detente|deten|alto|stop|silencio|callate|calla|basta|espera|pausa|pausalo|shh+|ya basta|ya para)$/.test(n)) return "parar";
+  if (/^(sigue|siguele|continua|continua leyendo|sigue leyendo|dale|reanuda|segui|sigamos)$/.test(n)) return "seguir";
+  if (/^(repite|repitelo|repite eso|otra vez|de nuevo|que dijiste|como|perdon que dijiste|no te escuche)$/.test(n)) return "repetir";
+  if (/\b(mas lento|mas despacio|lento|despacio)\b/.test(n)) return "lento";
+  if (/\b(mas rapido|rapido|apurate|acelera)\b/.test(n)) return "rapido";
+  if (/^(salta(te)?( eso| esta parte)?|siguiente( parte)?|adelanta|avanza|saltate eso)$/.test(n)) return "saltar";
+  if (/^(vuelve|vuelve atras|atras|retrocede|anterior|la parte anterior)$/.test(n)) return "atras";
+  if (/\b(desde el (principio|inicio|comienzo))\b/.test(n)) return "inicio";
+  if (/^(vete|chao|chau|adios|sal(te)? de la llamada|sal del canal|desconectate|nos vemos|eso es todo|ya te puedes ir)$/.test(n)) return "salir";
+  return null;
+}
+
+/** «léelo», «léeme el archivo que te mandé», «lee el pdf de recién». */
+export function leerAdjunto(texto) {
+  const n = norm(sinNombre(texto));
+  return /^(lee(lo|la|melo|mela|nos)?|leemelo|leemela|leelo en voz alta)$/.test(n) || (/\b(lee|leeme|leelo|leer)\b/.test(n) && /\b(archivo|documento|pdf|imagen|foto|lo que (te )?(mande|envie|pase|subi)|de recien|que mande|ese|eso|esto)\b/.test(n) && !/\b(biblioteca|lector|apunte|cuaderno|app)\b/.test(n));
+}
+
+/** ¿Habla del archivo que mandaron al chat? */
+export const hablaDelAdjunto = (texto) => /\b(archivo|documento|pdf|esto|eso|este|esta|imagen|foto|lo que (te )?(mande|envie|pase|subi)|resumelo|resume|resumen|de que trata|que dice)\b/.test(norm(texto));
+
+/** Corta el texto en frases cortas para decirlas una por una (la primera suena al tiro). */
+export function frases(texto, max = 260) {
+  const out = [];
+  for (const parrafo of String(texto || "").split(/\n+/)) {
+    const p = parrafo.trim();
+    if (!p) continue;
+    const partes = p.match(/[^.!?¿¡;:]+[.!?;:]*|[¿¡][^?!]+[?!]?/g) || [p];
+    let cur = "";
+    for (const s0 of partes) {
+      const s = s0.trim();
+      if (!s) continue;
+      if ((cur + " " + s).trim().length <= max) cur = (cur + " " + s).trim();
+      else {
+        if (cur) out.push(cur);
+        if (s.length <= max) cur = s;
+        else {
+          // frase muy larga: corta por comas
+          let c2 = "";
+          for (const w of s.split(/(?<=,)\s+|\s+/)) {
+            if ((c2 + " " + w).trim().length > max && c2) {
+              out.push(c2);
+              c2 = w;
+            } else c2 = (c2 + " " + w).trim();
+          }
+          cur = c2;
+        }
+      }
+    }
+    if (cur) out.push(cur);
+  }
+  return out;
+}
+
+/** Para leer documentos: trozos de ~2-3 oraciones (sirven para «sigue», «salta», «vuelve»). */
+export const trozosLectura = (texto) => frases(texto, 420);
+
+/** Lo que no conviene decir en voz alta. */
+export const paraVoz = (t) =>
+  String(t || "")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\p{Extended_Pictographic}️?/gu, "")
+    .replace(/[*_#`>|~]/g, "")
+    .replace(/→/g, ", lleva a, ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\s+([,.])/g, "$1")
+    .trim();

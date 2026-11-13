@@ -1,0 +1,474 @@
+// Cinnabot en las llamadas de Discord. Corre en el PC: escucha, piensa (con el portal) y habla.
+import { Client, Events, GatewayIntentBits, ChannelType } from "discord.js";
+import {
+  AudioPlayerStatus,
+  EndBehaviorType,
+  NoSubscriberBehavior,
+  StreamType,
+  VoiceConnectionStatus,
+  createAudioPlayer,
+  createAudioResource,
+  entersState,
+  getVoiceConnection,
+  joinVoiceChannel,
+} from "@discordjs/voice";
+import prism from "prism-media";
+import { Readable } from "node:stream";
+import { readFileSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { a16kMono, plin, rms, segundos16k } from "./audio.mjs";
+import { frases, hablaDelAdjunto, leerAdjunto, llamado, norm, orden, paraVoz, sinNombre, trozosLectura } from "./frases.mjs";
+
+/* ------------------------------------------------------------------ configuración */
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
+const envFile = join(RAIZ, ".env");
+if (existsSync(envFile))
+  for (const l of readFileSync(envFile, "utf8").replace(/^﻿/, "").split(/\r?\n/)) {
+    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(l);
+    if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+const C = {
+  token: process.env.DISCORD_BOT_TOKEN || "",
+  portal: (process.env.PORTAL_URL || "https://sophii.netlify.app").replace(/\/+$/, ""),
+  clave: process.env.VOZ_CLAVE || "",
+  servicio: `http://127.0.0.1:${process.env.SERVICIO_PUERTO || 5310}`,
+  canal: (process.env.CANAL_VOZ || "").trim(), // vacío = cualquier canal de voz
+  entrar: (process.env.ENTRAR || "auto").toLowerCase(), // auto | llamado
+  chat: !/^(no|0|false)$/i.test(process.env.ESCRIBIR_EN_CHAT || "si"),
+  nombre: process.env.NOMBRE_EXTRA || "", // otra palabra para llamarlo, además de «Cinnabot»
+  siempre: /^(si|1|true)$/i.test(process.env.RESPONDER_SIEMPRE || "no"), // responder sin que lo nombren aunque haya varias personas
+};
+const log = (...a) => console.log(new Date().toLocaleTimeString("es-CL"), ...a);
+if (!C.token) {
+  log("❌ Falta DISCORD_BOT_TOKEN en el archivo .env");
+  process.exit(1);
+}
+if (!C.clave) log("⚠️  Falta VOZ_CLAVE en el .env: no podré preguntarle al portal.");
+
+/* ------------------------------------------------------------------ servicio local (GPU) */
+async function servicio(path, body, type = "application/octet-stream", extra = {}) {
+  const r = await fetch(C.servicio + path, { method: "POST", headers: { "content-type": type, ...extra }, body });
+  if (!r.ok) throw new Error(`servicio ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+  return r;
+}
+const escuchar = async (pcm16) => (await (await servicio("/escuchar", pcm16)).json()).texto || "";
+const sintetizar = async (texto, velocidad) => Buffer.from(await (await servicio("/hablar", JSON.stringify({ texto, velocidad }), "application/json")).arrayBuffer());
+const leerArchivo = async (nombre, bytes) => (await servicio("/leer-archivo", bytes, "application/octet-stream", { "x-nombre": encodeURIComponent(nombre) })).json();
+
+/* ------------------------------------------------------------------ portal */
+async function portal(body) {
+  const r = await fetch(C.portal + "/api/voz", { method: "POST", headers: { "content-type": "application/json", "x-voz-clave": C.clave }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || `portal ${r.status}`);
+  return d;
+}
+
+/* ------------------------------------------------------------------ sesiones (una por servidor) */
+/** @type {Map<string, any>} */
+const sesiones = new Map();
+const PLIN = plin();
+
+function humanosEn(canal) {
+  return canal ? canal.members.filter((m) => !m.user.bot).size : 0;
+}
+
+function canalOk(canal) {
+  if (!canal || (canal.type !== ChannelType.GuildVoice && canal.type !== ChannelType.GuildStageVoice)) return false;
+  if (!C.canal) return true;
+  return canal.id === C.canal || norm(canal.name).includes(norm(C.canal));
+}
+
+async function entrar(canal, saludo = true) {
+  const g = canal.guild;
+  const ya = sesiones.get(g.id);
+  if (ya && ya.canalId === canal.id) return ya;
+  if (ya) salir(g.id, false);
+  log(`🎧 Entrando a «${canal.name}» (${g.name})`);
+  const conn = joinVoiceChannel({ channelId: canal.id, guildId: g.id, adapterCreator: g.voiceAdapterCreator, selfDeaf: false, selfMute: false });
+  const player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Play } });
+  conn.subscribe(player);
+  const s = {
+    guildId: g.id,
+    canalId: canal.id,
+    canal,
+    conn,
+    player,
+    turno: 0, // sube cada vez que hay que callar lo que se está diciendo
+    hablando: false,
+    velocidad: Number(process.env.VELOCIDAD || 1.0),
+    historial: [],
+    ultimaRespuesta: "",
+    ultimaVez: 0,
+    ultimoHablante: "",
+    escuchando: new Set(),
+    lector: null, // { titulo, trozos, i }
+    adjunto: null, // { nombre, texto, imagen, cuando }
+    ocupado: false,
+  };
+  sesiones.set(g.id, s);
+  conn.on("stateChange", async (_o, n) => {
+    if (n.status === VoiceConnectionStatus.Disconnected) {
+      try {
+        await Promise.race([entersState(conn, VoiceConnectionStatus.Signalling, 5000), entersState(conn, VoiceConnectionStatus.Connecting, 5000)]);
+      } catch {
+        salir(g.id, false);
+      }
+    }
+  });
+  conn.on("error", (e) => log("Error de voz:", e.message));
+  try {
+    await entersState(conn, VoiceConnectionStatus.Ready, 25_000);
+  } catch (e) {
+    log("❌ No pude conectarme a la llamada:", e.message);
+    salir(g.id, false);
+    return null;
+  }
+  conn.receiver.speaking.on("start", (userId) => capturar(s, userId));
+  if (saludo) decir(s, humanosEn(canal) > 1 ? "Hola, soy Cinnabot. Llámenme por mi nombre cuando me necesiten." : "Hola, soy Cinnabot. Te escucho.");
+  return s;
+}
+
+function salir(guildId, despedida = true) {
+  const s = sesiones.get(guildId);
+  sesiones.delete(guildId);
+  const conn = s?.conn || getVoiceConnection(guildId);
+  if (!conn) return;
+  const fin = () => {
+    try {
+      conn.destroy();
+    } catch {}
+  };
+  if (despedida && s) decir(s, "Nos vemos.").finally(fin);
+  else fin();
+  log("👋 Salí de la llamada");
+}
+
+/* ------------------------------------------------------------------ escuchar */
+function capturar(s, userId) {
+  if (s.escuchando.has(userId)) return;
+  const miembro = s.canal.guild.members.cache.get(userId);
+  if (!miembro || miembro.user.bot) return;
+  s.escuchando.add(userId);
+  const opus = s.conn.receiver.subscribe(userId, { end: { behavior: EndBehaviorType.AfterSilence, duration: Number(process.env.SILENCIO_MS || 900) } });
+  const dec = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
+  const trozos = [];
+  let bytes = 0;
+  const LIMITE = 48000 * 4 * 40; // 40 s
+  dec.on("data", (b) => {
+    if (bytes < LIMITE) trozos.push(b), (bytes += b.length);
+  });
+  dec.on("error", () => {});
+  opus.on("error", () => {});
+  opus.pipe(dec);
+  opus.once("end", async () => {
+    s.escuchando.delete(userId);
+    try {
+      dec.end();
+    } catch {}
+    const pcm16 = a16kMono(Buffer.concat(trozos));
+    if (segundos16k(pcm16) < 0.4 || rms(pcm16) < 0.004) return;
+    try {
+      const texto = (await escuchar(pcm16)).trim();
+      if (texto) await atender(s, miembro, texto);
+    } catch (e) {
+      log("⚠️ ", e.message);
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ hablar */
+async function reproducir(s, pcm, turno) {
+  if (!pcm?.length || s.turno !== turno) return;
+  s.player.play(createAudioResource(Readable.from([pcm]), { inputType: StreamType.Raw }));
+  await entersState(s.player, AudioPlayerStatus.Playing, 5000).catch(() => {});
+  await new Promise((res) => {
+    const fin = () => (s.player.off(AudioPlayerStatus.Idle, fin), clearInterval(t), res());
+    const t = setInterval(() => s.turno !== turno && fin(), 150);
+    s.player.on(AudioPlayerStatus.Idle, fin);
+  });
+}
+
+function callar(s) {
+  s.turno++;
+  s.player.stop(true);
+  s.hablando = false;
+}
+
+/** Dice un texto frase por frase (la siguiente se prepara mientras suena la anterior). */
+async function decir(s, texto, { turno = ++s.turno } = {}) {
+  const lista = frases(paraVoz(texto));
+  if (!lista.length) return;
+  s.hablando = true;
+  let sig = sintetizar(lista[0], s.velocidad).catch((e) => (log("⚠️ voz:", e.message), null));
+  for (let i = 0; i < lista.length; i++) {
+    const pcm = await sig;
+    if (s.turno !== turno) return;
+    if (i + 1 < lista.length) sig = sintetizar(lista[i + 1], s.velocidad).catch(() => null);
+    await reproducir(s, pcm, turno);
+  }
+  if (s.turno === turno) s.hablando = false;
+}
+
+/* ------------------------------------------------------------------ leer documentos */
+async function leerDesde(s, anunciar = false) {
+  const L = s.lector;
+  if (!L) return;
+  const turno = ++s.turno;
+  s.hablando = true;
+  if (anunciar) await decir(s, `Te leo ${L.titulo}.${L.aviso ? " " + L.aviso : ""}`, { turno });
+  while (L.i < L.trozos.length && s.turno === turno) {
+    await decir(s, L.trozos[L.i], { turno });
+    if (s.turno !== turno) return; // la interrumpieron: L.i queda donde iba
+    L.i++;
+  }
+  if (s.turno === turno && L.i >= L.trozos.length) {
+    await decir(s, "Eso es todo.", { turno });
+    L.terminado = true;
+  }
+}
+
+function empezarLectura(s, titulo, texto, aviso) {
+  const trozos = trozosLectura(paraVoz(texto));
+  if (!trozos.length) return decir(s, "No encontré texto para leer ahí.");
+  s.lector = { titulo, trozos, i: 0, aviso, texto };
+  enviarChat(s, `📖 Leyendo **${titulo}** (${trozos.length} partes). Di «para», «sigue», «repite», «salta» o «vuelve».`);
+  return leerDesde(s, true);
+}
+
+/* ------------------------------------------------------------------ atender lo que dijeron */
+async function enviarChat(s, texto) {
+  if (!C.chat) return;
+  try {
+    await s.canal.send({ content: texto.slice(0, 1900), allowedMentions: { parse: [] } });
+  } catch {}
+}
+
+async function atender(s, miembro, texto) {
+  const quien = miembro.displayName || miembro.user.globalName || miembro.user.username;
+  const humanos = humanosEn(s.canal);
+  const nombrado = llamado(texto, C.nombre);
+  const conversando = Date.now() - s.ultimaVez < 25_000 && s.ultimoHablante === miembro.id;
+  const ord = orden(texto);
+  const atento = nombrado || humanos <= 1 || C.siempre;
+
+  // órdenes cortas: al tiro
+  if (ord && (atento || conversando || s.hablando || s.lector)) {
+    log(`🎙️ ${quien}: ${texto}  → ${ord}`);
+    return ejecutarOrden(s, ord);
+  }
+  if (!(atento || conversando)) return; // hablan entre ellos
+  // leyendo y no lo llamaron: no interrumpe la lectura (salvo que esté sola en la llamada)
+  if (s.hablando && s.lector && !nombrado && humanos > 1) return;
+
+  const q = sinNombre(texto);
+  log(`🎙️ ${quien}: ${texto}`);
+  if (!q) return decir(s, "¿Sí? Dime.");
+  callar(s);
+  s.ultimoHablante = miembro.id;
+
+  if (s.adjunto && leerAdjunto(q)) {
+    if (!s.adjunto.texto) return decir(s, "No pude sacar texto de ese archivo.");
+    return empezarLectura(s, s.adjunto.nombre, s.adjunto.texto, s.adjunto.aviso);
+  }
+  // preguntas sobre lo que se está leyendo, o sobre el archivo del chat
+  let adjunto;
+  const reciente = s.adjunto && Date.now() - s.adjunto.cuando < 30 * 60_000;
+  if (s.lector && !s.lector.terminado && !/\b(lee|leeme|anota|apunta)\b/.test(norm(q))) adjunto = { nombre: s.lector.titulo, texto: s.lector.texto.slice(0, 28000) };
+  else if (reciente && (hablaDelAdjunto(q) || Date.now() - s.adjunto.cuando < 3 * 60_000)) adjunto = { nombre: s.adjunto.nombre, texto: s.adjunto.texto?.slice(0, 28000), imagen: s.adjunto.imagen };
+
+  if (s.ocupado) return;
+  s.ocupado = true;
+  const turno = ++s.turno;
+  reproducir(s, PLIN, turno).catch(() => {});
+  let esperando = null;
+  const espera = setTimeout(() => s.turno === turno && (esperando = decir(s, "Dame un segundo.", { turno })), 6000);
+  try {
+    const r = await portal({ texto: q, quien, historial: s.historial.slice(-8), adjunto });
+    clearTimeout(espera);
+    await esperando;
+    if (s.turno !== turno) return;
+    if (r.tipo === "leer") {
+      enviarChat(s, `🎙️ **${quien}:** ${q}`);
+      return await empezarLectura(s, r.titulo, r.texto, r.aviso);
+    }
+    if (r.tipo === "archivo") {
+      decir(s, `Abro ${r.titulo}.`, { turno });
+      const bytes = Buffer.from(await (await fetch(r.url)).arrayBuffer());
+      const leido = await leerArchivo(r.titulo, bytes);
+      if (s.turno !== turno) return;
+      s.adjunto = { nombre: r.titulo, texto: leido.texto, cuando: Date.now(), aviso: leido.avisos?.[0] };
+      enviarChat(s, `🎙️ **${quien}:** ${q}`);
+      return await empezarLectura(s, r.titulo, leido.texto, leido.avisos?.[0]);
+    }
+    const resp = r.texto || "";
+    s.historial.push({ rol: "user", texto: `${quien}: ${q}` }, { rol: "bot", texto: resp });
+    s.historial = s.historial.slice(-12);
+    s.ultimaRespuesta = resp;
+    enviarChat(s, `🎙️ **${quien}:** ${q}\n🌸 ${resp}`);
+    await decir(s, resp, { turno });
+    s.ultimaVez = Date.now();
+  } catch (e) {
+    clearTimeout(espera);
+    log("⚠️ ", e.message);
+    if (s.turno === turno) await decir(s, /clave/i.test(e.message) ? "No puedo hablar con el portal: revisa la clave de voz." : "Uy, se me enredó la conexión con el portal. ¿Me lo repites?", { turno });
+  } finally {
+    s.ocupado = false;
+  }
+}
+
+async function ejecutarOrden(s, ord) {
+  const L = s.lector;
+  switch (ord) {
+    case "parar":
+      callar(s);
+      return;
+    case "seguir":
+      if (L && L.i < L.trozos.length) return leerDesde(s);
+      if (L?.terminado) return decir(s, "Ya terminé de leerlo. ¿Quieres que lo lea desde el principio?");
+      return decir(s, "Te escucho.");
+    case "repetir":
+      callar(s);
+      if (L && !L.terminado) return (L.i = Math.max(0, L.i - (s.hablando ? 0 : 1))), leerDesde(s);
+      return s.ultimaRespuesta ? decir(s, s.ultimaRespuesta) : decir(s, "No he dicho nada todavía.");
+    case "lento":
+    case "rapido":
+      s.velocidad = Math.max(0.7, Math.min(1.5, s.velocidad * (ord === "lento" ? 0.88 : 1.12)));
+      callar(s);
+      await decir(s, ord === "lento" ? "Ok, más lento." : "Ok, más rápido.");
+      if (L && !L.terminado) return leerDesde(s);
+      return;
+    case "saltar":
+    case "atras":
+      if (!L) return decir(s, "No estoy leyendo nada ahora.");
+      callar(s);
+      L.i = Math.max(0, Math.min(L.trozos.length - 1, L.i + (ord === "saltar" ? 3 : -3)));
+      L.terminado = false;
+      return leerDesde(s);
+    case "inicio":
+      if (!L) return decir(s, "No estoy leyendo nada ahora.");
+      callar(s);
+      L.i = 0;
+      L.terminado = false;
+      return leerDesde(s);
+    case "salir":
+      callar(s);
+      return salir(s.guildId, true);
+  }
+}
+
+/* ------------------------------------------------------------------ Discord */
+async function iniciar(conContenido = true) {
+  const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMessages];
+  if (conContenido) intents.push(GatewayIntentBits.MessageContent);
+  const client = new Client({ intents });
+
+  client.once(Events.ClientReady, (c) => {
+    log(`✅ Conectado como ${c.user.tag}. ${C.entrar === "auto" ? `Entro solo cuando alguien entra a ${C.canal ? `«${C.canal}»` : "un canal de voz"}.` : "Escribe «cinnabot ven» en un chat para que entre."}`);
+    const PERMISOS = 36801600; // ver canales, mandar mensajes, reaccionar, historial, adjuntar, conectar, hablar, actividad de voz
+    const invitar = `https://discord.com/oauth2/authorize?client_id=${c.user.id}&scope=bot%20applications.commands&permissions=${PERMISOS}`;
+    if (!c.guilds.cache.size) log(`⚠️  El bot no está en ningún servidor. Invítalo con este enlace:\n   ${invitar}`);
+    else log(`📡 Servidores: ${[...c.guilds.cache.values()].map((g) => g.name).join(", ")}  (si no puede entrar a la llamada, vuelve a invitarlo: ${invitar})`);
+    if (!conContenido) log("ℹ️  Sin «Message Content Intent»: para pasarme archivos, menciónenme (@Cinnabot) en el mensaje.");
+    // si ya hay alguien en un canal al arrancar
+    if (C.entrar === "auto")
+      for (const g of c.guilds.cache.values()) {
+        const canal = g.channels.cache.find((ch) => canalOk(ch) && humanosEn(ch) > 0);
+        if (canal) entrar(canal, true);
+      }
+  });
+
+  client.on(Events.VoiceStateUpdate, (antes, ahora) => {
+    if (ahora.member?.user.bot) return;
+    const g = ahora.guild;
+    const s = sesiones.get(g.id);
+    if (C.entrar === "auto" && ahora.channel && canalOk(ahora.channel) && (!s || (s.canalId !== ahora.channelId && humanosEn(s.canal) === 0))) setTimeout(() => entrar(ahora.channel), 1200);
+    // se fueron todos: salir
+    if (s && antes.channelId === s.canalId && humanosEn(s.canal) === 0)
+      setTimeout(() => {
+        const t = sesiones.get(g.id);
+        if (t && humanosEn(t.canal) === 0) salir(g.id, false);
+      }, 15_000);
+  });
+
+  client.on(Events.MessageCreate, async (msg) => {
+    if (msg.author.bot || !msg.guild) return;
+    const s = sesiones.get(msg.guild.id);
+    const n = norm(msg.content);
+    const mencion = msg.mentions.users.has(client.user.id);
+    // «cinnabot ven» / «cinnabot vete»
+    if ((mencion || llamado(msg.content, C.nombre)) && /\b(ven|entra|unete|metete)\b/.test(n)) {
+      const canal = msg.member?.voice?.channel;
+      if (!canal) return msg.reply("Primero entra tú a un canal de voz y me llamas 🙂").catch(() => {});
+      await entrar(canal);
+      return msg.react("🎧").catch(() => {});
+    }
+    if ((mencion || llamado(msg.content, C.nombre)) && /\b(vete|sal|chao|adios)\b/.test(n) && s) return salir(msg.guild.id);
+    // archivos mandados al chat de la llamada (o mencionándolo)
+    if (!s || !msg.attachments.size) return;
+    if (!(msg.channelId === s.canalId || mencion || (process.env.CANAL_TEXTO && msg.channelId === process.env.CANAL_TEXTO))) return;
+    const a = msg.attachments.first();
+    if (a.size > 40_000_000) return msg.reply("Ese archivo pesa demasiado (máximo 40 MB).").catch(() => {});
+    try {
+      await msg.react("📥").catch(() => {});
+      const bytes = Buffer.from(await (await fetch(a.url)).arrayBuffer());
+      const esImg = /^image\/(png|jpe?g|webp|gif)/.test(a.contentType || "");
+      const leido = await leerArchivo(a.name, bytes).catch((e) => ({ texto: "", paginas: 0, avisos: [e.message] }));
+      s.adjunto = {
+        nombre: a.name.replace(/\.[a-z0-9]+$/i, ""),
+        texto: leido.texto,
+        aviso: leido.avisos?.[0],
+        imagen: esImg && bytes.length < 4_000_000 ? { mime: a.contentType.split(";")[0], data: bytes.toString("base64") } : undefined,
+        cuando: Date.now(),
+      };
+      const pags = leido.paginas > 1 ? ` (${leido.paginas} páginas)` : "";
+      await msg.reply(`📄 Listo, tengo **${a.name}**${pags}. Díganme «léelo», «resúmelo» o pregúntenme lo que quieran.${leido.avisos?.length ? `\n-# ${leido.avisos.join(" · ")}` : ""}`).catch(() => {});
+      log(`📄 Archivo recibido: ${a.name}${pags}`);
+    } catch (e) {
+      log("⚠️  archivo:", e.message);
+      msg.reply("No pude abrir ese archivo 😿").catch(() => {});
+    }
+  });
+
+  client.on(Events.Error, (e) => log("Discord:", e.message));
+  try {
+    await client.login(C.token);
+  } catch (e) {
+    if (conContenido && /disallowed intents/i.test(e.message)) {
+      log("ℹ️  El bot no tiene activado «Message Content Intent»; sigo sin él.");
+      client.destroy();
+      return iniciar(false);
+    }
+    log("❌ No pude conectarme a Discord:", e.message);
+    process.exit(1);
+  }
+}
+
+/* ------------------------------------------------------------------ arranque */
+async function esperarServicio() {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(C.servicio + "/salud");
+      if (r.ok) return log("🔊 Servicio de voz:", JSON.stringify(await r.json()));
+    } catch {}
+    if (i === 3) log("⏳ Esperando el servicio de voz (la primera vez descarga los modelos)…");
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+async function revisarPortal() {
+  try {
+    const r = await fetch(C.portal + "/api/voz", { headers: { "x-voz-clave": C.clave } });
+    const d = await r.json();
+    if (!d.claveConfigurada) log("⚠️  En Netlify falta la variable VOZ_CLAVE (pon la misma del .env y haz un deploy).");
+    else if (!d.claveCorrecta) log("⚠️  La VOZ_CLAVE del .env no es igual a la de Netlify.");
+    else log("🌐 Portal conectado:", C.portal);
+  } catch (e) {
+    log("⚠️  No pude revisar el portal:", e.message);
+  }
+}
+
+process.on("unhandledRejection", (e) => log("⚠️ ", e?.message || e));
+await esperarServicio();
+await revisarPortal();
+await iniciar(true);

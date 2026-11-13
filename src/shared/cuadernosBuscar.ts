@@ -118,7 +118,7 @@ export async function leerIndice(): Promise<Indice> {
   const d = fieldData(await getDoc("horario", "spaces", CUADERNOS_INDEX));
   return { materias: Array.isArray(d?.materias) ? d.materias : [], apuntes: Array.isArray(d?.apuntes) ? d.apuntes : [] };
 }
-async function leerPaginas(a: Apunte): Promise<Item[][]> {
+export async function leerPaginas(a: Apunte): Promise<Item[][]> {
   return Promise.all(a.paginas.slice(0, 30).map(async (id) => (fieldData(await getDoc("horario", "spaces", pageDocId(id)).catch(() => null))?.items as Item[]) || []));
 }
 
