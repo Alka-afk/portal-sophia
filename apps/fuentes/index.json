@@ -1,6 +1,6 @@
 {
  "version": 1,
- "actualizado": "2026-11-09",
+ "actualizado": "2026-11-13",
  "fuentes": [
   {
    "id": "clase-inmuno",
@@ -153,6 +153,19 @@
    "total": 101,
    "app": "gastroinmunologia",
    "url": "https://hubsophh.pages.dev/gastroinmunologia/"
+  },
+  {
+   "id": "microlinfocitotoxicida",
+   "nombre": "Prueba de Microlinfocitotoxicidad (Ensayo CDC / Terasaki) — Simulador 3D Interactivo",
+   "icono": "📘",
+   "descripcion": "Página de estudio.",
+   "tags": [
+    "microlinfocitotoxicida"
+   ],
+   "archivo": "fuentes/microlinfocitotoxicida.json",
+   "total": 27,
+   "app": "microlinfocitotoxicida",
+   "url": "https://hubsophh.pages.dev/microlinfocitotoxicida/"
   }
  ]
 }

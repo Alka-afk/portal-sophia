@@ -116,6 +116,16 @@
    "fuente": "gastroinmunologia",
    "rev": "8hywsp0c",
    "actualizado": "2026-11-09"
+  },
+  {
+   "slug": "microlinfocitotoxicida",
+   "nombre": "Prueba de Microlinfocitotoxicidad (Ensayo CDC / Terasaki) — Simulador 3D Interactivo",
+   "icono": "📘",
+   "color": "#ff8f8f",
+   "descripcion": "Página de estudio.",
+   "fuente": "microlinfocitotoxicida",
+   "rev": "10axrd9l",
+   "actualizado": "2026-11-13"
   }
  ]
 }
