@@ -33,8 +33,9 @@ Para apagarlo: **`detener.bat`**.
 ## Usarlo
 
 Entra a un canal de voz y Cinnabot entra solo (o escribe «cinnabot ven» en un chat).
-Si hay **una** persona en la llamada, responde a todo. Si hay **varias**, hay que llamarlo:
-«**Cinnabot**, …». Después de que responde, puedes seguirle hablando ~25 s sin nombrarlo.
+Solo responde cuando dicen «**Cinnabot**, …» (aunque estés sola). Sin nombrarlo solo entiende
+«para», «sigue», «repite»… mientras está hablando o leyendo. Si prefieres que te responda a todo
+cuando estás sola: `SOLO_CON_NOMBRE=no` en el `.env`.
 
 - «Cinnabot, ¿qué clase tengo mañana?» · «¿cómo voy en fisiología?»
 - «Cinnabot, explícame la repolarización»

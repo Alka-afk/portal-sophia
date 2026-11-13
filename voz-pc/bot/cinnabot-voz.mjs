@@ -39,6 +39,8 @@ const C = {
   chat: !/^(no|0|false)$/i.test(process.env.ESCRIBIR_EN_CHAT || "si"),
   nombre: process.env.NOMBRE_EXTRA || "", // otra palabra para llamarlo, además de «Cinnabot»
   siempre: /^(si|1|true)$/i.test(process.env.RESPONDER_SIEMPRE || "no"), // responder sin que lo nombren aunque haya varias personas
+  // solo responde si dicen «Cinnabot» (aunque esté una sola persona). Sin nombre solo acepta «para», «sigue»… mientras habla.
+  soloNombre: !/^(no|0|false)$/i.test(process.env.SOLO_CON_NOMBRE || "si"),
 };
 const log = (...a) => console.log(new Date().toLocaleTimeString("es-CL"), ...a);
 if (!C.token) {
@@ -193,7 +195,7 @@ async function entrar(canal, saludo = true) {
     return null;
   }
   conn.receiver.speaking.on("start", (userId) => capturar(s, userId));
-  if (saludo) decir(s, humanosEn(canal) > 1 ? "Hola, soy Cinnabot. Llámenme por mi nombre cuando me necesiten." : "Hola, soy Cinnabot. Te escucho.");
+  if (saludo) decir(s, C.soloNombre || humanosEn(canal) > 1 ? "Hola, soy Cinnabot. Llámenme por mi nombre cuando me necesiten." : "Hola, soy Cinnabot. Te escucho.");
   return s;
 }
 
@@ -218,6 +220,8 @@ function capturar(s, userId) {
   const miembro = s.canal.guild.members.cache.get(userId);
   if (!miembro || miembro.user.bot) return;
   s.escuchando.add(userId);
+  if (!s.oidos) s.oidos = new Set();
+  if (!s.oidos.has(userId)) s.oidos.add(userId), log(`👂 Escuchando a ${miembro.displayName}`);
   const opus = s.conn.receiver.subscribe(userId, { end: { behavior: EndBehaviorType.AfterSilence, duration: Number(process.env.SILENCIO_MS || 900) } });
   const dec = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
   const trozos = [];
@@ -235,10 +239,13 @@ function capturar(s, userId) {
       dec.end();
     } catch {}
     const pcm16 = a16kMono(Buffer.concat(trozos));
-    if (segundos16k(pcm16) < 0.4 || rms(pcm16) < 0.004) return;
+    const dur = segundos16k(pcm16), vol = rms(pcm16);
+    if (dur < 0.4) return;
+    if (vol < 0.004) return log(`🔇 ${miembro.displayName}: muy bajito (${dur.toFixed(1)} s) — ¿micrófono silenciado o muy lejos?`);
     try {
       const texto = (await escuchar(pcm16)).trim();
       if (texto) await atender(s, miembro, texto);
+      else if (dur > 1.2) log(`🤷 ${miembro.displayName}: no entendí lo que dijo (${dur.toFixed(1)} s)`);
     } catch (e) {
       log("⚠️ ", e.message);
     }
@@ -345,21 +352,23 @@ async function atender(s, miembro, texto) {
   const quien = miembro.displayName || miembro.user.globalName || miembro.user.username;
   const humanos = humanosEn(s.canal);
   const nombrado = llamado(texto, C.nombre);
-  const conversando = Date.now() - s.ultimaVez < 25_000 && s.ultimoHablante === miembro.id;
+  const conversando = !C.soloNombre && Date.now() - s.ultimaVez < 25_000 && s.ultimoHablante === miembro.id;
   const ord = orden(texto);
-  const atento = nombrado || humanos <= 1 || C.siempre;
+  const atento = nombrado || (!C.soloNombre && (humanos <= 1 || C.siempre));
 
   // órdenes cortas: al tiro
-  if (ord && (atento || conversando || s.hablando || s.lector)) {
+  if (ord && (atento || conversando || s.hablando || (!C.soloNombre && s.lector))) {
     log(`🎙️ ${quien}: ${texto}  → ${ord}`);
     return ejecutarOrden(s, ord);
   }
-  if (!(atento || conversando)) return; // hablan entre ellos
+  // «sí» justo después de «¿sigo leyendo?»
+  const siSigue = s.lector && !s.lector.terminado && !s.hablando && Date.now() - s.ultimaVez < 15_000 && /^(si|si porfa|si por favor|si sigue|si dale|si continua|dale sigue|ok sigue|ya sigue|sigamos)$/.test(norm(texto));
+  if (!(atento || conversando || siSigue)) return log(`💤 ${quien}: «${texto}» (no me nombraron: di «Cinnabot, …»)`); // hablan entre ellos
   // leyendo y no lo llamaron: no interrumpe la lectura (salvo que esté sola en la llamada)
-  if (s.hablando && s.lector && !nombrado && humanos > 1) return;
+  if (s.hablando && s.lector && !nombrado && humanos > 1) return log(`💤 ${quien}: «${texto}» (estoy leyendo; para preguntarme, di «Cinnabot, …»)`);
 
   const q = sinNombre(texto);
-  if (s.lector && !s.lector.terminado && !s.hablando && /^(si|si porfa|si por favor|si sigue|si dale|si continua|dale sigue|ok sigue|ya sigue|sigamos)$/.test(norm(q))) {
+  if (s.lector && !s.lector.terminado && !s.hablando && /^(si|si porfa|si por favor|si sigue|si dale|si continua|dale sigue|ok sigue|ya sigue|sigamos)$/.test(norm(q || texto))) {
     log(`🎙️ ${quien}: ${texto}  → seguir leyendo`);
     return leerDesde(s);
   }

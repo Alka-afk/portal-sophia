@@ -122,7 +122,8 @@ async function anotar(texto: string, quien: string, historial: { rol: string; te
 }
 
 /* ---------------- crear un apunte nuevo ---------------- */
-export const QUIERE_CREAR = /\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|abre(me)?|guarda(me)?|pasa(lo|me)?)\b[^.]*\b(un |una |el )?(apunte|nota) nuev[oa]\b|\b(apunte|nota) nuev[oa]\b|\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?)\b[^.]*\bapunte\b/;
+export const QUIERE_CREAR =
+  /\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|abre(me)?|guarda(me|lo)?|pasa(lo|me)?|sube(lo|me)?|subir|subelo)\b[^.]*\b(un |una |el )?(apunte|nota) nuev[oa]\b|\b(apunte|nota) nuev[oa]\b|\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|sube(lo|me)?|subir)\b[^.]*\bapuntes?\b|\b(guarda(lo|me)?|pasa(lo)?|deja(lo)?)\b[^.]*\bcomo (un )?apunte\b/;
 const PIDE_RESUMEN = /\b(resum\w*|apunte de estudio|con lo (que|mas importante)|con lo que (dice|leiste|lei)|del (archivo|documento|pdf|caso)|de (esto|eso|este|esta))\b/;
 const SE_REFIERE_A_LO_DICHO = /\b(eso|lo que (me )?(dijiste|explicaste|respondiste)|tu respuesta|la explicacion)\b/;
 

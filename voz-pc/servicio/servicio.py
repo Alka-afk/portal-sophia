@@ -126,6 +126,12 @@ def escuchar(pcm: bytes) -> str:
     t = " ".join(p for p in partes if p).strip()
     if not t or ALUCINACIONES.match(t):
         return ""
+    # con ruido, Whisper a veces "repite" la pista (que nombra a Cinnabot): eso no es alguien hablando
+    n = re.sub(r"[^a-záéíóúñ ]", " ", t.lower()).split()
+    pista = set(re.sub(r"[^a-záéíóúñ ]", " ", PISTA.lower()).split())
+    if len(n) >= 4 and sum(w in pista for w in n) / len(n) > 0.8:
+        log("(descarté un eco de la pista:", t, ")")
+        return ""
     return t
 
 

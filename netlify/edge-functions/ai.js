@@ -5030,7 +5030,7 @@ async function anotar(texto, quien, historial = []) {
   const r = await agregarNota({ cuaderno: mat.id, texto: nota2, autor: quien });
   return { tipo: "respuesta", texto: `Listo, lo anot\xE9 en ${r.materia.nombre}, en el apunte ${r.apunte.titulo}${r.pagina > 1 ? `, p\xE1gina ${r.pagina}` : ""}.` };
 }
-var QUIERE_CREAR = /\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|abre(me)?|guarda(me)?|pasa(lo|me)?)\b[^.]*\b(un |una |el )?(apunte|nota) nuev[oa]\b|\b(apunte|nota) nuev[oa]\b|\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?)\b[^.]*\bapunte\b/;
+var QUIERE_CREAR = /\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|abre(me)?|guarda(me|lo)?|pasa(lo|me)?|sube(lo|me)?|subir|subelo)\b[^.]*\b(un |una |el )?(apunte|nota) nuev[oa]\b|\b(apunte|nota) nuev[oa]\b|\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|sube(lo|me)?|subir)\b[^.]*\bapuntes?\b|\b(guarda(lo|me)?|pasa(lo)?|deja(lo)?)\b[^.]*\bcomo (un )?apunte\b/;
 var PIDE_RESUMEN = /\b(resum\w*|apunte de estudio|con lo (que|mas importante)|con lo que (dice|leiste|lei)|del (archivo|documento|pdf|caso)|de (esto|eso|este|esta))\b/;
 var SE_REFIERE_A_LO_DICHO = /\b(eso|lo que (me )?(dijiste|explicaste|respondiste)|tu respuesta|la explicacion)\b/;
 var APUNTE_PROMPT = `Haz un APUNTE DE ESTUDIO en espa\xF1ol a partir del material. Formato de texto simple:
