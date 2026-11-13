@@ -3,3 +3,4 @@ logs/
 servicio/.venv/
 servicio/voces/
 bot/node_modules/
+__pycache__/
