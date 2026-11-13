@@ -15,16 +15,16 @@
 import { generate, generateStream, getEnv, type AiMessage, type AiPart, type AiRequest } from "./ai/ai";
 import { CINNABOT_SYSTEM_PROMPT } from "./ai/prompts";
 import { TaskError, VOICE_PROMPT } from "./ai/tasks";
-import { docUrl, getDocMeta, searchDocs, updateDoc } from "./biblioteca";
+import { docUrl, getDocMeta, readDocument, searchDocs, updateDoc } from "./biblioteca";
 import { cfConfigured, screenshotHtml, screenshotPage } from "./cfBrowser";
 import { mutateIndice, textoDePagina } from "./cuadernos";
-import { agregarNota, apunteUrl, buscarApunte, crearApunte, leerIndice, leerPaginas, materiaPedida } from "./cuadernosBuscar";
+import { agregarNota, anexarTexto, apunteUrl, buscarApunte, crearApunte, eliminarApunte, leerIndice, leerPaginas, materiaPedida, moverApunte } from "./cuadernosBuscar";
 import { portalContext } from "./discord";
 import { toBase64 } from "./discordApi";
 import { findSection } from "./discordLibrary";
 
 export type VozRespuesta =
-  | { tipo: "respuesta"; texto: string; proveedor?: string; imagen?: { mime: string; data: string; nombre: string; titulo: string } }
+  | { tipo: "respuesta"; texto: string; proveedor?: string; imagen?: { mime: string; data: string; nombre: string; titulo: string }; confirmar?: { accion: "eliminar"; id: string; titulo: string } }
   | { tipo: "leer"; titulo: string; texto: string; aviso?: string }
   | { tipo: "archivo"; titulo: string; url: string; mime: string }
   | { tipo: "transcripcion"; texto: string };
@@ -93,10 +93,17 @@ Transcribe EXACTAMENTE todo el texto en orden de lectura, respetando los saltos 
 }
 
 /* ---------------- anotar ---------------- */
-async function anotar(texto: string, quien: string, historial: { rol: string; texto: string }[] = [], ip?: Interpretado): Promise<VozRespuesta> {
+async function anotar(texto: string, quien: string, historial: { rol: string; texto: string }[] = [], ip?: Interpretado, adjunto?: { nombre: string; texto?: string }): Promise<VozRespuesta> {
   const ix = await leerIndice();
   const p = plano(texto);
   const mat = ip ? materiaDe(ip.cuaderno, texto, ix.materias) : materiaPedida(texto, ix.materias);
+  if (mat && ip?.usar === "generar") {
+    const g = await generarContenido(ip, texto, quien, adjunto, historial);
+    if (!g.contenido) return { tipo: "respuesta", texto: "No me salió el contenido. ¿Me lo pides de nuevo?" };
+    const ap = ip.apunte ? buscarApunte(`${ip.apunte} ${mat.nombre}`, ix).apunte : null;
+    const r = await anexarTexto({ cuaderno: mat.id, apunte: ap?.id, texto: g.contenido, autor: quien });
+    return { tipo: "respuesta", texto: `Listo, lo agregué al final del apunte ${r.apunte.titulo} de ${r.materia.nombre}${g.fuente ? `, con lo de ${g.fuente.replace(/\.[a-z0-9]{2,5}$/i, "")}` : ""}.` };
+  }
   const nombres = ix.materias.map((m) => m.nombre).join(", ");
   if (!mat) return { tipo: "respuesta", texto: ix.materias.length ? `¿En qué cuaderno lo anoto? Tienes ${nombres}.` : "Todavía no tienes cuadernos en el portal. Crea uno y lo anoto ahí." };
   // lo que va después del nombre del cuaderno (o de «que» / «:»)
@@ -132,30 +139,40 @@ async function anotar(texto: string, quien: string, historial: { rol: string; te
 // Hablado sale de mil formas («en el cuaderno pruebaa1 agrega este apunte: …», «súbeme un apunte a fisio con…»):
 // una IA rápida separa qué hacer, en qué cuaderno y qué escribir. Si la IA no responde, quedan las reglas de abajo.
 export interface Interpretado {
-  accion: "nuevo" | "agregar" | "ninguna";
+  accion: "nuevo" | "agregar" | "eliminar" | "mover" | "ninguna";
   cuaderno: string;
+  apunte: string; // qué apunte (para agregar / eliminar / mover): título, fecha o tema que dijo
+  destino: string; // cuaderno al que mover
   titulo: string;
   contenido: string;
-  usar: "dictado" | "ultima" | "archivo";
+  usar: "dictado" | "ultima" | "generar";
+  pedido: string; // qué quiere que Cinnabot haga (resumen, sacar la info de X, preguntas…)
+  fuente: "archivo" | "documento" | "apunte" | "conversacion" | "conocimiento";
+  documento: string; // nombre del documento / app / apunte de donde sacar la info
 }
-export const ESCRIBIR = /\b(anot\w*|apunt(a|alo|ame|ar)|agreg\w*|anad\w*|guard\w*|escrib\w*|pon|ponlo|ponle|ponme|poner|mete\w*|crea\w*|haz|hazme|hacer|arma\w*|genera\w*|sub\w*|deja\w*)\b/;
+export const ESCRIBIR = /\b(anot\w*|apunt(a|alo|ame|ar)|agreg\w*|anad\w*|guard\w*|escrib\w*|pon|ponlo|ponle|ponme|poner|mete\w*|crea\w*|haz|hazme|hacer|arma\w*|genera\w*|sub\w*|deja\w*|borra\w*|elimina\w*|quita\w*|muev\w*|mueve\w*|mover|pasa\w*|cambia\w*|traslad\w*)\b/;
 export const DE_CUADERNO = /\b(cuadernos?|apuntes?|notas?)\b/;
 
-const INTERPRETAR = `Eres el intérprete de órdenes de voz para los Cuadernos (apuntes) de una estudiante. Te llega lo que dijo (transcrito, puede tener errores) y la lista de cuadernos.
-Responde SOLO JSON: {"accion":"nuevo|agregar|ninguna","cuaderno":"","titulo":"","contenido":"","usar":"dictado|ultima|archivo"}
-- accion "nuevo": quiere CREAR/SUBIR/AGREGAR UN APUNTE (un apunte nuevo, "este apunte", "un apunte con…").
-- accion "agregar": quiere ANOTAR/ESCRIBIR algo DENTRO de un cuaderno o apunte que ya existe ("anota en fisio que…", "agrega al cuaderno…").
-- accion "ninguna": no pide escribir nada (pregunta, pide leer, etc.).
-- cuaderno: el nombre EXACTO de la lista que más se parece a lo que dijo (la transcripción puede escribirlo distinto: "prueba a 1" = "pruebaa1"); "" si no dijo ninguno.
-- titulo: solo si dijo cómo se llama el apunte ("llamado…", "titulado…"); si no, "".
-- contenido: el texto que dictó para escribir, copiado tal cual (sin la orden, sin el nombre del cuaderno ni el título); arregla solo puntuación y mayúsculas. "" si no dictó texto.
-- usar: "ultima" si dice que guarde "eso", "lo que dijiste/explicaste"; "archivo" si pide el resumen del archivo/documento/lo que leíste; si no, "dictado".`;
+const INTERPRETAR = `Eres el intérprete de órdenes de voz para los Cuadernos (apuntes) de una estudiante de medicina. Te llega lo que dijo (transcrito, puede tener errores) y la lista de cuadernos.
+Responde SOLO JSON:
+{"accion":"nuevo|agregar|eliminar|mover|ninguna","cuaderno":"","apunte":"","destino":"","titulo":"","contenido":"","usar":"dictado|ultima|generar","pedido":"","fuente":"archivo|documento|apunte|conversacion|conocimiento","documento":""}
+- accion: "nuevo" = crear/subir/hacer UN apunte nuevo · "agregar" = anotar/escribir dentro de un apunte o cuaderno que ya existe · "eliminar" = borrar un apunte · "mover" = pasar un apunte a otro cuaderno · "ninguna" = no pide nada de eso (pregunta, pide leer…).
+- cuaderno: nombre EXACTO de la lista que más se parece ("prueba a 1" = "pruebaa1"); "" si no dijo. Para "mover", el cuaderno de ORIGEN si lo dijo.
+- apunte: cómo identificó el apunte (título, fecha, tema: "de ayer", "el de Krebs"); "" si no dijo.
+- destino: para "mover", nombre EXACTO del cuaderno de destino.
+- titulo: solo si dijo cómo se llama el apunte nuevo; si no, "".
+- usar:
+  · "dictado": ella dicta el texto que hay que escribir → ponlo en "contenido" tal cual (sin la orden ni el nombre del cuaderno), arreglando solo puntuación.
+  · "ultima": quiere guardar "eso", lo que Cinnabot acaba de decir/explicar.
+  · "generar": le pide a Cinnabot que HAGA el contenido (un resumen, sacar cierta información de un documento, una lista, preguntas de repaso, explicar un tema…). Pon en "pedido" exactamente qué quiere (ej: "resumen del caso clínico", "la información sobre el tratamiento de la diabetes"), y deja "contenido" vacío.
+- fuente (si usar = "generar"): "archivo" = el archivo que mandó al chat o lo que se estaba leyendo · "documento" = un documento de la biblioteca o una app del portal (lector, quiz…) · "apunte" = uno de sus apuntes · "conversacion" = lo que han hablado · "conocimiento" = no nombra fuente, de tu conocimiento médico.
+- documento: el nombre del documento/app/apunte fuente si lo dijo (ej: "lector comparado documento 2", "pdf de bioquímica", "apunte de fisio de ayer").`;
 
 async function interpretar(texto: string, materias: { nombre: string }[], o: { hayArchivo: boolean; ultima: string }): Promise<Interpretado | null> {
   const r = await generate({
     system: INTERPRETAR,
     systemCompact: INTERPRETAR,
-    messages: [{ role: "user", parts: [{ text: `Cuadernos: ${JSON.stringify(materias.map((m) => m.nombre))}\nHay un archivo en el chat: ${o.hayArchivo ? "sí" : "no"}\n${o.ultima ? `Lo último que dijo Cinnabot: «${o.ultima.slice(0, 300)}»\n` : ""}Dijo: «${texto}»` }] }],
+    messages: [{ role: "user", parts: [{ text: `Cuadernos: ${JSON.stringify(materias.map((m) => m.nombre))}\nHay un archivo en el chat o leyéndose: ${o.hayArchivo ? "sí" : "no"}\n${o.ultima ? `Lo último que dijo Cinnabot: «${o.ultima.slice(0, 300)}»\n` : ""}Dijo: «${texto}»` }] }],
     tier: "fast",
     reasoning: "low",
     maxTokens: 1500,
@@ -163,18 +180,116 @@ async function interpretar(texto: string, materias: { nombre: string }[], o: { h
     timeoutMs: 12000,
   });
   const j = JSON.parse(/\{[\s\S]*\}/.exec(r.text)?.[0] || "null");
-  if (!j || !["nuevo", "agregar", "ninguna"].includes(j.accion)) return null;
+  if (!j || !["nuevo", "agregar", "eliminar", "mover", "ninguna"].includes(j.accion)) return null;
   return {
     accion: j.accion,
     cuaderno: str(j.cuaderno, 80),
+    apunte: str(j.apunte, 120),
+    destino: str(j.destino, 80),
     titulo: str(j.titulo, 80),
     contenido: str(j.contenido, 20000),
-    usar: ["ultima", "archivo"].includes(j.usar) ? j.usar : "dictado",
+    usar: ["ultima", "generar"].includes(j.usar) ? j.usar : "dictado",
+    pedido: str(j.pedido, 400),
+    fuente: ["archivo", "documento", "apunte", "conversacion", "conocimiento"].includes(j.fuente) ? j.fuente : "conocimiento",
+    documento: str(j.documento, 160),
   };
+}
+
+/* ---------------- Cinnabot arma el contenido (resumen, sacar información…) ---------------- */
+const GENERAR_PROMPT = `Eres Cinnabot y vas a escribir en el CUADERNO de una estudiante de medicina exactamente lo que te pide.
+Primera línea: "TITULO: <título corto>". Después el contenido en texto simple:
+- Títulos de sección con "## ", puntos con "- ", frases claras. Sin introducciones, despedidas, tablas ni emojis.
+- Haz EXACTAMENTE lo pedido: si pide un resumen, resume; si pide cierta información (ej. "el tratamiento", "los criterios"), saca SOLO eso; si pide preguntas, escribe preguntas con su respuesta.
+- Si viene MATERIAL, básate en él (no inventes datos que no estén). Si no viene, usa conocimiento médico correcto.
+- Largo según lo pedido (máx. ~800 palabras).`;
+
+async function materialPara(ip: Interpretado, texto: string, adjunto?: { nombre: string; texto?: string }, historial: { rol: string; texto: string }[] = []): Promise<{ nombre: string; texto?: string; parte?: AiPart } | null> {
+  if (ip.fuente === "conversacion") return { nombre: "la conversación", texto: historial.map((h) => `${h.rol === "bot" ? "Cinnabot" : ""} ${h.texto}`).join("\n") };
+  if (ip.fuente === "archivo" && adjunto?.texto) return adjunto;
+  if (ip.fuente === "apunte") {
+    const r = await leerApunte(ip.documento || texto).catch(() => null);
+    if (r?.tipo === "leer") return { nombre: r.titulo, texto: r.texto };
+  }
+  if (ip.fuente === "documento" || (ip.fuente === "archivo" && !adjunto?.texto)) {
+    const q = ip.documento || texto;
+    const v = await findSection(q).catch(() => null);
+    if (v?.texto) return { nombre: `${v.app.nombre}, ${v.seccion}`, texto: textoLeible(v.texto) };
+    const [d] = await searchDocs(q.replace(/\b(pdf|documento|archivo|biblioteca|de la|del|el|la)\b/gi, " "), 1).catch(() => []);
+    if (d) {
+      const usar = d.pdf ? (await getDocMeta(d.pdf)) || d : d;
+      if (/^(application\/pdf|image\/)/.test(usar.tipo) && usar.size < 15_000_000) {
+        const doc = await readDocument(usar.id);
+        if (doc) return { nombre: usar.nombre, parte: { inline: { mime: usar.tipo.split(";")[0], data: toBase64(doc.bytes) } } };
+      }
+      if (/^text\//.test(usar.tipo)) {
+        const doc = await readDocument(usar.id);
+        if (doc) return { nombre: usar.nombre, texto: new TextDecoder().decode(doc.bytes) };
+      }
+    }
+  }
+  return adjunto?.texto ? adjunto : null;
+}
+
+async function generarContenido(ip: Interpretado, texto: string, quien: string, adjunto?: { nombre: string; texto?: string }, historial: { rol: string; texto: string }[] = []): Promise<{ titulo: string; contenido: string; fuente?: string }> {
+  const mat = await materialPara(ip, texto, adjunto, historial);
+  const parts: AiPart[] = [];
+  let pre = "";
+  if (mat?.texto) pre = `MATERIAL: «${mat.nombre}»\n"""\n${mat.texto.slice(0, 28000)}\n"""\n\n`;
+  if (mat?.parte) (parts.push(mat.parte), (pre = `MATERIAL: «${mat.nombre}» (adjunto)\n\n`));
+  const r = await generate({
+    system: GENERAR_PROMPT,
+    systemCompact: GENERAR_PROMPT,
+    messages: [{ role: "user", parts: [{ text: `${pre}Pedido de ${quien}: ${ip.pedido || texto}\n(Lo que dijo: «${texto}»)` }, ...parts] }],
+    tier: "smart",
+    maxTokens: 2600,
+    temperature: 0.3,
+    timeoutMs: 45000,
+  });
+  const t = r.text.replace(/^```\w*\s*|```\s*$/g, "").trim();
+  const m = /^\s*TITULO:\s*(.+)$/im.exec(t);
+  return { titulo: (m?.[1] || "").replace(/[*#"«»]/g, "").trim().slice(0, 80), contenido: t.replace(/^\s*TITULO:.*$/im, "").trim(), fuente: mat?.nombre };
 }
 
 const materiaDe = (nombre: string, texto: string, materias: { id: string; nombre: string }[]) =>
   (nombre && (materias.find((m) => sinTildes(m.nombre) === sinTildes(nombre)) || materiaPedida(nombre, materias as any))) || materiaPedida(texto, materias as any);
+
+/* ---------------- borrar y mover apuntes ---------------- */
+function apuntePedido(ip: Interpretado, texto: string, ix: Awaited<ReturnType<typeof leerIndice>>) {
+  const mat = ip.cuaderno ? materiaDe(ip.cuaderno, "", ix.materias) : null;
+  // por título (aunque haya dicho mal el cuaderno)
+  const t = sinTildes(ip.apunte || "").replace(/^(el|la|mi)\s+(apunte\s+)?(de\s+|del\s+|llamado\s+)?/, "").trim();
+  if (t.length > 2) {
+    const hits = ix.apuntes.filter((a) => sinTildes(a.titulo).includes(t) || (sinTildes(a.titulo).length > 3 && t.includes(sinTildes(a.titulo))));
+    const hit = hits.find((a) => !mat || a.materiaId === mat.id) || hits[0];
+    if (hit) return { apunte: hit, materia: mat, fecha: null, otros: [], motivo: "exacto" as const };
+  }
+  const desc = [ip.apunte, mat?.nombre].filter(Boolean).join(" ") || texto;
+  return buscarApunte(`apunte ${desc}`, ix);
+}
+
+async function eliminar(ip: Interpretado, texto: string): Promise<VozRespuesta> {
+  const ix = await leerIndice();
+  const r = apuntePedido(ip, texto, ix);
+  if (!r.apunte || (!ip.apunte && r.motivo !== "exacto" && !ip.cuaderno)) return { tipo: "respuesta", texto: "¿Qué apunte borro? Dime el cuaderno y el título o el día." };
+  const mat = ix.materias.find((m) => m.id === r.apunte!.materiaId)?.nombre || "";
+  return {
+    tipo: "respuesta",
+    texto: `¿Seguro que borro el apunte ${r.apunte.titulo}${mat ? ` de ${mat}` : ""}? Dime «sí, bórralo» para confirmar.`,
+    confirmar: { accion: "eliminar", id: r.apunte.id, titulo: r.apunte.titulo },
+  };
+}
+
+async function mover(ip: Interpretado, texto: string): Promise<VozRespuesta> {
+  const ix = await leerIndice();
+  const dest = ip.destino ? materiaDe(ip.destino, "", ix.materias) : null;
+  if (!dest) return { tipo: "respuesta", texto: `¿A qué cuaderno lo muevo? Tienes ${ix.materias.map((m) => m.nombre).join(", ")}.` };
+  const r = apuntePedido(ip, texto, ix);
+  if (!r.apunte) return { tipo: "respuesta", texto: "No encontré ese apunte. Dime el cuaderno y el título o el día." };
+  if (r.apunte.materiaId === dest.id) return { tipo: "respuesta", texto: `El apunte ${r.apunte.titulo} ya está en ${dest.nombre}.` };
+  const de = ix.materias.find((m) => m.id === r.apunte!.materiaId)?.nombre || "";
+  await moverApunte(r.apunte.id, dest.id);
+  return { tipo: "respuesta", texto: `Listo, moví el apunte ${r.apunte.titulo}${de ? ` de ${de}` : ""} a ${dest.nombre}.` };
+}
 
 /* ---------------- crear un apunte nuevo ---------------- */
 export const QUIERE_CREAR =
@@ -201,9 +316,15 @@ async function crear(texto: string, quien: string, adjunto?: { nombre: string; t
   let titulo = ip?.titulo || tituloPedido(texto);
   let contenido = "";
   const ultima = [...historial].reverse().find((h) => h.rol === "bot")?.texto || "";
-  if (ip && ip.usar === "ultima" && ultima) contenido = ultima;
+  let deDonde = "";
+  if (ip && ip.usar === "generar") {
+    const g = await generarContenido(ip, texto, quien, adjunto, historial);
+    contenido = g.contenido;
+    titulo ||= g.titulo;
+    if (g.fuente) deDonde = ` con lo de ${g.fuente.replace(/\.[a-z0-9]{2,5}$/i, "")}`;
+  } else if (ip && ip.usar === "ultima" && ultima) contenido = ultima;
   else if (ip && ip.usar === "dictado" && ip.contenido) contenido = ip.contenido;
-  else if (adjunto?.texto && (ip?.usar === "archivo" || PIDE_RESUMEN.test(q))) {
+  else if (adjunto?.texto && (PIDE_RESUMEN.test(q))) {
     const r = await generate({
       system: APUNTE_PROMPT,
       systemCompact: APUNTE_PROMPT,
@@ -226,7 +347,7 @@ async function crear(texto: string, quien: string, adjunto?: { nombre: string; t
   const pags = r.pagina > 1 ? `, con ${r.pagina} páginas` : "";
   return {
     tipo: "respuesta",
-    texto: contenido ? `Listo, creé el apunte ${r.apunte.titulo} en ${r.materia.nombre}${pags}. Ya lo puedes ver en el portal.` : `Listo, creé el apunte ${r.apunte.titulo} en ${r.materia.nombre}. Está vacío: dime qué le anoto.`,
+    texto: contenido ? `Listo, creé el apunte ${r.apunte.titulo} en ${r.materia.nombre}${deDonde}${pags}. Ya lo puedes ver en el portal.` : `Listo, creé el apunte ${r.apunte.titulo} en ${r.materia.nombre}. Está vacío: dime qué le anoto.`,
   };
 }
 
@@ -444,6 +565,10 @@ async function esquema(texto: string, quien: string, historial: { rol: string; t
 export async function vozTask(body: any, onText?: (t: string) => void): Promise<VozRespuesta> {
   if (body?.modo === "preparar-lectura") return prepararLectura(body);
   if (body?.modo === "archivo-guardado") return archivoGuardado(body);
+  if (body?.modo === "confirmar" && body?.accion === "eliminar") {
+    const a = await eliminarApunte(str(body.id, 40));
+    return { tipo: "respuesta", texto: a ? `Listo, borré el apunte ${a.titulo}.` : "Ese apunte ya no estaba." };
+  }
   if (body?.modo === "transcribir") {
     const im = body?.imagen;
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6_000_000) throw new TaskError(400, "Falta la imagen de la página.");
@@ -461,8 +586,11 @@ export async function vozTask(body: any, onText?: (t: string) => void): Promise<
     const ix = await leerIndice().catch(() => null);
     const ultima = [...historial].reverse().find((h: any) => h?.rol === "bot")?.texto || "";
     const ip = ix ? await interpretar(texto, ix.materias, { hayArchivo: !!adjunto0?.texto, ultima }).catch(() => null) : null;
+    if (ip?.usar === "generar" && (ip.accion === "nuevo" || ip.accion === "agregar")) onText?.("Va, lo preparo y te aviso. ");
     if (ip?.accion === "nuevo") return crear(texto, quien, adjunto0, historial, ip);
-    if (ip?.accion === "agregar") return anotar(texto, quien, historial, ip);
+    if (ip?.accion === "agregar") return anotar(texto, quien, historial, ip, adjunto0);
+    if (ip?.accion === "eliminar") return eliminar(ip, texto);
+    if (ip?.accion === "mover") return mover(ip, texto);
     if (!ip) {
       // sin IA: reglas
       if (QUIERE_CREAR.test(q)) return crear(texto, quien, adjunto0, historial);

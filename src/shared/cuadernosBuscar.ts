@@ -4,7 +4,7 @@
  */
 import { getEnv } from "./ai/ai";
 import { getDoc } from "./backup";
-import { CUADERNOS_INDEX, PAGE_H, altoTexto, fechaCorta, loadIndice, loadPagina, mutateIndice, pageDocId, savePagina, textoDePagina, uid, type Apunte, type Imagen, type Indice, type Item, type Materia, type Texto } from "./cuadernos";
+import { CUADERNOS_INDEX, PAGE_H, altoTexto, deletePagina, fechaCorta, loadIndice, loadPagina, mutateIndice, pageDocId, savePagina, textoDePagina, uid, type Apunte, type Imagen, type Indice, type Item, type Materia, type Texto } from "./cuadernos";
 import { boxOf } from "../lib/cuadernoDraw";
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ/ ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -265,6 +265,37 @@ export async function agregarNota(o: { cuaderno: string; apunte?: string; texto:
 }
 
 /* ---------------- apunte nuevo (por voz o desde Discord) ---------------- */
+const etiqueta = (html: string, y: number): Texto => ({ id: uid(), t: "t", x: 70, y, w: 860, fs: 16, html: `<span style="color:#7c3aed">${html}</span>` });
+
+/**
+ * Reparte el texto (con «## títulos» y «- viñetas») en cuadros que quepan en la hoja, desde `y` en la
+ * última página de `paginas`; agrega páginas si hace falta. Cada sección va en su propio cuadro.
+ */
+function repartir(texto: string, paginas: Item[][], y: number): Item[][] {
+  const lineas = htmlDeApunte(texto).split("<br>");
+  let bloque: string[] = [];
+  const cerrar = () => {
+    if (!bloque.length || !bloque.some((l) => l.trim())) return void (bloque = []);
+    const t: Texto = { id: uid(), t: "t", x: 70, y, w: 860, fs: 20, html: bloque.join("<br>") };
+    paginas[paginas.length - 1].push(t);
+    y += altoTexto(t) + 12;
+    bloque = [];
+  };
+  for (const l of lineas) {
+    if (l.startsWith("<b ") && bloque.length) cerrar();
+    const prueba: Texto = { id: "x", t: "t", x: 70, y, w: 860, fs: 20, html: [...bloque, l].join("<br>") };
+    if (y + altoTexto(prueba) > PAGE_H - 60) {
+      cerrar();
+      paginas.push([]);
+      y = 62;
+    }
+    bloque.push(l);
+    if (bloque.length >= 24) cerrar();
+  }
+  cerrar();
+  return paginas;
+}
+
 /** «## Título» → negrita morada, «- punto» → viñeta; el resto como texto normal. */
 export function htmlDeApunte(texto: string): string {
   return texto
@@ -293,36 +324,74 @@ export async function crearApunte(o: { cuaderno: string; titulo?: string; texto?
   if (!mat) throw new Error(ix.materias.length ? `No encontré el cuaderno «${o.cuaderno}». Tus cuadernos: ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todavía no tienes cuadernos. Crea uno en el portal (Cuadernos → Nueva materia).");
   const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
   const titulo = (o.titulo || "").replace(/\s+/g, " ").trim().slice(0, 80) || fechaCorta(new Date(localDate(now) + "T12:00:00Z"));
-  // páginas: bloques de texto que quepan en la hoja
-  const paginas: Item[][] = [[{ id: uid(), t: "t", x: 70, y: 40, w: 860, fs: 16, html: `<span style="color:#7c3aed">💬 Creado desde Discord · ${escHtml(o.autor.slice(0, 40))} · ${hora}</span>` } as Texto]];
-  let y = 90;
-  const lineas = htmlDeApunte((o.texto || "").slice(0, 20000)).split("<br>");
-  let bloque: string[] = [];
-  const cerrar = () => {
-    if (!bloque.length) return;
-    const t: Texto = { id: uid(), t: "t", x: 70, y, w: 860, fs: 20, html: bloque.join("<br>") };
-    paginas[paginas.length - 1].push(t);
-    y += altoTexto(t) + 12;
-    bloque = [];
-  };
-  for (const l of lineas) {
-    if (l.startsWith("<b ") && bloque.length) cerrar(); // cada sección en su cuadro (se mueven fácil en el editor)
-    const prueba: Texto = { id: "x", t: "t", x: 70, y, w: 860, fs: 20, html: [...bloque, l].join("<br>") };
-    if (y + altoTexto(prueba) > PAGE_H - 60) {
-      cerrar();
-      if (y + 60 > PAGE_H - 60 || bloque.length === 0) {
-        paginas.push([]);
-        y = 62;
-      }
-    }
-    bloque.push(l);
-    if (bloque.length >= 24) cerrar();
-  }
-  cerrar();
+  const paginas = repartir((o.texto || "").slice(0, 20000), [[etiqueta(`💬 Creado desde Discord · ${escHtml(o.autor.slice(0, 40))} · ${hora}`, 40)]], 90);
   const ids = paginas.map(() => uid());
   for (let n = 0; n < paginas.length; n++) await savePagina(ids[n], { items: paginas[n] });
   const iso = now.toISOString();
   const a: Apunte = { id: uid(), materiaId: mat.id, titulo, creado: iso, actualizado: iso, paginas: ids, fondo: "lineas", adjuntos: [] };
   ix = await mutateIndice((i) => void i.apuntes.push(a));
   return { apunte: a, materia: mat, pagina: paginas.length, creado: true, url: apunteUrl(a) };
+}
+
+/**
+ * Agrega un texto largo (por ejemplo, un resumen hecho por Cinnabot) al final de un apunte que ya existe,
+ * 2–3 renglones debajo de lo último, con la etiqueta morada; sigue en páginas nuevas si no cabe.
+ */
+export async function anexarTexto(o: { cuaderno: string; apunte?: string; texto: string; autor: string; now?: Date }): Promise<Anotado> {
+  const now = o.now || new Date();
+  let ix = await loadIndice();
+  const mat = ix.materias.find((m) => m.id === o.cuaderno) || materiaPedida(o.cuaderno, ix.materias);
+  if (!mat) throw new Error(`No encontré el cuaderno «${o.cuaderno}».`);
+  let a = o.apunte ? ix.apuntes.find((x) => x.id === o.apunte) : undefined;
+  if (!a) a = recientes(ix.apuntes.filter((x) => x.materiaId === mat.id))[0];
+  if (!a) return crearApunte({ cuaderno: mat.id, texto: o.texto, autor: o.autor, now });
+  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const ultimaId = a.paginas[a.paginas.length - 1];
+  const { pagina } = await loadPagina(ultimaId);
+  const est = (id: string) => {
+    const t = pagina.items.find((i) => i.id === id) as Texto | undefined;
+    return t ? altoTexto(t) : 40;
+  };
+  const fondo = pagina.items.reduce((m, i) => Math.max(m, ((b) => b.y + b.h)(boxOf(i, est))), 0);
+  let y = pagina.items.length ? Math.round(fondo + 80) : 40;
+  const paginas: Item[][] = [[...pagina.items]];
+  if (y + 120 > PAGE_H - 60) (paginas.push([]), (y = 40));
+  paginas[paginas.length - 1].push(etiqueta(`💬 Discord · ${escHtml(o.autor.slice(0, 40))} · ${hora}`, y));
+  repartir(o.texto.slice(0, 20000), paginas, y + 40);
+  const ids = [ultimaId, ...paginas.slice(1).map(() => uid())];
+  for (let n = 0; n < paginas.length; n++) await savePagina(ids[n], { items: paginas[n] });
+  const id = a.id;
+  ix = await mutateIndice((i) => {
+    const x = i.apuntes.find((y2) => y2.id === id);
+    if (x) {
+      x.paginas.push(...ids.slice(1));
+      x.actualizado = now.toISOString();
+    }
+  });
+  const final = ix.apuntes.find((y2) => y2.id === id) || a;
+  return { apunte: final, materia: mat, pagina: final.paginas.length, creado: false, url: apunteUrl(final) };
+}
+
+/** Borra un apunte y sus páginas (queda en los respaldos automáticos del portal). */
+export async function eliminarApunte(id: string): Promise<Apunte | null> {
+  const ix = await loadIndice();
+  const a = ix.apuntes.find((x) => x.id === id);
+  if (!a) return null;
+  await mutateIndice((i) => void (i.apuntes = i.apuntes.filter((x) => x.id !== id)));
+  for (const p of a.paginas) await deletePagina(p).catch(() => {});
+  return a;
+}
+
+/** Pasa un apunte a otro cuaderno. */
+export async function moverApunte(id: string, materiaId: string): Promise<Apunte | null> {
+  let movido: Apunte | null = null;
+  await mutateIndice((i) => {
+    const x = i.apuntes.find((y2) => y2.id === id);
+    if (x && i.materias.some((m) => m.id === materiaId)) {
+      x.materiaId = materiaId;
+      x.actualizado = new Date().toISOString();
+      movido = { ...x };
+    }
+  });
+  return movido;
 }

@@ -3608,6 +3608,10 @@ async function writeDoc(id, data) {
   if (!r.ok) throw new Error(`La nube respondi\xF3 ${r.status}`);
   return updatedAt;
 }
+async function removeDoc(id) {
+  await fetch(url(id), { method: "DELETE" }).catch(() => {
+  });
+}
 var cleanIndex = (d) => ({
   materias: Array.isArray(d?.materias) ? d.materias.filter((m) => m?.id && m?.nombre) : [],
   apuntes: Array.isArray(d?.apuntes) ? d.apuntes.filter((a) => a?.id && Array.isArray(a?.paginas)).map((a) => ({ fondo: "lineas", adjuntos: [], ...a })) : []
@@ -3626,6 +3630,7 @@ async function loadPagina(id) {
   return { pagina: { items: Array.isArray(d?.data?.items) ? d.data.items : [] }, updatedAt: d?.updatedAt || "" };
 }
 var savePagina = (id, p2) => writeDoc(pageDocId(id), { items: p2.items });
+var deletePagina = (id) => removeDoc(pageDocId(id));
 function altoTexto(t) {
   const plain = t.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "");
   const perLine = Math.max(8, t.w / (t.fs * 0.52));
@@ -3865,6 +3870,31 @@ async function agregarNota(o) {
   const final = ix.apuntes.find((y) => y.id === id) || a;
   return { apunte: final, materia: mat, pagina: n + 1, creado, url: apunteUrl(final) };
 }
+var etiqueta = (html, y) => ({ id: uid(), t: "t", x: 70, y, w: 860, fs: 16, html: `<span style="color:#7c3aed">${html}</span>` });
+function repartir(texto, paginas, y) {
+  const lineas = htmlDeApunte(texto).split("<br>");
+  let bloque = [];
+  const cerrar = () => {
+    if (!bloque.length || !bloque.some((l) => l.trim())) return void (bloque = []);
+    const t = { id: uid(), t: "t", x: 70, y, w: 860, fs: 20, html: bloque.join("<br>") };
+    paginas[paginas.length - 1].push(t);
+    y += altoTexto(t) + 12;
+    bloque = [];
+  };
+  for (const l of lineas) {
+    if (l.startsWith("<b ") && bloque.length) cerrar();
+    const prueba = { id: "x", t: "t", x: 70, y, w: 860, fs: 20, html: [...bloque, l].join("<br>") };
+    if (y + altoTexto(prueba) > PAGE_H - 60) {
+      cerrar();
+      paginas.push([]);
+      y = 62;
+    }
+    bloque.push(l);
+    if (bloque.length >= 24) cerrar();
+  }
+  cerrar();
+  return paginas;
+}
 function htmlDeApunte(texto) {
   return texto.split(/\n/).map((l) => {
     const t = l.trim();
@@ -3883,37 +3913,68 @@ async function crearApunte(o) {
   if (!mat) throw new Error(ix.materias.length ? `No encontr\xE9 el cuaderno \xAB${o.cuaderno}\xBB. Tus cuadernos: ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todav\xEDa no tienes cuadernos. Crea uno en el portal (Cuadernos \u2192 Nueva materia).");
   const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
   const titulo = (o.titulo || "").replace(/\s+/g, " ").trim().slice(0, 80) || fechaCorta(/* @__PURE__ */ new Date(localDate(now) + "T12:00:00Z"));
-  const paginas = [[{ id: uid(), t: "t", x: 70, y: 40, w: 860, fs: 16, html: `<span style="color:#7c3aed">\u{1F4AC} Creado desde Discord \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}</span>` }]];
-  let y = 90;
-  const lineas = htmlDeApunte((o.texto || "").slice(0, 2e4)).split("<br>");
-  let bloque = [];
-  const cerrar = () => {
-    if (!bloque.length) return;
-    const t = { id: uid(), t: "t", x: 70, y, w: 860, fs: 20, html: bloque.join("<br>") };
-    paginas[paginas.length - 1].push(t);
-    y += altoTexto(t) + 12;
-    bloque = [];
-  };
-  for (const l of lineas) {
-    if (l.startsWith("<b ") && bloque.length) cerrar();
-    const prueba = { id: "x", t: "t", x: 70, y, w: 860, fs: 20, html: [...bloque, l].join("<br>") };
-    if (y + altoTexto(prueba) > PAGE_H - 60) {
-      cerrar();
-      if (y + 60 > PAGE_H - 60 || bloque.length === 0) {
-        paginas.push([]);
-        y = 62;
-      }
-    }
-    bloque.push(l);
-    if (bloque.length >= 24) cerrar();
-  }
-  cerrar();
+  const paginas = repartir((o.texto || "").slice(0, 2e4), [[etiqueta(`\u{1F4AC} Creado desde Discord \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}`, 40)]], 90);
   const ids = paginas.map(() => uid());
   for (let n = 0; n < paginas.length; n++) await savePagina(ids[n], { items: paginas[n] });
   const iso = now.toISOString();
   const a = { id: uid(), materiaId: mat.id, titulo, creado: iso, actualizado: iso, paginas: ids, fondo: "lineas", adjuntos: [] };
   ix = await mutateIndice((i) => void i.apuntes.push(a));
   return { apunte: a, materia: mat, pagina: paginas.length, creado: true, url: apunteUrl(a) };
+}
+async function anexarTexto(o) {
+  const now = o.now || /* @__PURE__ */ new Date();
+  let ix = await loadIndice();
+  const mat = ix.materias.find((m) => m.id === o.cuaderno) || materiaPedida(o.cuaderno, ix.materias);
+  if (!mat) throw new Error(`No encontr\xE9 el cuaderno \xAB${o.cuaderno}\xBB.`);
+  let a = o.apunte ? ix.apuntes.find((x) => x.id === o.apunte) : void 0;
+  if (!a) a = recientes(ix.apuntes.filter((x) => x.materiaId === mat.id))[0];
+  if (!a) return crearApunte({ cuaderno: mat.id, texto: o.texto, autor: o.autor, now });
+  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const ultimaId = a.paginas[a.paginas.length - 1];
+  const { pagina } = await loadPagina(ultimaId);
+  const est = (id2) => {
+    const t = pagina.items.find((i) => i.id === id2);
+    return t ? altoTexto(t) : 40;
+  };
+  const fondo = pagina.items.reduce((m, i) => Math.max(m, ((b) => b.y + b.h)(boxOf(i, est))), 0);
+  let y = pagina.items.length ? Math.round(fondo + 80) : 40;
+  const paginas = [[...pagina.items]];
+  if (y + 120 > PAGE_H - 60) paginas.push([]), y = 40;
+  paginas[paginas.length - 1].push(etiqueta(`\u{1F4AC} Discord \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}`, y));
+  repartir(o.texto.slice(0, 2e4), paginas, y + 40);
+  const ids = [ultimaId, ...paginas.slice(1).map(() => uid())];
+  for (let n = 0; n < paginas.length; n++) await savePagina(ids[n], { items: paginas[n] });
+  const id = a.id;
+  ix = await mutateIndice((i) => {
+    const x = i.apuntes.find((y2) => y2.id === id);
+    if (x) {
+      x.paginas.push(...ids.slice(1));
+      x.actualizado = now.toISOString();
+    }
+  });
+  const final = ix.apuntes.find((y2) => y2.id === id) || a;
+  return { apunte: final, materia: mat, pagina: final.paginas.length, creado: false, url: apunteUrl(final) };
+}
+async function eliminarApunte(id) {
+  const ix = await loadIndice();
+  const a = ix.apuntes.find((x) => x.id === id);
+  if (!a) return null;
+  await mutateIndice((i) => void (i.apuntes = i.apuntes.filter((x) => x.id !== id)));
+  for (const p2 of a.paginas) await deletePagina(p2).catch(() => {
+  });
+  return a;
+}
+async function moverApunte(id, materiaId) {
+  let movido = null;
+  await mutateIndice((i) => {
+    const x = i.apuntes.find((y2) => y2.id === id);
+    if (x && i.materias.some((m) => m.id === materiaId)) {
+      x.materiaId = materiaId;
+      x.actualizado = (/* @__PURE__ */ new Date()).toISOString();
+      movido = { ...x };
+    }
+  });
+  return movido;
 }
 
 // src/shared/discordApi.ts
@@ -5005,10 +5066,17 @@ Transcribe EXACTAMENTE todo el texto en orden de lectura, respetando los saltos 
   const t = r.text.replace(/^```\w*\s*/, "").replace(/```\s*$/, "").trim();
   return /^\(sin texto\)\.?$/i.test(t) ? "" : t;
 }
-async function anotar(texto, quien, historial = [], ip) {
+async function anotar(texto, quien, historial = [], ip, adjunto) {
   const ix = await leerIndice();
   const p2 = plano(texto);
   const mat = ip ? materiaDe(ip.cuaderno, texto, ix.materias) : materiaPedida(texto, ix.materias);
+  if (mat && ip?.usar === "generar") {
+    const g = await generarContenido(ip, texto, quien, adjunto, historial);
+    if (!g.contenido) return { tipo: "respuesta", texto: "No me sali\xF3 el contenido. \xBFMe lo pides de nuevo?" };
+    const ap = ip.apunte ? buscarApunte(`${ip.apunte} ${mat.nombre}`, ix).apunte : null;
+    const r2 = await anexarTexto({ cuaderno: mat.id, apunte: ap?.id, texto: g.contenido, autor: quien });
+    return { tipo: "respuesta", texto: `Listo, lo agregu\xE9 al final del apunte ${r2.apunte.titulo} de ${r2.materia.nombre}${g.fuente ? `, con lo de ${g.fuente.replace(/\.[a-z0-9]{2,5}$/i, "")}` : ""}.` };
+  }
   const nombres = ix.materias.map((m) => m.nombre).join(", ");
   if (!mat) return { tipo: "respuesta", texto: ix.materias.length ? `\xBFEn qu\xE9 cuaderno lo anoto? Tienes ${nombres}.` : "Todav\xEDa no tienes cuadernos en el portal. Crea uno y lo anoto ah\xED." };
   let corte = -1;
@@ -5030,23 +5098,28 @@ async function anotar(texto, quien, historial = [], ip) {
   const r = await agregarNota({ cuaderno: mat.id, texto: nota2, autor: quien });
   return { tipo: "respuesta", texto: `Listo, lo anot\xE9 en ${r.materia.nombre}, en el apunte ${r.apunte.titulo}${r.pagina > 1 ? `, p\xE1gina ${r.pagina}` : ""}.` };
 }
-var ESCRIBIR = /\b(anot\w*|apunt(a|alo|ame|ar)|agreg\w*|anad\w*|guard\w*|escrib\w*|pon|ponlo|ponle|ponme|poner|mete\w*|crea\w*|haz|hazme|hacer|arma\w*|genera\w*|sub\w*|deja\w*)\b/;
+var ESCRIBIR = /\b(anot\w*|apunt(a|alo|ame|ar)|agreg\w*|anad\w*|guard\w*|escrib\w*|pon|ponlo|ponle|ponme|poner|mete\w*|crea\w*|haz|hazme|hacer|arma\w*|genera\w*|sub\w*|deja\w*|borra\w*|elimina\w*|quita\w*|muev\w*|mueve\w*|mover|pasa\w*|cambia\w*|traslad\w*)\b/;
 var DE_CUADERNO = /\b(cuadernos?|apuntes?|notas?)\b/;
-var INTERPRETAR = `Eres el int\xE9rprete de \xF3rdenes de voz para los Cuadernos (apuntes) de una estudiante. Te llega lo que dijo (transcrito, puede tener errores) y la lista de cuadernos.
-Responde SOLO JSON: {"accion":"nuevo|agregar|ninguna","cuaderno":"","titulo":"","contenido":"","usar":"dictado|ultima|archivo"}
-- accion "nuevo": quiere CREAR/SUBIR/AGREGAR UN APUNTE (un apunte nuevo, "este apunte", "un apunte con\u2026").
-- accion "agregar": quiere ANOTAR/ESCRIBIR algo DENTRO de un cuaderno o apunte que ya existe ("anota en fisio que\u2026", "agrega al cuaderno\u2026").
-- accion "ninguna": no pide escribir nada (pregunta, pide leer, etc.).
-- cuaderno: el nombre EXACTO de la lista que m\xE1s se parece a lo que dijo (la transcripci\xF3n puede escribirlo distinto: "prueba a 1" = "pruebaa1"); "" si no dijo ninguno.
-- titulo: solo si dijo c\xF3mo se llama el apunte ("llamado\u2026", "titulado\u2026"); si no, "".
-- contenido: el texto que dict\xF3 para escribir, copiado tal cual (sin la orden, sin el nombre del cuaderno ni el t\xEDtulo); arregla solo puntuaci\xF3n y may\xFAsculas. "" si no dict\xF3 texto.
-- usar: "ultima" si dice que guarde "eso", "lo que dijiste/explicaste"; "archivo" si pide el resumen del archivo/documento/lo que le\xEDste; si no, "dictado".`;
+var INTERPRETAR = `Eres el int\xE9rprete de \xF3rdenes de voz para los Cuadernos (apuntes) de una estudiante de medicina. Te llega lo que dijo (transcrito, puede tener errores) y la lista de cuadernos.
+Responde SOLO JSON:
+{"accion":"nuevo|agregar|eliminar|mover|ninguna","cuaderno":"","apunte":"","destino":"","titulo":"","contenido":"","usar":"dictado|ultima|generar","pedido":"","fuente":"archivo|documento|apunte|conversacion|conocimiento","documento":""}
+- accion: "nuevo" = crear/subir/hacer UN apunte nuevo \xB7 "agregar" = anotar/escribir dentro de un apunte o cuaderno que ya existe \xB7 "eliminar" = borrar un apunte \xB7 "mover" = pasar un apunte a otro cuaderno \xB7 "ninguna" = no pide nada de eso (pregunta, pide leer\u2026).
+- cuaderno: nombre EXACTO de la lista que m\xE1s se parece ("prueba a 1" = "pruebaa1"); "" si no dijo. Para "mover", el cuaderno de ORIGEN si lo dijo.
+- apunte: c\xF3mo identific\xF3 el apunte (t\xEDtulo, fecha, tema: "de ayer", "el de Krebs"); "" si no dijo.
+- destino: para "mover", nombre EXACTO del cuaderno de destino.
+- titulo: solo si dijo c\xF3mo se llama el apunte nuevo; si no, "".
+- usar:
+  \xB7 "dictado": ella dicta el texto que hay que escribir \u2192 ponlo en "contenido" tal cual (sin la orden ni el nombre del cuaderno), arreglando solo puntuaci\xF3n.
+  \xB7 "ultima": quiere guardar "eso", lo que Cinnabot acaba de decir/explicar.
+  \xB7 "generar": le pide a Cinnabot que HAGA el contenido (un resumen, sacar cierta informaci\xF3n de un documento, una lista, preguntas de repaso, explicar un tema\u2026). Pon en "pedido" exactamente qu\xE9 quiere (ej: "resumen del caso cl\xEDnico", "la informaci\xF3n sobre el tratamiento de la diabetes"), y deja "contenido" vac\xEDo.
+- fuente (si usar = "generar"): "archivo" = el archivo que mand\xF3 al chat o lo que se estaba leyendo \xB7 "documento" = un documento de la biblioteca o una app del portal (lector, quiz\u2026) \xB7 "apunte" = uno de sus apuntes \xB7 "conversacion" = lo que han hablado \xB7 "conocimiento" = no nombra fuente, de tu conocimiento m\xE9dico.
+- documento: el nombre del documento/app/apunte fuente si lo dijo (ej: "lector comparado documento 2", "pdf de bioqu\xEDmica", "apunte de fisio de ayer").`;
 async function interpretar(texto, materias, o) {
   const r = await generate({
     system: INTERPRETAR,
     systemCompact: INTERPRETAR,
     messages: [{ role: "user", parts: [{ text: `Cuadernos: ${JSON.stringify(materias.map((m) => m.nombre))}
-Hay un archivo en el chat: ${o.hayArchivo ? "s\xED" : "no"}
+Hay un archivo en el chat o ley\xE9ndose: ${o.hayArchivo ? "s\xED" : "no"}
 ${o.ultima ? `Lo \xFAltimo que dijo Cinnabot: \xAB${o.ultima.slice(0, 300)}\xBB
 ` : ""}Dijo: \xAB${texto}\xBB` }] }],
     tier: "fast",
@@ -5056,16 +5129,113 @@ ${o.ultima ? `Lo \xFAltimo que dijo Cinnabot: \xAB${o.ultima.slice(0, 300)}\xBB
     timeoutMs: 12e3
   });
   const j = JSON.parse(/\{[\s\S]*\}/.exec(r.text)?.[0] || "null");
-  if (!j || !["nuevo", "agregar", "ninguna"].includes(j.accion)) return null;
+  if (!j || !["nuevo", "agregar", "eliminar", "mover", "ninguna"].includes(j.accion)) return null;
   return {
     accion: j.accion,
     cuaderno: str4(j.cuaderno, 80),
+    apunte: str4(j.apunte, 120),
+    destino: str4(j.destino, 80),
     titulo: str4(j.titulo, 80),
     contenido: str4(j.contenido, 2e4),
-    usar: ["ultima", "archivo"].includes(j.usar) ? j.usar : "dictado"
+    usar: ["ultima", "generar"].includes(j.usar) ? j.usar : "dictado",
+    pedido: str4(j.pedido, 400),
+    fuente: ["archivo", "documento", "apunte", "conversacion", "conocimiento"].includes(j.fuente) ? j.fuente : "conocimiento",
+    documento: str4(j.documento, 160)
   };
 }
+var GENERAR_PROMPT = `Eres Cinnabot y vas a escribir en el CUADERNO de una estudiante de medicina exactamente lo que te pide.
+Primera l\xEDnea: "TITULO: <t\xEDtulo corto>". Despu\xE9s el contenido en texto simple:
+- T\xEDtulos de secci\xF3n con "## ", puntos con "- ", frases claras. Sin introducciones, despedidas, tablas ni emojis.
+- Haz EXACTAMENTE lo pedido: si pide un resumen, resume; si pide cierta informaci\xF3n (ej. "el tratamiento", "los criterios"), saca SOLO eso; si pide preguntas, escribe preguntas con su respuesta.
+- Si viene MATERIAL, b\xE1sate en \xE9l (no inventes datos que no est\xE9n). Si no viene, usa conocimiento m\xE9dico correcto.
+- Largo seg\xFAn lo pedido (m\xE1x. ~800 palabras).`;
+async function materialPara(ip, texto, adjunto, historial = []) {
+  if (ip.fuente === "conversacion") return { nombre: "la conversaci\xF3n", texto: historial.map((h) => `${h.rol === "bot" ? "Cinnabot" : ""} ${h.texto}`).join("\n") };
+  if (ip.fuente === "archivo" && adjunto?.texto) return adjunto;
+  if (ip.fuente === "apunte") {
+    const r = await leerApunte(ip.documento || texto).catch(() => null);
+    if (r?.tipo === "leer") return { nombre: r.titulo, texto: r.texto };
+  }
+  if (ip.fuente === "documento" || ip.fuente === "archivo" && !adjunto?.texto) {
+    const q = ip.documento || texto;
+    const v = await findSection(q).catch(() => null);
+    if (v?.texto) return { nombre: `${v.app.nombre}, ${v.seccion}`, texto: textoLeible(v.texto) };
+    const [d] = await searchDocs(q.replace(/\b(pdf|documento|archivo|biblioteca|de la|del|el|la)\b/gi, " "), 1).catch(() => []);
+    if (d) {
+      const usar = d.pdf ? await getDocMeta(d.pdf) || d : d;
+      if (/^(application\/pdf|image\/)/.test(usar.tipo) && usar.size < 15e6) {
+        const doc = await readDocument(usar.id);
+        if (doc) return { nombre: usar.nombre, parte: { inline: { mime: usar.tipo.split(";")[0], data: toBase64(doc.bytes) } } };
+      }
+      if (/^text\//.test(usar.tipo)) {
+        const doc = await readDocument(usar.id);
+        if (doc) return { nombre: usar.nombre, texto: new TextDecoder().decode(doc.bytes) };
+      }
+    }
+  }
+  return adjunto?.texto ? adjunto : null;
+}
+async function generarContenido(ip, texto, quien, adjunto, historial = []) {
+  const mat = await materialPara(ip, texto, adjunto, historial);
+  const parts = [];
+  let pre = "";
+  if (mat?.texto) pre = `MATERIAL: \xAB${mat.nombre}\xBB
+"""
+${mat.texto.slice(0, 28e3)}
+"""
+
+`;
+  if (mat?.parte) parts.push(mat.parte), pre = `MATERIAL: \xAB${mat.nombre}\xBB (adjunto)
+
+`;
+  const r = await generate({
+    system: GENERAR_PROMPT,
+    systemCompact: GENERAR_PROMPT,
+    messages: [{ role: "user", parts: [{ text: `${pre}Pedido de ${quien}: ${ip.pedido || texto}
+(Lo que dijo: \xAB${texto}\xBB)` }, ...parts] }],
+    tier: "smart",
+    maxTokens: 2600,
+    temperature: 0.3,
+    timeoutMs: 45e3
+  });
+  const t = r.text.replace(/^```\w*\s*|```\s*$/g, "").trim();
+  const m = /^\s*TITULO:\s*(.+)$/im.exec(t);
+  return { titulo: (m?.[1] || "").replace(/[*#"«»]/g, "").trim().slice(0, 80), contenido: t.replace(/^\s*TITULO:.*$/im, "").trim(), fuente: mat?.nombre };
+}
 var materiaDe = (nombre, texto, materias) => nombre && (materias.find((m) => sinTildes4(m.nombre) === sinTildes4(nombre)) || materiaPedida(nombre, materias)) || materiaPedida(texto, materias);
+function apuntePedido(ip, texto, ix) {
+  const mat = ip.cuaderno ? materiaDe(ip.cuaderno, "", ix.materias) : null;
+  const t = sinTildes4(ip.apunte || "").replace(/^(el|la|mi)\s+(apunte\s+)?(de\s+|del\s+|llamado\s+)?/, "").trim();
+  if (t.length > 2) {
+    const hits2 = ix.apuntes.filter((a) => sinTildes4(a.titulo).includes(t) || sinTildes4(a.titulo).length > 3 && t.includes(sinTildes4(a.titulo)));
+    const hit = hits2.find((a) => !mat || a.materiaId === mat.id) || hits2[0];
+    if (hit) return { apunte: hit, materia: mat, fecha: null, otros: [], motivo: "exacto" };
+  }
+  const desc = [ip.apunte, mat?.nombre].filter(Boolean).join(" ") || texto;
+  return buscarApunte(`apunte ${desc}`, ix);
+}
+async function eliminar(ip, texto) {
+  const ix = await leerIndice();
+  const r = apuntePedido(ip, texto, ix);
+  if (!r.apunte || !ip.apunte && r.motivo !== "exacto" && !ip.cuaderno) return { tipo: "respuesta", texto: "\xBFQu\xE9 apunte borro? Dime el cuaderno y el t\xEDtulo o el d\xEDa." };
+  const mat = ix.materias.find((m) => m.id === r.apunte.materiaId)?.nombre || "";
+  return {
+    tipo: "respuesta",
+    texto: `\xBFSeguro que borro el apunte ${r.apunte.titulo}${mat ? ` de ${mat}` : ""}? Dime \xABs\xED, b\xF3rralo\xBB para confirmar.`,
+    confirmar: { accion: "eliminar", id: r.apunte.id, titulo: r.apunte.titulo }
+  };
+}
+async function mover(ip, texto) {
+  const ix = await leerIndice();
+  const dest = ip.destino ? materiaDe(ip.destino, "", ix.materias) : null;
+  if (!dest) return { tipo: "respuesta", texto: `\xBFA qu\xE9 cuaderno lo muevo? Tienes ${ix.materias.map((m) => m.nombre).join(", ")}.` };
+  const r = apuntePedido(ip, texto, ix);
+  if (!r.apunte) return { tipo: "respuesta", texto: "No encontr\xE9 ese apunte. Dime el cuaderno y el t\xEDtulo o el d\xEDa." };
+  if (r.apunte.materiaId === dest.id) return { tipo: "respuesta", texto: `El apunte ${r.apunte.titulo} ya est\xE1 en ${dest.nombre}.` };
+  const de = ix.materias.find((m) => m.id === r.apunte.materiaId)?.nombre || "";
+  await moverApunte(r.apunte.id, dest.id);
+  return { tipo: "respuesta", texto: `Listo, mov\xED el apunte ${r.apunte.titulo}${de ? ` de ${de}` : ""} a ${dest.nombre}.` };
+}
 var QUIERE_CREAR = /\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|abre(me)?|guarda(me|lo)?|pasa(lo|me)?|sube(lo|me)?|subir|subelo)\b[^.]*\b(un |una |el )?(apunte|nota) nuev[oa]\b|\b(apunte|nota) nuev[oa]\b|\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|sube(lo|me)?|subir)\b[^.]*\bapuntes?\b|\b(guarda(lo|me)?|pasa(lo)?|deja(lo)?)\b[^.]*\bcomo (un )?apunte\b/;
 var PIDE_RESUMEN = /\b(resum\w*|apunte de estudio|con lo (que|mas importante)|con lo que (dice|leiste|lei)|del (archivo|documento|pdf|caso)|de (esto|eso|este|esta))\b/;
 var SE_REFIERE_A_LO_DICHO = /\b(eso|lo que (me )?(dijiste|explicaste|respondiste)|tu respuesta|la explicacion)\b/;
@@ -5086,9 +5256,15 @@ async function crear(texto, quien, adjunto, historial = [], ip) {
   let titulo = ip?.titulo || tituloPedido(texto);
   let contenido = "";
   const ultima = [...historial].reverse().find((h) => h.rol === "bot")?.texto || "";
-  if (ip && ip.usar === "ultima" && ultima) contenido = ultima;
+  let deDonde = "";
+  if (ip && ip.usar === "generar") {
+    const g = await generarContenido(ip, texto, quien, adjunto, historial);
+    contenido = g.contenido;
+    titulo ||= g.titulo;
+    if (g.fuente) deDonde = ` con lo de ${g.fuente.replace(/\.[a-z0-9]{2,5}$/i, "")}`;
+  } else if (ip && ip.usar === "ultima" && ultima) contenido = ultima;
   else if (ip && ip.usar === "dictado" && ip.contenido) contenido = ip.contenido;
-  else if (adjunto?.texto && (ip?.usar === "archivo" || PIDE_RESUMEN.test(q))) {
+  else if (adjunto?.texto && PIDE_RESUMEN.test(q)) {
     const r2 = await generate({
       system: APUNTE_PROMPT,
       systemCompact: APUNTE_PROMPT,
@@ -5115,7 +5291,7 @@ Pedido de ${quien}: ${texto}` }] }],
   const pags = r.pagina > 1 ? `, con ${r.pagina} p\xE1ginas` : "";
   return {
     tipo: "respuesta",
-    texto: contenido ? `Listo, cre\xE9 el apunte ${r.apunte.titulo} en ${r.materia.nombre}${pags}. Ya lo puedes ver en el portal.` : `Listo, cre\xE9 el apunte ${r.apunte.titulo} en ${r.materia.nombre}. Est\xE1 vac\xEDo: dime qu\xE9 le anoto.`
+    texto: contenido ? `Listo, cre\xE9 el apunte ${r.apunte.titulo} en ${r.materia.nombre}${deDonde}${pags}. Ya lo puedes ver en el portal.` : `Listo, cre\xE9 el apunte ${r.apunte.titulo} en ${r.materia.nombre}. Est\xE1 vac\xEDo: dime qu\xE9 le anoto.`
   };
 }
 async function leerApunte(texto) {
@@ -5339,6 +5515,10 @@ ${ctx}
 async function vozTask(body, onText) {
   if (body?.modo === "preparar-lectura") return prepararLectura(body);
   if (body?.modo === "archivo-guardado") return archivoGuardado(body);
+  if (body?.modo === "confirmar" && body?.accion === "eliminar") {
+    const a = await eliminarApunte(str4(body.id, 40));
+    return { tipo: "respuesta", texto: a ? `Listo, borr\xE9 el apunte ${a.titulo}.` : "Ese apunte ya no estaba." };
+  }
   if (body?.modo === "transcribir") {
     const im = body?.imagen;
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6e6) throw new TaskError(400, "Falta la imagen de la p\xE1gina.");
@@ -5356,8 +5536,11 @@ async function vozTask(body, onText) {
     const ix = await leerIndice().catch(() => null);
     const ultima = [...historial].reverse().find((h) => h?.rol === "bot")?.texto || "";
     const ip = ix ? await interpretar(texto, ix.materias, { hayArchivo: !!adjunto0?.texto, ultima }).catch(() => null) : null;
+    if (ip?.usar === "generar" && (ip.accion === "nuevo" || ip.accion === "agregar")) onText?.("Va, lo preparo y te aviso. ");
     if (ip?.accion === "nuevo") return crear(texto, quien, adjunto0, historial, ip);
-    if (ip?.accion === "agregar") return anotar(texto, quien, historial, ip);
+    if (ip?.accion === "agregar") return anotar(texto, quien, historial, ip, adjunto0);
+    if (ip?.accion === "eliminar") return eliminar(ip, texto);
+    if (ip?.accion === "mover") return mover(ip, texto);
     if (!ip) {
       if (QUIERE_CREAR.test(q)) return crear(texto, quien, adjunto0, historial);
       if (reglaAnotar) return anotar(texto, quien, historial);
@@ -5474,10 +5657,13 @@ async function handler(req, context) {
       const stream = new ReadableStream({
         async start(ctl) {
           const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8e3);
           try {
             send({ done: true, ...await vozTask(body, (t) => send({ d: t })) });
           } catch (e) {
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
           }
           ctl.close();
         }

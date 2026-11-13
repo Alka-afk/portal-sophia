@@ -87,7 +87,7 @@ async function portalEnVivo(body, onDelta, signal) {
       if (!line) continue;
       const o = JSON.parse(line);
       if (o.error) throw new Error(o.error);
-      if (o.d) onDelta(o.d);
+      if (o.d) onDelta(o.d); // (o.k: señal de vida mientras arma algo largo)
       if (o.done) fin = o;
     }
   }
@@ -296,6 +296,7 @@ function vozEnVivo(s, turno) {
   let cerrado = false;
   let despertar = null;
   let recibio = false;
+  let dicho = "";
   const avisar = () => (despertar?.(), (despertar = null));
   const meter = (txt) => {
     for (const f of frases(paraVoz(txt))) cola.push(sintetizar(f, s.velocidad).catch((e) => (log("⚠️ voz:", e.message), null)));
@@ -318,6 +319,7 @@ function vozEnVivo(s, turno) {
     texto(d) {
       if (s.turno !== turno) return;
       recibio = true;
+      dicho += d;
       resto += d;
       const r = cortarListas(resto, primera);
       resto = r.resto;
@@ -333,6 +335,9 @@ function vozEnVivo(s, turno) {
     },
     get recibio() {
       return recibio;
+    },
+    get dicho() {
+      return dicho;
     },
   };
 }
@@ -360,6 +365,26 @@ async function atender(s, miembro, texto) {
   if (ord && (atento || conversando || s.hablando || (!C.soloNombre && s.lector))) {
     log(`🎙️ ${quien}: ${texto}  → ${ord}`);
     return ejecutarOrden(s, ord);
+  }
+  // «sí, bórralo» / «no» después de «¿Seguro que borro…?»
+  if (s.pendiente && Date.now() < s.pendiente.hasta && s.pendiente.quien === miembro.id) {
+    const n0 = norm(sinNombre(texto));
+    const p = s.pendiente;
+    if (/^(si|sii|dale|confirmo|confirmado|hazlo|borralo|si borralo|si borra|si eliminalo|eliminalo|si dale|si porfa|si seguro)\b/.test(n0)) {
+      s.pendiente = null;
+      log(`🎙️ ${quien}: ${texto}  → confirmo ${p.accion}`);
+      try {
+        const r = await portal({ modo: "confirmar", accion: p.accion, id: p.id });
+        enviarChat(s, `🗑️ ${r.texto}`);
+        return decir(s, r.texto);
+      } catch (e) {
+        return decir(s, "No pude hacerlo: " + e.message);
+      }
+    }
+    if (/^(no|nop|mejor no|cancela|cancelalo|no lo borres|deja|dejalo)\b/.test(n0)) {
+      s.pendiente = null;
+      return decir(s, "Ok, no lo borro.");
+    }
   }
   // «sí» justo después de «¿sigo leyendo?»
   const siSigue = s.lector && !s.lector.terminado && !s.hablando && Date.now() - s.ultimaVez < 15_000 && /^(si|si porfa|si por favor|si sigue|si dale|si continua|dale sigue|ok sigue|ya sigue|sigamos)$/.test(norm(texto));
@@ -438,7 +463,9 @@ async function atender(s, miembro, texto) {
       s.canal
         .send({ content: `🗺️ **${r.imagen.titulo || "Esquema"}** · pedido por ${quien}`, files: [{ attachment: Buffer.from(r.imagen.data, "base64"), name: r.imagen.nombre || "esquema.png" }], allowedMentions: { parse: [] } })
         .catch((e) => log("⚠️  no pude mandar el esquema:", e.message));
-    if (!vivo.recibio) vivo.texto(resp); // respuesta sin «en vivo» (anotar, avisos)
+    // respuesta que no llegó «en vivo» (anotar, crear…) o que llegó después de un «Va, lo preparo»
+    if (!vivo.recibio || !norm(resp).startsWith(norm(vivo.dicho).slice(0, 15))) vivo.texto((vivo.recibio ? " " : "") + resp);
+    if (r.confirmar) s.pendiente = { ...r.confirmar, quien: miembro.id, hasta: Date.now() + 60_000 };
     s.historial.push({ rol: "user", texto: `${quien}: ${q}` }, { rol: "bot", texto: resp });
     s.historial = s.historial.slice(-12);
     s.ultimaRespuesta = resp;
