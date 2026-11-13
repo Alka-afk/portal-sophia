@@ -111,11 +111,21 @@ export function createApp() {
     const ok = vozClaveOk(req.get("x-voz-clave") || null);
     if (ok === "sin-clave") return res.status(503).json({ error: "Falta VOZ_CLAVE (la misma del .env del PC)." });
     if (!ok) return res.status(401).json({ error: "Clave incorrecta." });
+    if (!req.body?.stream)
+      try {
+        return void res.json(await vozTask(req.body));
+      } catch (e) {
+        return void fail(res, e, "Cinnabot no pudo responder");
+      }
+    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    const send = (o: unknown) => res.write(JSON.stringify(o) + "\n");
     try {
-      res.json(await vozTask(req.body));
-    } catch (e) {
-      fail(res, e, "Cinnabot no pudo responder");
+      send({ done: true, ...(await vozTask(req.body, (t) => send({ d: t }))) });
+    } catch (e: any) {
+      send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
     }
+    res.end();
   });
 
   // CORS solo para la app empaquetada (APK de Capacitor) y los orígenes que tú añadas con CORS_ORIGINS.

@@ -18,7 +18,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { a16kMono, plin, rms, segundos16k } from "./audio.mjs";
-import { frases, hablaDelAdjunto, leerAdjunto, llamado, norm, orden, paraVoz, sinNombre, trozosLectura } from "./frases.mjs";
+import { cortarListas, frases, hablaDelAdjunto, leerAdjunto, llamado, norm, orden, paraVoz, sinNombre, trozosLectura } from "./frases.mjs";
 
 /* ------------------------------------------------------------------ configuración */
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -62,6 +62,34 @@ async function portal(body) {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || `portal ${r.status}`);
   return d;
+}
+
+/** Pregunta en vivo: onDelta recibe el texto a medida que la IA lo escribe. Devuelve el resultado final. */
+async function portalEnVivo(body, onDelta, signal) {
+  const r = await fetch(C.portal + "/api/voz", { method: "POST", headers: { "content-type": "application/json", "x-voz-clave": C.clave }, body: JSON.stringify({ ...body, stream: true }), signal });
+  if (!r.ok || !/ndjson/.test(r.headers.get("content-type") || "")) {
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `portal ${r.status}`);
+    return d;
+  }
+  const dec = new TextDecoder();
+  let buf = "";
+  let fin = null;
+  for await (const chunk of r.body) {
+    buf += dec.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      const o = JSON.parse(line);
+      if (o.error) throw new Error(o.error);
+      if (o.d) onDelta(o.d);
+      if (o.done) fin = o;
+    }
+  }
+  if (!fin) throw new Error("el portal cortó la respuesta");
+  return fin;
 }
 
 /* ------------------------------------------------------------------ sesiones (una por servidor) */
@@ -210,6 +238,58 @@ async function decir(s, texto, { turno = ++s.turno } = {}) {
   if (s.turno === turno) s.hablando = false;
 }
 
+/**
+ * Habla mientras la IA escribe: cada frase completa se manda a la voz al tiro (en paralelo)
+ * y se reproducen en orden.
+ */
+function vozEnVivo(s, turno) {
+  const cola = [];
+  let resto = "";
+  let primera = true;
+  let cerrado = false;
+  let despertar = null;
+  let recibio = false;
+  const avisar = () => (despertar?.(), (despertar = null));
+  const meter = (txt) => {
+    for (const f of frases(paraVoz(txt))) cola.push(sintetizar(f, s.velocidad).catch((e) => (log("⚠️ voz:", e.message), null)));
+    avisar();
+  };
+  const fin = (async () => {
+    s.hablando = true;
+    for (;;) {
+      if (s.turno !== turno) return;
+      if (!cola.length) {
+        if (cerrado) break;
+        await new Promise((r) => (despertar = r));
+        continue;
+      }
+      await reproducir(s, await cola.shift(), turno);
+    }
+    if (s.turno === turno) s.hablando = false;
+  })();
+  return {
+    texto(d) {
+      if (s.turno !== turno) return;
+      recibio = true;
+      resto += d;
+      const r = cortarListas(resto, primera);
+      resto = r.resto;
+      if (r.listas.length) primera = false;
+      for (const f of r.listas) meter(f);
+    },
+    cerrar() {
+      if (resto.trim()) meter(resto);
+      resto = "";
+      cerrado = true;
+      avisar();
+      return fin;
+    },
+    get recibio() {
+      return recibio;
+    },
+  };
+}
+
 /* ------------------------------------------------------------------ leer documentos */
 async function leerDesde(s, anunciar = false) {
   const L = s.lector;
@@ -281,18 +361,23 @@ async function atender(s, miembro, texto) {
   s.ocupado = true;
   const turno = ++s.turno;
   reproducir(s, PLIN, turno).catch(() => {});
+  const vivo = vozEnVivo(s, turno);
+  const corte = new AbortController();
+  const vigia = setInterval(() => s.turno !== turno && corte.abort(), 300);
   let esperando = null;
-  const espera = setTimeout(() => s.turno === turno && (esperando = decir(s, "Dame un segundo.", { turno })), 6000);
+  const espera = setTimeout(() => s.turno === turno && !vivo.recibio && (esperando = decir(s, "Dame un segundo.", { turno })), 7000);
   try {
-    const r = await portal({ texto: q, quien, historial: s.historial.slice(-8), adjunto });
+    const r = await portalEnVivo({ texto: q, quien, historial: s.historial.slice(-8), adjunto }, (d) => (clearTimeout(espera), vivo.texto(d)), corte.signal);
     clearTimeout(espera);
     await esperando;
     if (s.turno !== turno) return;
     if (r.tipo === "leer") {
+      vivo.cerrar();
       enviarChat(s, `🎙️ **${quien}:** ${q}`);
       return await empezarLectura(s, r.titulo, r.texto, r.aviso);
     }
     if (r.tipo === "archivo") {
+      vivo.cerrar();
       decir(s, `Abro ${r.titulo}.`, { turno });
       const bytes = Buffer.from(await (await fetch(r.url)).arrayBuffer());
       const leido = await leerArchivo(r.titulo, bytes);
@@ -302,17 +387,21 @@ async function atender(s, miembro, texto) {
       return await empezarLectura(s, r.titulo, leido.texto, leido.avisos?.[0]);
     }
     const resp = r.texto || "";
+    if (!vivo.recibio) vivo.texto(resp); // respuesta sin «en vivo» (anotar, avisos)
     s.historial.push({ rol: "user", texto: `${quien}: ${q}` }, { rol: "bot", texto: resp });
     s.historial = s.historial.slice(-12);
     s.ultimaRespuesta = resp;
     enviarChat(s, `🎙️ **${quien}:** ${q}\n🌸 ${resp}`);
-    await decir(s, resp, { turno });
+    await vivo.cerrar();
     s.ultimaVez = Date.now();
   } catch (e) {
     clearTimeout(espera);
+    vivo.cerrar();
+    if (s.turno !== turno) return; // la interrumpieron
     log("⚠️ ", e.message);
-    if (s.turno === turno) await decir(s, /clave/i.test(e.message) ? "No puedo hablar con el portal: revisa la clave de voz." : "Uy, se me enredó la conexión con el portal. ¿Me lo repites?", { turno });
+    await decir(s, /clave/i.test(e.message) ? "No puedo hablar con el portal: revisa la clave de voz." : "Uy, se me enredó la conexión con el portal. ¿Me lo repites?");
   } finally {
+    clearInterval(vigia);
     s.ocupado = false;
   }
 }

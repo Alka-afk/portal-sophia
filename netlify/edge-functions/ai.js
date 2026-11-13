@@ -4972,7 +4972,7 @@ var VOZ_DISCORD = `
 - Si arriba vienen DATOS DEL PORTAL (horario, notas, apuntes, material de sus apps), \xFAsalos: son los reales. Las cuentas de notas ya vienen hechas.
 - Si viene un ARCHIVO QUE MANDARON AL CHAT, resp\xF3ndele sobre ese archivo.
 - Si no se entendi\xF3 bien la pregunta (la transcripci\xF3n puede tener errores), interpreta lo m\xE1s probable o pide que lo repitan.`;
-async function conversar(o) {
+async function conversar(o, onText) {
   const ctx = await portalContext(o.texto).catch(() => ({ text: "", links: [] }));
   const msgs = [];
   for (const h of (o.historial || []).slice(-8)) {
@@ -4999,7 +4999,7 @@ ${o.adjunto.texto.slice(0, 24e3)}
   }
   msgs.push({ role: "user", parts: [{ text: `${pre}${o.quien} dice: ${o.texto}` }, ...parts] });
   const pideLargo = /\b(resum\w*|explica\w*|detalle|a fondo|todo sobre|completo)\b/.test(sinTildes4(o.texto));
-  const r = await generate({
+  const req = {
     system: VOICE_PROMPT + VOZ_DISCORD,
     systemCompact: VOICE_PROMPT + VOZ_DISCORD,
     messages: msgs,
@@ -5008,10 +5008,11 @@ ${o.adjunto.texto.slice(0, 24e3)}
     maxTokens: pideLargo ? 900 : 500,
     temperature: 0.6,
     timeoutMs: 2e4
-  });
+  };
+  const r = onText ? await generateStream(req, onText) : await generate(req);
   return { tipo: "respuesta", texto: paraHablar(r.text) || "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?", proveedor: r.provider };
 }
-async function vozTask(body) {
+async function vozTask(body, onText) {
   if (body?.modo === "transcribir") {
     const im = body?.imagen;
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6e6) throw new TaskError(400, "Falta la imagen de la p\xE1gina.");
@@ -5025,12 +5026,15 @@ async function vozTask(body) {
   if (/^(anota|apunta)/.test(verbo) || verbo && /\b(cuaderno|apunte|apuntes|nota)\b/.test(q)) return anotar(texto, quien);
   if (QUIERE_LEER.test(q) && !body?.adjunto) return leer(texto);
   const adj = body?.adjunto && typeof body.adjunto === "object" ? body.adjunto : void 0;
-  return conversar({
-    texto,
-    quien,
-    historial: Array.isArray(body?.historial) ? body.historial : [],
-    adjunto: adj ? { nombre: str4(adj.nombre, 120) || "archivo", texto: str4(adj.texto, 3e4) || void 0, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6e6 ? adj.imagen : void 0 } : void 0
-  });
+  return conversar(
+    {
+      texto,
+      quien,
+      historial: Array.isArray(body?.historial) ? body.historial : [],
+      adjunto: adj ? { nombre: str4(adj.nombre, 120) || "archivo", texto: str4(adj.texto, 3e4) || void 0, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6e6 ? adj.imagen : void 0 } : void 0
+    },
+    onText
+  );
 }
 
 // netlify/edge-src/ai.ts
@@ -5113,11 +5117,31 @@ async function handler(req, context) {
       if (!ok) return json2({ error: "Clave incorrecta." }, 401);
       const wait = limited(ip + ":voz", 1);
       if (wait) return json2({ error: "Demasiadas preguntas seguidas; espera un poco.", retryAfterSec: wait }, 429);
+      let body = {};
       try {
-        return json2(await vozTask(await req.json()));
-      } catch (e) {
-        return fail(e, "Cinnabot no pudo responder");
+        body = await req.json();
+      } catch {
+        return json2({ error: "Pedido inv\xE1lido" }, 400);
       }
+      if (!body?.stream)
+        try {
+          return json2(await vozTask(body));
+        } catch (e) {
+          return fail(e, "Cinnabot no pudo responder");
+        }
+      const enc2 = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
+          try {
+            send({ done: true, ...await vozTask(body, (t) => send({ d: t })) });
+          } catch (e) {
+            send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
     }
     if (path.startsWith("/api/biblioteca")) {
       if (req.method !== "GET" && req.method !== "HEAD") {
