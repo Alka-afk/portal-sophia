@@ -44,6 +44,9 @@ cuando estás sola: `SOLO_CON_NOMBRE=no` en el `.env`.
 - «Anota en el cuaderno de fisio que el potasio sale en la fase tres»
 - Manda un PDF, Word o foto **al chat de la llamada** → «léelo», «resúmelo», «hazme preguntas de esto»,
   «**guárdalo en la biblioteca** (de fisio)», «**adjúntalo al apunte** de fisio de hoy» (un Word se pasa a PDF)
+- Que él **arme** el apunte: «hazme un apunte en fisio con el resumen de este documento», «saca el
+  tratamiento del PDF de diabetes y ponlo en un apunte», «agrega al apunte de hoy las preguntas de repaso».
+- «**Borra** el apunte de Krebs» (pide confirmar: «sí, bórralo») · «**Mueve** el apunte de ayer a bioquímica».
 - «Cinnabot, hazme un **esquema** de …» (o «sí» cuando te lo ofrece) → deja la imagen en el chat de la llamada
 - Mientras habla o lee: «**para**», «**sigue**», «**repite**», «**más lento**», «**más rápido**»,
   «**sáltate esto**», «**vuelve**», «**desde el principio**», «**chao Cinnabot**»

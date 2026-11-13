@@ -265,18 +265,37 @@ ok("voz: anota y crea apuntes por voz, guarda archivos del chat en la biblioteca
 
 /* ---------- voz: la IA entiende el pedido aunque se diga de otra forma ---------- */
 let pedidoIA = "";
+const pedidosGen: string[] = [];
 const iaSrv = http.createServer((req, res) => {
   let b = "";
   req.on("data", (c) => (b += c));
   req.on("end", () => {
     const body = JSON.parse(b || "{}");
-    pedidoIA = JSON.stringify(body.messages);
-    const dijo = /Dijo: «([^»]*)»/.exec(pedidoIA)?.[1] || "";
-    const out = /agrega este apunte/.test(dijo)
-      ? { accion: "nuevo", cuaderno: "Fisiología", titulo: "", contenido: "El sodio entra en la fase cero.", usar: "dictado" }
-      : { accion: "ninguna", cuaderno: "", titulo: "", contenido: "", usar: "dictado" };
+    const todo = JSON.stringify(body.messages);
+    let out: any;
+    if (/vas a escribir en el CUADERNO/.test(todo)) {
+      pedidosGen.push(todo);
+      out = "TITULO: Tratamiento de la diabetes\n## Tratamiento\n- Metformina de primera línea\n- Insulina si HbA1c muy alta";
+    } else {
+      pedidoIA = todo;
+      const dijo = /Dijo: «([^»]*)»/.exec(todo)?.[1] || "";
+      const base = { cuaderno: "", apunte: "", destino: "", titulo: "", contenido: "", usar: "dictado", pedido: "", fuente: "conocimiento", documento: "" };
+      out = /agrega este apunte/.test(dijo)
+        ? { ...base, accion: "nuevo", cuaderno: "Fisiología", contenido: "El sodio entra en la fase cero." }
+        : /saca el tratamiento/.test(dijo)
+          ? { ...base, accion: "nuevo", cuaderno: "Bioquímica", usar: "generar", pedido: "el tratamiento de la diabetes", fuente: "archivo" }
+          : /agrega al apunte/.test(dijo)
+            ? { ...base, accion: "agregar", cuaderno: "Fisiología", usar: "generar", pedido: "el tratamiento", fuente: "conocimiento" }
+            : /borra/.test(dijo)
+              ? { ...base, accion: "eliminar", cuaderno: "Bioquímica", apunte: "Tratamiento de la diabetes" }
+              : /mueve/.test(dijo)
+                ? { ...base, accion: "mover", cuaderno: "Fisiología", apunte: "Krebs en mitocondria", destino: "Fisiología" }
+                : { ...base, accion: "ninguna" };
+      out = JSON.stringify(out);
+    }
+    const content = out;
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify(out) } }], model: "x" }));
+    res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content } }], model: "x" }));
   });
 });
 await new Promise<void>((r) => iaSrv.listen(0, r));
@@ -290,10 +309,44 @@ const ixIA = await loadIndice();
 assert.equal(ixIA.apuntes.length, antes + 1);
 const nuevoIA = ixIA.apuntes.filter((a) => a.materiaId === "m1").sort((a, b) => b.creado.localeCompare(a.creado))[0];
 assert.match(((await loadPagina(nuevoIA.paginas[0])).pagina.items[1] as Texto).html, /El sodio entra en la fase cero\./);
+// «saca el tratamiento del documento y hazme un apunte»: Cinnabot ARMA el contenido con el archivo (no pega lo que dijo)
+const avisos: string[] = [];
+v = await vozTask({ texto: "Cinnabot, saca el tratamiento de este documento y hazme un apunte en bioquímica", quien: "Ale", adjunto: { nombre: "Caso diabetes", texto: "Paciente con diabetes tipo 2. Se inicia metformina." } }, (t) => avisos.push(t));
+assert.deepEqual(avisos, ["Va, lo preparo y te aviso. "], "avisa al tiro que lo está preparando");
+assert.match(v.texto, /creé el apunte Tratamiento de la diabetes en Bioquímica con lo de Caso diabetes/);
+assert.match(pedidosGen[0], /Se inicia metformina/, "le pasa el documento a la IA");
+assert.match(pedidosGen[0], /el tratamiento de la diabetes/);
+let ixG = await loadIndice();
+const apG = ixG.apuntes.find((a) => a.titulo === "Tratamiento de la diabetes")!;
+const itG = (await loadPagina(apG.paginas[0])).pagina.items as Texto[];
+assert.match(itG[1].html, /<b style="color:#4c1d95">Tratamiento<\/b><br>• Metformina de primera línea/);
+assert.doesNotMatch(itG.map((t) => t.html).join(" "), /saca el tratamiento/, "no pega lo que dijo");
+// «agrega al apunte de fisio …»: lo arma y lo agrega al final del apunte existente
+const apF = ixG.apuntes.filter((a) => a.materiaId === "m1").sort((a, b) => b.actualizado.localeCompare(a.actualizado))[0];
+const antesF = (await loadPagina(apF.paginas[apF.paginas.length - 1])).pagina.items.length;
+v = await vozTask({ texto: "agrega al apunte de fisio el tratamiento", quien: "Ale" });
+assert.match(v.texto, /lo agregué al final del apunte .* de Fisiología/);
+ixG = await loadIndice();
+const apF2 = ixG.apuntes.find((a) => a.id === apF.id)!;
+const ultF = (await loadPagina(apF2.paginas[apF2.paginas.length - 1])).pagina.items as Texto[];
+assert.ok(apF2.paginas.length > apF.paginas.length || ultF.length > antesF);
+assert.ok(ultF.some((t) => /Metformina/.test(t.html)));
+// borrar: pide confirmación primero
+v = await vozTask({ texto: "Cinnabot, borra el apunte de tratamiento de bioquímica", quien: "Ale" });
+assert.match(v.texto, /¿Seguro que borro el apunte Tratamiento de la diabetes de Bioquímica\?/);
+assert.equal(v.confirmar.id, apG.id);
+assert.ok((await loadIndice()).apuntes.some((a) => a.id === apG.id), "todavía no lo borra");
+v = await vozTask({ modo: "confirmar", accion: "eliminar", id: apG.id });
+assert.match(v.texto, /borré el apunte Tratamiento de la diabetes/);
+assert.ok(!(await loadIndice()).apuntes.some((a) => a.id === apG.id));
+// mover
+v = await vozTask({ texto: "mueve el apunte Krebs en mitocondria a fisiología", quien: "Ale" });
+assert.match(v.texto, /moví el apunte Krebs en mitocondria de Bioquímica a Fisiología/);
+assert.equal((await loadIndice()).apuntes.find((a) => a.titulo === "Krebs en mitocondria")!.materiaId, "m1");
 delete process.env.GROQ_API_KEY;
 delete process.env.GROQ_BASE_URL;
 iaSrv.close();
-ok("voz: entiende «agrega este apunte» dicho de cualquier forma (la IA separa cuaderno y texto) y responde corto");
+ok("voz: entiende «agrega este apunte» de cualquier forma, ARMA resúmenes o saca info de documentos (no pega lo dicho), agrega al final, borra (con confirmación) y mueve apuntes");
 
 srv.close();
 console.log("✔ cuadernos: todo OK");

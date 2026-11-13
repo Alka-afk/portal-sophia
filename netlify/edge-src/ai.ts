@@ -138,10 +138,14 @@ export default async function handler(req: Request, context: any) {
       const stream = new ReadableStream({
         async start(ctl) {
           const send = (o: unknown) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          // mientras arma algo largo (un resumen de un PDF) manda señales de vida: la conexión no se corta
+          const vivo = setInterval(() => send({ k: 1 }), 8000);
           try {
             send({ done: true, ...(await vozTask(body, (t) => send({ d: t }))) });
           } catch (e: any) {
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
           }
           ctl.close();
         },
