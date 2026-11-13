@@ -18,7 +18,7 @@ import { TaskError, VOICE_PROMPT } from "./ai/tasks";
 import { docUrl, searchDocs } from "./biblioteca";
 import { cfConfigured, screenshotPage } from "./cfBrowser";
 import { textoDePagina } from "./cuadernos";
-import { agregarNota, apunteUrl, buscarApunte, leerIndice, leerPaginas, materiaPedida } from "./cuadernosBuscar";
+import { agregarNota, apunteUrl, buscarApunte, crearApunte, leerIndice, leerPaginas, materiaPedida } from "./cuadernosBuscar";
 import { portalContext } from "./discord";
 import { toBase64 } from "./discordApi";
 import { findSection } from "./discordLibrary";
@@ -93,7 +93,7 @@ Transcribe EXACTAMENTE todo el texto en orden de lectura, respetando los saltos 
 }
 
 /* ---------------- anotar ---------------- */
-async function anotar(texto: string, quien: string): Promise<VozRespuesta> {
+async function anotar(texto: string, quien: string, historial: { rol: string; texto: string }[] = []): Promise<VozRespuesta> {
   const ix = await leerIndice();
   const p = plano(texto);
   const mat = materiaPedida(texto, ix.materias);
@@ -112,11 +112,64 @@ async function anotar(texto: string, quien: string): Promise<VozRespuesta> {
       break;
     }
   }
-  let nota = (corte >= 0 ? texto.slice(corte) : texto.replace(QUIERE_ANOTAR, "")).replace(/^[\s,.:;-]*(?:que|lo siguiente|esto)?[\s,.:;-]*/i, "").trim();
+  const ultima = [...historial].reverse().find((h) => h.rol === "bot")?.texto || "";
+  const dicho = ultima && SE_REFIERE_A_LO_DICHO.test(sinTildes(texto)) && /^\W*(eso|lo que|tu respuesta|la explicacion)/.test(sinTildes(texto.replace(QUIERE_ANOTAR, "").replace(/^(anota|apunta|guarda|agrega|escribe)\w*\s*/i, "")));
+  let nota = dicho ? ultima : (corte >= 0 ? texto.slice(corte) : texto.replace(QUIERE_ANOTAR, "")).replace(/^[\s,.:;-]*(?:que|lo siguiente|esto)?[\s,.:;-]*/i, "").trim();
   if (nota.length < 2) return { tipo: "respuesta", texto: `¿Qué anoto en ${mat.nombre}? Dímelo de nuevo con la nota, por ejemplo: anota en ${mat.nombre} que el potasio sale en la fase tres.` };
   nota = nota.charAt(0).toUpperCase() + nota.slice(1);
   const r = await agregarNota({ cuaderno: mat.id, texto: nota, autor: quien });
   return { tipo: "respuesta", texto: `Listo, lo anoté en ${r.materia.nombre}, en el apunte ${r.apunte.titulo}${r.pagina > 1 ? `, página ${r.pagina}` : ""}.` };
+}
+
+/* ---------------- crear un apunte nuevo ---------------- */
+export const QUIERE_CREAR = /\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?|abre(me)?|guarda(me)?|pasa(lo|me)?)\b[^.]*\b(un |una |el )?(apunte|nota) nuev[oa]\b|\b(apunte|nota) nuev[oa]\b|\b(crea(me|r)?|haz(me)?|arma(me)?|genera(me)?)\b[^.]*\bapunte\b/;
+const PIDE_RESUMEN = /\b(resum\w*|apunte de estudio|con lo (que|mas importante)|con lo que (dice|leiste|lei)|del (archivo|documento|pdf|caso)|de (esto|eso|este|esta))\b/;
+const SE_REFIERE_A_LO_DICHO = /\b(eso|lo que (me )?(dijiste|explicaste|respondiste)|tu respuesta|la explicacion)\b/;
+
+const APUNTE_PROMPT = `Haz un APUNTE DE ESTUDIO en español a partir del material. Formato de texto simple:
+- Títulos de sección en líneas que empiezan con "## ".
+- Puntos con "- " (frases cortas y claras).
+- Incluye lo importante para estudiar: definiciones, mecanismos, datos clave del caso, valores, diagnóstico, tratamiento, y si es un caso clínico, las preguntas con su respuesta razonada.
+- Sin introducciones ni despedidas, sin tablas ni emojis. Máximo ~700 palabras.`;
+
+function tituloPedido(texto: string): string {
+  const m = /(?:llamad[oa]|titulad[oa]|que se llame|con el (?:titulo|nombre)(?: de)?|de titulo|de nombre)\s+[«"']?([^«»"',.:;]{2,70})/i.exec(texto);
+  return m ? m[1].replace(/\s+(con|que|y)\s+.*$/i, "").trim() : "";
+}
+
+async function crear(texto: string, quien: string, adjunto?: { nombre: string; texto?: string }, historial: { rol: string; texto: string }[] = []): Promise<VozRespuesta> {
+  const ix = await leerIndice();
+  const mat = materiaPedida(texto, ix.materias);
+  if (!mat) return { tipo: "respuesta", texto: ix.materias.length ? `¿En qué cuaderno creo el apunte? Tienes ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todavía no tienes cuadernos en el portal. Crea uno y ahí hago el apunte." };
+  const q = sinTildes(texto);
+  let titulo = tituloPedido(texto);
+  let contenido = "";
+  const ultima = [...historial].reverse().find((h) => h.rol === "bot")?.texto || "";
+  if (adjunto?.texto && PIDE_RESUMEN.test(q)) {
+    const r = await generate({
+      system: APUNTE_PROMPT,
+      systemCompact: APUNTE_PROMPT,
+      messages: [{ role: "user", parts: [{ text: `Material: «${adjunto.nombre}»\n"""\n${adjunto.texto.slice(0, 28000)}\n"""\n\nPedido de ${quien}: ${texto}` }] }],
+      tier: "smart",
+      maxTokens: 2200,
+      temperature: 0.3,
+      timeoutMs: 45000,
+    });
+    contenido = r.text.replace(/^```\w*\s*|```\s*$/g, "").trim();
+    titulo ||= `Resumen: ${adjunto.nombre}`.slice(0, 80);
+  } else if (ultima && SE_REFIERE_A_LO_DICHO.test(q)) {
+    contenido = ultima;
+  } else {
+    // lo dictado: lo que va después de «:», «que diga», «con el texto», «con esto»
+    const m = /(?::|\bque diga\b|\bcon el texto\b|\bcon esto\b|\by anota\b|\by escribe\b|\banota\b)\s*(.+)$/i.exec(texto);
+    contenido = m ? m[1].trim() : "";
+  }
+  const r = await crearApunte({ cuaderno: mat.id, titulo, texto: contenido, autor: quien });
+  const pags = r.pagina > 1 ? `, con ${r.pagina} páginas` : "";
+  return {
+    tipo: "respuesta",
+    texto: contenido ? `Listo, creé el apunte ${r.apunte.titulo} en ${r.materia.nombre}${pags}. Ya lo puedes ver en el portal.` : `Listo, creé el apunte ${r.apunte.titulo} en ${r.materia.nombre}. Está vacío: dime qué le anoto.`,
+  };
 }
 
 /* ---------------- leer ---------------- */
@@ -255,8 +308,11 @@ export async function vozTask(body: any, onText?: (t: string) => void): Promise<
   const quien = str(body?.quien, 60) || "Sophia";
   if (!texto) throw new TaskError(400, "Falta lo que dijeron.");
   const q = sinTildes(texto);
+  const historial = Array.isArray(body?.historial) ? body.historial : [];
+  const adjunto0 = body?.adjunto && typeof body.adjunto === "object" ? { nombre: str(body.adjunto.nombre, 120) || "archivo", texto: str(body.adjunto.texto, 30000) } : undefined;
+  if (QUIERE_CREAR.test(q)) return crear(texto, quien, adjunto0, historial);
   const verbo = QUIERE_ANOTAR.exec(q)?.[1] || "";
-  if (/^(anota|apunta)/.test(verbo) || (verbo && /\b(cuaderno|apunte|apuntes|nota)\b/.test(q))) return anotar(texto, quien);
+  if (/^(anota|apunta)/.test(verbo) || (verbo && /\b(cuaderno|apunte|apuntes|nota)\b/.test(q))) return anotar(texto, quien, historial);
   if (QUIERE_LEER.test(q) && !body?.adjunto) return leer(texto);
   const adj = body?.adjunto && typeof body.adjunto === "object" ? body.adjunto : undefined;
   return conversar(

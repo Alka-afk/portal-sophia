@@ -4,7 +4,7 @@ import http from "node:http";
 import { _setFirestoreBase, backupDetails, createBackup, describe, listBackups, loadBackup, restoreBackup, takeSnapshot } from "../src/shared/backup.ts";
 import { _setCuadernosBase, deletePagina, loadIndice, loadPagina, mutateIndice, paginaVersion, savePagina, textoDePagina, uid, type Item } from "../src/shared/cuadernos.ts";
 import { boxOf, hits, moved, resized, simplify, strokePath } from "../src/lib/cuadernoDraw.ts";
-import { NUEVO, agregarNota, buscarApunte, cuadernoContexto, fechaPedida, opcionesApunte, opcionesCuaderno } from "../src/shared/cuadernosBuscar.ts";
+import { NUEVO, agregarNota, crearApunte, buscarApunte, cuadernoContexto, fechaPedida, opcionesApunte, opcionesCuaderno } from "../src/shared/cuadernosBuscar.ts";
 import { handleInteraction } from "../src/shared/discord.ts";
 import { paraHablar, vozClaveOk, vozTask } from "../src/shared/voz.ts";
 import { PAGE_H, altoTexto, type Texto } from "../src/shared/cuadernos.ts";
@@ -212,7 +212,36 @@ assert.equal(paraHablar("### Hola **Sophia** 🌸\n- uno\n- [link](https://x.y)\
 process.env.VOZ_CLAVE = "x".repeat(20);
 assert.equal(vozClaveOk("x".repeat(20)), true); assert.equal(vozClaveOk("y".repeat(20)), false); assert.equal(vozClaveOk(null), false);
 delete process.env.VOZ_CLAVE; assert.equal(vozClaveOk("x"), "sin-clave");
-ok("voz: anota en el cuaderno por voz (y pregunta cuál si no entiende), lee el apunte y deja el texto listo para hablar");
+// apunte nuevo por voz
+v = await vozTask({ texto: "Cinnabot, crea un apunte nuevo en bioquímica llamado Krebs en mitocondria: ocurre en la mitocondria y produce NADH", quien: "Ale" });
+assert.match(v.texto, /creé el apunte Krebs en mitocondria en Bioquímica/);
+let ixc = await loadIndice();
+let nuevo = ixc.apuntes.find((a) => a.titulo === "Krebs en mitocondria")!;
+assert.equal(nuevo.materiaId, "m2");
+let its = (await loadPagina(nuevo.paginas[0])).pagina.items as Texto[];
+assert.match(its[0].html, /Creado desde Discord · Ale/);
+assert.match(its[1].html, /ocurre en la mitocondria y produce NADH/);
+v = await vozTask({ texto: "hazme un apunte nuevo de astronomía", quien: "Ale" });
+assert.match(v.texto, /¿En qué cuaderno creo el apunte\?/);
+v = await vozTask({ texto: "crea un apunte en fisio", quien: "Sophia" });
+assert.match(v.texto, /creé el apunte \d\d\/\d\d\/\d{4} en Fisiología\. Está vacío/);
+// «guárdalo / guarda eso» = lo último que respondió Cinnabot
+const hist = [{ rol: "user", texto: "Ale: explícame la repolarización" }, { rol: "bot", texto: "La repolarización es la salida de potasio.\nPasa en la fase tres." }];
+v = await vozTask({ texto: "crea un apunte nuevo en fisio con eso", quien: "Ale", historial: hist });
+ixc = await loadIndice();
+nuevo = ixc.apuntes.filter((a) => a.materiaId === "m1").sort((a, b) => b.creado.localeCompare(a.creado))[0];
+its = (await loadPagina(nuevo.paginas[0])).pagina.items as Texto[];
+assert.match(its[1].html, /La repolarización es la salida de potasio\.<br>Pasa en la fase tres\./);
+v = await vozTask({ texto: "guarda eso en el cuaderno de bioquímica", quien: "Ale", historial: hist });
+assert.match(v.texto, /lo anoté en Bioquímica/);
+// texto largo: varias páginas, con títulos y viñetas
+const largo = Array.from({ length: 40 }, (_, i) => `## Tema ${i + 1}\n- punto uno del tema ${i + 1} con bastante texto para ocupar espacio en la hoja\n- punto dos`).join("\n");
+const rl = await crearApunte({ cuaderno: "Fisiología", titulo: "Largo", texto: largo, autor: "Ale" });
+assert.ok(rl.pagina >= 2, `reparte en páginas (${rl.pagina})`);
+const pl1 = (await loadPagina(rl.apunte.paginas[0])).pagina.items as Texto[];
+assert.ok(pl1.every((t) => t.y + altoTexto(t) <= PAGE_H - 40), "nada se sale de la hoja");
+assert.match(pl1[1].html, /<b style="color:#4c1d95">Tema 1<\/b><br>• punto uno/);
+ok("voz: anota y crea apuntes nuevos por voz (con lo dictado, con «eso» o repartido en páginas), pregunta el cuaderno si no entiende y lee el apunte");
 
 srv.close();
 console.log("✔ cuadernos: todo OK");
