@@ -2889,6 +2889,120 @@ Responde SOLO JSON: {"busqueda":"2-4 palabras EN INGL\xC9S para buscar en Wikime
   };
 }
 
+// src/shared/cfBrowser.ts
+var cfConfigured = () => !!(getEnv("CF_ACCOUNT_ID").trim() && getEnv("CF_BROWSER_TOKEN").trim());
+var base = () => (getEnv("CF_API_BASE") || "https://api.cloudflare.com/client/v4").replace(/\/+$/, "");
+var BrowserError = class extends Error {
+};
+async function call(action, body) {
+  if (!cfConfigured()) throw new BrowserError("Falta configurar Cloudflare (CF_ACCOUNT_ID y CF_BROWSER_TOKEN).");
+  const acc = getEnv("CF_ACCOUNT_ID").trim();
+  let last = "";
+  for (const svc of ["browser-rendering", "browser-run"]) {
+    const r = await fetch(`${base()}/accounts/${acc}/${svc}/${action}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${getEnv("CF_BROWSER_TOKEN").trim()}`, "content-type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const ct = r.headers.get("content-type") || "";
+    if (r.ok && !ct.includes("json")) return new Uint8Array(await r.arrayBuffer());
+    const t = (await r.text()).slice(0, 300);
+    last = `${r.status}: ${t}`;
+    if (r.status === 429) throw new BrowserError("Se acabaron los minutos gratis de navegador de hoy en Cloudflare (vuelven ma\xF1ana).");
+    if (r.status === 401 || r.status === 403) throw new BrowserError("Cloudflare rechaz\xF3 el token (revisa CF_BROWSER_TOKEN y su permiso de Browser Rendering).");
+    if (r.status !== 404) break;
+  }
+  throw new BrowserError(`Cloudflare respondi\xF3 ${last}`);
+}
+async function screenshotSection(url2, partes, resumen = false) {
+  const msg = JSON.stringify({ type: "cinnabot:ir", partes, resumen, id: "foto" });
+  const script = `setTimeout(function(){window.postMessage(${msg},"*")},700);`;
+  const style = ".cinnabot-aqui{animation:none!important;outline:3px solid #ec4899!important;outline-offset:3px;background:rgba(253,224,71,.35)!important}";
+  const body = {
+    url: url2,
+    viewport: { width: 1280, height: 900, deviceScaleFactor: 1 },
+    gotoOptions: { waitUntil: "networkidle0", timeout: 3e4 },
+    addScriptTag: [{ content: script }],
+    addStyleTag: [{ content: style }],
+    screenshotOptions: { type: "jpeg", quality: 82 }
+  };
+  if (!partes.length) return call("screenshot", body);
+  try {
+    return await call("screenshot", { ...body, waitForSelector: { selector: ".cinnabot-aqui", timeout: 9e3 } });
+  } catch (e) {
+    if (e instanceof BrowserError && /minutos|token|configurar/.test(e.message)) throw e;
+    return call("screenshot", body);
+  }
+}
+async function screenshotPage(url2, selector, width, height) {
+  return call("screenshot", {
+    url: url2,
+    viewport: { width, height, deviceScaleFactor: 1 },
+    gotoOptions: { waitUntil: "networkidle0", timeout: 3e4 },
+    waitForSelector: { selector, timeout: 15e3 },
+    screenshotOptions: { type: "jpeg", quality: 85, clip: { x: 0, y: 0, width, height } }
+  });
+}
+async function screenshotHtml(html, _selector, width = 1100) {
+  return call("screenshot", {
+    html,
+    viewport: { width: width + 56, height: 200, deviceScaleFactor: 2 },
+    // alto chico: fullPage queda del alto del esquema
+    gotoOptions: { waitUntil: "load", timeout: 2e4 },
+    screenshotOptions: { type: "png", fullPage: true }
+  });
+}
+async function htmlToPdf(html, o = {}) {
+  return call("pdf", { html, pdfOptions: { format: o.a4 ? "a4" : "letter", printBackground: true, preferCSSPageSize: !!o.a4, margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" } } });
+}
+var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\(<?(https?:[^)>\s]+)>?\)/g, '<a href="$2">$1</a>');
+function markdownToHtml(md, title) {
+  const out = [];
+  let list2 = null;
+  const close = () => {
+    if (list2) out.push(`</${list2}>`);
+    list2 = null;
+  };
+  for (const raw of md.replace(/\r/g, "").split("\n")) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim()) {
+      close();
+      continue;
+    }
+    if (/^-#\s/.test(line)) {
+      close();
+      out.push(`<p class="sub">${inline(line.replace(/^-#\s*/, ""))}</p>`);
+    } else if (m = /^(#{1,4})\s+(.*)$/.exec(line)) {
+      close();
+      out.push(`<h${m[1].length + 1}>${inline(m[2])}</h${m[1].length + 1}>`);
+    } else if (m = /^\s*[-*•]\s+(.*)$/.exec(line)) {
+      if (list2 !== "ul") close(), out.push("<ul>"), list2 = "ul";
+      out.push(`<li>${inline(m[1])}</li>`);
+    } else if (m = /^\s*\d+[.)]\s+(.*)$/.exec(line)) {
+      if (list2 !== "ol") close(), out.push("<ol>"), list2 = "ol";
+      out.push(`<li>${inline(m[1])}</li>`);
+    } else if (m = /^>\s?(.*)$/.exec(line)) {
+      close();
+      out.push(`<blockquote>${inline(m[1])}</blockquote>`);
+    } else {
+      close();
+      out.push(`<p>${inline(line)}</p>`);
+    }
+  }
+  close();
+  const fecha = (/* @__PURE__ */ new Date()).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" });
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2a44;font-size:12.5pt;line-height:1.55}
+header{border-bottom:3px solid #f9a8d4;padding-bottom:8px;margin-bottom:16px}
+header h1{font-size:20pt;margin:0;color:#0c4a6e}header p{margin:2px 0 0;color:#64748b;font-size:10pt}
+h2{color:#0369a1;font-size:15pt;margin:18px 0 6px}h3{color:#be185d;font-size:13pt;margin:14px 0 4px}h4,h5{font-size:12pt;margin:10px 0 4px}
+li{margin:3px 0}blockquote{border-left:4px solid #f9a8d4;background:#fdf2f8;margin:8px 0;padding:6px 12px;border-radius:6px}
+code{background:#f1f5f9;padding:1px 4px;border-radius:4px}.sub{color:#94a3b8;font-size:9.5pt}a{color:#0369a1}
+</style></head><body><header><h1>${esc(title)}</h1><p>\u{1F338} Cinnabot \xB7 Portal M\xE9dico Sophia \xB7 ${fecha}</p></header>${out.join("\n")}</body></html>`;
+}
+
 // src/shared/search.ts
 var STOP = new Set(
   "a al algo algun alguna algunas alguno algunos ante antes asi aun cada como con contra cual cuales cuando de del desde donde dos e el ella ellas ellos en entre era eran es esa esas ese eso esos esta estaba estan estar este esto estos fue fueron ha hace han hasta hay la las le les lo los mas me mi mis mucho muy no nos o otra otro para pero poco por porque que quien se sea segun ser si sin sobre su sus tambien tan te tiene tienen todo todos tu tus un una uno unos y ya yo the of and in to is are what que cual cuales explica explicame dime sobre acerca tema puedes podrias quiero saber".split(
@@ -3203,8 +3317,43 @@ async function updateDoc(id, ch) {
   }
   if (ch.materia !== void 0) d.materia = cleanName(ch.materia, "").slice(0, 60);
   if (ch.resumen !== void 0) d.resumen = String(ch.resumen).slice(0, 600);
+  const v = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
+  if (v) {
+    if (ch.materia !== void 0) v.materia = d.materia;
+    if (ch.nombre !== void 0) v.nombre = d.nombre.replace(/\.[a-z0-9]{1,5}$/i, "") + ".pdf";
+  }
   await saveIndex(docs);
   return d;
+}
+var esWord = (d) => /wordprocessingml/.test(d.tipo) || extOf(d.nombre) === "docx";
+async function guardarVersionPdf(wordId, pdf) {
+  const w = await getDocMeta(wordId);
+  if (!w) throw new LibraryError("No encontr\xE9 ese Word.", 404);
+  if (!esWord(w)) throw new LibraryError("Solo se convierten archivos Word (.docx).");
+  const viejo = w.pdf;
+  const meta = await addDocument(pdf, { nombre: w.nombre.replace(/\.[a-z0-9]{1,5}$/i, "") + ".pdf", tipo: "application/pdf", materia: w.materia, origen: w.origen, autor: w.autor, resumen: w.resumen });
+  const docs = await listDocs();
+  const a = docs.find((x) => x.id === wordId);
+  const b = docs.find((x) => x.id === meta.id);
+  if (a && b) {
+    a.pdf = b.id;
+    b.desde = a.id;
+    await saveIndex(docs);
+  }
+  if (viejo && viejo !== meta.id) await deleteDoc(viejo).catch(() => {
+  });
+  return b || meta;
+}
+function plantillaWord(cuerpo, titulo) {
+  const esc2 = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc2(titulo)}</title><style>
+@page{size:A4;margin:20mm 18mm}
+body{font-family:Calibri,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;font-size:11.5pt;line-height:1.45}
+h1{font-size:19pt;color:#0c4a6e;margin:0 0 10px}h2{font-size:15pt;color:#0369a1;margin:16px 0 6px}h3{font-size:13pt;color:#be185d;margin:12px 0 4px}h4,h5,h6{font-size:12pt;margin:10px 0 4px}
+p{margin:0 0 7px}ul,ol{margin:4px 0 8px 22px;padding:0}li{margin:2px 0}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:10.5pt}td,th{border:1px solid #cbd5e1;padding:4px 6px;vertical-align:top}th{background:#f1f5f9}
+img{max-width:100%;height:auto}a{color:#0369a1}
+</style></head><body>${cuerpo}</body></html>`;
 }
 async function setPair(id, otro, rolDeEste = "traduccion") {
   const docs = await listDocs();
@@ -3246,9 +3395,12 @@ async function deleteDoc(id) {
     delete p2.par;
     delete p2.rol;
   }
-  await saveIndex(docs.filter((x) => x.id !== id));
+  const v = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
+  const w = d.desde ? docs.find((x) => x.id === d.desde) : null;
+  if (w) delete w.pdf;
+  await saveIndex(docs.filter((x) => x.id !== id && x.id !== v?.id));
   const s = await lib();
-  for (let i = 0; i < d.partes; i++) await s.delete(`f/${id}/${i}`).catch(() => {
+  for (const x of [d, v].filter(Boolean)) for (let i = 0; i < x.partes; i++) await s.delete(`f/${x.id}/${i}`).catch(() => {
   });
   return true;
 }
@@ -3353,6 +3505,20 @@ async function bibliotecaRoute(req, path) {
       });
       return json({ ok: true, listo: !!meta, doc: meta });
     }
+    m = /^\/api\/biblioteca\/convertir\/([a-z0-9]{8,32})$/.exec(path);
+    if (m && req.method === "POST") {
+      const w = await getDocMeta(m[1]);
+      if (!w) return json({ error: "No encontr\xE9 ese archivo." }, 404);
+      if (!esWord(w)) return json({ error: "Solo se convierten archivos Word (.docx)." }, 400);
+      const ya = w.pdf ? await getDocMeta(w.pdf) : null;
+      if (ya && !new URL(req.url).searchParams.has("rehacer")) return json({ doc: ya });
+      if (!cfConfigured()) return json({ error: "Para pasar Word a PDF falta configurar Cloudflare (CF_ACCOUNT_ID y CF_BROWSER_TOKEN)." }, 503);
+      const html = await req.text();
+      if (html.length < 10) return json({ error: "Lleg\xF3 vac\xEDo." }, 400);
+      if (html.length > 9e6) return json({ error: "El Word es muy grande para pasarlo a PDF (muchas im\xE1genes)." }, 413);
+      const pdf = await htmlToPdf(plantillaWord(html, w.nombre), { a4: true });
+      return json({ doc: await guardarVersionPdf(w.id, pdf) });
+    }
     m = /^\/api\/biblioteca\/([a-z0-9]{8,32})$/.exec(path);
     if (m && req.method === "PATCH") {
       const b = await req.json().catch(() => ({}));
@@ -3369,111 +3535,6 @@ async function bibliotecaRoute(req, path) {
     console.warn("biblioteca:", e?.message);
     return json({ error: "La biblioteca no respondi\xF3: " + String(e?.message || e).slice(0, 160) }, 500);
   }
-}
-
-// src/shared/cfBrowser.ts
-var cfConfigured = () => !!(getEnv("CF_ACCOUNT_ID").trim() && getEnv("CF_BROWSER_TOKEN").trim());
-var base = () => (getEnv("CF_API_BASE") || "https://api.cloudflare.com/client/v4").replace(/\/+$/, "");
-var BrowserError = class extends Error {
-};
-async function call(action, body) {
-  if (!cfConfigured()) throw new BrowserError("Falta configurar Cloudflare (CF_ACCOUNT_ID y CF_BROWSER_TOKEN).");
-  const acc = getEnv("CF_ACCOUNT_ID").trim();
-  let last = "";
-  for (const svc of ["browser-rendering", "browser-run"]) {
-    const r = await fetch(`${base()}/accounts/${acc}/${svc}/${action}`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${getEnv("CF_BROWSER_TOKEN").trim()}`, "content-type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    const ct = r.headers.get("content-type") || "";
-    if (r.ok && !ct.includes("json")) return new Uint8Array(await r.arrayBuffer());
-    const t = (await r.text()).slice(0, 300);
-    last = `${r.status}: ${t}`;
-    if (r.status === 429) throw new BrowserError("Se acabaron los minutos gratis de navegador de hoy en Cloudflare (vuelven ma\xF1ana).");
-    if (r.status === 401 || r.status === 403) throw new BrowserError("Cloudflare rechaz\xF3 el token (revisa CF_BROWSER_TOKEN y su permiso de Browser Rendering).");
-    if (r.status !== 404) break;
-  }
-  throw new BrowserError(`Cloudflare respondi\xF3 ${last}`);
-}
-async function screenshotSection(url2, partes, resumen = false) {
-  const msg = JSON.stringify({ type: "cinnabot:ir", partes, resumen, id: "foto" });
-  const script = `setTimeout(function(){window.postMessage(${msg},"*")},700);`;
-  const style = ".cinnabot-aqui{animation:none!important;outline:3px solid #ec4899!important;outline-offset:3px;background:rgba(253,224,71,.35)!important}";
-  const body = {
-    url: url2,
-    viewport: { width: 1280, height: 900, deviceScaleFactor: 1 },
-    gotoOptions: { waitUntil: "networkidle0", timeout: 3e4 },
-    addScriptTag: [{ content: script }],
-    addStyleTag: [{ content: style }],
-    screenshotOptions: { type: "jpeg", quality: 82 }
-  };
-  if (!partes.length) return call("screenshot", body);
-  try {
-    return await call("screenshot", { ...body, waitForSelector: { selector: ".cinnabot-aqui", timeout: 9e3 } });
-  } catch (e) {
-    if (e instanceof BrowserError && /minutos|token|configurar/.test(e.message)) throw e;
-    return call("screenshot", body);
-  }
-}
-async function screenshotPage(url2, selector, width, height) {
-  return call("screenshot", {
-    url: url2,
-    viewport: { width, height, deviceScaleFactor: 1 },
-    gotoOptions: { waitUntil: "networkidle0", timeout: 3e4 },
-    waitForSelector: { selector, timeout: 15e3 },
-    screenshotOptions: { type: "jpeg", quality: 85, clip: { x: 0, y: 0, width, height } }
-  });
-}
-async function htmlToPdf(html) {
-  return call("pdf", { html, pdfOptions: { format: "letter", printBackground: true, margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" } } });
-}
-var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-var inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\(<?(https?:[^)>\s]+)>?\)/g, '<a href="$2">$1</a>');
-function markdownToHtml(md, title) {
-  const out = [];
-  let list2 = null;
-  const close = () => {
-    if (list2) out.push(`</${list2}>`);
-    list2 = null;
-  };
-  for (const raw of md.replace(/\r/g, "").split("\n")) {
-    const line = raw.trimEnd();
-    let m;
-    if (!line.trim()) {
-      close();
-      continue;
-    }
-    if (/^-#\s/.test(line)) {
-      close();
-      out.push(`<p class="sub">${inline(line.replace(/^-#\s*/, ""))}</p>`);
-    } else if (m = /^(#{1,4})\s+(.*)$/.exec(line)) {
-      close();
-      out.push(`<h${m[1].length + 1}>${inline(m[2])}</h${m[1].length + 1}>`);
-    } else if (m = /^\s*[-*•]\s+(.*)$/.exec(line)) {
-      if (list2 !== "ul") close(), out.push("<ul>"), list2 = "ul";
-      out.push(`<li>${inline(m[1])}</li>`);
-    } else if (m = /^\s*\d+[.)]\s+(.*)$/.exec(line)) {
-      if (list2 !== "ol") close(), out.push("<ol>"), list2 = "ol";
-      out.push(`<li>${inline(m[1])}</li>`);
-    } else if (m = /^>\s?(.*)$/.exec(line)) {
-      close();
-      out.push(`<blockquote>${inline(m[1])}</blockquote>`);
-    } else {
-      close();
-      out.push(`<p>${inline(line)}</p>`);
-    }
-  }
-  close();
-  const fecha = (/* @__PURE__ */ new Date()).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" });
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
-body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2a44;font-size:12.5pt;line-height:1.55}
-header{border-bottom:3px solid #f9a8d4;padding-bottom:8px;margin-bottom:16px}
-header h1{font-size:20pt;margin:0;color:#0c4a6e}header p{margin:2px 0 0;color:#64748b;font-size:10pt}
-h2{color:#0369a1;font-size:15pt;margin:18px 0 6px}h3{color:#be185d;font-size:13pt;margin:14px 0 4px}h4,h5{font-size:12pt;margin:10px 0 4px}
-li{margin:3px 0}blockquote{border-left:4px solid #f9a8d4;background:#fdf2f8;margin:8px 0;padding:6px 12px;border-radius:6px}
-code{background:#f1f5f9;padding:1px 4px;border-radius:4px}.sub{color:#94a3b8;font-size:9.5pt}a{color:#0369a1}
-</style></head><body><header><h1>${esc(title)}</h1><p>\u{1F338} Cinnabot \xB7 Portal M\xE9dico Sophia \xB7 ${fecha}</p></header>${out.join("\n")}</body></html>`;
 }
 
 // src/shared/backup.ts
@@ -5071,6 +5132,7 @@ var VOZ_DISCORD = `
 [EST\xC1S EN UNA LLAMADA DE DISCORD]
 - Te hablan por voz en una llamada; lo que escribas se dir\xE1 en voz alta con una voz sint\xE9tica. Puede haber m\xE1s de una persona: quien te habla viene indicado.
 - No digas enlaces ni URLs. No describas im\xE1genes en pantalla (no hay pantalla compartida). Nada de la l\xEDnea IMAGEN.
+- Puedes dejar un ESQUEMA como imagen en el chat de la llamada: si ayudar\xEDa verlo (un mecanismo, una clasificaci\xF3n, una comparaci\xF3n), ofr\xE9celo al final con una frase corta (\xAB\xBFTe dejo un esquema en el chat?\xBB). No lo dibujes t\xFA en texto.
 - Si arriba vienen DATOS DEL PORTAL (horario, notas, apuntes, material de sus apps), \xFAsalos: son los reales. Las cuentas de notas ya vienen hechas.
 - Si viene un ARCHIVO QUE MANDARON AL CHAT (o un DOCUMENTO QUE EST\xC1S LEYENDO EN VOZ ALTA), resp\xF3ndele sobre ese documento.
 - Si est\xE1s leyendo un documento: \xABeso\xBB, \xABesa parte\xBB, \xABlo \xFAltimo\xBB, \xABlo que acabas de decir\xBB es lo \xFAltimo que le\xEDste. Si te piden repetir una parte o una pregunta del documento, b\xFAscala en el texto y dila de nuevo completa y textual (puedes decir las abreviaturas como se pronuncian). Si te piden explicarla mejor, expl\xEDcala con calma y con ejemplos cl\xEDnicos. Si piden la respuesta de una pregunta del caso, raz\xF3nala con los datos del caso. Al terminar, si la lectura iba por la mitad, pregunta corto si sigues leyendo.
@@ -5151,8 +5213,94 @@ ${texto}
   const t = paraHablar(r.text);
   return { tipo: "transcripcion", texto: /^\(nada\)\.?$/i.test(t) ? "" : t };
 }
+var QUITAR_ORDEN = /\b(adjunt\w*|guarda\w*|sube\w*|agrega\w*|pon\w*|pega\w*|deja\w*|este|esta|ese|esa|el|la|archivo|documento|pdf|word|biblioteca|al|a|en|del|de|mi|tambien|y)\b/g;
+async function archivoGuardado(body) {
+  const id = str4(body?.id, 40);
+  const texto = str4(body?.texto, 600);
+  const doc = id ? await getDocMeta(id) : null;
+  if (!doc) throw new TaskError(404, "No encontr\xE9 el archivo en la biblioteca.");
+  const pdf = doc.pdf ? await getDocMeta(doc.pdf) : null;
+  const ix = await leerIndice();
+  const mat = materiaPedida(texto, ix.materias);
+  if (mat && !doc.materia) await updateDoc(doc.id, { materia: mat.nombre }).catch(() => {
+  });
+  const donde = mat ? ` de ${mat.nombre}` : "";
+  const extra = doc.pdf || !/\.docx$/i.test(doc.nombre) ? "" : " Cuando lo abras en el portal se pasa a PDF.";
+  if (!body?.adjuntar) return { tipo: "respuesta", texto: `Listo, guard\xE9 ${doc.nombre.replace(/\.[a-z0-9]+$/i, "")} en la biblioteca${donde}.${extra}` };
+  const pedido = sinTildes4(texto).replace(QUITAR_ORDEN, " ").replace(/\s+/g, " ");
+  const r = buscarApunte(`apunte ${pedido}`, ix);
+  if (!r.apunte) return { tipo: "respuesta", texto: `Lo guard\xE9 en la biblioteca${donde}, pero no encontr\xE9 ${mat ? `apuntes de ${mat.nombre}` : "a qu\xE9 apunte adjuntarlo"}. Dime por ejemplo: adj\xFAntalo al apunte de fisio de hoy.` };
+  const a = r.apunte;
+  const adj = { id: pdf?.id || doc.id, nombre: (pdf || doc).nombre };
+  await mutateIndice((i) => {
+    const x = i.apuntes.find((y) => y.id === a.id);
+    if (x && !x.adjuntos.some((z) => z.id === adj.id || z.id === doc.id)) x.adjuntos = [...x.adjuntos || [], adj];
+  });
+  const matA = ix.materias.find((m) => m.id === a.materiaId)?.nombre || "";
+  return { tipo: "respuesta", texto: `Listo, lo guard\xE9 en la biblioteca y lo adjunt\xE9 al apunte ${a.titulo}${matA ? ` de ${matA}` : ""}. Lo ves con el bot\xF3n PDF del apunte.${extra}` };
+}
+var QUIERE_ESQUEMA = /\b(esquema\w*|diagrama\w*|mapa conceptual|mapa mental|cuadro (resumen|comparativo|sinoptico)|dibuja\w*|grafica\w*|tabla comparativa)\b/;
+var AFIRMA = /^(si|sii+|si porfa|si por favor|dale|ya|ok|okay|bueno|claro|si muestramelo|si hazlo|hazlo|muestramelo|por favor)\b/;
+var ESQUEMA_PROMPT = `Arma un ESQUEMA visual para estudiar medicina. Responde SOLO JSON v\xE1lido, sin texto extra:
+{"titulo": "corto", "flujo": ["paso 1", "paso 2", "..."], "bloques": [{"titulo": "\u2026", "puntos": ["\u2026", "\u2026"]}], "nota": "una l\xEDnea clave (opcional)"}
+- "flujo": solo si hay una secuencia o mecanismo (2 a 7 pasos de pocas palabras); si no, [].
+- "bloques": 2 a 6 cajas con 2 a 5 puntos cortos cada una (m\xE1x. 12 palabras por punto).
+- Espa\xF1ol, contenido correcto y \xFAtil para estudiar.`;
+var escH = (t) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function htmlEsquema(e) {
+  const colores = ["#7c3aed", "#0ea5e9", "#ec4899", "#10b981", "#f59e0b", "#6366f1"];
+  const flujo = (e.flujo || []).filter(Boolean).slice(0, 8);
+  const bloques = (e.bloques || []).filter((b) => b && (b.titulo || b.puntos?.length)).slice(0, 6);
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;padding:28px;width:1100px;background:linear-gradient(135deg,#fdf4ff,#eff6ff);font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b}
+h1{margin:0 0 18px;font-size:30px;color:#4c1d95;text-align:center}
+.flujo{display:flex;align-items:stretch;justify-content:center;flex-wrap:wrap;gap:8px;margin:0 0 22px}
+.paso{background:#fff;border:2px solid #a78bfa;border-radius:14px;padding:10px 14px;font-weight:600;font-size:17px;max-width:200px;text-align:center;box-shadow:0 2px 6px #0001;display:flex;align-items:center}
+.flecha{display:flex;align-items:center;font-size:26px;color:#7c3aed;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(${bloques.length <= 2 ? bloques.length || 1 : bloques.length === 4 ? 2 : 3},1fr);gap:16px}
+.caja{background:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 3px 10px #0001;border-top:6px solid var(--c)}
+.caja h2{margin:0 0 8px;font-size:20px;color:var(--c)}ul{margin:0;padding-left:20px}li{margin:4px 0;font-size:16.5px;line-height:1.35}
+.nota{margin-top:20px;background:#fef3c7;border-left:6px solid #f59e0b;border-radius:10px;padding:10px 14px;font-size:17px;font-weight:600}
+.pie{margin-top:14px;text-align:right;font-size:13px;color:#94a3b8}
+</style></head><body><div id="esquema">
+<h1>${escH(e.titulo || "Esquema")}</h1>
+${flujo.length ? `<div class="flujo">${flujo.map((p2, i) => `${i ? '<div class="flecha">\u2192</div>' : ""}<div class="paso">${escH(p2)}</div>`).join("")}</div>` : ""}
+${bloques.length ? `<div class="grid">${bloques.map((b, i) => `<div class="caja" style="--c:${colores[i % colores.length]}"><h2>${escH(b.titulo || "")}</h2><ul>${(b.puntos || []).slice(0, 7).map((p2) => `<li>${escH(p2)}</li>`).join("")}</ul></div>`).join("")}</div>` : ""}
+${e.nota ? `<div class="nota">\u{1F4A1} ${escH(e.nota)}</div>` : ""}
+<div class="pie">\u{1F338} Cinnabot</div></div></body></html>`;
+}
+async function esquema(texto, quien, historial, adjunto) {
+  if (!cfConfigured()) return { tipo: "respuesta", texto: "Para dibujar esquemas falta configurar Cloudflare en el portal." };
+  const ctx = historial.slice(-6).map((h) => `${h.rol === "bot" ? "Cinnabot" : "Persona"}: ${h.texto}`).join("\n");
+  const r = await generate({
+    system: ESQUEMA_PROMPT,
+    systemCompact: ESQUEMA_PROMPT,
+    messages: [{ role: "user", parts: [{ text: `${adjunto?.texto ? `[DOCUMENTO \xAB${adjunto.nombre}\xBB]
+${adjunto.texto.slice(0, 2e4)}
+
+` : ""}${ctx ? `[CONVERSACI\xD3N RECIENTE]
+${ctx}
+
+` : ""}${quien} pide: ${texto}
+(Si pide \xABs\xED\xBB o \xABmu\xE9stramelo\xBB, el esquema es del tema de la conversaci\xF3n.)` }] }],
+    tier: "smart",
+    maxTokens: 1200,
+    temperature: 0.3,
+    timeoutMs: 3e4
+  });
+  let e = null;
+  try {
+    e = JSON.parse(/\{[\s\S]*\}/.exec(r.text)?.[0] || "null");
+  } catch {
+  }
+  if (!e || !(e.bloques?.length || e.flujo?.length)) return { tipo: "respuesta", texto: "No me sali\xF3 el esquema esta vez. \xBFMe lo pides de nuevo con el tema?" };
+  const png = await screenshotHtml(htmlEsquema(e), "#esquema", 1100);
+  const titulo = String(e.titulo || "Esquema").slice(0, 80);
+  return { tipo: "respuesta", texto: `Listo, te dej\xE9 el esquema de ${titulo} en el chat de la llamada.`, imagen: { mime: "image/png", data: toBase64(png), nombre: "esquema.png", titulo } };
+}
 async function vozTask(body, onText) {
   if (body?.modo === "preparar-lectura") return prepararLectura(body);
+  if (body?.modo === "archivo-guardado") return archivoGuardado(body);
   if (body?.modo === "transcribir") {
     const im = body?.imagen;
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6e6) throw new TaskError(400, "Falta la imagen de la p\xE1gina.");
@@ -5165,6 +5313,8 @@ async function vozTask(body, onText) {
   const historial = Array.isArray(body?.historial) ? body.historial : [];
   const adjunto0 = body?.adjunto && typeof body.adjunto === "object" ? { nombre: str4(body.adjunto.nombre, 120) || "archivo", texto: str4(body.adjunto.texto, 3e4) } : void 0;
   if (QUIERE_CREAR.test(q)) return crear(texto, quien, adjunto0, historial);
+  const ofrecio = /\b(esquema|diagrama|mapa)\b/.test(sinTildes4([...historial].reverse().find((h) => h?.rol === "bot")?.texto || ""));
+  if (QUIERE_ESQUEMA.test(q) || ofrecio && AFIRMA.test(q) && q.split(" ").length <= 5) return esquema(texto, quien, historial, adjunto0);
   const verbo = QUIERE_ANOTAR.exec(q)?.[1] || "";
   if (/^(anota|apunta)/.test(verbo) || verbo && /\b(cuaderno|apunte|apuntes|nota)\b/.test(q)) return anotar(texto, quien, historial);
   if (QUIERE_LEER.test(q) && !body?.adjunto) return leer(texto);

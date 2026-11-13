@@ -71,9 +71,19 @@ export async function screenshotPage(url: string, selector: string, width: numbe
   });
 }
 
+/** Foto (PNG nítido) de una página HTML armada por nosotros, recortada al elemento. */
+export async function screenshotHtml(html: string, _selector: string, width = 1100): Promise<Uint8Array> {
+  return call("screenshot", {
+    html,
+    viewport: { width: width + 56, height: 200, deviceScaleFactor: 2 }, // alto chico: fullPage queda del alto del esquema
+    gotoOptions: { waitUntil: "load", timeout: 20000 },
+    screenshotOptions: { type: "png", fullPage: true },
+  });
+}
+
 /** Convierte HTML (por ejemplo, un resumen) en PDF tamaño carta. */
-export async function htmlToPdf(html: string): Promise<Uint8Array> {
-  return call("pdf", { html, pdfOptions: { format: "letter", printBackground: true, margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" } } });
+export async function htmlToPdf(html: string, o: { a4?: boolean } = {}): Promise<Uint8Array> {
+  return call("pdf", { html, pdfOptions: { format: o.a4 ? "a4" : "letter", printBackground: true, preferCSSPageSize: !!o.a4, margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" } } });
 }
 
 /* ---------------- Markdown sencillo → HTML (para el PDF de un resumen) ---------------- */

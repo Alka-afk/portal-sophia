@@ -41,7 +41,9 @@ Si hay **una** persona en la llamada, responde a todo. Si hay **varias**, hay qu
 - «Léeme el documento 2 del lector comparado» · «léeme el PDF de bioquímica de la biblioteca»
 - «Léeme mi apunte de fisio de ayer» (también lo escrito a mano)
 - «Anota en el cuaderno de fisio que el potasio sale en la fase tres»
-- Manda un PDF, Word o foto **al chat de la llamada** → «léelo», «resúmelo», «hazme preguntas de esto»
+- Manda un PDF, Word o foto **al chat de la llamada** → «léelo», «resúmelo», «hazme preguntas de esto»,
+  «**guárdalo en la biblioteca** (de fisio)», «**adjúntalo al apunte** de fisio de hoy» (un Word se pasa a PDF)
+- «Cinnabot, hazme un **esquema** de …» (o «sí» cuando te lo ofrece) → deja la imagen en el chat de la llamada
 - Mientras habla o lee: «**para**», «**sigue**», «**repite**», «**más lento**», «**más rápido**»,
   «**sáltate esto**», «**vuelve**», «**desde el principio**», «**chao Cinnabot**»
 - Mientras lee (o al terminar), puedes preguntarle sobre lo que está leyendo: «Cinnabot, explícame mejor eso»,

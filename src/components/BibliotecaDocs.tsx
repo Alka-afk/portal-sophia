@@ -6,8 +6,9 @@ import React from "react";
 import { motion, AnimatePresence } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { toast } from "../lib/toast";
+import { dismissToast, toast } from "../lib/toast";
 import { CinnabotLogo } from "./CinnabotLogo";
+import { esWord, pdfDeWord } from "../lib/docxPdf";
 
 interface Doc {
   id: string;
@@ -21,6 +22,8 @@ interface Doc {
   resumen?: string;
   par?: string; // el otro PDF de la pareja (traducción ⇄ original)
   rol?: "traduccion" | "original";
+  pdf?: string; // Word: su versión en PDF
+  desde?: string; // versión en PDF de este Word
 }
 interface ListResp {
   docs: Doc[];
@@ -39,9 +42,10 @@ const Icon = ({ name, className = "" }: { name: string; className?: string }) =>
 const fileUrl = (d: Doc, download = false) => `/api/biblioteca/archivo/${d.id}/${encodeURIComponent(d.nombre)}${download ? "?descargar=1" : ""}`;
 const size = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const kind = (d: Doc) =>
-  d.tipo.startsWith("application/pdf") ? "pdf" : d.tipo.startsWith("image/") ? "img" : /markdown|text\/plain/.test(d.tipo) ? "text" : "otro";
+  d.tipo.startsWith("application/pdf") ? "pdf" : esWord(d) ? "word" : d.tipo.startsWith("image/") ? "img" : /markdown|text\/plain/.test(d.tipo) ? "text" : "otro";
 const ICON: Record<string, { emoji: string; color: string }> = {
   pdf: { emoji: "📕", color: "#f87171" },
+  word: { emoji: "📘", color: "#3b82f6" },
   img: { emoji: "🖼️", color: "#60a5fa" },
   text: { emoji: "📝", color: "#f9a8d4" },
   otro: { emoji: "📎", color: "#a3a3a3" },
@@ -58,12 +62,13 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 /* ------------------------------ subir ------------------------------ */
-async function uploadFile(file: File, materia: string, part: number, onProgress: (p: number) => void) {
+async function uploadFile(file: File, materia: string, part: number, onProgress: (p: number) => void): Promise<Doc | null> {
   const id = newId();
   const total = Math.max(1, Math.ceil(file.size / part));
+  let doc: Doc | null = null;
   for (let i = 0; i < total; i++) {
     const blob = file.slice(i * part, (i + 1) * part);
-    await api(`/api/biblioteca/subir`, {
+    const r = await api<{ doc?: Doc }>(`/api/biblioteca/subir`, {
       method: "POST",
       headers: {
         "content-type": "application/octet-stream",
@@ -77,8 +82,10 @@ async function uploadFile(file: File, materia: string, part: number, onProgress:
       },
       body: blob,
     });
+    if (r.doc) doc = r.doc;
     onProgress((i + 1) / total);
   }
+  return doc;
 }
 
 /* ------------------------------ visor ------------------------------ */
@@ -340,7 +347,7 @@ function DocCard({ d, i, all, onOpen, onChanged, onDeleted, onDocs }: { d: Doc; 
       )}
       <div className="flex items-center gap-1.5 pt-2 mt-auto border-t border-[color:var(--ink)]/10">
         <button type="button" onClick={onOpen} className="text-[12px] font-extrabold text-sky-700 dark:text-sky-200 flex items-center gap-1 cursor-pointer mr-auto">
-          {k === "pdf" ? (partner ? "Leer comparado" : "Leer") : "Ver"} <Icon name="arrow_forward" className="!text-[16px] transition-transform group-hover:translate-x-1" />
+          {k === "pdf" ? (partner ? "Leer comparado" : "Leer") : k === "word" ? "Leer (PDF)" : "Ver"} <Icon name="arrow_forward" className="!text-[16px] transition-transform group-hover:translate-x-1" />
         </button>
         {confirm ? (
           <>
@@ -414,8 +421,13 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
       }
       setUploads((u) => [...u, { name: f.name, p: 0 }]);
       try {
-        await uploadFile(f, uploadMateria, data.parte, (p) => setUploads((u) => u.map((x) => (x.name === f.name ? { ...x, p } : x))));
+        const nuevo = await uploadFile(f, uploadMateria, data.parte, (p) => setUploads((u) => u.map((x) => (x.name === f.name ? { ...x, p } : x))));
         toast.success(`📚 «${f.name}» guardado`);
+        // un Word se pasa a PDF al tiro (para el visor y los apuntes)
+        if (nuevo && esWord(nuevo))
+          pdfDeWord(nuevo)
+            .then(() => (toast.success(`📘 «${f.name}» ya se puede leer como PDF`), load()))
+            .catch((e) => toast.error(`«${f.name}»: ${e.message}`));
       } catch (e: any) {
         toast.error(`«${f.name}»: ${e.message}`);
       } finally {
@@ -425,9 +437,23 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
     }
   };
 
+  const abrirWord = (d: Doc) => {
+    const listo = d.pdf && data?.docs.find((x) => x.id === d.pdf);
+    if (listo) return setVisor(listo);
+    const t = toast.info("📘 Pasando el Word a PDF… (la primera vez tarda unos segundos)", 0);
+    pdfDeWord(d)
+      .then((pdf) => {
+        setVisor(pdf as Doc);
+        load();
+      })
+      .catch((e) => toast.error(e.message))
+      .finally(() => dismissToast(t));
+  };
+
   const docs = data?.docs || [];
   const materias = [...new Set(docs.map((d) => d.materia).filter(Boolean))].sort();
-  const list = docs.filter((d) => (!materia || d.materia === materia) && (!q || norm(`${d.nombre} ${d.materia} ${d.resumen || ""}`).includes(norm(q))));
+  const ids = new Set(docs.map((d) => d.id));
+  const list = docs.filter((d) => !(d.desde && ids.has(d.desde)) && (!materia || d.materia === materia) && (!q || norm(`${d.nombre} ${d.materia} ${d.resumen || ""}`).includes(norm(q))));
   const pct = data ? Math.min(100, (data.usado / data.max) * 100) : 0;
 
   return (
@@ -456,7 +482,7 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
               <span className="lib-gradient-text">Biblioteca</span> de documentos 📚
             </h1>
             <p className="text-[13px] font-semibold opacity-70">
-              PDF, imágenes y resúmenes. Los PDF se abren en el lector, con subrayados y notas (y su traducción al lado si los juntas con 🔗). Arrastra archivos aquí, o desde Discord usa <b>/guardar</b> o clic derecho → Apps → <b>Guardar en la biblioteca</b>. Para pedirlos: <b>/archivo</b>.
+              PDF, Word, imágenes y resúmenes. Los PDF (y los Word, que se pasan a PDF solos) se abren en el lector, con subrayados y notas (y su traducción al lado si los juntas con 🔗). Arrastra archivos aquí, o desde Discord usa <b>/guardar</b> o clic derecho → Apps → <b>Guardar en la biblioteca</b>. Para pedirlos: <b>/archivo</b>.
             </p>
           </div>
           <CinnabotLogo className="w-40 sm:w-48 shrink-0 cb-float self-center" mood={uploads.length ? "thinking" : "happy"} />
@@ -561,7 +587,7 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
               d={d}
               i={i}
               all={docs}
-              onOpen={() => (kind(d) === "pdf" ? setVisor(d) : setOpen(d))}
+              onOpen={() => (kind(d) === "pdf" ? setVisor(d) : kind(d) === "word" ? abrirWord(d) : setOpen(d))}
               onDocs={(nd) => setData((x) => (x ? { ...x, docs: nd } : x))}
               onChanged={(nd) => setData((x) => (x ? { ...x, docs: x.docs.map((y) => (y.id === nd.id ? nd : y)) } : x))}
               onDeleted={() => setData((x) => (x ? { ...x, docs: x.docs.filter((y) => y.id !== d.id), usado: x.usado - d.size } : x))}

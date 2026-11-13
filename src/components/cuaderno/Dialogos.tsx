@@ -1,5 +1,6 @@
 /** Ventanas del cuaderno: imagen de ejemplo (IA), leer la letra, y elegir un archivo de la Biblioteca. */
 import React from "react";
+import { esWord, pdfDeWord } from "../../lib/docxPdf";
 import { motion } from "motion/react";
 import { generateMedicalImage, imagenEjemplo, leerLetra } from "../../lib/geminiClient";
 import { searchImages, type FoundImage } from "../../lib/imageSearch";
@@ -227,32 +228,47 @@ export function BibliotecaPicker({ onClose, onPick }: { onClose: () => void; onP
   const [docs, setDocs] = React.useState<LibDoc[] | null>(null);
   const [error, setError] = React.useState("");
   const [q, setQ] = React.useState("");
+  const [pasando, setPasando] = React.useState("");
   React.useEffect(() => {
     fetch("/api/biblioteca")
       .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => ({}))).error || `Error ${r.status}`))))
-      .then((j) => setDocs((j.docs || []).filter((d: LibDoc) => /^application\/pdf|^image\//.test(d.tipo))))
+      .then((j) => {
+        const all: (LibDoc & { desde?: string })[] = j.docs || [];
+        const ids = new Set(all.map((d) => d.id));
+        // PDF, imágenes y Word (el Word se adjunta como su versión en PDF); sin repetir la versión PDF de un Word
+        setDocs(all.filter((d) => (/^application\/pdf|^image\//.test(d.tipo) || esWord(d)) && !(d.desde && ids.has(d.desde))));
+      })
       .catch((e) => setError(e.message));
   }, []);
+  const elegir = (d: LibDoc) => {
+    if (!esWord(d)) return onPick(d);
+    setPasando(d.id);
+    pdfDeWord(d as any)
+      .then((pdf) => onPick(pdf as LibDoc))
+      .catch((e) => setError(e.message))
+      .finally(() => setPasando(""));
+  };
   const n = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const list = (docs || []).filter((d) => !q || n(`${d.nombre} ${d.materia}`).includes(n(q)));
   return (
     <Modal title="📚 Adjuntar archivo de la biblioteca" onClose={onClose}>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar un PDF o imagen…" className="input-soft mb-3 w-full px-3.5 py-2.5 text-[13px] font-semibold" aria-label="Buscar en la biblioteca" />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar un PDF, Word o imagen…" className="input-soft mb-3 w-full px-3.5 py-2.5 text-[13px] font-semibold" aria-label="Buscar en la biblioteca" />
       {error ? (
         <p className="rounded-2xl bg-rose-50 px-3.5 py-2.5 text-[12.5px] font-bold text-rose-600">{error}</p>
       ) : !docs ? (
         <Spinner text="Abriendo la biblioteca…" />
       ) : !list.length ? (
-        <p className="py-6 text-center text-[13px] font-semibold opacity-60">{docs.length ? "Nada con ese nombre." : "La biblioteca no tiene PDF ni imágenes todavía. Súbelos en Apps → Biblioteca de documentos."}</p>
+        <p className="py-6 text-center text-[13px] font-semibold opacity-60">{docs.length ? "Nada con ese nombre." : "La biblioteca no tiene PDF, Word ni imágenes todavía. Súbelos en Apps → Biblioteca de documentos."}</p>
       ) : (
         <div className="space-y-1.5">
           {list.map((d) => (
-            <button key={d.id} type="button" onClick={() => onPick(d)} className="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-sky-50 dark:hover:bg-white/10" data-lib-doc={d.nombre}>
+            <button key={d.id} type="button" disabled={!!pasando} onClick={() => elegir(d)} className="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-sky-50 dark:hover:bg-white/10" data-lib-doc={d.nombre}>
               <span className="text-2xl" aria-hidden>
-                {d.tipo.startsWith("image/") ? "🖼️" : "📕"}
+                {d.tipo.startsWith("image/") ? "🖼️" : esWord(d) ? "📘" : "📕"}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13.5px] font-extrabold">{d.nombre}</span>
+                {pasando === d.id && <span className="block text-[11px] font-bold text-sky-600">Pasando el Word a PDF…</span>}
                 <span className="block text-[11px] font-semibold opacity-55">
                   {[d.materia, d.size >= 1e6 ? `${(d.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(d.size / 1e3))} KB`].filter(Boolean).join(" · ")}
                 </span>
