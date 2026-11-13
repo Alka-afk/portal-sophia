@@ -263,3 +263,66 @@ export async function agregarNota(o: { cuaderno: string; apunte?: string; texto:
   const final = ix.apuntes.find((y) => y.id === id) || a;
   return { apunte: final, materia: mat, pagina: n + 1, creado, url: apunteUrl(final) };
 }
+
+/* ---------------- apunte nuevo (por voz o desde Discord) ---------------- */
+/** «## Título» → negrita morada, «- punto» → viñeta; el resto como texto normal. */
+export function htmlDeApunte(texto: string): string {
+  return texto
+    .split(/\n/)
+    .map((l) => {
+      const t = l.trim();
+      if (!t) return "";
+      const h = /^#{1,4}\s*(.+)$/.exec(t);
+      if (h) return `<b style="color:#4c1d95">${escHtml(h[1].replace(/\*\*/g, ""))}</b>`;
+      const li = /^[-•*]\s+(.+)$/.exec(t);
+      const cuerpo = escHtml((li ? li[1] : t).replace(/\*\*/g, "")).replace(/\*([^*]+)\*/g, "$1");
+      return li ? `• ${cuerpo}` : cuerpo;
+    })
+    .join("<br>")
+    .replace(/(<br>){3,}/g, "<br><br>");
+}
+
+/**
+ * Crea un apunte nuevo en el cuaderno, con título y (si hay) el texto repartido en las páginas que haga falta.
+ * Arriba lleva una etiqueta morada «Creado desde Discord · quién · hora».
+ */
+export async function crearApunte(o: { cuaderno: string; titulo?: string; texto?: string; autor: string; now?: Date }): Promise<Anotado> {
+  const now = o.now || new Date();
+  let ix = await loadIndice();
+  const mat = ix.materias.find((m) => m.id === o.cuaderno) || materiaPedida(o.cuaderno, ix.materias);
+  if (!mat) throw new Error(ix.materias.length ? `No encontré el cuaderno «${o.cuaderno}». Tus cuadernos: ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todavía no tienes cuadernos. Crea uno en el portal (Cuadernos → Nueva materia).");
+  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const titulo = (o.titulo || "").replace(/\s+/g, " ").trim().slice(0, 80) || fechaCorta(new Date(localDate(now) + "T12:00:00Z"));
+  // páginas: bloques de texto que quepan en la hoja
+  const paginas: Item[][] = [[{ id: uid(), t: "t", x: 70, y: 40, w: 860, fs: 16, html: `<span style="color:#7c3aed">💬 Creado desde Discord · ${escHtml(o.autor.slice(0, 40))} · ${hora}</span>` } as Texto]];
+  let y = 90;
+  const lineas = htmlDeApunte((o.texto || "").slice(0, 20000)).split("<br>");
+  let bloque: string[] = [];
+  const cerrar = () => {
+    if (!bloque.length) return;
+    const t: Texto = { id: uid(), t: "t", x: 70, y, w: 860, fs: 20, html: bloque.join("<br>") };
+    paginas[paginas.length - 1].push(t);
+    y += altoTexto(t) + 12;
+    bloque = [];
+  };
+  for (const l of lineas) {
+    if (l.startsWith("<b ") && bloque.length) cerrar(); // cada sección en su cuadro (se mueven fácil en el editor)
+    const prueba: Texto = { id: "x", t: "t", x: 70, y, w: 860, fs: 20, html: [...bloque, l].join("<br>") };
+    if (y + altoTexto(prueba) > PAGE_H - 60) {
+      cerrar();
+      if (y + 60 > PAGE_H - 60 || bloque.length === 0) {
+        paginas.push([]);
+        y = 62;
+      }
+    }
+    bloque.push(l);
+    if (bloque.length >= 24) cerrar();
+  }
+  cerrar();
+  const ids = paginas.map(() => uid());
+  for (let n = 0; n < paginas.length; n++) await savePagina(ids[n], { items: paginas[n] });
+  const iso = now.toISOString();
+  const a: Apunte = { id: uid(), materiaId: mat.id, titulo, creado: iso, actualizado: iso, paginas: ids, fondo: "lineas", adjuntos: [] };
+  ix = await mutateIndice((i) => void i.apuntes.push(a));
+  return { apunte: a, materia: mat, pagina: paginas.length, creado: true, url: apunteUrl(a) };
+}
