@@ -292,7 +292,7 @@ function vozEnVivo(s, turno) {
 }
 
 /* ------------------------------------------------------------------ leer documentos (lector.mjs) */
-const { leerDesde, empezarLectura, LECTURA_LITERAL } = crearLector({ decir, sintetizar, reproducir, portal, enviarChat: (...a) => enviarChat(...a), log });
+const { leerDesde, empezarLectura, contextoLectura, LECTURA_LITERAL } = crearLector({ decir, sintetizar, reproducir, portal, enviarChat: (...a) => enviarChat(...a), log });
 
 /* ------------------------------------------------------------------ atender lo que dijeron */
 async function enviarChat(s, texto) {
@@ -320,6 +320,10 @@ async function atender(s, miembro, texto) {
   if (s.hablando && s.lector && !nombrado && humanos > 1) return;
 
   const q = sinNombre(texto);
+  if (s.lector && !s.lector.terminado && !s.hablando && /^(si|si porfa|si por favor|si sigue|si dale|si continua|dale sigue|ok sigue|ya sigue|sigamos)$/.test(norm(q))) {
+    log(`🎙️ ${quien}: ${texto}  → seguir leyendo`);
+    return leerDesde(s);
+  }
   log(`🎙️ ${quien}: ${texto}`);
   if (!q) return decir(s, "¿Sí? Dime.");
   callar(s);
@@ -332,7 +336,9 @@ async function atender(s, miembro, texto) {
   // preguntas sobre lo que se está leyendo, o sobre el archivo del chat
   let adjunto;
   const reciente = s.adjunto && Date.now() - s.adjunto.cuando < 30 * 60_000;
-  if (s.lector && !s.lector.terminado && !/\b(lee|leeme|anota|apunta)\b/.test(norm(q))) adjunto = { nombre: s.lector.titulo, texto: s.lector.texto.slice(0, 28000) };
+  const L = s.lector;
+  const conLectura = L && (!L.terminado || Date.now() - L.cuando < 30 * 60_000);
+  if (conLectura && !/\b(leeme|anota|apunta)\b/.test(norm(q))) adjunto = contextoLectura(L);
   else if (reciente && (hablaDelAdjunto(q) || Date.now() - s.adjunto.cuando < 3 * 60_000)) adjunto = { nombre: s.adjunto.nombre, texto: s.adjunto.texto?.slice(0, 28000), imagen: s.adjunto.imagen };
 
   if (s.ocupado) return;

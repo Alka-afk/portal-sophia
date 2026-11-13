@@ -21,6 +21,7 @@ export function crearLector({ decir, sintetizar, reproducir, portal, enviarChat,
             log("⚠️  no pude preparar la página", p + 1, "→ la leo tal cual:", e.message);
           }
         L.listas[p] = true;
+        L.preparado[p] = texto;
         return frases(juntarLineas(paraVoz(texto)), 300);
       })();
     return L.cache[p];
@@ -55,6 +56,8 @@ export function crearLector({ decir, sintetizar, reproducir, portal, enviarChat,
         }
         L.dichaAhora = L.i;
         await reproducir(s, pcm, turno);
+        L.dichas = [...L.dichas.filter((x) => x !== lista[L.i]), lista[L.i]].slice(-4); // para «explica eso», «repite esa parte»
+        L.cuando = Date.now();
         if (s.turno !== turno) return; // la interrumpieron: L.i queda en la frase que iba diciendo
         L.i++;
       }
@@ -71,11 +74,27 @@ export function crearLector({ decir, sintetizar, reproducir, portal, enviarChat,
   function empezarLectura(s, titulo, texto, aviso, partes, literal = LECTURA_LITERAL) {
     partes = (partes?.length ? partes : partirTexto(texto || "")).map((t) => t || "");
     if (!partes.some((t) => t.trim())) return decir(s, "No encontré texto para leer ahí.");
-    s.lector = { titulo, partes, literal, aviso, cache: [], listas: [], p: 0, i: 0, texto: texto || partes.join("\n\n") };
+    s.lector = { titulo, partes, literal, aviso, cache: [], listas: [], preparado: [], dichas: [], cuando: Date.now(), p: 0, i: 0, texto: texto || partes.join("\n\n") };
     const n = partes.length;
     enviarChat(s, `📖 Leyendo **${titulo}**${n > 1 ? ` (${n} páginas)` : ""}${literal ? " tal cual" : ""}. Di «para», «sigue», «repite», «salta», «vuelve», «siguiente página» o «página 3».`);
     return leerDesde(s, true);
   }
 
-  return { leerDesde, empezarLectura, prepararPagina, LECTURA_LITERAL };
+  /** Lo que se le manda a la IA cuando preguntan algo de lo que se está leyendo. */
+  function contextoLectura(L, max = 28000) {
+    const n = L.partes.length;
+    const pag = (p) => `${n > 1 ? `Página ${p + 1}.\n` : ""}${L.preparado[p] ?? L.partes[p] ?? ""}`;
+    // páginas alrededor de donde va (si el documento es muy largo)
+    let ini = Math.max(0, L.p - 2), fin = ini, largo = 0;
+    while (fin < n && largo + pag(fin).length < max) largo += pag(fin++).length + 2;
+    while (ini > 0 && largo + pag(ini - 1).length < max) largo += pag(--ini).length + 2;
+    const enPag = Math.min(L.p, n - 1) + 1;
+    return {
+      nombre: L.titulo,
+      texto: Array.from({ length: fin - ini }, (_, k) => pag(ini + k)).join("\n\n"),
+      posicion: `${L.terminado ? "Ya terminaste de leer el documento en voz alta." : `Estás leyendo en voz alta la página ${enPag} de ${n} y te pausaron para preguntarte.`}${L.dichas.length ? ` Lo último que leíste fue: «${L.dichas.join(" ").slice(-1200)}»` : ""}`,
+    };
+  }
+
+  return { leerDesde, empezarLectura, prepararPagina, contextoLectura, LECTURA_LITERAL };
 }

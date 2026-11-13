@@ -44,7 +44,9 @@ Si hay **una** persona en la llamada, responde a todo. Si hay **varias**, hay qu
 - Manda un PDF, Word o foto **al chat de la llamada** → «léelo», «resúmelo», «hazme preguntas de esto»
 - Mientras habla o lee: «**para**», «**sigue**», «**repite**», «**más lento**», «**más rápido**»,
   «**sáltate esto**», «**vuelve**», «**desde el principio**», «**chao Cinnabot**»
-- Mientras lee, puedes preguntarle algo de lo que está leyendo: «Cinnabot, ¿qué significa eso?»
+- Mientras lee (o al terminar), puedes preguntarle sobre lo que está leyendo: «Cinnabot, explícame mejor eso»,
+  «repite la pregunta 2», «¿qué significa lo de la troponina?», «¿cuál sería el diagnóstico?».
+  Sabe en qué página va y qué fue lo último que leyó. Después dile «sí» o «sigue» y continúa donde iba.
 - Lee **página por página**: mientras lee una, la IA prepara la siguiente (quita encabezados, nombre de
   la universidad, números de página, y dice «HTA» como «hipertensión arterial»). «Siguiente página»,
   «página anterior», «página 3». Para que lea todo tal cual: «léelo tal cual» (o `LECTURA=literal`).

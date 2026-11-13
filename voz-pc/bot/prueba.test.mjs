@@ -151,3 +151,26 @@ test("lector: «para» y «sigue» retoma en la misma frase", async () => {
   assert.equal(dichas.at(-1), "Eso es todo.");
   assert.equal(new Set(dichas.filter((d) => d.startsWith("Esta"))).size, 6, "no se salta ninguna");
 });
+
+test("lector: sabe qué leyó y dónde va (para «explica eso» o «repite la pregunta»)", async () => {
+  const { crearLector } = await import("./lector.mjs");
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  const s = { turno: 0, hablando: false, velocidad: 1 };
+  const deps = {
+    log: () => {}, enviarChat: () => {},
+    portal: async (b) => ({ texto: b.texto.replace("UNIVERSIDAD X\n", "") }),
+    sintetizar: async (t) => Buffer.from(t),
+    reproducir: async (s2, pcm, turno) => { if (pcm && s2.turno === turno) await espera(60); },
+    decir: async (s2, texto, { turno } = {}) => deps.reproducir(s2, Buffer.from(texto), turno ?? ++s2.turno),
+  };
+  const { empezarLectura, contextoLectura } = crearLector(deps);
+  const p = empezarLectura(s, "Caso clínico", "", undefined, ["UNIVERSIDAD X\nPaciente de 45 años con dolor torácico opresivo de 2 horas de evolución.", "UNIVERSIDAD X\nPregunta 1: ¿Cuál es el diagnóstico más probable? Pregunta 2: ¿Qué examen pide primero?"], false);
+  await espera(100);
+  s.turno++; // la interrumpen con una pregunta
+  await p;
+  const c = contextoLectura(s.lector);
+  assert.match(c.texto, /Página 2\.\nPregunta 1/);
+  assert.doesNotMatch(c.texto, /UNIVERSIDAD/, "manda el texto ya limpio");
+  assert.match(c.posicion, /página \d de 2/);
+  assert.match(c.posicion, /Lo último que leíste fue: «/);
+});

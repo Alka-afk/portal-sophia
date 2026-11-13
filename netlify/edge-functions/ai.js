@@ -4970,7 +4970,8 @@ var VOZ_DISCORD = `
 - Te hablan por voz en una llamada; lo que escribas se dir\xE1 en voz alta con una voz sint\xE9tica. Puede haber m\xE1s de una persona: quien te habla viene indicado.
 - No digas enlaces ni URLs. No describas im\xE1genes en pantalla (no hay pantalla compartida). Nada de la l\xEDnea IMAGEN.
 - Si arriba vienen DATOS DEL PORTAL (horario, notas, apuntes, material de sus apps), \xFAsalos: son los reales. Las cuentas de notas ya vienen hechas.
-- Si viene un ARCHIVO QUE MANDARON AL CHAT, resp\xF3ndele sobre ese archivo.
+- Si viene un ARCHIVO QUE MANDARON AL CHAT (o un DOCUMENTO QUE EST\xC1S LEYENDO EN VOZ ALTA), resp\xF3ndele sobre ese documento.
+- Si est\xE1s leyendo un documento: \xABeso\xBB, \xABesa parte\xBB, \xABlo \xFAltimo\xBB, \xABlo que acabas de decir\xBB es lo \xFAltimo que le\xEDste. Si te piden repetir una parte o una pregunta del documento, b\xFAscala en el texto y dila de nuevo completa y textual (puedes decir las abreviaturas como se pronuncian). Si te piden explicarla mejor, expl\xEDcala con calma y con ejemplos cl\xEDnicos. Si piden la respuesta de una pregunta del caso, raz\xF3nala con los datos del caso. Al terminar, si la lectura iba por la mitad, pregunta corto si sigues leyendo.
 - Si no se entendi\xF3 bien la pregunta (la transcripci\xF3n puede tener errores), interpreta lo m\xE1s probable o pide que lo repitan.`;
 async function conversar(o, onText) {
   const ctx = await portalContext(o.texto).catch(() => ({ text: "", links: [] }));
@@ -4986,7 +4987,13 @@ async function conversar(o, onText) {
 
 ` : "";
   const parts = [];
-  if (o.adjunto?.texto) pre = `[ARCHIVO QUE MANDARON AL CHAT: \xAB${o.adjunto.nombre}\xBB]
+  if (o.adjunto?.texto)
+    pre = o.adjunto.posicion ? `[DOCUMENTO QUE EST\xC1S LEYENDO EN VOZ ALTA: \xAB${o.adjunto.nombre}\xBB]
+${o.adjunto.texto.slice(0, 28e3)}
+[FIN DEL DOCUMENTO]
+[D\xD3NDE VA LA LECTURA] ${o.adjunto.posicion}
+
+` + pre : `[ARCHIVO QUE MANDARON AL CHAT: \xAB${o.adjunto.nombre}\xBB]
 ${o.adjunto.texto.slice(0, 24e3)}
 [FIN DEL ARCHIVO]
 
@@ -5062,7 +5069,7 @@ async function vozTask(body, onText) {
       texto,
       quien,
       historial: Array.isArray(body?.historial) ? body.historial : [],
-      adjunto: adj ? { nombre: str4(adj.nombre, 120) || "archivo", texto: str4(adj.texto, 3e4) || void 0, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6e6 ? adj.imagen : void 0 } : void 0
+      adjunto: adj ? { nombre: str4(adj.nombre, 120) || "archivo", texto: str4(adj.texto, 3e4) || void 0, posicion: str4(adj.posicion, 1600) || void 0, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6e6 ? adj.imagen : void 0 } : void 0
     },
     onText
   );
