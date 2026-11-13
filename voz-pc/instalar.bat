@@ -74,9 +74,10 @@ echo  ===============================================================
 echo   Listo. Ahora:
 echo    1. En el Bloc de notas que se abre, pega tu DISCORD_BOT_TOKEN y guarda.
 echo    2. Copia el valor de VOZ_CLAVE y ponlo en Netlify como variable VOZ_CLAVE.
-echo    3. Abre iniciar.bat
+echo    3. Abre el icono «Cinnabot» del escritorio y toca Encender
 echo  ===============================================================
 findstr /b "VOZ_CLAVE=" .env
+call "%~dp0crear-acceso-directo.bat" >nul <nul
 start notepad .env
 pause
 exit /b

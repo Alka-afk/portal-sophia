@@ -20,15 +20,20 @@ Funciona mientras el PC esté prendido. Sophia no instala nada: entra a la llama
    - Copia el valor de `VOZ_CLAVE=` (lo creó el instalador).
 5. **Netlify → Site configuration → Environment variables → Add variable**:
    `VOZ_CLAVE` = ese mismo valor. Luego **Deploys → Trigger deploy**.
-6. Doble clic en **`iniciar.bat`**. Debería decir:
+6. En el escritorio queda el ícono **Cinnabot** (si no, abre `crear-acceso-directo.bat`). Ábrelo y toca
+   **Encender**. Ese panel muestra si está encendido y lo que oye y responde; al cerrarlo queda junto al
+   reloj (clic derecho en el ícono para encender o apagar). La casilla «Encender solo al prender el PC»
+   lo deja automático.
+
+   Para ver todo en una ventana negra (si algo falla), usa **`iniciar.bat`**. Debería decir:
    - `🔊 Servicio de voz: … en la tarjeta de video`
    - `🌐 Portal conectado`
    - `✅ Conectado como Cinnabot…`
    - Si dice que el bot no está en ningún servidor (o no puede entrar a la llamada),
      abre el enlace de invitación que muestra: le da permiso de conectarse y hablar.
 
-Para que arranque solo al prender el PC (sin ventanas): **`inicio-con-windows.bat`**.
-Para apagarlo: **`detener.bat`**.
+Para que arranque solo al prender el PC: la casilla del panel (o **`inicio-con-windows.bat`**).
+Para apagarlo: botón **Apagar** del panel (o **`detener.bat`**).
 
 ## Usarlo
 
