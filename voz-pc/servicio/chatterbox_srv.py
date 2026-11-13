@@ -121,13 +121,22 @@ def prueba():
     texto = "Hola, soy Cinnabot. Esta es mi voz nueva. ¿Repasamos el potencial de acción cardíaco?"
     t0 = time.time()
     pcm, sr = hablar(texto)
-    ruta = os.path.join(RAIZ, "voz-prueba.wav")
+    # nombre nuevo cada vez (si la prueba anterior sigue abierta en el reproductor, Windows no deja reescribirla)
+    ruta = os.path.join(RAIZ, f"voz-prueba-{time.strftime('%H%M%S')}.wav")
+    for viejo in os.listdir(RAIZ):
+        if viejo.startswith("voz-prueba") and viejo.endswith(".wav"):
+            try:
+                os.remove(os.path.join(RAIZ, viejo))
+            except OSError:
+                pass  # abierto en el reproductor: queda
     with wave.open(ruta, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(sr)
         w.writeframes(pcm)
     log(f"Prueba lista: {len(pcm) / 2 / sr:.1f} s de audio en {time.time() - t0:.1f} s → {ruta}")
+    if hasattr(os, "startfile"):
+        os.startfile(ruta)  # se abre sola para escucharla
 
 
 if __name__ == "__main__":

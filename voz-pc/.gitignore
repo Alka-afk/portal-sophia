@@ -5,5 +5,5 @@ servicio/voces/
 bot/node_modules/
 __pycache__/
 servicio/.venv-cb/
-voz-prueba.wav
+voz-prueba*.wav
 muestra.wav

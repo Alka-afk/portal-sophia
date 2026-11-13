@@ -28,9 +28,8 @@ echo.
 echo  Generando la prueba con la voz nueva...
 servicio\.venv-cb\Scripts\python.exe servicio\chatterbox_srv.py --prueba
 if errorlevel 1 goto error
-start "" voz-prueba.wav
 echo.
-echo  Escucha voz-prueba.wav. Si te gusta, toca Reiniciar en el panel de Cinnabot.
+echo  Se abrio la prueba para escucharla. Si te gusta, toca Reiniciar en el panel de Cinnabot.
 echo  Si no, vuelve a abrir este archivo y prueba otra.
 pause
 exit /b
