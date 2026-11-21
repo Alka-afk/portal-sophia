@@ -1,0 +1,45 @@
+{
+  "name": "cinnabot-clases-3d",
+  "productName": "Cinnabot Clases 3D",
+  "version": "0.1.0",
+  "description": "Clases con Cinnabot en 3D: habla, se mueve, dibuja esquemas en la pizarra y usa los apuntes del portal.",
+  "main": "electron/main.cjs",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "app": "vite build && electron .",
+    "dist": "vite build && electron-builder --win portable"
+  },
+  "dependencies": {
+    "msedge-tts": "^2.1.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.1.0"
+  },
+  "build": {
+    "appId": "cl.sophia.cinnabot3d",
+    "productName": "Cinnabot Clases 3D",
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "public/cinnabot.ico",
+      "target": "portable",
+      "signAndEditExecutable": false
+    },
+    "directories": {
+      "output": "release"
+    },
+    "portable": {
+      "artifactName": "Cinnabot-Clases-3D.exe"
+    }
+  }
+}

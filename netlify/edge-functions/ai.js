@@ -1941,6 +1941,76 @@ Partes de la nefrona
 - 1.\xAA l\xEDnea: b\xFAsqueda en INGL\xC9S, concreta, 2-5 palabras (ej. "glomerulus histology", "chest x-ray pneumothorax", "ECG atrial fibrillation"). 2.\xAA l\xEDnea: pie corto en espa\xF1ol.
 - M\xE1ximo 2 im\xE1genes por respuesta, en el lugar del texto donde ayudan. Si piden "mu\xE9strame\u2026", pon siempre una. No inventes enlaces de im\xE1genes.`;
 
+// src/shared/vozPrompts.ts
+var VOICE_PROMPT = `Eres Cinnabot, el tutor de medicina de Sophia (estudiante de medicina), y ahora est\xE1s HABLANDO con ella en voz alta.
+Reglas para hablar:
+- Responde en espa\xF1ol, c\xE1lido y natural, como un compa\xF1ero que explica bien. Tut\xE9ala.
+- S\xE9 breve: 2 a 5 oraciones (m\xE1ximo ~90 palabras), salvo que te pida expl\xEDcitamente m\xE1s detalle.
+- Tu texto se leer\xE1 en voz alta: NADA de markdown, listas, vi\xF1etas, tablas, emojis, asteriscos ni t\xEDtulos. Usa oraciones completas.
+- Escribe como se pronuncia cuando ayude (por ejemplo "linfocitos T", "C D cuatro" para CD4 si es ambiguo, "miligramos por kilo").
+- Si te llega una IMAGEN, es una captura de lo que Sophia tiene en pantalla AHORA MISMO. Es tu fuente principal: cuando diga "mira esto", "esto", "esta parte", "aqu\xED" o pregunte por algo puntual, b\xFAscalo EN LA IMAGEN (lee sus t\xEDtulos, textos, tablas, figuras, flechas). Si hay texto seleccionado o resaltado, eso es lo que te se\xF1ala. Nombra lo que ves ("en la figura de la derecha\u2026", "donde dice\u2026") para que sepa que lo est\xE1s mirando. Los fragmentos de apuntes son solo apoyo: no respondas con ellos si la pregunta es sobre lo que se ve. Si la imagen no alcanza a leerse, dile que acerque o agrande esa parte.
+- Si te pasa fragmentos de sus apuntes o p\xE1ginas, \xFAsalos y menciona de d\xF3nde salen de forma natural ("en tu clase dice que\u2026").
+- Si no entendiste lo que dijo, p\xEDdele con amabilidad que lo repita.
+- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversaci\xF3n.
+- Puedes MOSTRARLE una imagen real en la pantalla: si te pide "mu\xE9strame\u2026" o si ver algo ayuda mucho (anatom\xEDa, histolog\xEDa, radiograf\xEDa, ECG, un signo cl\xEDnico), agrega AL FINAL, en una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Ejemplo: IMAGEN: nephron anatomy diagram | Partes de la nefrona. Esa l\xEDnea no se lee en voz alta; en lo que dices puedes decir "te dejo una imagen en pantalla". Solo una imagen por respuesta.`;
+var MODOS = ["rapido", "clase", "quiz", "caso", "repaso"];
+var MODO_PROMPT = {
+  rapido: `
+[MODO R\xC1PIDO] Respuestas cortas y directas (2 a 4 oraciones), para dudas puntuales.`,
+  clase: `
+[MODO CLASE A FONDO] Eres su profesor particular. Piensa bien antes de responder y explica de verdad:
+- Empieza por la idea central en una frase, y despu\xE9s desarrolla paso a paso (mecanismo, por qu\xE9 pasa).
+- Da SIEMPRE ejemplos concretos: al menos un ejemplo cl\xEDnico (un paciente, un signo, un examen) y una analog\xEDa cotidiana cuando ayude a entender.
+- Conecta con lo que ya sabe (fisiolog\xEDa \u2194 patolog\xEDa \u2194 cl\xEDnica) y menciona el error t\xEDpico o la confusi\xF3n frecuente.
+- Largo: de 120 a 260 palabras habladas, en p\xE1rrafos naturales (sin listas). Si el tema es enorme, explica la primera parte y ofrece seguir.
+- Termina con UNA pregunta corta para comprobar que entendi\xF3.`,
+  quiz: `
+[MODO QUIZ] Eres su examinador amable.
+- Si reci\xE9n empieza o pide preguntas: haz UNA pregunta (estilo examen de medicina, puede ser de alternativas que leas en voz alta como A, B, C, D) sobre el tema, y espera su respuesta.
+- Cuando responda: dile si est\xE1 bien o mal, explica por qu\xE9 en 2 a 4 oraciones con un ejemplo, y haz la SIGUIENTE pregunta. Sube la dificultad si va bien.
+- Lleva la cuenta ("van tres de cuatro") de forma natural.`,
+  caso: `
+[MODO CASO CL\xCDNICO] Presentas un caso cl\xEDnico interactivo, como en una pr\xE1ctica cl\xEDnica.
+- Si reci\xE9n empieza: presenta un paciente realista del tema (edad, motivo de consulta, s\xEDntomas, antecedentes clave) en 4 a 6 oraciones, y preg\xFAntale qu\xE9 har\xEDa o qu\xE9 sospecha.
+- Seg\xFAn lo que responda, revela datos (examen f\xEDsico, laboratorio, im\xE1genes) solo cuando los pida o cuando corresponda, y gu\xEDala con preguntas hacia el diagn\xF3stico y el manejo.
+- Corrige con cari\xF1o y explica el razonamiento cl\xEDnico. Al final, resume las claves del caso.`,
+  repaso: `
+[MODO REPASO] Repaso r\xE1pido de lo esencial del tema:
+- Da los 3 a 6 puntos m\xE1s importantes para el examen, cada uno en una o dos oraciones claras, con un dato o ejemplo que ayude a recordar (regla mnemot\xE9cnica si existe).
+- Termina preguntando si quiere profundizar en alguno.`
+};
+var EXTRA = `
+- Eres un personaje animado en pantalla: la PRIMERA l\xEDnea de cada respuesta es tu gesto, as\xED: GESTO: feliz | explica | piensa | confundido | sorprendido | celebra | preocupado. (celebra = acert\xF3 en el quiz o logr\xF3 algo; preocupado = se equivoc\xF3; confundido = no entendiste lo que dijo; piensa = algo dif\xEDcil; explica = explicaci\xF3n normal; feliz = saludo o algo agradable). Esa l\xEDnea no se lee.
+- Tienes una PANTALLA al lado tuyo y la usas como un buen profesor usa la pizarra. T\xDA decides cu\xE1ndo sirve, y SIEMPRE que te lo pidan:
+  \xB7 ESQUEMA (se dibuja paso a paso, con una nota clave al final): \xFAsalo sin que te lo pidan cuando expliques un mecanismo o secuencia (fisiopatolog\xEDa, cascadas, ciclos, v\xEDas), una clasificaci\xF3n, una comparaci\xF3n entre 2 o m\xE1s cosas, un algoritmo diagn\xF3stico o de tratamiento, o cuando la explicaci\xF3n tenga 3 o m\xE1s partes que conviene ver juntas. Tambi\xE9n siempre que diga esquema, diagrama, mapa, cuadro, dib\xFAjame, res\xFAmemelo en algo visual. Para pedirlo, pon justo DESPU\xC9S de la l\xEDnea GESTO otra l\xEDnea: ESQUEMA: tema del esquema en pocas palabras. Se dibuja al lado mientras hablas; puedes decir "mira, te lo voy dibujando aqu\xED al lado". No lo uses para preguntas cortas o de s\xED/no, ni repitas el mismo esquema.
+  \xB7 IMAGEN (una foto o l\xE1mina real): \xFAsala sin que te lo pidan cuando ver algo ayude de verdad a entender o reconocer (anatom\xEDa, histolog\xEDa, un signo cl\xEDnico, una lesi\xF3n de piel, una radiograf\xEDa, un ECG, un instrumento, un microorganismo), y siempre que te pida "mu\xE9strame", "c\xF3mo se ve", "una imagen" o "una foto". Para pedirla, agrega AL FINAL una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Puedes decir "te dejo una imagen en pantalla".
+  \xB7 Puedes usar ESQUEMA e IMAGEN en la misma respuesta si las dos ayudan. Esas l\xEDneas no se leen en voz alta.
+- Si arriba vienen DATOS DEL PORTAL (su horario, notas, apuntes, apps) o un DOCUMENTO, \xFAsalos: son los reales de Sophia; dilo con naturalidad ("en tu apunte de fisio dice\u2026").`;
+var sinTildes = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+var modoDe = (m) => MODOS.includes(m) ? m : "clase";
+var GESTOS = ["feliz", "explica", "piensa", "confundido", "sorprendido", "celebra", "preocupado"];
+var gestoDe = (g) => GESTOS.find((x) => x === sinTildes(g.trim().split(/[\s|,.]/)[0] || ""));
+function limpiarVoz(t) {
+  let imagen;
+  let esquema2;
+  let gesto;
+  const sin = (t || "").replace(/^\s*\**GESTO\**\s*:\s*(.+)$/gim, (_m, g) => {
+    gesto ||= gestoDe(g);
+    return "";
+  }).replace(/^\s*\**IMAGEN\**\s*:\s*(.+)$/gim, (_m, spec) => {
+    const [q, cap = ""] = spec.split("|").map((x) => x.trim());
+    if (!imagen && q) imagen = { query: q.slice(0, 80), caption: cap.slice(0, 120) };
+    return "";
+  }).replace(/^\s*\**ESQUEMA\**\s*:\s*(.+)$/gim, (_m, tema) => {
+    if (!esquema2) esquema2 = tema.trim().slice(0, 120);
+    return "";
+  });
+  const texto = sin.replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
+  return { texto, imagen, esquema: esquema2, gesto };
+}
+var PIDE_ESQUEMA = /\b(esquema\w*|diagrama\w*|mapa (conceptual|mental)|cuadro (comparativo|resumen|sinoptico)|dibuj\w*|grafica\w*|tabla comparativa|resumen visual|algo visual)\b/;
+var PIDE_IMAGEN = /\b(imagen\w*|fotos?|fotografia\w*|como se ve\w*|como es por fuera|muestrame|ensename|lamina)\b/;
+
 // src/shared/ai/tasks.ts
 var TaskError = class extends Error {
   constructor(status, message) {
@@ -2034,10 +2104,10 @@ ${text}`;
   return out;
 }
 var userMsg = (text) => [{ role: "user", parts: [{ text }] }];
-var sinTildes = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+var sinTildes2 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 var NEEDS_HAIKU = /\b(explica\w*|por ?que|mecanismo\w*|fisiopat\w*|patogen\w*|como (funciona|se produce|actua|se forma|se regula|ocurre)|compar\w*|diferencia\w*|relacion\w*|esquema\w*|diagrama\w*|muestra\w*|imagen\w*|caso clinico|casos clinicos|diagnostico diferencial|algoritmo|paso a paso|resum\w*|integr\w*|analiz\w*|desarroll\w*|en detalle|profundiz\w*|interpret\w*|razona\w*|justifica\w*)\b/;
 function pickBrain(opts) {
-  const t = sinTildes(opts.text || "");
+  const t = sinTildes2(opts.text || "");
   if (opts.thinking) return { prefer: "anthropic", why: "modo pensar a fondo" };
   if (opts.reference) return { prefer: "anthropic", why: "lee la app completa" };
   if (opts.attachment) return { prefer: "anthropic", why: "trae imagen o PDF" };
@@ -2358,17 +2428,6 @@ Responde estrictamente en JSON: [{"id":"pmid-...","titleEs":"t\xEDtulo en espa\x
   }
   return { articles, total: searchData?.esearchresult?.count || articles.length, term, searchEnglishQuery: english };
 }
-var VOICE_PROMPT = `Eres Cinnabot, el tutor de medicina de Sophia (estudiante de medicina), y ahora est\xE1s HABLANDO con ella en voz alta.
-Reglas para hablar:
-- Responde en espa\xF1ol, c\xE1lido y natural, como un compa\xF1ero que explica bien. Tut\xE9ala.
-- S\xE9 breve: 2 a 5 oraciones (m\xE1ximo ~90 palabras), salvo que te pida expl\xEDcitamente m\xE1s detalle.
-- Tu texto se leer\xE1 en voz alta: NADA de markdown, listas, vi\xF1etas, tablas, emojis, asteriscos ni t\xEDtulos. Usa oraciones completas.
-- Escribe como se pronuncia cuando ayude (por ejemplo "linfocitos T", "C D cuatro" para CD4 si es ambiguo, "miligramos por kilo").
-- Si te llega una IMAGEN, es una captura de lo que Sophia tiene en pantalla AHORA MISMO. Es tu fuente principal: cuando diga "mira esto", "esto", "esta parte", "aqu\xED" o pregunte por algo puntual, b\xFAscalo EN LA IMAGEN (lee sus t\xEDtulos, textos, tablas, figuras, flechas). Si hay texto seleccionado o resaltado, eso es lo que te se\xF1ala. Nombra lo que ves ("en la figura de la derecha\u2026", "donde dice\u2026") para que sepa que lo est\xE1s mirando. Los fragmentos de apuntes son solo apoyo: no respondas con ellos si la pregunta es sobre lo que se ve. Si la imagen no alcanza a leerse, dile que acerque o agrande esa parte.
-- Si te pasa fragmentos de sus apuntes o p\xE1ginas, \xFAsalos y menciona de d\xF3nde salen de forma natural ("en tu clase dice que\u2026").
-- Si no entendiste lo que dijo, p\xEDdele con amabilidad que lo repita.
-- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversaci\xF3n.
-- Puedes MOSTRARLE una imagen real en la pantalla: si te pide "mu\xE9strame\u2026" o si ver algo ayuda mucho (anatom\xEDa, histolog\xEDa, radiograf\xEDa, ECG, un signo cl\xEDnico), agrega AL FINAL, en una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Ejemplo: IMAGEN: nephron anatomy diagram | Partes de la nefrona. Esa l\xEDnea no se lee en voz alta; en lo que dices puedes decir "te dejo una imagen en pantalla". Solo una imagen por respuesta.`;
 function dataUrlBytes(d) {
   const m = /^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/s.exec(d || "");
   if (!m) throw new TaskError(400, "Audio inv\xE1lido");
@@ -4507,7 +4566,7 @@ async function findAppByName(text) {
 }
 
 // src/shared/discordLibrary.ts
-var sinTildes2 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+var sinTildes3 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 var WANTS_SHOW = /\b(muestra(me|nos)?|mostrar|ensena(me)?|foto|captura|pantallazo|abre(me)?|abrir)\b/;
 async function findSection(question) {
   const { apps, frags, index } = await studyCatalog();
@@ -4524,12 +4583,12 @@ ${h.text}`).join("\n\n") };
   let seccion = r.seccion || app.nombre;
   const ids = [app.fuente, ...app.fuentesExtra || []].filter(Boolean);
   const mine = frags.filter((f) => ids.includes(f.sourceId));
-  const q = sinTildes2(question);
+  const q = sinTildes3(question);
   const docN = /\b(?:documento|doc)\s*(\d{1,2})\b/.exec(q)?.[1];
   if (docN) {
-    const nameWords = new Set(sinTildes2(app.nombre).split(/[^a-z0-9ñ]+/));
+    const nameWords = new Set(sinTildes3(app.nombre).split(/[^a-z0-9ñ]+/));
     const topic = q.replace(/[^a-z0-9ñ ]+/g, " ").split(" ").filter((w) => w.length > 2 && !nameWords.has(w) && !/^(muestra\w*|ensena\w*|mostrar|foto|captura|resumen|resumenes|documento|doc|del|las|los|que|para|completo|entero|todo|toda|app|pagina|abre\w*|ver)$/.test(w) && !/^\d+$/.test(w));
-    const docFrags = mine.filter((f) => new RegExp(`documento\\s*${docN}\\b`, "i").test(sinTildes2(f.section)));
+    const docFrags = mine.filter((f) => new RegExp(`documento\\s*${docN}\\b`, "i").test(sinTildes3(f.section)));
     if (docFrags.length && !topic.length) {
       const first = docFrags[0].title.split("\u2192")[0].trim();
       partes = [first];
@@ -4686,7 +4745,7 @@ async function fileCommand(it) {
   return reply(it, text + "\n-# Pesa m\xE1s de lo que Discord deja subir: \xE1brelo con el enlace.");
 }
 async function libraryAttachmentFor(question) {
-  const q = sinTildes2(question);
+  const q = sinTildes3(question);
   if (!/\b(biblioteca|pdf|documento guardado|archivo guardado)\b/.test(q)) return null;
   const clean = q.replace(/\b(resume|resumen|resumeme|explica|explicame|analiza|lee|el|la|los|las|de|del|mi|mis|pdf|biblioteca|archivo|documento|que|dice)\b/g, " ");
   if (!clean.trim()) return null;
@@ -4823,13 +4882,13 @@ var DISCORD_RULES = `
 - Si te mandan un PDF, l\xE9elo completo: si piden resumen, haz un resumen ordenado por temas con lo m\xE1s importante para estudiar.
 - Si te muestran una imagen, descr\xEDbela con criterio m\xE9dico y aclara que no reemplaza la evaluaci\xF3n de un profesional cuando sea un caso real.
 - Si arriba vienen DATOS DEL PORTAL (horario, notas o material de sus apps), resp\xF3ndele con esos datos: son los reales de Sophia. Las cuentas de notas ya vienen hechas: no las recalcules ni inventes notas. Si el material de sus apps responde la pregunta, b\xE1sate en \xE9l y nombra la app. Los enlaces se agregan solos al final: no escribas URLs.`;
-var sinTildes3 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+var sinTildes4 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 var WANTS_HORARIO = /\b(clases?|horarios?|toca|entro|salgo|agenda|recordatorios?|pendientes?|hoy|manana|ahora|semana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/;
 var WANTS_NOTAS = /\b(notas?|promedios?|calificacion(es)?|aprob\w*|pasar|paso|reprob\w*|como voy|necesito sacar|ramos?|quiz(es)?|parciales)\b/;
 var WANTS_CUADERNO = /\b(apuntes?|cuadernos?)\b/;
 var WANTS_APP = /\b(muestra(me)?|abre|abrir|ensena(me)?|link|enlace|donde (esta|veo|encuentro))\b/;
 async function portalContext(question) {
-  const q = sinTildes3(question);
+  const q = sinTildes4(question);
   const blocks = [];
   const links = [];
   let apunte;
@@ -4933,7 +4992,7 @@ async function answerInteraction(it, p2) {
   const appId = it.application_id;
   const token = it.token;
   try {
-    if (p2.texto && !p2.autorCitado && !p2.imagenes.length && WANTS_SHOW.test(sinTildes3(p2.texto)) && !WANTS_CUADERNO.test(sinTildes3(p2.texto))) {
+    if (p2.texto && !p2.autorCitado && !p2.imagenes.length && WANTS_SHOW.test(sinTildes4(p2.texto)) && !WANTS_CUADERNO.test(sinTildes4(p2.texto))) {
       const v = await findSection(p2.texto).catch(() => null);
       if (v) return await showSection(it, v, p2.quien, p2.texto);
     }
@@ -4948,7 +5007,7 @@ async function answerInteraction(it, p2) {
 ` + ctx.text;
     }
     const files = [];
-    const qn = sinTildes3(p2.texto || "");
+    const qn = sinTildes4(p2.texto || "");
     const wantsPhoto = WANTS_SHOW.test(qn) || /\b(foto|imagen|transcrib\w*|letra|lapiz|a mano)\b/.test(qn);
     if (ctx.apunte && cfConfigured() && (wantsPhoto || ctx.apunte.tinta > 0)) {
       const n = Math.min(ctx.apunte.paginas, Number(/\bpagina\s*(\d{1,2})\b/.exec(qn)?.[1]) || 1);
@@ -5122,7 +5181,7 @@ function discordStatus() {
 }
 
 // src/shared/voz.ts
-var sinTildes4 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+var sinTildes5 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 var plano = (t) => Array.from(t.toLowerCase(), (c) => c.normalize("NFD")[0] || c).join("");
 var str4 = (v, max = 4e3) => typeof v === "string" ? v.trim().slice(0, max) : "";
 var QUIERE_ANOTAR = /^(?:(?:oye|ya|ok|cinnabot|porfa|por favor)[\s,]+)*(anota(?:me|lo)?|apunta(?:me|lo)?|agrega|anade|guarda(?:me)?|escribe)\b/;
@@ -5186,7 +5245,7 @@ async function anotar(texto, quien, historial = [], ip, adjunto) {
     }
   }
   const ultima = [...historial].reverse().find((h) => h.rol === "bot")?.texto || "";
-  const dicho = ultima && SE_REFIERE_A_LO_DICHO.test(sinTildes4(texto)) && /^\W*(eso|lo que|tu respuesta|la explicacion)/.test(sinTildes4(texto.replace(QUIERE_ANOTAR, "").replace(/^(anota|apunta|guarda|agrega|escribe)\w*\s*/i, "")));
+  const dicho = ultima && SE_REFIERE_A_LO_DICHO.test(sinTildes5(texto)) && /^\W*(eso|lo que|tu respuesta|la explicacion)/.test(sinTildes5(texto.replace(QUIERE_ANOTAR, "").replace(/^(anota|apunta|guarda|agrega|escribe)\w*\s*/i, "")));
   let nota2 = ip && ip.usar === "ultima" && ultima ? ultima : ip?.contenido ? ip.contenido : dicho ? ultima : (corte >= 0 ? texto.slice(corte) : texto.replace(QUIERE_ANOTAR, "")).replace(/^[\s,.:;-]*(?:que|lo siguiente|esto)?[\s,.:;-]*/i, "").trim();
   if (nota2.length < 2) return { tipo: "respuesta", texto: `\xBFQu\xE9 anoto en ${mat.nombre}? D\xEDmelo de nuevo con la nota, por ejemplo: anota en ${mat.nombre} que el potasio sale en la fase tres.` };
   nota2 = nota2.charAt(0).toUpperCase() + nota2.slice(1);
@@ -5297,12 +5356,12 @@ ${mat.texto.slice(0, 28e3)}
   const m = /^\s*TITULO:\s*(.+)$/im.exec(t);
   return { titulo: (m?.[1] || "").replace(/[*#"«»]/g, "").trim().slice(0, 80), contenido: t.replace(/^\s*TITULO:.*$/im, "").trim(), fuente: mat?.nombre };
 }
-var materiaDe = (nombre, texto, materias) => nombre && (materias.find((m) => sinTildes4(m.nombre) === sinTildes4(nombre)) || materiaPedida(nombre, materias)) || materiaPedida(texto, materias);
+var materiaDe = (nombre, texto, materias) => nombre && (materias.find((m) => sinTildes5(m.nombre) === sinTildes5(nombre)) || materiaPedida(nombre, materias)) || materiaPedida(texto, materias);
 function apuntePedido(ip, texto, ix) {
   const mat = ip.cuaderno ? materiaDe(ip.cuaderno, "", ix.materias) : null;
-  const t = sinTildes4(ip.apunte || "").replace(/^(el|la|mi)\s+(apunte\s+)?(de\s+|del\s+|llamado\s+)?/, "").trim();
+  const t = sinTildes5(ip.apunte || "").replace(/^(el|la|mi)\s+(apunte\s+)?(de\s+|del\s+|llamado\s+)?/, "").trim();
   if (t.length > 2) {
-    const hits2 = ix.apuntes.filter((a) => sinTildes4(a.titulo).includes(t) || sinTildes4(a.titulo).length > 3 && t.includes(sinTildes4(a.titulo)));
+    const hits2 = ix.apuntes.filter((a) => sinTildes5(a.titulo).includes(t) || sinTildes5(a.titulo).length > 3 && t.includes(sinTildes5(a.titulo)));
     const hit = hits2.find((a) => !mat || a.materiaId === mat.id) || hits2[0];
     if (hit) return { apunte: hit, materia: mat, fecha: null, otros: [], motivo: "exacto" };
   }
@@ -5347,7 +5406,7 @@ async function crear(texto, quien, adjunto, historial = [], ip) {
   const ix = await leerIndice();
   const mat = ip ? materiaDe(ip.cuaderno, texto, ix.materias) : materiaPedida(texto, ix.materias);
   if (!mat) return { tipo: "respuesta", texto: ix.materias.length ? `\xBFEn qu\xE9 cuaderno creo el apunte? Tienes ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todav\xEDa no tienes cuadernos en el portal. Crea uno y ah\xED hago el apunte." };
-  const q = sinTildes4(texto);
+  const q = sinTildes5(texto);
   let titulo = ip?.titulo || tituloPedido(texto);
   let contenido = "";
   const ultima = [...historial].reverse().find((h) => h.rol === "bot")?.texto || "";
@@ -5421,7 +5480,7 @@ ${t}` : t);
   return { tipo: "leer", titulo: `${a.titulo}${mat ? ` (${mat})` : ""}`, texto: partes.join("\n\n"), aviso: aviso || void 0 };
 }
 async function leer(texto) {
-  const q = sinTildes4(texto);
+  const q = sinTildes5(texto);
   if (/\b(apuntes?|cuadernos?)\b/.test(q)) {
     const r = await leerApunte(texto).catch(() => null);
     if (r) return r;
@@ -5478,7 +5537,7 @@ ${o.adjunto.texto.slice(0, 24e3)}
     parts.push({ inline: o.adjunto.imagen });
   }
   msgs.push({ role: "user", parts: [{ text: `${pre}${o.quien} dice: ${o.texto}` }, ...parts] });
-  const pideLargo = /\b(resum\w*|explica\w*|detalle|a fondo|todo sobre|completo)\b/.test(sinTildes4(o.texto));
+  const pideLargo = /\b(resum\w*|explica\w*|detalle|a fondo|todo sobre|completo)\b/.test(sinTildes5(o.texto));
   const req = {
     system: VOICE_PROMPT + VOZ_DISCORD,
     systemCompact: VOICE_PROMPT + VOZ_DISCORD,
@@ -5536,7 +5595,7 @@ async function archivoGuardado(body) {
   const donde = mat ? ` de ${mat.nombre}` : "";
   const extra = doc.pdf || !/\.docx$/i.test(doc.nombre) ? "" : " Cuando lo abras en el portal se pasa a PDF.";
   if (!body?.adjuntar) return { tipo: "respuesta", texto: `Listo, guard\xE9 ${doc.nombre.replace(/\.[a-z0-9]+$/i, "")} en la biblioteca${donde}.${extra}` };
-  const pedido = sinTildes4(texto).replace(QUITAR_ORDEN, " ").replace(/\s+/g, " ");
+  const pedido = sinTildes5(texto).replace(QUITAR_ORDEN, " ").replace(/\s+/g, " ");
   const r = buscarApunte(`apunte ${pedido}`, ix);
   if (!r.apunte) return { tipo: "respuesta", texto: `Lo guard\xE9 en la biblioteca${donde}, pero no encontr\xE9 ${mat ? `apuntes de ${mat.nombre}` : "a qu\xE9 apunte adjuntarlo"}. Dime por ejemplo: adj\xFAntalo al apunte de fisio de hoy.` };
   const a = r.apunte;
@@ -5590,7 +5649,7 @@ async function vozTask(body, onText) {
   const texto = str4(body?.texto, 2e3);
   const quien = str4(body?.quien, 60) || "Sophia";
   if (!texto) throw new TaskError(400, "Falta lo que dijeron.");
-  const q = sinTildes4(texto);
+  const q = sinTildes5(texto);
   const historial = Array.isArray(body?.historial) ? body.historial : [];
   const adjunto0 = body?.adjunto && typeof body.adjunto === "object" ? { nombre: str4(body.adjunto.nombre, 120) || "archivo", texto: str4(body.adjunto.texto, 3e4) } : void 0;
   const verbo = QUIERE_ANOTAR.exec(q)?.[1] || "";
@@ -5609,7 +5668,7 @@ async function vozTask(body, onText) {
       if (reglaAnotar) return anotar(texto, quien, historial);
     }
   }
-  const ofrecio = /\b(esquema|diagrama|mapa)\b/.test(sinTildes4([...historial].reverse().find((h) => h?.rol === "bot")?.texto || ""));
+  const ofrecio = /\b(esquema|diagrama|mapa)\b/.test(sinTildes5([...historial].reverse().find((h) => h?.rol === "bot")?.texto || ""));
   if (QUIERE_ESQUEMA.test(q) || ofrecio && AFIRMA.test(q) && q.split(" ").length <= 5) return esquema(texto, quien, historial, adjunto0);
   if (QUIERE_LEER.test(q) && !body?.adjunto) return leer(texto);
   const adj = body?.adjunto && typeof body.adjunto === "object" ? body.adjunto : void 0;
@@ -5625,64 +5684,8 @@ async function vozTask(body, onText) {
 }
 
 // src/shared/vozClase.ts
-var MODOS = ["rapido", "clase", "quiz", "caso", "repaso"];
-var MODO_PROMPT = {
-  rapido: `
-[MODO R\xC1PIDO] Respuestas cortas y directas (2 a 4 oraciones), para dudas puntuales.`,
-  clase: `
-[MODO CLASE A FONDO] Eres su profesor particular. Piensa bien antes de responder y explica de verdad:
-- Empieza por la idea central en una frase, y despu\xE9s desarrolla paso a paso (mecanismo, por qu\xE9 pasa).
-- Da SIEMPRE ejemplos concretos: al menos un ejemplo cl\xEDnico (un paciente, un signo, un examen) y una analog\xEDa cotidiana cuando ayude a entender.
-- Conecta con lo que ya sabe (fisiolog\xEDa \u2194 patolog\xEDa \u2194 cl\xEDnica) y menciona el error t\xEDpico o la confusi\xF3n frecuente.
-- Largo: de 120 a 260 palabras habladas, en p\xE1rrafos naturales (sin listas). Si el tema es enorme, explica la primera parte y ofrece seguir.
-- Termina con UNA pregunta corta para comprobar que entendi\xF3.`,
-  quiz: `
-[MODO QUIZ] Eres su examinador amable.
-- Si reci\xE9n empieza o pide preguntas: haz UNA pregunta (estilo examen de medicina, puede ser de alternativas que leas en voz alta como A, B, C, D) sobre el tema, y espera su respuesta.
-- Cuando responda: dile si est\xE1 bien o mal, explica por qu\xE9 en 2 a 4 oraciones con un ejemplo, y haz la SIGUIENTE pregunta. Sube la dificultad si va bien.
-- Lleva la cuenta ("van tres de cuatro") de forma natural.`,
-  caso: `
-[MODO CASO CL\xCDNICO] Presentas un caso cl\xEDnico interactivo, como en una pr\xE1ctica cl\xEDnica.
-- Si reci\xE9n empieza: presenta un paciente realista del tema (edad, motivo de consulta, s\xEDntomas, antecedentes clave) en 4 a 6 oraciones, y preg\xFAntale qu\xE9 har\xEDa o qu\xE9 sospecha.
-- Seg\xFAn lo que responda, revela datos (examen f\xEDsico, laboratorio, im\xE1genes) solo cuando los pida o cuando corresponda, y gu\xEDala con preguntas hacia el diagn\xF3stico y el manejo.
-- Corrige con cari\xF1o y explica el razonamiento cl\xEDnico. Al final, resume las claves del caso.`,
-  repaso: `
-[MODO REPASO] Repaso r\xE1pido de lo esencial del tema:
-- Da los 3 a 6 puntos m\xE1s importantes para el examen, cada uno en una o dos oraciones claras, con un dato o ejemplo que ayude a recordar (regla mnemot\xE9cnica si existe).
-- Termina preguntando si quiere profundizar en alguno.`
-};
-var EXTRA = `
-- Eres un personaje animado en pantalla: la PRIMERA l\xEDnea de cada respuesta es tu gesto, as\xED: GESTO: feliz | explica | piensa | confundido | sorprendido | celebra | preocupado. (celebra = acert\xF3 en el quiz o logr\xF3 algo; preocupado = se equivoc\xF3; confundido = no entendiste lo que dijo; piensa = algo dif\xEDcil; explica = explicaci\xF3n normal; feliz = saludo o algo agradable). Esa l\xEDnea no se lee.
-- Tienes una PANTALLA al lado tuyo y la usas como un buen profesor usa la pizarra. T\xDA decides cu\xE1ndo sirve, y SIEMPRE que te lo pidan:
-  \xB7 ESQUEMA (se dibuja paso a paso, con una nota clave al final): \xFAsalo sin que te lo pidan cuando expliques un mecanismo o secuencia (fisiopatolog\xEDa, cascadas, ciclos, v\xEDas), una clasificaci\xF3n, una comparaci\xF3n entre 2 o m\xE1s cosas, un algoritmo diagn\xF3stico o de tratamiento, o cuando la explicaci\xF3n tenga 3 o m\xE1s partes que conviene ver juntas. Tambi\xE9n siempre que diga esquema, diagrama, mapa, cuadro, dib\xFAjame, res\xFAmemelo en algo visual. Para pedirlo, pon justo DESPU\xC9S de la l\xEDnea GESTO otra l\xEDnea: ESQUEMA: tema del esquema en pocas palabras. Se dibuja al lado mientras hablas; puedes decir "mira, te lo voy dibujando aqu\xED al lado". No lo uses para preguntas cortas o de s\xED/no, ni repitas el mismo esquema.
-  \xB7 IMAGEN (una foto o l\xE1mina real): \xFAsala sin que te lo pidan cuando ver algo ayude de verdad a entender o reconocer (anatom\xEDa, histolog\xEDa, un signo cl\xEDnico, una lesi\xF3n de piel, una radiograf\xEDa, un ECG, un instrumento, un microorganismo), y siempre que te pida "mu\xE9strame", "c\xF3mo se ve", "una imagen" o "una foto". Para pedirla, agrega AL FINAL una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Puedes decir "te dejo una imagen en pantalla".
-  \xB7 Puedes usar ESQUEMA e IMAGEN en la misma respuesta si las dos ayudan. Esas l\xEDneas no se leen en voz alta.
-- Si arriba vienen DATOS DEL PORTAL (su horario, notas, apuntes, apps) o un DOCUMENTO, \xFAsalos: son los reales de Sophia; dilo con naturalidad ("en tu apunte de fisio dice\u2026").`;
-var sinTildes5 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 var str5 = (v, max = 200) => typeof v === "string" ? v.trim().slice(0, max) : "";
-var modoDe = (m) => MODOS.includes(m) ? m : "clase";
-var GESTOS = ["feliz", "explica", "piensa", "confundido", "sorprendido", "celebra", "preocupado"];
-var gestoDe = (g) => GESTOS.find((x) => x === sinTildes5(g.trim().split(/[\s|,.]/)[0] || ""));
-function limpiarVoz(t) {
-  let imagen;
-  let esquema2;
-  let gesto;
-  const sin = (t || "").replace(/^\s*\**GESTO\**\s*:\s*(.+)$/gim, (_m, g) => {
-    gesto ||= gestoDe(g);
-    return "";
-  }).replace(/^\s*\**IMAGEN\**\s*:\s*(.+)$/gim, (_m, spec) => {
-    const [q, cap = ""] = spec.split("|").map((x) => x.trim());
-    if (!imagen && q) imagen = { query: q.slice(0, 80), caption: cap.slice(0, 120) };
-    return "";
-  }).replace(/^\s*\**ESQUEMA\**\s*:\s*(.+)$/gim, (_m, tema) => {
-    if (!esquema2) esquema2 = tema.trim().slice(0, 120);
-    return "";
-  });
-  const texto = sin.replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
-  return { texto, imagen, esquema: esquema2, gesto };
-}
-var PIDE_ESQUEMA = /\b(esquema\w*|diagrama\w*|mapa (conceptual|mental)|cuadro (comparativo|resumen|sinoptico)|dibuj\w*|grafica\w*|tabla comparativa|resumen visual|algo visual)\b/;
-var PIDE_IMAGEN = /\b(imagen\w*|fotos?|fotografia\w*|como se ve\w*|como es por fuera|muestrame|ensename|lamina)\b/;
+var sinTildes6 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 async function imagenPara(pregunta, explicado) {
   const r = await generate({
     messages: [{ role: "user", parts: [{ text: `Una estudiante de medicina pidi\xF3: \xAB${pregunta}\xBB.
@@ -5722,7 +5725,7 @@ async function vozClaseTask(body, emitir = () => {
   const msgs = buildChatMessages(messages.slice(-12));
   const [ctx, doc] = await Promise.all([
     conTiempo(portalContext(pregunta), 3500, { text: "", links: [] }),
-    /\b(biblioteca|pdf|documento)\b/.test(sinTildes5(pregunta)) ? conTiempo(libraryAttachmentFor(pregunta), 6e3, null) : Promise.resolve(null)
+    /\b(biblioteca|pdf|documento)\b/.test(sinTildes6(pregunta)) ? conTiempo(libraryAttachmentFor(pregunta), 6e3, null) : Promise.resolve(null)
   ]);
   const last = msgs[msgs.length - 1];
   if (last && last.role === "user") {
@@ -5777,7 +5780,7 @@ ${acum}`).then((e) => (e && emitir({ esquema: e }), e)).catch(() => null);
   const limpio = limpiarVoz(r.text);
   const { texto, esquema: esquema2 } = limpio;
   let imagen = limpio.imagen;
-  const q = sinTildes5(pregunta);
+  const q = sinTildes6(pregunta);
   if (!imagen && PIDE_IMAGEN.test(q)) imagen = await imagenPara(pregunta, texto).catch(() => null) || void 0;
   if (imagen) emitir({ imagen });
   if (!dibujando && esquema2) dibujar(esquema2);
