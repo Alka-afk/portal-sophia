@@ -39,6 +39,7 @@ export class Cara {
     this.ctx = this.canvas.getContext("2d")!;
     this.textura = new THREE.CanvasTexture(this.canvas);
     this.textura.colorSpace = THREE.SRGBColorSpace;
+    this.textura.flipY = false; // el modelo (glTF) tiene la coordenada V hacia abajo: sin esto la cara sale al revés
     this.textura.anisotropy = 8;
   }
 

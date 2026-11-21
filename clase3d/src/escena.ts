@@ -9,11 +9,13 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRenderer.js";
 import { Cara, type Expresion } from "./cara";
 
-export type Gesto = "nada" | "saludar" | "senalar" | "celebrar" | "pensar" | "encoger";
+export type Gesto = "nada" | "saludar" | "senalar" | "celebrar" | "pensar" | "encoger" | "abrir" | "explicar" | "preguntar" | "aplaudir" | "estirar" | "saltar" | "girar";
 
 const PIZARRA = { x: -1.55, y: 2.35, z: -2.92, w: 5.0, h: 2.95 };
 const PX = 1500; // ancho en píxeles del HTML de la pizarra
 const lerp = THREE.MathUtils.lerp;
+// en "?prueba" (grabar videos en un PC sin tarjeta gráfica) la animación no se frena aunque vaya a pocos cuadros
+const DT_MAX = typeof location !== "undefined" && new URLSearchParams(location.search).has("prueba") ? 0.3 : 0.05;
 const amort = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 
 export class Escena {
@@ -37,6 +39,15 @@ export class Escena {
   escuchando = false;
   private gesto: Gesto = "nada";
   private gestoT = 0;
+  // energía: acercarse a la cámara, saltos con estirón/aplastón, giros y cosas que hace solo cuando está libre
+  private cercaT = 0;
+  private salto = { y: 0, v: 0, aplasta: 0 };
+  private giro = 0;
+  private giroAcum = 0;
+  private ociosoT = 4;
+  private mirarAlrededor = 0;
+  private exprT = 0;
+  private exprAntes: Expresion | null = null;
   private orejas = { L: { a: 0, v: 0 }, R: { a: 0, v: 0 } };
   private cabezaPrev = new THREE.Vector3();
   private camObj = new THREE.Vector3(0, 2.05, 7.8);
@@ -84,6 +95,10 @@ export class Escena {
     this.chispas = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.09, color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false }));
     this.scene.add(this.chispas);
 
+    // la cámara parte ya en su lugar (si no, sale desde el centro del salón, por dentro de Cinnabot)
+    this.camara.position.copy(this.camObj);
+    this.camara.userData.mira = this.camMira.clone();
+    this.camara.lookAt(this.camMira);
     this.cargarCinnabot();
     window.addEventListener("resize", () => this.tam());
     window.addEventListener("pointermove", (e) => this.raton.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
@@ -288,12 +303,34 @@ export class Escena {
     this.miraA = a;
   }
   hacer(g: Gesto, seg = 2.2) {
+    if (g === "saltar") return this.saltar();
+    if (g === "girar") return this.girar();
     this.gesto = g;
     this.gestoT = seg;
+    this.ociosoT = Math.max(this.ociosoT, 3);
+  }
+  /** Se acerca flotando a la cámara (a hablarte de cerca) por unos segundos. */
+  acercarse(seg = 3) {
+    this.cercaT = Math.max(this.cercaT, seg);
+  }
+  saltar(fuerza = 3.4) {
+    if (this.salto.y < 0.05) this.salto.v = fuerza;
+  }
+  girar() {
+    if (this.giro <= 0) this.giro = Math.PI * 2;
+  }
+  /** Una cara por un ratito (para lo que hace solo) y vuelve a la que tenía. */
+  private caraBreve(e: Expresion, seg: number) {
+    if (this.exprT <= 0) this.exprAntes = this.cara.expresion;
+    this.cara.expresion = e;
+    this.exprT = seg;
   }
   expresar(e: Expresion) {
+    this.exprT = 0;
+    this.exprAntes = null;
     this.cara.expresion = e;
-    if (e === "celebra") this.hacer("celebrar", 2.2);
+    if (e === "celebra") this.hacer("celebrar", 2.2), this.saltar(4), this.girar();
+    if (e === "feliz") this.saltar(2.4);
     if (e === "sorprendido") this.orejas.L.v += 4, (this.orejas.R.v += 4);
     if (e === "confundido") this.hacer("encoger", 1.8);
   }
@@ -319,7 +356,7 @@ export class Escena {
 
   /* ------------------------------- cada cuadro ------------------------------- */
   private cuadro() {
-    const dt = Math.min(0.05, this.reloj.getDelta());
+    const dt = Math.min(DT_MAX, this.reloj.getDelta());
     const t = this.reloj.elapsedTime;
     // cámara: suave, con un poquito de paralaje del mouse
     const cam = this.camara;
@@ -342,33 +379,85 @@ export class Escena {
     const cabeza = cb["Cabeza"];
     const voz = this.cara.boca;
 
-    // desplazarse flotando hacia el destino (se inclina hacia donde va)
+    // cosas que hace solo cuando está libre (escuchando o esperando)
+    this.cercaT -= dt;
+    this.exprT -= dt;
+    if (this.exprT <= 0 && this.exprAntes) (this.cara.expresion = this.exprAntes), (this.exprAntes = null);
+    this.mirarAlrededor = Math.max(0, this.mirarAlrededor - dt);
+    if (!this.hablando && !this.pensando) {
+      this.ociosoT -= dt;
+      if (this.ociosoT <= 0) {
+        this.ociosoT = 5 + Math.random() * 5;
+        const q = Math.random();
+        if (q < 0.18) this.hacer("saludar", 1.8), this.caraBreve("feliz", 2);
+        else if (q < 0.32) this.saltar(3), this.caraBreve("feliz", 1.4);
+        else if (q < 0.44) this.girar(), this.caraBreve("celebra", 1.4);
+        else if (q < 0.6) this.mirarAlrededor = 3;
+        else if (q < 0.72) this.hacer("estirar", 2.2), this.caraBreve("feliz", 2.2);
+        else if (q < 0.86) this.acercarse(2.6), this.caraBreve("sorprendido", 1.2);
+        else this.saltar(2.2), this.hacer("aplaudir", 1.4);
+      }
+    }
+
+    // desplazarse flotando hacia el destino (se inclina hacia donde va). Al hablar se acerca a la cámara.
+    const meta = this.destino.clone();
+    if (this.cercaT > 0) meta.set(this.pizarraActiva ? 2.3 : 0, 0, this.pizarraActiva ? -0.6 : 2.3);
+    else if (this.hablando && !this.pizarraActiva) meta.z = 1.5;
+    else if (this.escuchando && !this.pizarraActiva) meta.z = 1.1;
     const antes = this.pos.clone();
-    this.pos.lerp(this.destino, amort(2.4, dt));
+    this.pos.lerp(meta, amort(2.6, dt));
     const vel = this.pos.clone().sub(antes).divideScalar(Math.max(dt, 1e-3));
-    const flota = 0.3 + Math.sin(t * 1.6) * 0.07;
+    // salto con gravedad, y estirón/aplastón (squash & stretch)
+    const sa = this.salto;
+    if (sa.y > 0 || sa.v > 0) {
+      sa.v -= 11 * dt;
+      sa.y += sa.v * dt;
+      if (sa.y <= 0) {
+        sa.y = 0;
+        sa.aplasta = Math.min(1, -sa.v * 0.12);
+        sa.v = 0;
+      }
+    }
+    sa.aplasta = Math.max(0, sa.aplasta - dt * 4);
+    const energia = this.hablando ? 1 : 0.6;
+    const flota = 0.3 + Math.sin(t * (1.6 + energia)) * 0.08 * energia + voz * 0.06 + sa.y;
     raiz.position.set(this.pos.x, flota, this.pos.z);
-    raiz.scale.setScalar(lerp(raiz.scale.x, this.pizarraActiva ? 0.82 : 1, amort(2.4, dt)));
+    const s0 = lerp(raiz.userData.s ?? 1, this.pizarraActiva && this.cercaT <= 0 ? 0.82 : 1, amort(2.4, dt));
+    raiz.userData.s = s0;
+    const estira = THREE.MathUtils.clamp(sa.v * 0.035, -0.12, 0.16) - sa.aplasta * 0.18 + voz * 0.03;
+    raiz.scale.set(s0 * (1 - estira * 0.5), s0 * (1 + estira), s0 * (1 - estira * 0.5));
     if (this.sombra) {
       this.sombra.position.x = this.pos.x;
       this.sombra.position.z = this.pos.z;
-      const k = 1 - (flota - 0.23) * 1.2;
+      const k = THREE.MathUtils.clamp(1 - (flota - 0.23) * 0.9, 0.35, 1.1);
       this.sombra.scale.setScalar(k);
       (this.sombra.material as THREE.MeshBasicMaterial).opacity = 0.45 * k;
+    }
+    // giro en el lugar
+    if (this.giro > 0) {
+      const d = Math.min(this.giro, dt * 10);
+      this.giro -= d;
+      this.giroAcum += d;
+      if (this.giro <= 0) this.giroAcum = 0;
     }
     // hacia dónde mira el cuerpo: a la cámara, o girado hacia la pizarra
     const haciaPizarra = this.miraA === "pizarra" && this.pizarraActiva;
     const yawObj = haciaPizarra ? -0.75 : this.pizarraActiva ? -0.22 : 0;
     this.yaw = lerp(this.yaw, yawObj + THREE.MathUtils.clamp(vel.x * 0.15, -0.4, 0.4), amort(3, dt));
-    raiz.rotation.y = this.yaw;
+    raiz.rotation.y = this.yaw + this.giroAcum;
     raiz.rotation.z = lerp(raiz.rotation.z, THREE.MathUtils.clamp(-vel.x * 0.12, -0.25, 0.25), amort(4, dt));
 
     // cuerpo y cabeza: respiración, balanceo al hablar, inclinación al pensar/escuchar
-    cuerpo.rotation.x = Math.sin(t * 1.6 + 0.5) * 0.03;
+    const inclina = this.gesto === "preguntar" ? 0.16 : this.cercaT > 0 ? 0.1 : this.hablando ? 0.05 : 0;
+    cuerpo.rotation.x = lerp(cuerpo.rotation.x, Math.sin(t * 1.6 + 0.5) * 0.03 + inclina, amort(5, dt));
     const habla = this.hablando ? 1 : 0;
-    let cx = Math.sin(t * 2.3) * 0.04 * habla - voz * 0.08;
-    let cy = Math.sin(t * 0.7) * 0.08 + Math.sin(t * 1.9) * 0.06 * habla;
-    let cz = Math.sin(t * 1.3) * 0.05 * habla;
+    // al hablar: asiente con cada sílaba, ladea la cabeza y se mueve con ganas
+    let cx = Math.sin(t * 2.3) * 0.05 * habla - voz * 0.16;
+    let cy = Math.sin(t * 0.7) * 0.08 + Math.sin(t * 1.9) * 0.1 * habla;
+    let cz = Math.sin(t * 1.3) * 0.09 * habla;
+    if (this.gesto === "saludar") cz += 0.18 + Math.sin(t * 6) * 0.05;
+    if (this.gesto === "preguntar") (cz += 0.22), (cx += 0.1);
+    if (this.mirarAlrededor > 0) cy += Math.sin(this.mirarAlrededor * 2.1) * 0.6;
     if (this.pensando) {
       cx += -0.12;
       cz += 0.16;
@@ -384,8 +473,8 @@ export class Escena {
     }
     cabeza.rotation.x = lerp(cabeza.rotation.x, cx, amort(6, dt));
     cabeza.rotation.y = lerp(cabeza.rotation.y, cy, amort(5, dt));
-    cabeza.rotation.z = lerp(cabeza.rotation.z, cz, amort(5, dt));
-    this.cara.mirarX = haciaPizarra ? -0.9 : !this.hablando && !this.pensando ? this.raton.x * 0.6 : Math.sin(t * 0.9) * 0.25;
+    cabeza.rotation.z = lerp(cabeza.rotation.z, cz * 0.7, amort(5, dt));
+    this.cara.mirarX = haciaPizarra ? -0.9 : this.mirarAlrededor > 0 ? Math.sin(this.mirarAlrededor * 2.1) : !this.hablando && !this.pensando ? this.raton.x * 0.6 : Math.sin(t * 0.9) * 0.25;
     this.cara.mirarY = haciaPizarra ? -0.1 : !this.hablando && !this.pensando ? this.raton.y * 0.4 : 0;
 
     // orejas con resorte: se mueven con la cabeza, rebotan, y se alzan al estar feliz/sorprendido
@@ -396,12 +485,14 @@ export class Escena {
     const animo = ["feliz", "celebra", "sorprendido"].includes(this.cara.expresion) ? 1 : this.cara.expresion === "preocupado" ? -0.6 : 0;
     for (const [lado, s] of [["L", -1], ["R", 1]] as const) {
       const o = this.orejas[lado];
-      const fuerza = -mov.y * 0.8 + s * mov.x * 0.25 + Math.sin(t * 2 + (s > 0 ? 1 : 0)) * 0.15 + voz * 0.6 * Math.sin(t * 9 + s);
+      // las dos orejas se mueven juntas (como alas); solo se separan por la inercia al moverse de lado
+      const fuerza = -mov.y * 0.8 + s * mov.x * 0.25 + Math.sin(t * 2) * 0.15 + voz * 0.6 * Math.sin(t * 9);
       o.v += (-o.a * 40 + fuerza * 6) * dt;
       o.v *= Math.exp(-5 * dt);
       o.a += o.v * dt;
       const oreja = cb[`Oreja_${lado}`] as THREE.Mesh;
-      oreja.rotation.z = THREE.MathUtils.clamp(o.a, -0.5, 0.5) * s + animo * 0.1 * s;
+      // cuelgan con "gravedad": compensan casi toda la inclinación de la cabeza (si no, una punta queda muy arriba)
+      oreja.rotation.z = THREE.MathUtils.clamp(o.a, -0.5, 0.5) * s + animo * 0.1 * s - cabeza.rotation.z * 0.8 - raiz.rotation.z * 0.6;
       if (oreja.morphTargetInfluences) {
         const i = oreja.morphTargetDictionary?.["Arriba"] ?? 0;
         oreja.morphTargetInfluences[i] = lerp(oreja.morphTargetInfluences[i], Math.max(0, animo) * 0.8, amort(5, dt));
@@ -418,12 +509,36 @@ export class Escena {
     let l = { z: base.l.z + Math.sin(t * 1.6) * 0.06, x: Math.sin(t * 1.3) * 0.08 };
     let r = { z: base.r.z - Math.sin(t * 1.6) * 0.06, x: Math.sin(t * 1.3 + 1) * 0.08 };
     if (this.hablando) {
-      l.x += Math.sin(t * 3.1) * 0.25 * (0.4 + voz);
-      r.x += Math.sin(t * 2.7 + 1.2) * 0.25 * (0.4 + voz);
+      // mueve los brazos al hablar, con más ganas cuando sube la voz
+      l.x += Math.sin(t * 3.1) * 0.45 * (0.4 + voz);
+      r.x += Math.sin(t * 2.7 + 1.2) * 0.45 * (0.4 + voz);
+      l.z -= Math.max(0, Math.sin(t * 2.2)) * 0.35 * (0.3 + voz);
+      r.z += Math.max(0, Math.sin(t * 2.2 + 2)) * 0.35 * (0.3 + voz);
     }
     switch (this.gesto) {
       case "saludar":
-        r = { z: 2.5 + Math.sin(t * 12) * 0.35, x: 0 };
+        // saluda con la mano bien en alto, moviéndola de lado a lado
+        r = { z: 2.35 + Math.sin(t * 13) * 0.55, x: -0.25 };
+        l = { z: -0.55, x: 0.1 };
+        break;
+      case "abrir":
+        l = { z: -1.55, x: -0.35 };
+        r = { z: 1.55, x: -0.35 };
+        break;
+      case "explicar":
+        r = { z: 1.05 + Math.sin(t * 5) * 0.3, x: -1.0 + Math.sin(t * 5) * 0.2 };
+        break;
+      case "preguntar":
+        l = { z: -1.2, x: -0.75 };
+        r = { z: 1.2, x: -0.75 };
+        break;
+      case "aplaudir":
+        l = { z: -0.35 + Math.abs(Math.sin(t * 16)) * 0.35, x: -1.45 };
+        r = { z: 0.35 - Math.abs(Math.sin(t * 16)) * 0.35, x: -1.45 };
+        break;
+      case "estirar":
+        l = { z: -2.9, x: 0 };
+        r = { z: 2.9, x: 0 };
         break;
       case "senalar":
         // apunta hacia la pizarra (a su derecha en pantalla = su brazo izquierdo)
@@ -442,10 +557,11 @@ export class Escena {
         break;
     }
     if (this.pensando && this.gesto === "nada") r = { z: 1.2, x: -1.3 };
-    bl.rotation.z = lerp(bl.rotation.z, l.z, amort(7, dt));
-    bl.rotation.x = lerp(bl.rotation.x, l.x, amort(7, dt));
-    br.rotation.z = lerp(br.rotation.z, r.z, amort(7, dt));
-    br.rotation.x = lerp(br.rotation.x, r.x, amort(7, dt));
+    const vb = this.gesto === "nada" ? 7 : 11; // los gestos, más rápidos y enérgicos
+    bl.rotation.z = lerp(bl.rotation.z, l.z, amort(vb, dt));
+    bl.rotation.x = lerp(bl.rotation.x, l.x, amort(vb, dt));
+    br.rotation.z = lerp(br.rotation.z, r.z, amort(vb, dt));
+    br.rotation.x = lerp(br.rotation.x, r.x, amort(vb, dt));
 
     // antena: se balancea; el foco brilla al pensar y late con la voz
     const ant = cb["Antena"];
@@ -458,7 +574,7 @@ export class Escena {
 
     // chispitas al celebrar
     const pm = this.chispas.material as THREE.PointsMaterial;
-    const celebra = this.gesto === "celebrar" || this.cara.expresion === "celebra";
+    const celebra = this.gesto === "celebrar" || this.cara.expresion === "celebra" || this.giro > 0;
     pm.opacity = lerp(pm.opacity, celebra ? 1 : 0, amort(4, dt));
     if (pm.opacity > 0.01) {
       const a = this.chispas.geometry.getAttribute("position") as THREE.BufferAttribute;

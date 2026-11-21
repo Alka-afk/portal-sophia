@@ -59,6 +59,7 @@ document.body.innerHTML = `
 </section>`;
 
 const escena = new Escena($("#escena"));
+(window as any).__escena = escena; // para pruebas
 const pizarra = new Pizarra(escena.pizarraEl);
 pizarra.portada("Cinnabot", "¿Qué estudiamos hoy?");
 
@@ -118,10 +119,13 @@ async function turno(texto: string, visible = true) {
         escena.hacer("senalar", 1.8);
         setTimeout(() => my === turnoId && escena.mirar("camara"), 1900);
         quietoDesde = performance.now();
-      } else if (performance.now() - quietoDesde > 2600) {
+        return;
+      }
+      if (performance.now() - quietoDesde > 2600) {
         pizarra.avanzar();
         quietoDesde = performance.now();
       }
+      gestoDeFrase(frase, i);
     },
     (h) => {
       if (my !== turnoId) return;
@@ -179,6 +183,7 @@ async function turno(texto: string, visible = true) {
     pizarra.completar();
     $("#dicho").textContent = "";
     expresar("neutral");
+    if (Math.random() < 0.5) escena.saltar(1.8); // «tu turno»
     escuchar();
   } catch (e: any) {
     if (e?.name === "AbortError" || my !== turnoId) return;
@@ -186,6 +191,24 @@ async function turno(texto: string, visible = true) {
     $("#dicho").textContent = `⚠️ ${e?.message || "No pude responder"}`;
     expresar("preocupado", 3000);
     escuchar();
+  }
+}
+
+/** Un gesto para cada frase que dice: pregunta → palmas arriba; exclamación → brazos abiertos o saltito; si no, explica con la mano. */
+function gestoDeFrase(frase: string, i: number) {
+  const f = frase.trim();
+  if (/\?\s*$/.test(f) || /^¿/.test(f)) {
+    escena.hacer("preguntar", 2.2);
+    if (!escena.pizarraActiva) escena.acercarse(2.2);
+  } else if (/!\s*$/.test(f) || /^¡/.test(f)) {
+    escena.hacer("abrir", 1.6);
+    if (Math.random() < 0.6) escena.saltar(2.6);
+  } else if (i === 0) escena.hacer("abrir", 1.5);
+  else {
+    const q = Math.random();
+    if (q < 0.45) escena.hacer("explicar", 2.2);
+    else if (q < 0.7) escena.hacer("abrir", 1.4);
+    else if (q < 0.8) escena.saltar(1.8);
   }
 }
 
@@ -259,8 +282,10 @@ escena.onClicCinnabot = () => {
     escuchar();
     expresar("sorprendido", 1200);
   } else {
-    expresar("feliz", 1800);
-    escena.hacer("saludar", 1.6);
+    // si le haces clic estando libre, se acerca contento y te saluda
+    expresar("feliz", 2200);
+    escena.acercarse(2.5);
+    escena.hacer("saludar", 2);
   }
 };
 
@@ -303,8 +328,9 @@ $("#b-empezar").onclick = () => {
   $("#t-tema").textContent = tema || materia;
   $("#t-materia").textContent = tema ? materia : "Tema libre";
   pizarra.portada(materia, tema || "¿Qué estudiamos hoy?");
-  escena.hacer("saludar", 1.8);
-  expresar("feliz", 2000);
+  escena.acercarse(3.2); // se acerca a saludarte
+  escena.hacer("saludar", 2.6);
+  expresar("feliz", 2600);
   turnos = [];
   encenderMic();
   void turno(
@@ -320,7 +346,7 @@ for (const id of ["#i-materia", "#i-tema"])
     if (e.key === "Enter") $("#b-empezar").click();
   });
 setFase("inicio");
-setTimeout(() => (escena.hacer("saludar", 2.2), expresar("feliz", 2400)), 1200);
+setTimeout(() => (escena.acercarse(2.8), escena.hacer("saludar", 2.6), expresar("feliz", 2600)), 1200);
 
 /* ------------------------------ ajustes ------------------------------ */
 const sVoz = $<HTMLSelectElement>("#s-voz");
