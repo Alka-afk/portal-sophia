@@ -471,6 +471,68 @@ export async function voiceChat({ messages, topic }: { messages: any[]; topic: s
   const r: any = await run("/api/voice/chat", jsonPost(body), () => voiceChatTask(body));
   return { text: r.text || "", image: r.image?.query ? r.image : undefined };
 }
+/** Modo voz v2: la respuesta llega en vivo ({d}), y al final puede traer un esquema o una imagen. */
+export type ModoVoz = "rapido" | "clase" | "quiz" | "caso" | "repaso";
+export interface EsquemaVoz {
+  titulo?: string;
+  flujo?: string[];
+  bloques?: { titulo?: string; puntos?: string[] }[];
+  nota?: string;
+}
+export async function voiceClase(
+  body: { messages: any[]; topic: string; modo: ModoVoz },
+  on: { texto?: (d: string) => void; esquema?: (e: EsquemaVoz) => void; imagen?: (i: { query: string; caption: string }) => void; gesto?: (g: string) => void; preparando?: (tema: string) => void },
+  signal?: AbortSignal,
+): Promise<{ text: string; image?: { query: string; caption: string }; esquema?: EsquemaVoz }> {
+  let res: Response | null = null;
+  try {
+    res = await fetch("/api/voice/clase", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+  } catch (e: any) {
+    if (e?.name === "AbortError") throw e;
+  }
+  // sin la ruta nueva (versión vieja del portal) o sin red: la respuesta de siempre
+  if (!res || res.status === 404 || !/ndjson/.test(res.headers.get("content-type") || "")) {
+    if (res && !res.ok && res.status !== 404) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.error || `Error ${res.status}`);
+    }
+    const r = await voiceChat({ messages: body.messages, topic: body.topic });
+    on.texto?.(r.text);
+    if (r.image) on.imagen?.(r.image);
+    return r;
+  }
+  const dec = new TextDecoder();
+  const reader = res.body!.getReader();
+  let buf = "";
+  let fin: any = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      const o = JSON.parse(line);
+      if (o.error) throw new Error(o.error);
+      if (o.d) on.texto?.(o.d);
+      if (o.gesto) on.gesto?.(o.gesto);
+      if (o.preparando) on.preparando?.(o.preparando);
+      if (o.esquema) on.esquema?.(o.esquema);
+      if (o.imagen) on.imagen?.(o.imagen);
+      if (o.done) fin = o;
+    }
+  }
+  if (!fin) throw new Error("Se cortó la respuesta. ¿Me lo repites?");
+  return { text: fin.text || "", image: fin.image?.query ? fin.image : undefined, esquema: fin.esquema };
+}
+
+/** Guarda lo conversado en el modo voz como apunte de un cuaderno. */
+export async function guardarClase(body: { turns: { role: string; content: string }[]; topic: string; cuaderno: string }): Promise<{ apunte: { id: string; titulo: string }; cuaderno: string; paginas: number }> {
+  return run("/api/voice/guardar", jsonPost(body), () => import("../shared/vozClase").then((m) => m.guardarClaseTask(body))) as any;
+}
+
 export async function voiceSpeak(text: string, voice: string, slot = 0, deepgram = true): Promise<{ audio: string; mime: string }> {
   // `voice` es la de Gemini; con deepgram=true se usa primero la voz de Deepgram elegida
   let dgVoice = "";

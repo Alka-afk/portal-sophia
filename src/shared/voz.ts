@@ -22,6 +22,8 @@ import { agregarNota, anexarTexto, apunteUrl, buscarApunte, crearApunte, elimina
 import { portalContext } from "./discord";
 import { toBase64 } from "./discordApi";
 import { findSection } from "./discordLibrary";
+import { ESQUEMA_PROMPT, htmlEsquema, leerEsquema } from "./esquema";
+export { htmlEsquema } from "./esquema";
 
 export type VozRespuesta =
   | { tipo: "respuesta"; texto: string; proveedor?: string; imagen?: { mime: string; data: string; nombre: string; titulo: string }; confirmar?: { accion: "eliminar"; id: string; titulo: string } }
@@ -510,36 +512,6 @@ async function archivoGuardado(body: any): Promise<VozRespuesta> {
 export const QUIERE_ESQUEMA = /\b(esquema\w*|diagrama\w*|mapa conceptual|mapa mental|cuadro (resumen|comparativo|sinoptico)|dibuja\w*|grafica\w*|tabla comparativa)\b/;
 const AFIRMA = /^(si|sii+|si porfa|si por favor|dale|ya|ok|okay|bueno|claro|si muestramelo|si hazlo|hazlo|muestramelo|por favor)\b/;
 
-const ESQUEMA_PROMPT = `Arma un ESQUEMA visual para estudiar medicina. Responde SOLO JSON válido, sin texto extra:
-{"titulo": "corto", "flujo": ["paso 1", "paso 2", "..."], "bloques": [{"titulo": "…", "puntos": ["…", "…"]}], "nota": "una línea clave (opcional)"}
-- "flujo": solo si hay una secuencia o mecanismo (2 a 7 pasos de pocas palabras); si no, [].
-- "bloques": 2 a 6 cajas con 2 a 5 puntos cortos cada una (máx. 12 palabras por punto).
-- Español, contenido correcto y útil para estudiar.`;
-
-const escH = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-export function htmlEsquema(e: { titulo?: string; flujo?: string[]; bloques?: { titulo?: string; puntos?: string[] }[]; nota?: string }): string {
-  const colores = ["#7c3aed", "#0ea5e9", "#ec4899", "#10b981", "#f59e0b", "#6366f1"];
-  const flujo = (e.flujo || []).filter(Boolean).slice(0, 8);
-  const bloques = (e.bloques || []).filter((b) => b && (b.titulo || b.puntos?.length)).slice(0, 6);
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
-*{box-sizing:border-box}body{margin:0;padding:28px;width:1100px;background:linear-gradient(135deg,#fdf4ff,#eff6ff);font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b}
-h1{margin:0 0 18px;font-size:30px;color:#4c1d95;text-align:center}
-.flujo{display:flex;align-items:stretch;justify-content:center;flex-wrap:wrap;gap:8px;margin:0 0 22px}
-.paso{background:#fff;border:2px solid #a78bfa;border-radius:14px;padding:10px 14px;font-weight:600;font-size:17px;max-width:200px;text-align:center;box-shadow:0 2px 6px #0001;display:flex;align-items:center}
-.flecha{display:flex;align-items:center;font-size:26px;color:#7c3aed;font-weight:700}
-.grid{display:grid;grid-template-columns:repeat(${bloques.length <= 2 ? bloques.length || 1 : bloques.length === 4 ? 2 : 3},1fr);gap:16px}
-.caja{background:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 3px 10px #0001;border-top:6px solid var(--c)}
-.caja h2{margin:0 0 8px;font-size:20px;color:var(--c)}ul{margin:0;padding-left:20px}li{margin:4px 0;font-size:16.5px;line-height:1.35}
-.nota{margin-top:20px;background:#fef3c7;border-left:6px solid #f59e0b;border-radius:10px;padding:10px 14px;font-size:17px;font-weight:600}
-.pie{margin-top:14px;text-align:right;font-size:13px;color:#94a3b8}
-</style></head><body><div id="esquema">
-<h1>${escH(e.titulo || "Esquema")}</h1>
-${flujo.length ? `<div class="flujo">${flujo.map((p, i) => `${i ? '<div class="flecha">→</div>' : ""}<div class="paso">${escH(p)}</div>`).join("")}</div>` : ""}
-${bloques.length ? `<div class="grid">${bloques.map((b, i) => `<div class="caja" style="--c:${colores[i % colores.length]}"><h2>${escH(b.titulo || "")}</h2><ul>${(b.puntos || []).slice(0, 7).map((p) => `<li>${escH(p)}</li>`).join("")}</ul></div>`).join("")}</div>` : ""}
-${e.nota ? `<div class="nota">💡 ${escH(e.nota)}</div>` : ""}
-<div class="pie">🌸 Cinnabot</div></div></body></html>`;
-}
-
 async function esquema(texto: string, quien: string, historial: { rol: string; texto: string }[], adjunto?: { nombre: string; texto?: string }): Promise<VozRespuesta> {
   if (!cfConfigured()) return { tipo: "respuesta", texto: "Para dibujar esquemas falta configurar Cloudflare en el portal." };
   const ctx = historial.slice(-6).map((h) => `${h.rol === "bot" ? "Cinnabot" : "Persona"}: ${h.texto}`).join("\n");
@@ -552,10 +524,7 @@ async function esquema(texto: string, quien: string, historial: { rol: string; t
     temperature: 0.3,
     timeoutMs: 30000,
   });
-  let e: any = null;
-  try {
-    e = JSON.parse(/\{[\s\S]*\}/.exec(r.text)?.[0] || "null");
-  } catch {}
+  const e: any = leerEsquema(r.text);
   if (!e || !(e.bloques?.length || e.flujo?.length)) return { tipo: "respuesta", texto: "No me salió el esquema esta vez. ¿Me lo pides de nuevo con el tema?" };
   const png = await screenshotHtml(htmlEsquema(e), "#esquema", 1100);
   const titulo = String(e.titulo || "Esquema").slice(0, 80);

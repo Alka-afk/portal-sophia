@@ -317,14 +317,14 @@ export function htmlDeApunte(texto: string): string {
  * Crea un apunte nuevo en el cuaderno, con título y (si hay) el texto repartido en las páginas que haga falta.
  * Arriba lleva una etiqueta morada «Creado desde Discord · quién · hora».
  */
-export async function crearApunte(o: { cuaderno: string; titulo?: string; texto?: string; autor: string; now?: Date }): Promise<Anotado> {
+export async function crearApunte(o: { cuaderno: string; titulo?: string; texto?: string; autor: string; now?: Date; origen?: string }): Promise<Anotado> {
   const now = o.now || new Date();
   let ix = await loadIndice();
   const mat = ix.materias.find((m) => m.id === o.cuaderno) || materiaPedida(o.cuaderno, ix.materias);
   if (!mat) throw new Error(ix.materias.length ? `No encontré el cuaderno «${o.cuaderno}». Tus cuadernos: ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todavía no tienes cuadernos. Crea uno en el portal (Cuadernos → Nueva materia).");
   const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
   const titulo = (o.titulo || "").replace(/\s+/g, " ").trim().slice(0, 80) || fechaCorta(new Date(localDate(now) + "T12:00:00Z"));
-  const paginas = repartir((o.texto || "").slice(0, 20000), [[etiqueta(`💬 Creado desde Discord · ${escHtml(o.autor.slice(0, 40))} · ${hora}`, 40)]], 90);
+  const paginas = repartir((o.texto || "").slice(0, 20000), [[etiqueta(`${escHtml(o.origen || "💬 Creado desde Discord")} · ${escHtml(o.autor.slice(0, 40))} · ${hora}`, 40)]], 90);
   const ids = paginas.map(() => uid());
   for (let n = 0; n < paginas.length; n++) await savePagina(ids[n], { items: paginas[n] });
   const iso = now.toISOString();

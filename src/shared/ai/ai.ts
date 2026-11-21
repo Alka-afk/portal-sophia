@@ -782,9 +782,29 @@ export async function generate(req: AiRequest, onText?: (t: string) => void): Pr
 export async function transcribeAudio(bytes: Uint8Array, mime = "audio/wav", opts: { language?: string; prompt?: string } = {}): Promise<{ text: string; model: string }> {
   const cfg = config();
   const slots = getSlots("groq").filter((s) => !isCooling(s.id));
-  if (!slots.length) throw new AiUnavailableError("Para hablar con Cinnabot hace falta la clave de Groq (GROQ_API_KEY).", ["groq: sin clave"], 0);
+  const dkey = env("DEEPGRAM_API_KEY");
+  if (!slots.length && !dkey) throw new AiUnavailableError("Para hablar con Cinnabot hace falta la clave de Groq (GROQ_API_KEY).", ["groq: sin clave"], 0);
   const models = modelList("GROQ_MODEL_STT", ["whisper-large-v3-turbo", "whisper-large-v3"]);
   const attempts: string[] = [];
+  // respaldo: Deepgram Nova-3 (si Groq llegó a su límite gratis o no responde)
+  const deepgram = async () => {
+    if (!dkey || isCooling("deepgram-stt")) return null;
+    try {
+      const base = env("DEEPGRAM_BASE_URL") || "https://api.deepgram.com";
+      const res = await timedFetch(`${base}/v1/listen?model=nova-3&language=${encodeURIComponent(opts.language || "es")}&smart_format=true&punctuate=true`, { method: "POST", headers: { Authorization: `Token ${dkey}`, "Content-Type": mime }, body: bytes }, 20000);
+      if (!res.ok) {
+        attempts.push(`deepgram (nova-3): ${res.status}`);
+        cool("deepgram-stt", res.status === 402 || res.status === 401 || res.status === 403 ? 3600_000 : 60_000, `deepgram ${res.status}`);
+        return null;
+      }
+      const j: any = await res.json();
+      bump("deepgram-stt", true);
+      return { text: String(j?.results?.channels?.[0]?.alternatives?.[0]?.transcript || "").trim(), model: "deepgram-nova-3" };
+    } catch (e: any) {
+      attempts.push(`deepgram: ${e?.name === "AbortError" ? "tardó demasiado" : "sin respuesta"}`);
+      return null;
+    }
+  };
   for (const slot of slots)
     for (const model of models) {
       if (isCooling(`${slot.id}:${model}`)) continue;
@@ -813,6 +833,8 @@ export async function transcribeAudio(bytes: Uint8Array, mime = "audio/wav", opt
         attempts.push(`${slot.label} (${model}): ${e?.name === "AbortError" ? "tardó demasiado" : "sin respuesta"}`);
       }
     }
+  const dg = await deepgram();
+  if (dg) return dg;
   throw new AiUnavailableError("No pude escuchar el audio ahora. Intenta de nuevo en un momento.", attempts, 5);
 }
 
