@@ -22,7 +22,11 @@ export class Escena {
   readonly renderer: THREE.WebGLRenderer;
   readonly css: CSS3DRenderer;
   readonly scene = new THREE.Scene();
-  readonly camara = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  readonly camara: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  /** Modo flotante (compañero de escritorio y lector): sin salón, fondo transparente, se ubica por píxeles. */
+  readonly flotante: boolean;
+  private k: number; // píxeles por unidad (modo flotante)
+  private objetivo: THREE.Vector3 | null = null; // lo que señala (modo flotante)
   readonly cara = new Cara();
   readonly pizarraEl: HTMLDivElement;
   private reloj = new THREE.Clock();
@@ -59,7 +63,10 @@ export class Escena {
   pizarraActiva = false;
   onClicCinnabot?: () => void;
 
-  constructor(private cont: HTMLElement) {
+  constructor(private cont: HTMLElement, op: { flotante?: boolean; pxPorUnidad?: number } = {}) {
+    this.flotante = !!op.flotante;
+    this.k = op.pxPorUnidad || 90;
+    this.camara = this.flotante ? new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100) : new THREE.PerspectiveCamera(40, 1, 0.1, 100);
     // HTML de la pizarra (CSS3D) debajo; WebGL encima con transparencia
     this.css = new CSS3DRenderer();
     this.css.domElement.className = "capa-css";
@@ -70,7 +77,7 @@ export class Escena {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !this.flotante;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.className = "capa-3d";
     cont.appendChild(this.renderer.domElement);
@@ -78,7 +85,8 @@ export class Escena {
     const pm = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
 
-    this.salon();
+    if (this.flotante) this.lucesFlotante();
+    else this.salon();
     this.pizarraEl = document.createElement("div");
     this.pizarraEl.className = "pizarra";
     this.pizarraEl.style.width = `${PX}px`;
@@ -86,7 +94,7 @@ export class Escena {
     const obj = new CSS3DObject(this.pizarraEl);
     obj.position.set(PIZARRA.x, PIZARRA.y, PIZARRA.z + 0.02);
     obj.scale.setScalar(PIZARRA.w / PX);
-    this.scene.add(obj);
+    if (!this.flotante) this.scene.add(obj);
 
     // chispitas que flotan (cuando celebra)
     const g = new THREE.BufferGeometry();
@@ -96,9 +104,16 @@ export class Escena {
     this.scene.add(this.chispas);
 
     // la cámara parte ya en su lugar (si no, sale desde el centro del salón, por dentro de Cinnabot)
-    this.camara.position.copy(this.camObj);
-    this.camara.userData.mira = this.camMira.clone();
-    this.camara.lookAt(this.camMira);
+    if (this.flotante) {
+      this.camara.position.set(0, 0, 30);
+      this.camara.lookAt(0, 0, 0);
+      this.pos.set(0, 0, 0);
+      this.destino.set(0, 0, 0);
+    } else {
+      this.camara.position.copy(this.camObj);
+      this.camara.userData.mira = this.camMira.clone();
+      this.camara.lookAt(this.camMira);
+    }
     this.cargarCinnabot();
     window.addEventListener("resize", () => this.tam());
     window.addEventListener("pointermove", (e) => this.raton.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
@@ -106,6 +121,56 @@ export class Escena {
     cont.addEventListener("click", (e) => this.clic(e));
     this.tam();
     this.renderer.setAnimationLoop(() => this.cuadro());
+  }
+
+  private lucesFlotante() {
+    this.scene.add(new THREE.HemisphereLight(0xf6f2ff, 0xc9b8ff, 1.3));
+    const sol = new THREE.DirectionalLight(0xfff4ea, 2.2);
+    sol.position.set(3, 6, 8);
+    this.scene.add(sol);
+    const rosa = new THREE.DirectionalLight(0xffb3dd, 0.8);
+    rosa.position.set(-6, 2, 4);
+    this.scene.add(rosa);
+  }
+
+  /* ---------------- modo flotante: ubicar y señalar por píxeles ---------------- */
+  private aMundo(px: number, py: number) {
+    const w = this.cont.clientWidth;
+    const h = this.cont.clientHeight;
+    return new THREE.Vector3((px - w / 2) / this.k, (h / 2 - py) / this.k, 0);
+  }
+  /** Lleva a Cinnabot (su centro) a ese punto de la ventana, en píxeles (al tiro con `inmediato`). */
+  ponerEnPx(px: number, py: number, inmediato = false) {
+    const m = this.aMundo(px, py);
+    this.destino.set(m.x, m.y - 1.35 * this.escalaFlot, 0);
+    if (inmediato) this.pos.copy(this.destino);
+  }
+  /** ¿Ese punto de la ventana (clientX/Y) toca a Cinnabot? */
+  tocaCinnabot(x: number, y: number) {
+    if (!this.listo) return false;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.camara);
+    return ray.intersectObject(this.cb["Cinnabot"], true).length > 0;
+  }
+  /** Señala ese punto de la ventana (un párrafo, una imagen…). */
+  apuntarPx(px: number, py: number, seg = 2.6) {
+    this.objetivo = this.aMundo(px, py);
+    this.hacer("senalar", seg);
+  }
+  dejarDeApuntar() {
+    this.objetivo = null;
+  }
+  /** Tamaño de Cinnabot en modo flotante (1 = normal). */
+  escalaFlot = 1;
+  /** Dónde está Cinnabot en la ventana (centro y medio ancho/alto en píxeles, incluidas orejas y saltos). */
+  get enPantalla() {
+    const r = this.cb["Cinnabot"];
+    const w = this.cont.clientWidth;
+    const h = this.cont.clientHeight;
+    const pos = r ? r.position : this.pos;
+    const s = (r?.scale.y || 1) * this.k;
+    return { x: w / 2 + pos.x * this.k, y: h / 2 - (pos.y + 1.35 * (r?.scale.y || 1)) * this.k, ancho: 1.75 * s, alto: 1.55 * s };
   }
 
   /* ------------------------------- salón ------------------------------- */
@@ -281,7 +346,7 @@ export class Escena {
     this.sombra = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({ map: sg, transparent: true, depthWrite: false, opacity: 0.55 }));
     this.sombra.rotation.x = -Math.PI / 2;
     this.sombra.position.y = 0.012;
-    this.scene.add(this.sombra);
+    if (!this.flotante) this.scene.add(this.sombra);
     this.listo = true;
   }
 
@@ -346,6 +411,14 @@ export class Escena {
   private tam() {
     const w = this.cont.clientWidth;
     const h = this.cont.clientHeight;
+    if (this.camara instanceof THREE.OrthographicCamera) {
+      const c = this.camara;
+      [c.left, c.right, c.top, c.bottom] = [-w / 2 / this.k, w / 2 / this.k, h / 2 / this.k, -h / 2 / this.k];
+      c.updateProjectionMatrix();
+      this.renderer.setSize(w, h);
+      this.css.setSize(w, h);
+      return;
+    }
     this.camara.aspect = w / h;
     // en ventanas angostas se aleja un poco para que quepa todo
     this.camara.fov = w / h < 1.4 ? 48 : 40;
@@ -360,11 +433,13 @@ export class Escena {
     const t = this.reloj.elapsedTime;
     // cámara: suave, con un poquito de paralaje del mouse
     const cam = this.camara;
-    const obj = this.camObj.clone().add(new THREE.Vector3(this.raton.x * 0.25, -this.raton.y * 0.12, 0));
-    cam.position.lerp(obj, amort(2.2, dt));
-    const mira = (cam.userData.mira as THREE.Vector3) || (cam.userData.mira = this.camMira.clone());
-    mira.lerp(this.camMira, amort(2.2, dt));
-    cam.lookAt(mira);
+    if (!this.flotante) {
+      const obj = this.camObj.clone().add(new THREE.Vector3(this.raton.x * 0.25, -this.raton.y * 0.12, 0));
+      cam.position.lerp(obj, amort(2.2, dt));
+      const mira = (cam.userData.mira as THREE.Vector3) || (cam.userData.mira = this.camMira.clone());
+      mira.lerp(this.camMira, amort(2.2, dt));
+      cam.lookAt(mira);
+    }
 
     if (this.listo) this.animarCinnabot(dt, t);
     this.cara.actualizar(dt);
@@ -401,7 +476,9 @@ export class Escena {
 
     // desplazarse flotando hacia el destino (se inclina hacia donde va). Al hablar se acerca a la cámara.
     const meta = this.destino.clone();
-    if (this.cercaT > 0) meta.set(this.pizarraActiva ? 2.3 : 0, 0, this.pizarraActiva ? -0.6 : 2.3);
+    if (this.flotante) {
+      // flotante: "acercarse" = crecer un poco; se mueve por la pantalla (x, y)
+    } else if (this.cercaT > 0) meta.set(this.pizarraActiva ? 2.3 : 0, 0, this.pizarraActiva ? -0.6 : 2.3);
     else if (this.hablando && !this.pizarraActiva) meta.z = 1.5;
     else if (this.escuchando && !this.pizarraActiva) meta.z = 1.1;
     const antes = this.pos.clone();
@@ -421,8 +498,9 @@ export class Escena {
     sa.aplasta = Math.max(0, sa.aplasta - dt * 4);
     const energia = this.hablando ? 1 : 0.6;
     const flota = 0.3 + Math.sin(t * (1.6 + energia)) * 0.08 * energia + voz * 0.06 + sa.y;
-    raiz.position.set(this.pos.x, flota, this.pos.z);
-    const s0 = lerp(raiz.userData.s ?? 1, this.pizarraActiva && this.cercaT <= 0 ? 0.82 : 1, amort(2.4, dt));
+    raiz.position.set(this.pos.x, this.pos.y + flota, this.pos.z);
+    const sMeta = this.flotante ? this.escalaFlot * (this.cercaT > 0 ? 1.14 : 1) : this.pizarraActiva && this.cercaT <= 0 ? 0.82 : 1;
+    const s0 = lerp(raiz.userData.s ?? 1, sMeta, amort(2.4, dt));
     raiz.userData.s = s0;
     const estira = THREE.MathUtils.clamp(sa.v * 0.035, -0.12, 0.16) - sa.aplasta * 0.18 + voz * 0.03;
     raiz.scale.set(s0 * (1 - estira * 0.5), s0 * (1 + estira), s0 * (1 - estira * 0.5));
@@ -442,7 +520,8 @@ export class Escena {
     }
     // hacia dónde mira el cuerpo: a la cámara, o girado hacia la pizarra
     const haciaPizarra = this.miraA === "pizarra" && this.pizarraActiva;
-    const yawObj = haciaPizarra ? -0.75 : this.pizarraActiva ? -0.22 : 0;
+    const dxObj = this.objetivo ? this.objetivo.x - this.pos.x : 0;
+    const yawObj = this.objetivo ? THREE.MathUtils.clamp(dxObj * 0.12, -0.55, 0.55) : haciaPizarra ? -0.75 : this.pizarraActiva ? -0.22 : 0;
     this.yaw = lerp(this.yaw, yawObj + THREE.MathUtils.clamp(vel.x * 0.15, -0.4, 0.4), amort(3, dt));
     raiz.rotation.y = this.yaw + this.giroAcum;
     raiz.rotation.z = lerp(raiz.rotation.z, THREE.MathUtils.clamp(-vel.x * 0.12, -0.25, 0.25), amort(4, dt));
@@ -474,7 +553,7 @@ export class Escena {
     cabeza.rotation.x = lerp(cabeza.rotation.x, cx, amort(6, dt));
     cabeza.rotation.y = lerp(cabeza.rotation.y, cy, amort(5, dt));
     cabeza.rotation.z = lerp(cabeza.rotation.z, cz * 0.7, amort(5, dt));
-    this.cara.mirarX = haciaPizarra ? -0.9 : this.mirarAlrededor > 0 ? Math.sin(this.mirarAlrededor * 2.1) : !this.hablando && !this.pensando ? this.raton.x * 0.6 : Math.sin(t * 0.9) * 0.25;
+    this.cara.mirarX = this.objetivo ? THREE.MathUtils.clamp(dxObj * 0.35, -1, 1) : haciaPizarra ? -0.9 : this.mirarAlrededor > 0 ? Math.sin(this.mirarAlrededor * 2.1) : !this.hablando && !this.pensando ? this.raton.x * 0.6 : Math.sin(t * 0.9) * 0.25;
     this.cara.mirarY = haciaPizarra ? -0.1 : !this.hablando && !this.pensando ? this.raton.y * 0.4 : 0;
 
     // orejas con resorte: se mueven con la cabeza, rebotan, y se alzan al estar feliz/sorprendido
@@ -502,7 +581,10 @@ export class Escena {
 
     // brazos: gestos
     this.gestoT -= dt;
-    if (this.gestoT <= 0 && this.gesto !== "nada") this.gesto = "nada";
+    if (this.gestoT <= 0 && this.gesto !== "nada") {
+      if (this.gesto === "senalar") this.objetivo = null;
+      this.gesto = "nada";
+    }
     const bl = cb["Brazo_L"];
     const br = cb["Brazo_R"];
     const base = { l: { z: -0.38, x: 0 }, r: { z: 0.38, x: 0 } };
@@ -540,10 +622,19 @@ export class Escena {
         l = { z: -2.9, x: 0 };
         r = { z: 2.9, x: 0 };
         break;
-      case "senalar":
-        // apunta hacia la pizarra (a su derecha en pantalla = su brazo izquierdo)
-        l = { z: -1.75, x: -0.35 };
+      case "senalar": {
+        if (this.objetivo) {
+          // apunta al objetivo con el brazo de ese lado: el ángulo va del hombro al punto
+          const s = raiz.scale.y;
+          const izq = this.objetivo.x < this.pos.x;
+          const hombro = new THREE.Vector3(this.pos.x + (izq ? -0.47 : 0.47) * s, raiz.position.y + 0.98 * s, 0);
+          const d = this.objetivo.clone().sub(hombro);
+          const ang = Math.atan2(d.x, -d.y);
+          if (izq) l = { z: THREE.MathUtils.clamp(ang, -2.9, -0.4), x: -0.2 };
+          else r = { z: THREE.MathUtils.clamp(ang, 0.4, 2.9), x: -0.2 };
+        } else l = { z: -1.75, x: -0.35 }; // apunta hacia la pizarra (a su derecha en pantalla = su brazo izquierdo)
         break;
+      }
       case "celebrar":
         l = { z: -2.6 + Math.sin(t * 14) * 0.2, x: 0 };
         r = { z: 2.6 - Math.sin(t * 14) * 0.2, x: 0 };
