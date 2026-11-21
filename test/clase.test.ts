@@ -61,3 +61,16 @@ const trozos = chunkForSpeech(largo);
 assert.ok(trozos.length >= 4, `trozos: ${trozos.length}`);
 assert.ok(trozos.slice(1).every((t) => t.length <= 260));
 console.log("✔ pizarra: Mermaid → esquema animado, piezas al ritmo de la voz, voz en trozos cortos");
+
+/* Whisper repitiendo su pista o inventando subtítulos con solo ruido → se ignora */
+import { esRuidoDeWhisper } from "../src/shared/ai/tasks.ts";
+const pista = "Clase de Anatomía: Plexo braquial";
+assert.equal(esRuidoDeWhisper("Clase de A", pista), true);
+assert.equal(esRuidoDeWhisper("Clase de Anatomía.", pista), true);
+assert.equal(esRuidoDeWhisper("Clase de anatomía, plexo braquial", pista), true);
+assert.equal(esRuidoDeWhisper("Subtítulos realizados por la comunidad de Amara.org", pista), true);
+assert.equal(esRuidoDeWhisper("Gracias por ver el video.", pista), true);
+assert.equal(esRuidoDeWhisper("¿Qué raíces forman el plexo braquial?", pista), false);
+assert.equal(esRuidoDeWhisper("sigamos", pista), false);
+assert.equal(esRuidoDeWhisper("explícame la clase de hoy otra vez con un ejemplo", pista), false);
+console.log("✔ Whisper: se ignora cuando repite la pista («Clase de A…») o inventa subtítulos");

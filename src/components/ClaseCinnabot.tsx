@@ -515,26 +515,39 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
   };
 
   /** Pide una parte de la clase; si falla (corte de conexión, IA ocupada), lo intenta una vez más sola. */
-  const turn = async (body: any) => {
+  const turnoId = React.useRef(0);
+  const turn = async (body: any, fondo = false) => {
+    // solo vale la respuesta a lo ÚLTIMO que dijiste: si hablaste de nuevo mientras pensaba, la anterior se descarta
+    // (lo que se prepara de fondo, la parte siguiente, no cuenta como turno)
+    const my = fondo ? -1 : ++turnoId.current;
+    const vieja = () => {
+      if (my !== -1 && my !== turnoId.current) throw Object.assign(new Error("vieja"), { vieja: true });
+    };
     try {
-      return await claseTurn(body);
+      const r = await claseTurn(body);
+      vieja();
+      return r;
     } catch (e: any) {
-      if (/demasiadas consultas|falta el tema/i.test(e?.message || "")) throw e;
+      if (e?.vieja || /demasiadas consultas|falta el tema/i.test(e?.message || "")) throw e;
       await new Promise((r) => setTimeout(r, 1200));
-      return claseTurn(body);
+      vieja();
+      const r = await claseTurn(body);
+      vieja();
+      return r;
     }
   };
-  const call = async (body: any) =>
-    turn({ materia: st.current.materia, tema: st.current.tema, outline: st.current.outline, history: history.current.slice(-8), ...body });
+  const call = async (body: any, fondo = false) =>
+    turn({ materia: st.current.materia, tema: st.current.tema, outline: st.current.outline, history: history.current.slice(-8), ...body }, fondo);
 
   /** Mientras habla de una parte, ya se prepara la siguiente (así "seguimos" es instantáneo). */
   const prepareNext = (nextStep: number, total: number) => {
     if (nextStep > total) return;
     const q = nextStep < st.current.outline.length ? st.current.outline[nextStep] : "cierre";
-    prefetch.current = { step: nextStep, p: call({ mode: "next", step: nextStep, context: contextFor(q) }).catch(() => null) };
+    prefetch.current = { step: nextStep, p: call({ mode: "next", step: nextStep, context: contextFor(q) }, true).catch(() => null) };
   };
 
   const fail = async (e: any) => {
+    if (e?.vieja) return; // ya respondiste otra cosa después: esta respuesta se ignora en silencio
     setThinking(false);
     const msg = e?.message || "No pude preparar esta parte.";
     setNote(`No pude preparar esta parte: ${msg}`);
@@ -735,10 +748,12 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
         },
         onUtterance: (wav) => {
           setHearing(false);
+          // en la cola solo va la transcripción (en orden); la respuesta NO se espera aquí: si la cola esperara a que
+          // Cinnabot termine de hablar, al interrumpirla saldría lo que dijiste antes en vez de lo último
           queue.current = queue.current.then(async () => {
             try {
               const text = await transcribeVoice(await blobToDataUrl(wav), `Clase de ${st.current.materia}: ${st.current.tema}`);
-              if (text) await handleInput(text);
+              if (text) void handleInput(text);
             } catch {
               setNote("No te escuché bien; puedes escribirme abajo.");
             }

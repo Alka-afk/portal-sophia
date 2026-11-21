@@ -2377,15 +2377,26 @@ function dataUrlBytes(d) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return { bytes, mime: m[1] };
 }
+var normWh = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+function esRuidoDeWhisper(texto, pista = "") {
+  const t = normWh(texto);
+  if (t.length < 2) return true;
+  if (/^(gracias( por ver( el video)?)?|subtitulos.*|suscribete.*|musica|nos vemos|hasta la proxima|.*amara org.*)$/.test(t) || /^\[.*\]$/.test(texto.trim())) return true;
+  const p2 = normWh(pista);
+  if (!p2) return false;
+  if (p2.startsWith(t) || t.startsWith(p2)) return true;
+  const tw = t.split(" ");
+  const pw = new Set(p2.split(" "));
+  return tw.length <= 8 && tw.filter((w) => pw.has(w)).length / tw.length >= 0.8;
+}
 async function voiceTranscribeTask(body) {
   const audio = typeof body?.audio === "string" ? body.audio : "";
   if (audio.length < 200) throw new TaskError(400, "No lleg\xF3 audio");
   if (audio.length > 8e6) throw new TaskError(413, "El audio es demasiado largo (m\xE1ximo ~2 minutos)");
   const { bytes, mime } = dataUrlBytes(audio);
-  const r = await transcribeAudio(bytes, mime, { language: "es", prompt: str(body?.prompt, "", 600) || "Conversaci\xF3n de estudio de medicina en espa\xF1ol: linfocitos, quimiocinas, ganglio, receptores, citoquinas." });
-  const t = r.text.replace(/^[\s.,¡!¿?]+|[\s]+$/g, "");
-  if (/^(gracias( por ver)?|subtítulos|suscríbete|música|\[.*\])\.?$/i.test(t) || t.length < 2) return { text: "" };
-  return { text: r.text };
+  const prompt = str(body?.prompt, "", 600) || "Conversaci\xF3n de estudio de medicina en espa\xF1ol: linfocitos, quimiocinas, ganglio, receptores, citoquinas.";
+  const r = await transcribeAudio(bytes, mime, { language: "es", prompt });
+  return { text: esRuidoDeWhisper(r.text, prompt) ? "" : r.text };
 }
 async function voiceChatTask(body) {
   const { messages, topic = "Medicina" } = body || {};

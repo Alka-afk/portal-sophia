@@ -468,16 +468,39 @@ function dataUrlBytes(d: string): { bytes: Uint8Array; mime: string } {
   return { bytes, mime: m[1] };
 }
 
+const normWh = (t: string) =>
+  String(t || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9ñ ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+/**
+ * ¿Es "ruido" de Whisper y no algo que dijo Sophia? Cuando solo oye ruido o un murmullo, Whisper a veces
+ * repite su propia pista (p. ej. «Clase de A…» de «Clase de Anatomía: …») o inventa frases de subtítulos.
+ */
+export function esRuidoDeWhisper(texto: string, pista = ""): boolean {
+  const t = normWh(texto);
+  if (t.length < 2) return true;
+  if (/^(gracias( por ver( el video)?)?|subtitulos.*|suscribete.*|musica|nos vemos|hasta la proxima|.*amara org.*)$/.test(t) || /^\[.*\]$/.test(texto.trim())) return true;
+  const p = normWh(pista);
+  if (!p) return false;
+  if (p.startsWith(t) || t.startsWith(p)) return true; // repitió la pista (entera o cortada: «clase de a»)
+  // casi todas sus palabras salen de la pista y es corto → eco de la pista
+  const tw = t.split(" ");
+  const pw = new Set(p.split(" "));
+  return tw.length <= 8 && tw.filter((w) => pw.has(w)).length / tw.length >= 0.8;
+}
+
 export async function voiceTranscribeTask(body: any) {
   const audio = typeof body?.audio === "string" ? body.audio : "";
   if (audio.length < 200) throw new TaskError(400, "No llegó audio");
   if (audio.length > 8_000_000) throw new TaskError(413, "El audio es demasiado largo (máximo ~2 minutos)");
   const { bytes, mime } = dataUrlBytes(audio);
-  const r = await transcribeAudio(bytes, mime, { language: "es", prompt: str(body?.prompt, "", 600) || "Conversación de estudio de medicina en español: linfocitos, quimiocinas, ganglio, receptores, citoquinas." });
-  // Whisper a veces "alucina" frases típicas de subtítulos cuando solo hay ruido
-  const t = r.text.replace(/^[\s.,¡!¿?]+|[\s]+$/g, "");
-  if (/^(gracias( por ver)?|subtítulos|suscríbete|música|\[.*\])\.?$/i.test(t) || t.length < 2) return { text: "" };
-  return { text: r.text };
+  const prompt = str(body?.prompt, "", 600) || "Conversación de estudio de medicina en español: linfocitos, quimiocinas, ganglio, receptores, citoquinas.";
+  const r = await transcribeAudio(bytes, mime, { language: "es", prompt });
+  return { text: esRuidoDeWhisper(r.text, prompt) ? "" : r.text };
 }
 
 export async function voiceChatTask(body: any) {
