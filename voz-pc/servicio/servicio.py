@@ -280,6 +280,8 @@ def hablar_chatterbox(texto: str) -> bytes:
 
 
 def hablar(texto: str, velocidad: float = 1.0) -> bytes:
+    # «Sophia» se pronuncia «Sofía» (acento en la í); lo escrito no cambia
+    texto = re.sub(r"\bSo(?:ph|f)[ií]a\b", "Sofía", texto)
     texto = texto.strip()
     if not texto:
         return b""

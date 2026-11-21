@@ -527,8 +527,11 @@ export async function voiceChatTask(body: any) {
 }
 
 
+/** Cómo se PRONUNCIA (no cómo se escribe): «Sophia» se dice «Sofía», con acento en la í. */
+export const pronunciar = (t: string) => t.replace(/\bSo(?:ph|f)[ií]a\b/g, "Sofía").replace(/\bSO(?:PH|F)[IÍ]A\b/g, "SOFÍA");
+
 export async function voiceSpeakTask(body: any) {
-  const text = str(body?.text, "", 1800);
+  const text = pronunciar(str(body?.text, "", 1800));
   if (!text.trim()) throw new TaskError(400, "Falta el texto");
   return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0, str(body?.dgVoice, "", 30).toLowerCase(), body?.deepgram !== false);
 }
