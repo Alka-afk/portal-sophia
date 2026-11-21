@@ -37,7 +37,7 @@ document.body.innerHTML = `
   <p>Elige de qué quieres la clase. Cinnabot explica hablando, dibuja en la pizarra y te puedes meter cuando quieras.</p>
   <div id="materias" class="materias"></div>
   <input id="i-materia" placeholder="Materia (ej. Patología)">
-  <input id="i-tema" placeholder="Tema (ej. Granuloma y tuberculosis)">
+  <input id="i-tema" placeholder="Tema (opcional, ej. Granuloma y tuberculosis)">
   <button id="b-empezar" class="grande">Empezar la clase →</button>
   <small id="aviso-local"></small>
 </section>
@@ -85,6 +85,9 @@ const expresar = (e: Expresion, ms = 0) => {
   if (ms) volverNeutral = window.setTimeout(() => escena.expresar(fase === "hablando" ? "explica" : "neutral"), ms);
 };
 
+/** «Materia: tema», o solo la materia si no eligió tema. */
+const temaClase = () => (ajustes.tema ? `${ajustes.materia}: ${ajustes.tema}` : ajustes.materia);
+
 /* ------------------------------ un turno ------------------------------ */
 async function turno(texto: string, visible = true) {
   texto = texto.trim();
@@ -96,7 +99,7 @@ async function turno(texto: string, visible = true) {
   turnos.push({ role: "user", content: texto });
   setFase("pensando");
   expresar("piensa");
-  const tema = `${ajustes.materia}: ${ajustes.tema}`;
+  const tema = temaClase();
   corte = new AbortController();
   let todo = "";
   let resto = "";
@@ -219,7 +222,7 @@ async function encenderMic() {
         // solo la transcripción va en orden; la respuesta no se espera aquí (si no, al interrumpir saldría lo anterior)
         cola = cola.then(async () => {
           try {
-            const t = await transcribir(wav, `Clase de ${ajustes.materia}: ${ajustes.tema}`);
+            const t = await transcribir(wav, `Clase de ${temaClase()}`);
             if (t) void turno(t);
             else if (fase === "escuchando") expresar("confundido", 1800);
           } catch {
@@ -294,20 +297,28 @@ hayLocal().then((ok) => ($("#aviso-local").textContent = ok ? "💻 IA local lis
 
 $("#b-empezar").onclick = () => {
   const materia = $<HTMLInputElement>("#i-materia").value.trim() || "Medicina";
-  const tema = $<HTMLInputElement>("#i-tema").value.trim();
-  if (!tema) return $<HTMLInputElement>("#i-tema").focus();
+  const tema = $<HTMLInputElement>("#i-tema").value.trim(); // opcional
   guardarAjustes({ materia, tema });
   $("#inicio").hidden = true;
-  $("#t-tema").textContent = tema;
-  $("#t-materia").textContent = materia;
-  pizarra.portada(materia, tema);
+  $("#t-tema").textContent = tema || materia;
+  $("#t-materia").textContent = tema ? materia : "Tema libre";
+  pizarra.portada(materia, tema || "¿Qué estudiamos hoy?");
   escena.hacer("saludar", 1.8);
   expresar("feliz", 2000);
   turnos = [];
   encenderMic();
-  void turno(`Hola Cinnabot, dame una clase de ${tema} (${materia}). Empieza por lo más importante.`, false);
+  void turno(
+    tema
+      ? `Hola Cinnabot, dame una clase de ${tema} (${materia}). Empieza por lo más importante.`
+      : `Hola Cinnabot, quiero estudiar ${materia} pero no tengo un tema fijo. Salúdame en una frase, proponme 3 o 4 temas importantes de ${materia} (si tengo apuntes de esa materia, básate en ellos) y pregúntame cuál quiero o si empiezas tú por el más importante.`,
+    false,
+  );
 };
-$<HTMLInputElement>("#i-tema").onkeydown = (e) => e.key === "Enter" && $("#b-empezar").click();
+// Enter en cualquiera de los dos campos empieza la clase (sin bloquear las demás teclas)
+for (const id of ["#i-materia", "#i-tema"])
+  $<HTMLInputElement>(id).addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("#b-empezar").click();
+  });
 setFase("inicio");
 setTimeout(() => (escena.hacer("saludar", 2.2), expresar("feliz", 2400)), 1200);
 
@@ -364,7 +375,7 @@ $("#b-guardar").onclick = async () => {
           b.disabled = true;
           b.textContent = "Guardando…";
           try {
-            const r = await guardarClase(turnos, `${ajustes.materia}: ${ajustes.tema}`, b.dataset.id!);
+            const r = await guardarClase(turnos, temaClase(), b.dataset.id!);
             $("#guardar").hidden = true;
             $("#estado").textContent = `✅ Guardado «${r.apunte.titulo}» en ${r.cuaderno}`;
             expresar("celebra", 2600);
