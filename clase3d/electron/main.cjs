@@ -240,6 +240,7 @@ ipcMain.on("pantalla-completa", (e) => {
   w?.setFullScreen(!w.isFullScreen());
 });
 ipcMain.on("companero-abrir", () => abrirCompanero());
+ipcMain.on("salir", () => app.quit()); // cerrar Cinnabot por completo (todas sus ventanas)
 ipcMain.on("companero-cerrar", () => cerrarCompanero());
 ipcMain.on("companero-mover", (_e, dx, dy) => {
   if (!companero) return;

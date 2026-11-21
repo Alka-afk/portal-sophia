@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld("escritorio", {
   // Cinnabot compañero (miniventana flotante)
   abrirCompanero: () => ipcRenderer.send("companero-abrir"),
   cerrarCompanero: () => ipcRenderer.send("companero-cerrar"),
+  salir: () => ipcRenderer.send("salir"),
   moverVentana: (dx, dy) => ipcRenderer.send("companero-mover", dx, dy),
   tamVentana: (w, h) => ipcRenderer.send("companero-tam", w, h),
   // documentos: se los pasas y se abren en el lector

@@ -2484,8 +2484,9 @@ Tema actual: ${str(topic, "Medicina", 160)}`;
   const clean = raw.replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
   return { text: clean || (image ? "Te dejo una imagen en pantalla." : "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?"), image, model: r.model, provider: r.provider };
 }
+var pronunciar = (t) => t.replace(/\bSo(?:ph|f)[ií]a\b/g, "Sof\xEDa").replace(/\bSO(?:PH|F)[IÍ]A\b/g, "SOF\xCDA");
 async function voiceSpeakTask(body) {
-  const text = str(body?.text, "", 1800);
+  const text = pronunciar(str(body?.text, "", 1800));
   if (!text.trim()) throw new TaskError(400, "Falta el texto");
   return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0, str(body?.dgVoice, "", 30).toLowerCase(), body?.deepgram !== false);
 }

@@ -43,7 +43,11 @@ async function decodificar(b64: string, mime: string): Promise<AudioBuffer> {
 }
 
 /** Pide el audio de una frase con la voz elegida (y si falla, prueba la otra). */
+/** Cómo se PRONUNCIA (el texto en pantalla no cambia): «Sophia» se dice «Sofía», con acento en la í. */
+const pronunciar = (t: string) => t.replace(/\bSo(?:ph|f)[ií]a\b/g, "Sofía").replace(/\bSO(?:PH|F)[IÍ]A\b/g, "SOFÍA");
+
 async function audioDe(texto: string, slot: number): Promise<Audio> {
+  texto = pronunciar(texto);
   const orden = ajustes.voz === "portal" ? [pedirPortal, pedirEdge] : [pedirEdge, pedirPortal];
   for (const f of orden) {
     try {
@@ -54,7 +58,7 @@ async function audioDe(texto: string, slot: number): Promise<Audio> {
 }
 
 function hablarSistema(texto: string, onBoca: (v: number) => void): { done: Promise<void>; stop: () => void } {
-  const u = new SpeechSynthesisUtterance(texto);
+  const u = new SpeechSynthesisUtterance(pronunciar(texto));
   u.lang = "es-MX";
   u.rate = ajustes.velocidad;
   const v = speechSynthesis.getVoices().find((x) => /^es/i.test(x.lang) && /female|mujer|dalia|helena|sabina|paulina/i.test(x.name)) || speechSynthesis.getVoices().find((x) => /^es/i.test(x.lang));

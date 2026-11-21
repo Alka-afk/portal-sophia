@@ -28,6 +28,7 @@ export function iniciarCompanero() {
   <button id="m-teclado" title="Escribirle">⌨️</button>
   <button id="m-doc" title="Abrir un documento">📄</button>
   <button id="m-casa" title="Volver al programa">🏠</button>
+  <button id="m-salir" title="Cerrar Cinnabot">✕</button>
 </nav>
 <input id="i-archivo" type="file" accept=".pdf,.pptx,.docx,.png,.jpg,.jpeg,.webp,.txt,.md,.ppt,.doc" hidden>`;
   const esc = (window as any).escritorio;
@@ -234,6 +235,16 @@ export function iniciarCompanero() {
     if (f) recibirDoc(f);
   };
   $("#m-casa").onclick = () => esc?.cerrarCompanero?.();
+  // cerrar del todo: se despide con la mano y se cierra el programa
+  $("#m-salir").onclick = () => {
+    callar();
+    turnoId++;
+    escucha.apagar();
+    escena.hacer("saludar", 1.2);
+    expresar("feliz");
+    decir("¡Chao! Nos vemos 🌸");
+    setTimeout(() => (esc?.salir ? esc.salir() : window.close()), 1100);
+  };
 
   /* ---------------- arrastrarlo con el mouse (y tocarlo) ---------------- */
   let arrastre: { x: number; y: number; movio: number } | null = null;
