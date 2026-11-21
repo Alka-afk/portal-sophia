@@ -6,6 +6,8 @@ import React from "react";
 
 export type LogoVariant = "cielo" | "rosa" | "noche" | "menta" | "auto";
 export type LogoMood = "idle" | "thinking" | "happy" | "listening" | "talking";
+/** Expresiones del personaje (modo voz): cambian ojos, boca, orejas y extras (?, puntitos, brillos). */
+export type Expresion = "neutral" | "feliz" | "explica" | "piensa" | "confundido" | "sorprendido" | "celebra" | "preocupado";
 
 const PALETTES: Record<Exclude<LogoVariant, "auto">, Record<string, string>> = {
   cielo: { line: "#6a9fe3", fill: "#fbfdff", shade: "#d7e8fb", visor: "#2e3b5b", eye: "#93ecfb", glow: "#7ee8ff", bulb: "#b7d9fb", spark: "#eef7ff" },
@@ -24,6 +26,7 @@ export function CinnabotLogo({
   title = "Cinnabot",
   animated = true,
   svgRef,
+  expr = "neutral",
 }: {
   variant?: LogoVariant;
   mood?: LogoMood;
@@ -32,8 +35,9 @@ export function CinnabotLogo({
   className?: string;
   title?: string;
   animated?: boolean;
-  /** Para animar desde fuera con variables CSS: --cb-talk (boca, 0..1) y --cb-level (voz, 0..1) */
+  /** Para animar desde fuera con variables CSS: --cb-talk (boca, 0..1), --cb-level (voz, 0..1), --cb-look-x/-y (mirada, -1..1) */
   svgRef?: React.Ref<SVGSVGElement>;
+  expr?: Expresion;
 }) {
   const id = React.useMemo(() => `cb${++uid}`, []);
   const vars =
@@ -45,7 +49,7 @@ export function CinnabotLogo({
     <svg
       ref={svgRef}
       viewBox={viewBox}
-      className={`cinnabot-logo ${animated ? "cb-anim" : ""} cb-${mood} ${className}`}
+      className={`cinnabot-logo ${animated ? "cb-anim" : ""} cb-${mood} cb-x-${expr} ${className}`}
       style={vars}
       role="img"
       aria-label={title}
@@ -80,6 +84,19 @@ export function CinnabotLogo({
         <circle cx="772" cy="264" r="52" fill="var(--cb-bulb)" stroke="var(--cb-line)" strokeWidth="18" />
         <circle cx="757" cy="250" r="24" fill="var(--cb-spark)" />
       </g>
+      {/* extras de las expresiones (ocultos salvo en su expresión) */}
+      <g className="cb-dots" fill="var(--cb-line)">
+        <circle cx="880" cy="250" r="16" />
+        <circle cx="935" cy="215" r="20" />
+        <circle cx="1000" cy="175" r="25" />
+      </g>
+      <text className="cb-q" x="1110" y="380" fontSize="190" fontWeight="900" fill="var(--cb-line)" fontFamily="system-ui, sans-serif">?</text>
+      <g className="cb-sparkles" fill="#ffd27a">
+        <path d="M300 300 l14 38 38 14 -38 14 -14 38 -14 -38 -38 -14 38 -14z" />
+        <path d="M1250 270 l11 30 30 11 -30 11 -11 30 -11 -30 -30 -11 30 -11z" fill="#ff9fd0" />
+        <path d="M1210 470 l8 22 22 8 -22 8 -8 22 -8 -22 -22 -8 22 -8z" fill="#7ee8ff" />
+        <path d="M380 470 l8 22 22 8 -22 8 -8 22 -8 -22 -22 -8 22 -8z" fill="#b69cff" />
+      </g>
       {/* cabeza */}
       <path
         d="M455 645 C 470 700 520 730 600 738 C 700 748 840 748 940 738 C 1016 730 1066 700 1081 645 C 1096 595 1082 545 1058 532 C 1040 470 1010 425 968 398 C 890 360 646 360 568 398 C 526 425 496 470 478 532 C 454 545 440 595 455 645 Z"
@@ -101,10 +118,22 @@ export function CinnabotLogo({
           <rect x="606" y="540" width="54" height="92" rx="27" />
           <rect x="882" y="540" width="54" height="92" rx="27" />
         </g>
-        <rect className="cb-eye" x="606" y="540" width="54" height="92" rx="27" fill="var(--cb-eye)" />
-        <rect className="cb-eye" x="882" y="540" width="54" height="92" rx="27" fill="var(--cb-eye)" />
+        <rect className="cb-eye cb-eye-l" x="606" y="540" width="54" height="92" rx="27" fill="var(--cb-eye)" />
+        <rect className="cb-eye cb-eye-r" x="882" y="540" width="54" height="92" rx="27" fill="var(--cb-eye)" />
+        <g className="cb-eyes-happy" fill="none" stroke="var(--cb-eye)" strokeWidth="22" strokeLinecap="round">
+          <path d="M600 606 Q633 548 666 606" />
+          <path d="M876 606 Q909 548 942 606" />
+        </g>
+      </g>
+      <g className="cb-blush" fill="#ff9ec7">
+        <ellipse cx="572" cy="640" rx="30" ry="15" />
+        <ellipse cx="970" cy="640" rx="30" ry="15" />
       </g>
       <path className="cb-mouth" d="M722 606 C 722 640 762 636 772 610 C 782 636 822 640 822 606" fill="none" stroke="var(--cb-eye)" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" />
+      <path className="cb-mouth-alt cb-mouth-smile" d="M708 606 Q772 672 836 606" fill="none" stroke="var(--cb-eye)" strokeWidth="15" strokeLinecap="round" />
+      <ellipse className="cb-mouth-alt cb-mouth-o" cx="772" cy="628" rx="24" ry="28" fill="#14203f" stroke="var(--cb-eye)" strokeWidth="11" />
+      <path className="cb-mouth-alt cb-mouth-wavy" d="M714 626 q14.5 -16 29 0 t29 0 t29 0 t29 0" fill="none" stroke="var(--cb-eye)" strokeWidth="12" strokeLinecap="round" />
+      <path className="cb-mouth-alt cb-mouth-sad" d="M720 644 Q772 600 824 644" fill="none" stroke="var(--cb-eye)" strokeWidth="14" strokeLinecap="round" />
       <g className="cb-mouth-open">
         <ellipse cx="772" cy="630" rx="50" ry="42" fill="var(--cb-eye)" />
         <ellipse cx="772" cy="634" rx="36" ry="30" fill="#14203f" />

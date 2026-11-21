@@ -753,6 +753,55 @@ html.chat-resizing iframe { pointer-events: none; }
 .cinnabot-logo.cb-listening .cb-ear-r { transform: rotate(calc(var(--cb-level, 0) * 7deg)); transition: transform 120ms ease-out; }
 .cinnabot-logo.cb-talking .cb-ear-l { animation: cb-ear-l 1.6s ease-in-out infinite; }
 .cinnabot-logo.cb-talking .cb-ear-r { animation: cb-ear-r 1.6s ease-in-out infinite; }
+/* ===== Expresiones de Cinnabot (modo voz) ===== */
+.cinnabot-logo .cb-q, .cinnabot-logo .cb-dots circle, .cinnabot-logo .cb-sparkles path { transform-box: fill-box; transform-origin: center; }
+.cinnabot-logo .cb-eyes { transform-box: view-box; transform: translate(calc(var(--cb-look-x, 0) * 46px), calc(var(--cb-look-y, 0) * 26px)); transition: transform .45s cubic-bezier(.22,1,.36,1); }
+.cinnabot-logo .cb-eyes-happy, .cinnabot-logo .cb-blush, .cinnabot-logo .cb-mouth-alt, .cinnabot-logo .cb-dots, .cinnabot-logo .cb-q, .cinnabot-logo .cb-sparkles { opacity: 0; transition: opacity .3s ease; }
+.cinnabot-logo .cb-mouth { transition: opacity .25s ease; }
+.cinnabot-logo .cb-eye-l, .cinnabot-logo .cb-eye-r { transition: transform .35s ease, opacity .25s ease; }
+.cinnabot-logo .cb-ear-l, .cinnabot-logo .cb-ear-r { transition: transform .45s cubic-bezier(.22,1,.36,1); }
+/* feliz / celebra: ojitos ^ ^, mejillas y sonrisa */
+.cb-x-feliz .cb-eye, .cb-x-celebra .cb-eye, .cb-x-feliz .cb-eyes > g[filter], .cb-x-celebra .cb-eyes > g[filter] { opacity: 0; animation: none !important; }
+.cb-x-feliz .cb-eyes-happy, .cb-x-celebra .cb-eyes-happy, .cb-x-feliz .cb-blush, .cb-x-celebra .cb-blush, .cb-x-explica .cb-blush { opacity: 1; }
+.cb-x-explica .cb-blush { opacity: .45; }
+.cb-x-feliz .cb-mouth, .cb-x-celebra .cb-mouth, .cb-x-explica .cb-mouth { opacity: 0; }
+.cb-x-feliz .cb-mouth-smile, .cb-x-celebra .cb-mouth-smile, .cb-x-explica .cb-mouth-smile { opacity: 1; }
+.cb-x-celebra .cb-sparkles { opacity: 1; animation: cb-twinkle 1s ease-in-out infinite; }
+.cb-x-celebra .cb-ear-l { animation: cb-ear-l .45s ease-in-out infinite !important; }
+.cb-x-celebra .cb-ear-r { animation: cb-ear-r .45s ease-in-out infinite !important; }
+/* piensa: ojos entrecerrados mirando arriba, puntitos */
+.cb-x-piensa .cb-eye { transform: scaleY(.62); animation: none !important; }
+.cb-x-piensa .cb-dots { opacity: 1; }
+.cb-x-piensa .cb-dots circle { animation: cb-dot 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.cb-x-piensa .cb-dots circle:nth-child(2) { animation-delay: .2s; }
+.cb-x-piensa .cb-dots circle:nth-child(3) { animation-delay: .4s; }
+/* confundido: un ojo chico, boca ondulada, «?» y orejas desparejas */
+.cb-x-confundido .cb-eye-l { transform: scaleY(.42); animation: none !important; }
+.cb-x-confundido .cb-eye-r { transform: scale(1.12); animation: none !important; }
+.cb-x-confundido .cb-mouth { opacity: 0; }
+.cb-x-confundido .cb-mouth-wavy { opacity: 1; }
+.cb-x-confundido .cb-q { opacity: 1; animation: cb-bob 1.4s ease-in-out infinite; }
+.cb-x-confundido .cb-ear-l { transform: rotate(9deg); }
+.cb-x-confundido .cb-ear-r { transform: rotate(3deg); }
+/* sorprendido: ojos grandes, boca «o», orejas arriba */
+.cb-x-sorprendido .cb-eye { transform: scale(1.28); animation: none !important; }
+.cb-x-sorprendido .cb-mouth { opacity: 0; }
+.cb-x-sorprendido .cb-mouth-o { opacity: 1; }
+.cb-x-sorprendido .cb-ear-l { transform: rotate(-14deg); }
+.cb-x-sorprendido .cb-ear-r { transform: rotate(14deg); }
+/* preocupado: ojos tristes, boca hacia abajo, orejas caídas */
+.cb-x-preocupado .cb-eye-l { transform: scaleY(.7) rotate(-14deg); animation: none !important; }
+.cb-x-preocupado .cb-eye-r { transform: scaleY(.7) rotate(14deg); animation: none !important; }
+.cb-x-preocupado .cb-mouth { opacity: 0; }
+.cb-x-preocupado .cb-mouth-sad { opacity: 1; }
+.cb-x-preocupado .cb-ear-l { transform: rotate(16deg); }
+.cb-x-preocupado .cb-ear-r { transform: rotate(-16deg); }
+/* hablando: la boca abierta manda (ojos y extras siguen la expresión) */
+.cinnabot-logo.cb-talking .cb-mouth-alt { opacity: 0 !important; }
+@keyframes cb-dot { 0%, 100% { transform: translateY(0); opacity: .5; } 50% { transform: translateY(-14px); opacity: 1; } }
+@keyframes cb-bob { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-18px) rotate(8deg); } }
+@keyframes cb-twinkle { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cinnabot-logo * { animation: none !important; } }
 @keyframes voz-aurora { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(180deg) scale(1.12); } 100% { transform: rotate(360deg) scale(1); } }
 .voz-aurora { animation: voz-aurora 18s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .voz-aurora { animation: none; } }

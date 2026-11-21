@@ -1,10 +1,11 @@
 import React from "react";
 import { ImageSearchCard } from "./ImageSearchCard";
 import { AnimatePresence, motion } from "motion/react";
-import { CinnabotLogo } from "./CinnabotLogo";
+import { CinnabotLogo, type Expresion } from "./CinnabotLogo";
+import { EsquemaAnimado } from "./EsquemaAnimado";
+import { createPortal } from "react-dom";
 import { ScreenEyes, VoiceMic, blobToDataUrl, playPcm, speak, chunkForSpeech, cleanForSpeech, speechRate, voiceProvider, wantsToLook } from "../lib/voice";
 import { guardarClase, transcribeVoice, voiceClase, type EsquemaVoz, type ModoVoz } from "../lib/geminiClient";
-import { htmlEsquema } from "../shared/esquema";
 import { loadIndice, type Materia } from "../shared/cuadernos";
 import { toast } from "../lib/toast";
 import { speechAudio } from "../lib/speaker";
@@ -60,8 +61,10 @@ function cortarFrases(buf: string, primera: boolean): { listas: string[]; resto:
   }
 }
 /** Líneas que son para la pantalla, no para leer. */
-const esMarca = (t: string) => /^\s*\**(IMAGEN|ESQUEMA)\**\s*:/i.test(t);
-const sinMarcas = (t: string) => t.replace(/^\s*\**(IMAGEN|ESQUEMA)\**\s*:.*$/gim, "").trim();
+const esMarca = (t: string) => /^\s*\**(IMAGEN|ESQUEMA|GESTO)\**\s*:/i.test(t);
+const sinMarcas = (t: string) => t.replace(/^\s*\**(IMAGEN|ESQUEMA|GESTO)\**\s*:.*$/gim, "").trim();
+const EXPRESIONES: Expresion[] = ["feliz", "explica", "piensa", "confundido", "sorprendido", "celebra", "preocupado"];
+const azar = (a: number, b: number) => a + Math.random() * (b - a);
 
 const COLORS = ["#7cc8ff", "#ff8fc3", "#b69cff", "#7ee0b5", "#ffd27a", "#8fd3ff", "#ffb3d9", "#a5f3fc"];
 
@@ -134,6 +137,22 @@ export default function VoiceMode({
   const [modo, setModo] = React.useState<ModoVoz>(() => (localStorage.getItem("sophia_voice_modo") as ModoVoz) || "clase");
   const modoRef = React.useRef(modo);
   const [esquema, setEsquema] = React.useState<EsquemaVoz | null>(null);
+  const [preparando, setPreparando] = React.useState("");
+  const [expr, setExpr] = React.useState<Expresion>("feliz");
+  const exprHasta = React.useRef(0); // una expresión "fuerte" (celebra, confundido…) se mantiene un rato
+  const gestoIA = React.useRef<Expresion | null>(null); // el gesto que eligió la IA para esta respuesta
+  const [grande, setGrande] = React.useState(false);
+  const stageRef = React.useRef<HTMLDivElement>(null);
+  const [ancho, setAncho] = React.useState(400);
+  const [pose, setPose] = React.useState({ tilt: 0, y: 0 });
+  const mirar = (x: number, y = 0) => {
+    logoRef.current?.style.setProperty("--cb-look-x", x.toFixed(2));
+    logoRef.current?.style.setProperty("--cb-look-y", y.toFixed(2));
+  };
+  const gesto = (e: Expresion, ms = 0) => {
+    setExpr(e);
+    exprHasta.current = ms ? Date.now() + ms : 0;
+  };
   const [guardar, setGuardar] = React.useState<null | { cuadernos: Materia[] | null; guardando: string }>(null);
 
   const logoRef = React.useRef<SVGSVGElement>(null);
@@ -163,12 +182,18 @@ export default function VoiceMode({
     try {
       const text = (await transcribeVoice(await blobToDataUrl(wav), `Tema: ${topic}.`)).trim();
       if (!text) {
+        // no se entendió: cara de «¿qué?» un ratito
+        gesto("confundido", 2200);
         setP("listening");
         mic.current?.setMuted(false);
         return;
       }
       setHeard(text);
       setSaid("");
+      gestoIA.current = null;
+      gesto("piensa");
+      setEsquema(null);
+      setPreparando("");
       // Solo mira la pantalla cuando se lo pides ("mira esto", "esta parte"…) o tocaste 📸
       const look = eyes.current.active && (lookNextRef.current || wantsToLook(text));
       const shot = look ? eyes.current.snapshot(focusEl?.()) : null;
@@ -203,8 +228,14 @@ export default function VoiceMode({
             if (x.listas.length) primera = false;
             for (const f of x.listas) if (!esMarca(f)) vivo.push(f);
           },
-          esquema: (e) => setEsquema(e),
+          esquema: (e) => (setEsquema(e), setPreparando("")),
           imagen: (i) => setPicture(i),
+          gesto: (g) => {
+            if (!EXPRESIONES.includes(g as Expresion)) return;
+            gestoIA.current = g as Expresion;
+            setExpr(g as Expresion);
+          },
+          preparando: (t) => setPreparando(t || "esquema"),
         },
         corte.signal,
       );
@@ -213,13 +244,14 @@ export default function VoiceMode({
       vivo.close();
       const reply = r.text;
       setPicture(r.image || null);
-      if (r.esquema) setEsquema(r.esquema);
+      if (r.esquema) (setEsquema(r.esquema), setPreparando(""));
+      else setPreparando("");
       // en el chat escrito queda también la imagen (bloque que el chat busca y muestra)
       turns.current.push({ role: "assistant", content: r.image ? `${reply}\n\n\`\`\`imagen\n${r.image.query}\n${r.image.caption}\n\`\`\`` : reply });
       setSaid(cleanForSpeech(reply));
       await vivo.done;
     } catch (e: any) {
-      if (e?.name !== "AbortError") setSaid(`⚠️ ${e?.message || "No pude responder."}`);
+      if (e?.name !== "AbortError") (setSaid(`⚠️ ${e?.message || "No pude responder."}`), gesto("preocupado", 3000));
     } finally {
       speech.current = null;
       if (phaseRef.current !== "paused" && phaseRef.current !== "error") {
@@ -366,6 +398,55 @@ export default function VoiceMode({
     }
   };
 
+  /* ---------- el personaje se mueve solo según lo que pasa ---------- */
+  const lado = !!(esquema || preparando);
+  const anchoRef = React.useRef(ancho);
+  anchoRef.current = ancho;
+  React.useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setAncho(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [grande]);
+  const wide = ancho >= 620;
+  React.useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const fuerte = () => Date.now() < exprHasta.current;
+    const tick = () => {
+      const ph = phaseRef.current;
+      if (ph === "thinking") {
+        // piensa: mira arriba, a un lado y al otro
+        if (!fuerte()) setExpr(gestoIA.current || "piensa");
+        mirar(azar(-0.9, 0.9), azar(-0.9, -0.4));
+        setPose({ tilt: azar(-7, 7), y: -4 });
+        t = setTimeout(tick, azar(700, 1300));
+        return;
+      }
+      if (ph === "talking") {
+        // habla: a veces mira el esquema (al lado o abajo), a veces a Sophia, y se balancea
+        if (gestoIA.current) setExpr(gestoIA.current);
+        const alEsquema = lado && Math.random() < 0.65;
+        if (alEsquema) mirar(wide ? azar(0.7, 1) : azar(-0.2, 0.2), wide ? azar(-0.1, 0.3) : azar(0.6, 0.9));
+        else mirar(azar(-0.5, 0.5), azar(-0.25, 0.2));
+        setPose({ tilt: azar(-5, 5), y: azar(-6, 2) });
+        t = setTimeout(tick, azar(1400, 3200));
+        return;
+      }
+      // escuchando / en pausa: vuelve al centro, cara tranquila (celebrar o preocuparse dura un poco más)
+      const g = gestoIA.current;
+      gestoIA.current = null;
+      if (g === "celebra" || g === "preocupado" || g === "sorprendido") gesto(g, 2500);
+      if (!fuerte()) setExpr(ph === "listening" || ph === "hearing" ? "neutral" : ph === "error" ? "preocupado" : "neutral");
+      mirar(ph === "hearing" ? 0 : azar(-0.2, 0.2), 0);
+      setPose({ tilt: 0, y: 0 });
+      t = setTimeout(tick, azar(2500, 4000));
+    };
+    tick();
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, lado, wide]);
+
   /* arrancar micrófono al terminar la explosión */
   const startMic = React.useCallback(async () => {
     try {
@@ -461,8 +542,8 @@ export default function VoiceMode({
     error: "No puedo escucharte",
   };
 
-  return (
-    <div className="relative flex h-full flex-col overflow-hidden" role="region" aria-label="Modo voz de Cinnabot">
+  const escena = (
+    <div className={`relative flex h-full flex-col overflow-hidden ${grande ? "bg-gradient-to-br from-sky-50 via-white to-pink-50 dark:from-[#0f1730] dark:via-[#121a33] dark:to-[#22152e]" : ""}`} role="region" aria-label="Modo voz de Cinnabot">
       {/* fondo de colores */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
         <div
@@ -511,6 +592,15 @@ export default function VoiceMode({
               <span className="material-symbols-outlined text-[19px]">photo_camera</span>
             </motion.button>
           )}
+          <button
+            type="button"
+            onClick={() => setGrande((g) => !g)}
+            className="glass-pill-btn grid h-10 w-10 cursor-pointer place-items-center rounded-full"
+            aria-label={grande ? "Achicar" : "Pantalla completa"}
+            title={grande ? "Volver al panel" : "Pantalla completa (más espacio para Cinnabot y sus esquemas)"}
+          >
+            <span className="material-symbols-outlined text-[19px]">{grande ? "close_fullscreen" : "open_in_full"}</span>
+          </button>
           <button
             type="button"
             onClick={abrirGuardar}
@@ -611,94 +701,107 @@ export default function VoiceMode({
       </div>
       <p className="relative z-30 mt-1 text-center text-[11px] font-semibold opacity-55">{MODOS.find((m) => m.id === modo)?.ayuda}</p>
 
-      {/* Cinnabot */}
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-6 py-2">
-        <motion.button
-          type="button"
-          onClick={tapLogo}
-          initial={{ scale: 0.4, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 180, damping: 16, delay: 0.25 }}
-          className="relative cursor-pointer outline-none"
-          aria-label={phase === "talking" ? "Interrumpir a Cinnabot" : phase === "paused" ? "Volver a escuchar" : "Pausar el micrófono"}
+      {/* escenario: Cinnabot (y, cuando explica con esquema, se corre a un lado y lo dibuja al otro) */}
+      <div ref={stageRef} className={`relative z-10 flex min-h-0 flex-1 overflow-hidden px-4 py-2 ${lado && wide ? "flex-row items-stretch gap-4" : "flex-col items-center"}`}>
+        <motion.div
+          layout="position"
+          transition={{ type: "spring", stiffness: 110, damping: 20 }}
+          className={`flex min-h-0 flex-col items-center overflow-y-auto ${lado ? (wide ? "w-[36%] shrink-0 justify-center" : "w-full shrink-0") : "w-full flex-1 justify-center-safe"}`}
         >
-          <div
-            ref={ringRef}
-            className={`absolute inset-[-14%] rounded-full transition-transform duration-75 ${phase === "paused" || phase === "error" ? "opacity-20" : "opacity-80"}`}
-            style={{ background: "radial-gradient(circle, #8fd3ff55 0%, #ff8fc333 45%, transparent 70%)" }}
-            aria-hidden
-          />
-          {phase === "thinking" && (
-            <motion.div
-              className="absolute inset-[-8%] rounded-full border-[3px] border-transparent"
-              style={{ borderTopColor: "#7cc8ff", borderRightColor: "#ff8fc3" }}
-              animate={{ rotate: 360 }}
-              transition={{ duration: 1.1, repeat: Infinity, ease: "linear" }}
-              aria-hidden
-            />
+          <motion.div animate={{ rotate: pose.tilt, y: pose.y }} transition={{ type: "spring", stiffness: 60, damping: 11 }}>
+            <motion.button
+              type="button"
+              onClick={tapLogo}
+              initial={{ scale: 0.4, opacity: 0 }}
+              animate={{ scale: expr === "celebra" ? [1, 1.08, 1] : 1, opacity: 1 }}
+              transition={{ type: "spring", stiffness: 180, damping: 16, delay: 0.25 }}
+              className="relative cursor-pointer outline-none"
+              aria-label={phase === "talking" ? "Interrumpir a Cinnabot" : phase === "paused" ? "Volver a escuchar" : "Pausar el micrófono"}
+            >
+              <div
+                ref={ringRef}
+                className={`absolute inset-[-14%] rounded-full transition-transform duration-75 ${phase === "paused" || phase === "error" ? "opacity-20" : "opacity-80"}`}
+                style={{ background: "radial-gradient(circle, #8fd3ff55 0%, #ff8fc333 45%, transparent 70%)" }}
+                aria-hidden
+              />
+              {phase === "thinking" && (
+                <motion.div
+                  className="absolute inset-[-8%] rounded-full border-[3px] border-transparent"
+                  style={{ borderTopColor: "#7cc8ff", borderRightColor: "#ff8fc3" }}
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 1.1, repeat: Infinity, ease: "linear" }}
+                  aria-hidden
+                />
+              )}
+              <CinnabotLogo
+                svgRef={logoRef}
+                mood={mood as any}
+                expr={phase === "talking" && expr === "piensa" ? "explica" : expr}
+                className={`relative drop-shadow-xl transition-[width] duration-500 ${lado ? (wide ? "w-[min(30vw,300px)]" : "w-[min(46vw,190px)]") : "w-[min(78vw,340px)]"} ${phase === "paused" ? "grayscale-[.6] opacity-70" : ""}`}
+              />
+            </motion.button>
+          </motion.div>
+
+          <motion.p key={phase} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`${lado ? "mt-2" : "mt-6"} text-center font-display text-[15px] font-bold`} role="status" aria-live="polite">
+            {status[phase]}
+          </motion.p>
+
+          {err && <p className="mt-3 max-w-sm text-center text-[13px] font-semibold text-rose-600">{err}</p>}
+
+          {voiceNote && <p className="mt-3 max-w-sm text-center text-[11.5px] font-semibold opacity-60">{voiceNote}</p>}
+
+          {eyesOn && seen && looking && (
+            <figure className="mt-4 flex items-center gap-2 rounded-2xl bg-white/50 p-1.5 pr-3 shadow-sm dark:bg-white/10" title="Esto es lo que Cinnabot miró en tu pantalla">
+              <img src={seen} alt="Lo que Cinnabot vio en tu pantalla" className="h-14 w-24 rounded-xl object-cover object-top" />
+              <figcaption className="text-[11px] font-bold opacity-70">👀 Lo que vi</figcaption>
+            </figure>
           )}
-          <CinnabotLogo svgRef={logoRef} mood={mood as any} className={`relative w-[min(78vw,340px)] drop-shadow-xl ${phase === "paused" ? "grayscale-[.6] opacity-70" : ""}`} />
-        </motion.button>
 
-        <motion.p key={phase} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-6 text-center font-display text-[15px] font-bold" role="status" aria-live="polite">
-          {status[phase]}
-        </motion.p>
+          {picture && (
+            <div className="relative mt-4 w-full max-w-md">
+              <ImageSearchCard query={picture.query} caption={picture.caption} compact />
+              <button
+                type="button"
+                onClick={() => setPicture(null)}
+                className="absolute right-2 top-5 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/70"
+                aria-label="Cerrar imagen"
+              >
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+          )}
 
-        {err && <p className="mt-3 max-w-sm text-center text-[13px] font-semibold text-rose-600">{err}</p>}
+          {subs && (heard || said) && (
+            <div className={`mt-4 w-full max-w-lg space-y-2 text-center ${lado ? "max-h-[22vh] overflow-y-auto" : ""}`}>
+              {heard && <p className="text-[12.5px] font-semibold opacity-55">Tú: “{heard}”</p>}
+              {said && <p className={`${lado ? "text-[13px]" : "text-[14px]"} font-semibold leading-relaxed opacity-85`}>{said}</p>}
+            </div>
+          )}
+        </motion.div>
 
-        {voiceNote && <p className="mt-3 max-w-sm text-center text-[11.5px] font-semibold opacity-60">{voiceNote}</p>}
-
-        {eyesOn && seen && looking && (
-          <figure className="mt-4 flex items-center gap-2 rounded-2xl bg-white/50 p-1.5 pr-3 shadow-sm dark:bg-white/10" title="Esto es lo que Cinnabot miró en tu pantalla">
-            <img src={seen} alt="Lo que Cinnabot vio en tu pantalla" className="h-14 w-24 rounded-xl object-cover object-top" />
-            <figcaption className="text-[11px] font-bold opacity-70">👀 Lo que vi</figcaption>
-          </figure>
-        )}
-
-        {picture && (
-          <div className="relative mt-4 w-full max-w-md">
-            <ImageSearchCard query={picture.query} caption={picture.caption} compact />
-            <button
-              type="button"
-              onClick={() => setPicture(null)}
-              className="absolute right-2 top-5 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/70"
-              aria-label="Cerrar imagen"
+        <AnimatePresence>
+          {lado && (
+            <motion.div
+              key="esquema"
+              layout="position"
+              initial={{ opacity: 0, x: wide ? 60 : 0, y: wide ? 0 : 40, scale: 0.96 }}
+              animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              transition={{ type: "spring", stiffness: 120, damping: 20 }}
+              className={wide ? "min-w-0 flex-1 py-2" : "mt-3 h-[52%] w-full min-h-[220px]"}
             >
-              <span className="material-symbols-outlined text-[16px]">close</span>
-            </button>
-          </div>
-        )}
-
-        {esquema && (
-          <div className="relative mt-4 w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-xl shadow-violet-500/15 ring-1 ring-violet-200">
-            <iframe
-              title={`Esquema: ${esquema.titulo || ""}`}
-              srcDoc={htmlEsquema(esquema, { fluido: true })}
-              sandbox="allow-same-origin"
-              className="block h-[46vh] w-full"
-              onLoad={(e) => {
-                const f = e.currentTarget;
-                const h = f.contentDocument?.body?.scrollHeight;
-                if (h) f.style.height = `${Math.min(h + 8, window.innerHeight * 0.6)}px`;
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => setEsquema(null)}
-              className="absolute right-2 top-2 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/70"
-              aria-label="Cerrar esquema"
-            >
-              <span className="material-symbols-outlined text-[16px]">close</span>
-            </button>
-          </div>
-        )}
-
-        {subs && (heard || said) && (
-          <div className="mt-5 w-full max-w-lg space-y-2 text-center">
-            {heard && <p className="text-[12.5px] font-semibold opacity-55">Tú: “{heard}”</p>}
-            {said && <p className="text-[14px] font-semibold leading-relaxed opacity-85">{said}</p>}
-          </div>
-        )}
+              <EsquemaAnimado
+                key={esquema?.titulo || "boceto"}
+                esquema={esquema}
+                tema={preparando}
+                onClose={() => {
+                  setEsquema(null);
+                  setPreparando("");
+                }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       <AnimatePresence>
@@ -744,4 +847,5 @@ export default function VoiceMode({
       </p>
     </div>
   );
+  return grande && typeof document !== "undefined" ? createPortal(<div className="fixed inset-0 z-[95]">{escena}</div>, document.body) : escena;
 }

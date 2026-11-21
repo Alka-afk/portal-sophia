@@ -5616,15 +5616,22 @@ var MODO_PROMPT = {
 - Termina preguntando si quiere profundizar en alguno.`
 };
 var EXTRA = `
-- Puedes MOSTRARLE UN ESQUEMA en pantalla cuando ayude (un mecanismo, una clasificaci\xF3n, una comparaci\xF3n, un algoritmo): agrega AL FINAL una l\xEDnea aparte: ESQUEMA: tema del esquema en pocas palabras. Esa l\xEDnea no se lee; en lo que dices puedes decir "te dejo un esquema en pantalla". M\xE1ximo uno por respuesta, y no en cada respuesta.
+- Eres un personaje animado en pantalla: la PRIMERA l\xEDnea de cada respuesta es tu gesto, as\xED: GESTO: feliz | explica | piensa | confundido | sorprendido | celebra | preocupado. (celebra = acert\xF3 en el quiz o logr\xF3 algo; preocupado = se equivoc\xF3; confundido = no entendiste lo que dijo; piensa = algo dif\xEDcil; explica = explicaci\xF3n normal; feliz = saludo o algo agradable). Esa l\xEDnea no se lee.
+- Puedes MOSTRARLE UN ESQUEMA en pantalla cuando ayude (un mecanismo, una clasificaci\xF3n, una comparaci\xF3n, un algoritmo): pon justo DESPU\xC9S de la l\xEDnea GESTO otra l\xEDnea: ESQUEMA: tema del esquema en pocas palabras. Se dibuja al lado tuyo mientras hablas; puedes decir "mira, te lo voy dibujando aqu\xED al lado". M\xE1ximo uno por respuesta, y no en cada respuesta.
 - Si arriba vienen DATOS DEL PORTAL (su horario, notas, apuntes, apps) o un DOCUMENTO, \xFAsalos: son los reales de Sophia; dilo con naturalidad ("en tu apunte de fisio dice\u2026").`;
 var sinTildes5 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 var str5 = (v, max = 200) => typeof v === "string" ? v.trim().slice(0, max) : "";
 var modoDe = (m) => MODOS.includes(m) ? m : "clase";
+var GESTOS = ["feliz", "explica", "piensa", "confundido", "sorprendido", "celebra", "preocupado"];
+var gestoDe = (g) => GESTOS.find((x) => x === sinTildes5(g.trim().split(/[\s|,.]/)[0] || ""));
 function limpiarVoz(t) {
   let imagen;
   let esquema2;
-  const sin = (t || "").replace(/^\s*\**IMAGEN\**\s*:\s*(.+)$/gim, (_m, spec) => {
+  let gesto;
+  const sin = (t || "").replace(/^\s*\**GESTO\**\s*:\s*(.+)$/gim, (_m, g) => {
+    gesto ||= gestoDe(g);
+    return "";
+  }).replace(/^\s*\**IMAGEN\**\s*:\s*(.+)$/gim, (_m, spec) => {
     const [q, cap = ""] = spec.split("|").map((x) => x.trim());
     if (!imagen && q) imagen = { query: q.slice(0, 80), caption: cap.slice(0, 120) };
     return "";
@@ -5633,7 +5640,7 @@ function limpiarVoz(t) {
     return "";
   });
   const texto = sin.replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
-  return { texto, imagen, esquema: esquema2 };
+  return { texto, imagen, esquema: esquema2, gesto };
 }
 var conTiempo = (p2, ms, def) => Promise.race([p2.catch(() => def), new Promise((r) => setTimeout(() => r(def), ms))]);
 async function armarEsquema(tema, contexto) {
@@ -5689,14 +5696,34 @@ Tema actual: ${str5(topic, 160) || "Medicina"}`;
     temperature: modo === "caso" || modo === "quiz" ? 0.8 : 0.6,
     timeoutMs: profundo ? 3e4 : 12e3
   };
-  const r = await generateStream(req, (t) => emitir({ d: t }));
+  let acum = "";
+  let gestoDicho = false;
+  let dibujando = null;
+  const dibujar = (tema) => {
+    emitir({ preparando: tema });
+    dibujando = armarEsquema(tema, `${pregunta}
+${acum}`).then((e) => (e && emitir({ esquema: e }), e)).catch(() => null);
+  };
+  const r = await generateStream(req, (t) => {
+    acum += t;
+    if (!gestoDicho) {
+      const g = /^\s*\**GESTO\**\s*:\s*([^\n]+)\n/im.exec(acum);
+      if (g) {
+        gestoDicho = true;
+        const ges = gestoDe(g[1]);
+        if (ges) emitir({ gesto: ges });
+      } else if (acum.length > 60 || acum.includes("\n") && !/^\s*\**GESTO/i.test(acum)) gestoDicho = true;
+    }
+    if (!dibujando) {
+      const e = /^\s*\**ESQUEMA\**\s*:\s*([^\n]+)\n/im.exec(acum);
+      if (e) dibujar(e[1].trim().slice(0, 120));
+    }
+    emitir({ d: t });
+  });
   const { texto, imagen, esquema: esquema2 } = limpiarVoz(r.text);
   if (imagen) emitir({ imagen });
-  let dibujo = null;
-  if (esquema2) {
-    dibujo = await armarEsquema(esquema2, texto).catch(() => null);
-    if (dibujo) emitir({ esquema: dibujo });
-  }
+  if (!dibujando && esquema2) dibujar(esquema2);
+  const dibujo = dibujando ? await dibujando : null;
   return { text: texto || (imagen || dibujo ? "Te dejo algo en pantalla." : "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?"), image: imagen, esquema: dibujo || void 0, modo, model: r.model, provider: r.provider };
 }
 var APUNTE_CLASE = `Convierte esta CLASE HABLADA entre Sophia (estudiante de medicina) y su tutor Cinnabot en un APUNTE DE ESTUDIO.

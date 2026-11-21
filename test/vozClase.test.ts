@@ -13,7 +13,7 @@ _setCuadernosBase("http://127.0.0.1:9");
 
 const pedidos: any[] = [];
 const RESP_CLASE =
-  "La repolarización es la vuelta al reposo. Imagina un globo que se desinfla: sale potasio y la célula vuelve a negativa. Por ejemplo, en la hiperkalemia la onda T se ve picuda. ¿Te queda claro por qué?\nESQUEMA: fases del potencial de acción";
+  "GESTO: explica\nESQUEMA: fases del potencial de acción\nLa repolarización es la vuelta al reposo. Imagina un globo que se desinfla: sale potasio y la célula vuelve a negativa. Por ejemplo, en la hiperkalemia la onda T se ve picuda. ¿Te queda claro por qué?";
 const srv = http.createServer((req, res) => {
   let b = "";
   req.on("data", (c) => (b += c));
@@ -40,7 +40,8 @@ process.env.GROQ_API_KEY = "gsk_prueba";
 process.env.GROQ_BASE_URL = `http://127.0.0.1:${(srv.address() as any).port}`;
 
 /* limpiar lo que se lee */
-const l = limpiarVoz("Hola **Sophia**.\nIMAGEN: heart anatomy | Corazón\nESQUEMA: ciclo cardíaco");
+const l = limpiarVoz("GESTO: Celebra\nHola **Sophia**.\nIMAGEN: heart anatomy | Corazón\nESQUEMA: ciclo cardíaco");
+assert.equal(l.gesto, "celebra");
 assert.equal(l.texto, "Hola Sophia.");
 assert.deepEqual(l.imagen, { query: "heart anatomy", caption: "Corazón" });
 assert.equal(l.esquema, "ciclo cardíaco");
@@ -53,7 +54,12 @@ const eventos: any[] = [];
 const r = await vozClaseTask({ modo: "clase", topic: "Fisiología cardíaca", messages: [{ role: "user", content: "explícame la repolarización" }] }, (e) => eventos.push(e));
 const enVivo = eventos.filter((e) => e.d).map((e) => e.d).join("");
 assert.ok(eventos.filter((e) => e.d).length > 3, "llega en pedacitos (en vivo)");
-assert.ok(enVivo.startsWith("La repolarización es la vuelta al reposo."));
+assert.match(enVivo, /^GESTO: explica\nESQUEMA: fases del potencial de acción\nLa repolarización es la vuelta al reposo\./);
+const iGesto = eventos.findIndex((e) => e.gesto), iPrep = eventos.findIndex((e) => e.preparando), iUltimo = eventos.map((e) => !!e.d).lastIndexOf(true);
+assert.equal(eventos[iGesto].gesto, "explica");
+assert.equal(eventos[iPrep].preparando, "fases del potencial de acción");
+assert.ok(iGesto < iUltimo && iPrep < iUltimo, "el gesto y el esquema se avisan mientras todavía habla (no al final)");
+assert.doesNotMatch(r.text, /GESTO/);
 assert.equal(r.text.includes("ESQUEMA"), false, "la línea ESQUEMA no queda en lo que se dice");
 assert.match(r.text, /onda T se ve picuda/);
 const esq = eventos.find((e) => e.esquema)?.esquema;

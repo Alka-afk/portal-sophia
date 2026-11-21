@@ -481,7 +481,7 @@ export interface EsquemaVoz {
 }
 export async function voiceClase(
   body: { messages: any[]; topic: string; modo: ModoVoz },
-  on: { texto?: (d: string) => void; esquema?: (e: EsquemaVoz) => void; imagen?: (i: { query: string; caption: string }) => void },
+  on: { texto?: (d: string) => void; esquema?: (e: EsquemaVoz) => void; imagen?: (i: { query: string; caption: string }) => void; gesto?: (g: string) => void; preparando?: (tema: string) => void },
   signal?: AbortSignal,
 ): Promise<{ text: string; image?: { query: string; caption: string }; esquema?: EsquemaVoz }> {
   let res: Response | null = null;
@@ -517,6 +517,8 @@ export async function voiceClase(
       const o = JSON.parse(line);
       if (o.error) throw new Error(o.error);
       if (o.d) on.texto?.(o.d);
+      if (o.gesto) on.gesto?.(o.gesto);
+      if (o.preparando) on.preparando?.(o.preparando);
       if (o.esquema) on.esquema?.(o.esquema);
       if (o.imagen) on.imagen?.(o.imagen);
       if (o.done) fin = o;

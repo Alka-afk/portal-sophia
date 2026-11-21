@@ -44,7 +44,8 @@ const MODO_PROMPT: Record<Modo, string> = {
 };
 
 const EXTRA = `
-- Puedes MOSTRARLE UN ESQUEMA en pantalla cuando ayude (un mecanismo, una clasificación, una comparación, un algoritmo): agrega AL FINAL una línea aparte: ESQUEMA: tema del esquema en pocas palabras. Esa línea no se lee; en lo que dices puedes decir "te dejo un esquema en pantalla". Máximo uno por respuesta, y no en cada respuesta.
+- Eres un personaje animado en pantalla: la PRIMERA línea de cada respuesta es tu gesto, así: GESTO: feliz | explica | piensa | confundido | sorprendido | celebra | preocupado. (celebra = acertó en el quiz o logró algo; preocupado = se equivocó; confundido = no entendiste lo que dijo; piensa = algo difícil; explica = explicación normal; feliz = saludo o algo agradable). Esa línea no se lee.
+- Puedes MOSTRARLE UN ESQUEMA en pantalla cuando ayude (un mecanismo, una clasificación, una comparación, un algoritmo): pon justo DESPUÉS de la línea GESTO otra línea: ESQUEMA: tema del esquema en pocas palabras. Se dibuja al lado tuyo mientras hablas; puedes decir "mira, te lo voy dibujando aquí al lado". Máximo uno por respuesta, y no en cada respuesta.
 - Si arriba vienen DATOS DEL PORTAL (su horario, notas, apuntes, apps) o un DOCUMENTO, úsalos: son los reales de Sophia; dilo con naturalidad ("en tu apunte de fisio dice…").`;
 
 const sinTildes = (t: string) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -52,10 +53,19 @@ const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0
 export const modoDe = (m: unknown): Modo => (MODOS.includes(m as Modo) ? (m as Modo) : "clase");
 
 /** Lo que dice la IA sin las líneas IMAGEN:/ESQUEMA: y sin markdown (para leer y para el chat). */
-export function limpiarVoz(t: string): { texto: string; imagen?: { query: string; caption: string }; esquema?: string } {
+export const GESTOS = ["feliz", "explica", "piensa", "confundido", "sorprendido", "celebra", "preocupado"] as const;
+export type Gesto = (typeof GESTOS)[number];
+const gestoDe = (g: string): Gesto | undefined => GESTOS.find((x) => x === sinTildes(g.trim().split(/[\s|,.]/)[0] || ""));
+
+export function limpiarVoz(t: string): { texto: string; imagen?: { query: string; caption: string }; esquema?: string; gesto?: Gesto } {
   let imagen: { query: string; caption: string } | undefined;
   let esquema: string | undefined;
+  let gesto: Gesto | undefined;
   const sin = (t || "")
+    .replace(/^\s*\**GESTO\**\s*:\s*(.+)$/gim, (_m, g: string) => {
+      gesto ||= gestoDe(g);
+      return "";
+    })
     .replace(/^\s*\**IMAGEN\**\s*:\s*(.+)$/gim, (_m, spec: string) => {
       const [q, cap = ""] = spec.split("|").map((x) => x.trim());
       if (!imagen && q) imagen = { query: q.slice(0, 80), caption: cap.slice(0, 120) };
@@ -70,7 +80,7 @@ export function limpiarVoz(t: string): { texto: string; imagen?: { query: string
     .replace(/^\s*[-•]\s+/gm, "")
     .replace(/\n{2,}/g, "\n")
     .trim();
-  return { texto, imagen, esquema };
+  return { texto, imagen, esquema, gesto };
 }
 
 const conTiempo = <T>(p: Promise<T>, ms: number, def: T) => Promise.race([p.catch(() => def), new Promise<T>((r) => setTimeout(() => r(def), ms))]);
@@ -91,6 +101,8 @@ export async function armarEsquema(tema: string, contexto: string): Promise<Esqu
 
 export interface EventoClase {
   d?: string;
+  gesto?: Gesto;
+  preparando?: string; // empezó a dibujar un esquema de este tema
   esquema?: Esquema;
   imagen?: { query: string; caption: string };
 }
@@ -136,14 +148,36 @@ export async function vozClaseTask(body: any, emitir: (e: EventoClase) => void =
     temperature: modo === "caso" || modo === "quiz" ? 0.8 : 0.6,
     timeoutMs: profundo ? 30000 : 12000,
   };
-  const r = await generateStream(req, (t) => emitir({ d: t }));
+  // mientras llega el texto: el gesto y el esquema se avisan apenas aparecen (el esquema se arma EN PARALELO a la voz)
+  let acum = "";
+  let gestoDicho = false;
+  let dibujando: Promise<Esquema | null> | null = null;
+  const dibujar = (tema: string) => {
+    emitir({ preparando: tema });
+    dibujando = armarEsquema(tema, `${pregunta}\n${acum}`)
+      .then((e) => (e && emitir({ esquema: e }), e))
+      .catch(() => null);
+  };
+  const r = await generateStream(req, (t) => {
+    acum += t;
+    if (!gestoDicho) {
+      const g = /^\s*\**GESTO\**\s*:\s*([^\n]+)\n/im.exec(acum);
+      if (g) {
+        gestoDicho = true;
+        const ges = gestoDe(g[1]);
+        if (ges) emitir({ gesto: ges });
+      } else if (acum.length > 60 || (acum.includes("\n") && !/^\s*\**GESTO/i.test(acum))) gestoDicho = true;
+    }
+    if (!dibujando) {
+      const e = /^\s*\**ESQUEMA\**\s*:\s*([^\n]+)\n/im.exec(acum);
+      if (e) dibujar(e[1].trim().slice(0, 120));
+    }
+    emitir({ d: t });
+  });
   const { texto, imagen, esquema } = limpiarVoz(r.text);
   if (imagen) emitir({ imagen });
-  let dibujo: Esquema | null = null;
-  if (esquema) {
-    dibujo = await armarEsquema(esquema, texto).catch(() => null);
-    if (dibujo) emitir({ esquema: dibujo });
-  }
+  if (!dibujando && esquema) dibujar(esquema); // la línea vino al final
+  const dibujo: Esquema | null = dibujando ? await dibujando : null;
   return { text: texto || (imagen || dibujo ? "Te dejo algo en pantalla." : "Perdón, no alcancé a responder. ¿Me lo repites?"), image: imagen, esquema: dibujo || undefined, modo, model: r.model, provider: r.provider };
 }
 
