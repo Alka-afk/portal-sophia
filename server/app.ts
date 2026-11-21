@@ -21,6 +21,7 @@ import { imagenEjemploTask, leerLetraTask } from "../src/shared/ai/cuaderno";
 import { bibliotecaRoute } from "../src/shared/bibliotecaHttp";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../src/shared/discord";
 import { vozClaveOk, vozTask } from "../src/shared/voz";
+import { guardarClaseTask, vozClaseTask } from "../src/shared/vozClase";
 
 export { buildChatMessages } from "../src/shared/ai/tasks";
 
@@ -210,6 +211,18 @@ export function createApp() {
   post(app, "/api/voice/transcribe", 0.5, "No pude escuchar el audio", voiceTranscribeTask);
   post(app, "/api/voice/chat", 1, "Cinnabot no pudo responder", voiceChatTask);
   post(app, "/api/voice/speak", 0.5, "No pude generar la voz", voiceSpeakTask);
+  post(app, "/api/voice/guardar", 1, "No pude guardar la clase", guardarClaseTask);
+  app.post("/api/voice/clase", rateLimit(1), async (req, res) => {
+    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    const send = (o: unknown) => res.write(JSON.stringify(o) + "\n");
+    try {
+      send({ done: true, ...(await vozClaseTask(req.body, send)) });
+    } catch (e: any) {
+      send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+    }
+    res.end();
+  });
 
   return app;
 }

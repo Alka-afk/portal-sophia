@@ -3,7 +3,10 @@ import { ImageSearchCard } from "./ImageSearchCard";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo } from "./CinnabotLogo";
 import { ScreenEyes, VoiceMic, blobToDataUrl, playPcm, speak, chunkForSpeech, cleanForSpeech, speechRate, voiceProvider, wantsToLook } from "../lib/voice";
-import { transcribeVoice, voiceChat } from "../lib/geminiClient";
+import { guardarClase, transcribeVoice, voiceClase, type EsquemaVoz, type ModoVoz } from "../lib/geminiClient";
+import { htmlEsquema } from "../shared/esquema";
+import { loadIndice, type Materia } from "../shared/cuadernos";
+import { toast } from "../lib/toast";
 import { speechAudio } from "../lib/speaker";
 import { VoiceList } from "./VoicePicker";
 
@@ -22,6 +25,43 @@ export interface VoiceTurn {
 }
 
 type Phase = "starting" | "listening" | "hearing" | "thinking" | "talking" | "paused" | "error";
+
+/** Modos de estudio: cambian cuánto piensa y cómo responde Cinnabot. */
+const MODOS: { id: ModoVoz; icono: string; nombre: string; ayuda: string; saludo: string }[] = [
+  { id: "rapido", icono: "bolt", nombre: "Rápido", ayuda: "Dudas cortas, responde al tiro", saludo: "Modo rápido: pregúntame lo que quieras." },
+  { id: "clase", icono: "school", nombre: "Clase", ayuda: "Explica a fondo, con ejemplos (tarda un poco más)", saludo: "Modo clase: ¿qué tema vemos?" },
+  { id: "quiz", icono: "quiz", nombre: "Quiz", ayuda: "Te pregunta, te corrige y sube la dificultad", saludo: "Modo quiz: dime de qué tema y empiezo a preguntarte." },
+  { id: "caso", icono: "stethoscope", nombre: "Caso clínico", ayuda: "Un paciente paso a paso: tú decides qué hacer", saludo: "Modo caso clínico: dime el tema y te presento un paciente." },
+  { id: "repaso", icono: "replay", nombre: "Repaso", ayuda: "Lo esencial para el examen", saludo: "Modo repaso: ¿qué tema repasamos?" },
+];
+
+/** Saca las frases ya completas del texto que va llegando; la primera se corta antes (en una coma) para hablar rápido. */
+function cortarFrases(buf: string, primera: boolean): { listas: string[]; resto: string } {
+  const listas: string[] = [];
+  for (;;) {
+    const m = /[.!?…]+["»)]*(?=\s)|\n/.exec(buf);
+    if (m && (m.index >= 12 || m[0] === "\n")) {
+      const fin = m.index + m[0].length;
+      const f = buf.slice(0, fin).trim();
+      if (f) listas.push(f);
+      buf = buf.slice(fin).replace(/^\s+/, "");
+      continue;
+    }
+    if (primera && !listas.length && buf.length > 110) {
+      const c = buf.lastIndexOf(",", 100);
+      const cut = c > 40 ? c + 1 : buf.lastIndexOf(" ", 100);
+      if (cut > 20) {
+        listas.push(buf.slice(0, cut).trim());
+        buf = buf.slice(cut).replace(/^\s+/, "");
+        continue;
+      }
+    }
+    return { listas, resto: buf };
+  }
+}
+/** Líneas que son para la pantalla, no para leer. */
+const esMarca = (t: string) => /^\s*\**(IMAGEN|ESQUEMA)\**\s*:/i.test(t);
+const sinMarcas = (t: string) => t.replace(/^\s*\**(IMAGEN|ESQUEMA)\**\s*:.*$/gim, "").trim();
 
 const COLORS = ["#7cc8ff", "#ff8fc3", "#b69cff", "#7ee0b5", "#ffd27a", "#8fd3ff", "#ffb3d9", "#a5f3fc"];
 
@@ -91,6 +131,10 @@ export default function VoiceMode({
   const [lookNext, setLookNext] = React.useState(false);
   const lookNextRef = React.useRef(false);
   const [looking, setLooking] = React.useState(false);
+  const [modo, setModo] = React.useState<ModoVoz>(() => (localStorage.getItem("sophia_voice_modo") as ModoVoz) || "clase");
+  const modoRef = React.useRef(modo);
+  const [esquema, setEsquema] = React.useState<EsquemaVoz | null>(null);
+  const [guardar, setGuardar] = React.useState<null | { cuadernos: Materia[] | null; guardando: string }>(null);
 
   const logoRef = React.useRef<SVGSVGElement>(null);
   const ringRef = React.useRef<HTMLDivElement>(null);
@@ -141,14 +185,41 @@ export default function VoiceMode({
         ...(i === arr.length - 1 && shot ? { imageBase64: shot, imageMime: "image/jpeg" } : {}),
         ...(i === arr.length - 1 && ctx ? { sourcesContext: ctx } : {}),
       }));
-      const { text: reply, image } = await voiceChat({ messages: msgs, topic });
-      setPicture(image || null);
+      // respuesta EN VIVO: cada frase se pide a la voz apenas llega (no espera la respuesta completa)
+      const vivo = sayLive();
+      const corte = new AbortController();
+      speech.current = { stop: () => (vivo.stop(), corte.abort()) };
+      let todo = "";
+      let resto = "";
+      let primera = true;
+      const r = await voiceClase(
+        { messages: msgs, topic, modo: modoRef.current },
+        {
+          texto: (d) => {
+            todo += d;
+            setSaid(cleanForSpeech(sinMarcas(todo)));
+            const x = cortarFrases(resto + d, primera);
+            resto = x.resto;
+            if (x.listas.length) primera = false;
+            for (const f of x.listas) if (!esMarca(f)) vivo.push(f);
+          },
+          esquema: (e) => setEsquema(e),
+          imagen: (i) => setPicture(i),
+        },
+        corte.signal,
+      );
+      if (resto.trim() && !esMarca(resto)) vivo.push(resto);
+      if (!todo.trim() && r.text) vivo.push(r.text); // respuesta sin «en vivo»
+      vivo.close();
+      const reply = r.text;
+      setPicture(r.image || null);
+      if (r.esquema) setEsquema(r.esquema);
       // en el chat escrito queda también la imagen (bloque que el chat busca y muestra)
-      turns.current.push({ role: "assistant", content: image ? `${reply}\n\n\`\`\`imagen\n${image.query}\n${image.caption}\n\`\`\`` : reply });
+      turns.current.push({ role: "assistant", content: r.image ? `${reply}\n\n\`\`\`imagen\n${r.image.query}\n${r.image.caption}\n\`\`\`` : reply });
       setSaid(cleanForSpeech(reply));
-      await say(reply);
+      await vivo.done;
     } catch (e: any) {
-      setSaid(`⚠️ ${e?.message || "No pude responder."}`);
+      if (e?.name !== "AbortError") setSaid(`⚠️ ${e?.message || "No pude responder."}`);
     } finally {
       speech.current = null;
       if (phaseRef.current !== "paused" && phaseRef.current !== "error") {
@@ -191,6 +262,107 @@ export default function VoiceMode({
       const s = playPcm(a.audio, a.mime, setMouth, speechRate.value);
       speech.current = { stop: () => ((stopped = true), s.stop()) };
       await s.done;
+    }
+  };
+
+  /**
+   * Voz EN VIVO: le van llegando frases (push) mientras la IA escribe. Cada frase se pide a la voz natural
+   * apenas llega y suenan en orden; si la voz natural falla, sigue con la del navegador.
+   */
+  const sayLive = () => {
+    const partes: string[] = [];
+    const reqs: Promise<{ audio: string; mime: string } | null>[] = [];
+    const prov = voiceProvider.get("chat");
+    let sistema = prov === "system";
+    let cerrado = false;
+    let parado = false;
+    let actual = -1;
+    let cur: { stop: () => void } | null = null;
+    let wake: (() => void) | null = null;
+    const despertar = () => {
+      const w = wake;
+      wake = null;
+      w?.();
+    };
+    const fetchPart = (i: number) => (reqs[i] ??= speechAudio(partes[i], i, prov === "deepgram"));
+    const done = (async () => {
+      for (let i = 0; ; i++) {
+        while (i >= partes.length && !cerrado && !parado) await new Promise<void>((r) => (wake = r));
+        if (parado || i >= partes.length) break;
+        actual = i;
+        if (sistema) {
+          setP("talking");
+          const sp = speak(partes[i], setMouth);
+          cur = sp;
+          await sp.done;
+          continue;
+        }
+        const a = await fetchPart(i);
+        if (parado) break;
+        if (!a) {
+          setVoiceNote("La voz natural no respondió (límite gratis): sigo con la voz del navegador.");
+          sistema = true;
+          i--;
+          continue;
+        }
+        if (i + 1 < partes.length) fetchPart(i + 1);
+        setVoiceNote("");
+        setP("talking");
+        const pl = playPcm(a.audio, a.mime, setMouth, speechRate.value);
+        cur = pl;
+        await pl.done;
+      }
+    })();
+    return {
+      push(t: string) {
+        for (const c of chunkForSpeech(cleanForSpeech(t))) {
+          partes.push(c);
+          const i = partes.length - 1;
+          if (!sistema && (i === 0 || i === actual + 1)) fetchPart(i); // la que sigue se prepara mientras suena la actual
+        }
+        despertar();
+      },
+      close() {
+        cerrado = true;
+        despertar();
+      },
+      stop() {
+        parado = true;
+        cur?.stop();
+        despertar();
+      },
+      done,
+    };
+  };
+
+  const elegirModo = (m: ModoVoz) => {
+    setModo(m);
+    modoRef.current = m;
+    try {
+      localStorage.setItem("sophia_voice_modo", m);
+    } catch {}
+  };
+
+  const abrirGuardar = async () => {
+    if (!turns.current.some((t) => t.role === "assistant")) return toast.info("Primero conversa un poco con Cinnabot y después guardas la clase.");
+    setGuardar({ cuadernos: null, guardando: "" });
+    try {
+      const ix = await loadIndice();
+      setGuardar({ cuadernos: ix.materias, guardando: "" });
+    } catch {
+      toast.error("No pude abrir tus cuadernos.");
+      setGuardar(null);
+    }
+  };
+  const guardarEn = async (m: Materia) => {
+    setGuardar((g) => g && { ...g, guardando: m.id });
+    try {
+      const r = await guardarClase({ turns: turns.current.map((t) => ({ role: t.role, content: t.content })), topic, cuaderno: m.id });
+      toast.success(`📓 Guardé la clase como «${r.apunte.titulo}» en ${r.cuaderno}${r.paginas > 1 ? ` (${r.paginas} páginas)` : ""}`);
+      setGuardar(null);
+    } catch (e: any) {
+      toast.error(e?.message || "No pude guardar la clase.");
+      setGuardar((g) => g && { ...g, guardando: "" });
     }
   };
 
@@ -244,7 +416,7 @@ export default function VoiceMode({
   };
 
   const tapLogo = () => {
-    if (phaseRef.current === "talking") {
+    if (phaseRef.current === "talking" || (phaseRef.current === "thinking" && speech.current)) {
       speech.current?.stop(); // interrumpir
       return;
     }
@@ -339,6 +511,15 @@ export default function VoiceMode({
               <span className="material-symbols-outlined text-[19px]">photo_camera</span>
             </motion.button>
           )}
+          <button
+            type="button"
+            onClick={abrirGuardar}
+            className="glass-pill-btn flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] font-extrabold"
+            title="Guardar lo conversado como apunte en un cuaderno"
+          >
+            <span className="material-symbols-outlined text-[18px]">note_add</span>
+            <span className="hidden sm:inline">Guardar como apunte</span>
+          </button>
           <div className="relative">
             <button type="button" onClick={() => setShowVoices((v) => !v)} className="glass-pill-btn grid h-10 w-10 cursor-pointer place-items-center rounded-full" aria-label="Elegir voz" title="Elegir la voz de Cinnabot">
               <span className="material-symbols-outlined text-[19px]">record_voice_over</span>
@@ -411,6 +592,25 @@ export default function VoiceMode({
         </div>
       </div>
 
+      {/* modos de estudio */}
+      <div className="relative z-30 flex flex-wrap justify-center gap-1.5 px-3" role="radiogroup" aria-label="Modo de estudio">
+        {MODOS.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            role="radio"
+            aria-checked={modo === m.id}
+            onClick={() => elegirModo(m.id)}
+            title={m.ayuda}
+            className={`flex h-9 cursor-pointer items-center gap-1 rounded-full px-3 text-[12.5px] font-extrabold transition ${modo === m.id ? "bg-gradient-to-r from-sky-500 to-violet-500 text-white shadow-md shadow-violet-500/30" : "glass-pill-btn"}`}
+          >
+            <span className="material-symbols-outlined text-[17px]">{m.icono}</span>
+            {m.nombre}
+          </button>
+        ))}
+      </div>
+      <p className="relative z-30 mt-1 text-center text-[11px] font-semibold opacity-55">{MODOS.find((m) => m.id === modo)?.ayuda}</p>
+
       {/* Cinnabot */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-6 py-2">
         <motion.button
@@ -469,6 +669,30 @@ export default function VoiceMode({
           </div>
         )}
 
+        {esquema && (
+          <div className="relative mt-4 w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-xl shadow-violet-500/15 ring-1 ring-violet-200">
+            <iframe
+              title={`Esquema: ${esquema.titulo || ""}`}
+              srcDoc={htmlEsquema(esquema, { fluido: true })}
+              sandbox="allow-same-origin"
+              className="block h-[46vh] w-full"
+              onLoad={(e) => {
+                const f = e.currentTarget;
+                const h = f.contentDocument?.body?.scrollHeight;
+                if (h) f.style.height = `${Math.min(h + 8, window.innerHeight * 0.6)}px`;
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setEsquema(null)}
+              className="absolute right-2 top-2 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/70"
+              aria-label="Cerrar esquema"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+        )}
+
         {subs && (heard || said) && (
           <div className="mt-5 w-full max-w-lg space-y-2 text-center">
             {heard && <p className="text-[12.5px] font-semibold opacity-55">Tú: “{heard}”</p>}
@@ -476,6 +700,44 @@ export default function VoiceMode({
           </div>
         )}
       </div>
+
+      <AnimatePresence>
+        {guardar && (
+          <motion.div className="absolute inset-0 z-50 grid place-items-center bg-black/30 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => !guardar.guardando && setGuardar(null)}>
+            <motion.div
+              role="dialog"
+              aria-label="Guardar la clase como apunte"
+              className="liquid-glass w-full max-w-sm p-4 shadow-2xl"
+              initial={{ scale: 0.95, y: 8 }}
+              animate={{ scale: 1, y: 0 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <p className="font-display text-[16px] font-black">📓 Guardar la clase como apunte</p>
+              <p className="mt-1 text-[12px] font-semibold opacity-60">Cinnabot ordena lo que conversaron (explicaciones, ejemplos, preguntas) y lo deja como apunte nuevo. ¿En qué cuaderno?</p>
+              <div className="mt-3 grid max-h-72 gap-1.5 overflow-y-auto">
+                {!guardar.cuadernos && <p className="py-4 text-center text-[13px] font-bold opacity-60">Cargando tus cuadernos…</p>}
+                {guardar.cuadernos?.length === 0 && <p className="py-4 text-center text-[13px] font-bold opacity-60">Todavía no hay cuadernos. Crea uno en la sección Cuadernos.</p>}
+                {guardar.cuadernos?.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={!!guardar.guardando}
+                    onClick={() => guardarEn(m)}
+                    className="flex cursor-pointer items-center gap-2 rounded-2xl bg-white/60 px-3 py-2.5 text-left text-[14px] font-extrabold transition hover:bg-white disabled:cursor-wait disabled:opacity-60 dark:bg-white/10"
+                  >
+                    <span className="text-[20px]">{m.icono || "📒"}</span>
+                    <span className="flex-1 truncate">{m.nombre}</span>
+                    {guardar.guardando === m.id && <span className="text-[11px] font-bold text-violet-600">Guardando…</span>}
+                  </button>
+                ))}
+              </div>
+              <button type="button" disabled={!!guardar.guardando} onClick={() => setGuardar(null)} className="mt-3 w-full cursor-pointer rounded-2xl py-2 text-[13px] font-bold opacity-70 hover:opacity-100">
+                Cancelar
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <p className="relative z-10 px-4 pb-4 text-center text-[11px] font-semibold opacity-50">
         Con la pantalla conectada, Cinnabot mira solo si dices “mira esto”, “esta parte”, “aquí”… o tocas 📸 · Espacio = pausar/interrumpir · Esc = volver

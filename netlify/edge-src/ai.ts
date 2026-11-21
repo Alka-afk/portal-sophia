@@ -32,6 +32,7 @@ import { bibliotecaRoute } from "../../src/shared/bibliotecaHttp";
 import { cfConfigured } from "../../src/shared/cfBrowser";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../../src/shared/discord";
 import { vozClaveOk, vozTask } from "../../src/shared/voz";
+import { guardarClaseTask, vozClaseTask } from "../../src/shared/vozClase";
 
 declare const Netlify: { env: { get(k: string): string | undefined } };
 setEnvGetter((k) => {
@@ -84,6 +85,7 @@ const POST: Record<string, [number, string, (b: any) => Promise<unknown>]> = {
   "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
   "/api/voice/speak": [0.25, "No pude generar la voz", voiceSpeakTask],
+  "/api/voice/guardar": [1, "No pude guardar la clase", guardarClaseTask],
   "/api/cuaderno/leer": [1, "No pude leer la letra", leerLetraTask],
   "/api/cuaderno/imagen": [0.5, "No pude buscar la imagen", imagenEjemploTask],
   "/api/clase/turn": [1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask],
@@ -111,6 +113,33 @@ export default async function handler(req: Request, context: any) {
       }
       const later = (p: Promise<unknown>) => (context?.waitUntil ? context.waitUntil(p) : p.catch(() => {}));
       return json(await handleInteraction(JSON.parse(body), later));
+    }
+    /* Modo voz de la página (v2): responde en vivo, con modos, esquemas e imágenes */
+    if (path === "/api/voice/clase" && req.method === "POST") {
+      const wait = limited(ip + ":vozclase", 1);
+      if (wait) return json({ error: "Demasiadas preguntas seguidas; espera un poco.", retryAfterSec: wait }, 429);
+      let body: any = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inválido" }, 400);
+      }
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o: unknown) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8000);
+          try {
+            send({ done: true, ...(await vozClaseTask(body, send)) });
+          } catch (e: any) {
+            send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
     }
     /* Cinnabot por voz: el programa del PC (voz-pc/) pregunta aquí */
     if (path === "/api/voz") {

@@ -206,7 +206,7 @@ v = await vozTask({ texto: "anota en el cuaderno de astronomía que hay luna lle
 assert.match(v.texto, /¿En qué cuaderno lo anoto\? Tienes Fisiología, Bioquímica/);
 v = await vozTask({ texto: "anota en el cuaderno de bioquímica", quien: "Ale" });
 assert.match(v.texto, /¿Qué anoto en Bioquímica\?/);
-v = await vozTask({ texto: "léeme mi apunte de fisiología de hoy", quien: "Ale" });
+v = await vozTask({ texto: "léeme mi apunte de fisiología del 12/11", quien: "Ale" }); // fecha fija: la prueba no depende del día en que se corre
 assert.equal(v.tipo, "leer"); assert.match(v.titulo, /Fisiología/); assert.match(v.texto, /Nota de Ale:\nOjo: el potasio/); assert.doesNotMatch(v.texto, /💬/);
 assert.equal(paraHablar("### Hola **Sophia** 🌸\n- uno\n- [link](https://x.y)\nIMAGEN: heart | corazón"), "Hola Sophia\nuno\nlink");
 process.env.VOZ_CLAVE = "x".repeat(20);

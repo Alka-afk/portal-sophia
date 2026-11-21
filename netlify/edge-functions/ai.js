@@ -1663,9 +1663,28 @@ ${req.reference}`.trim() : sys;
 async function transcribeAudio(bytes, mime = "audio/wav", opts = {}) {
   const cfg = config();
   const slots = getSlots("groq").filter((s) => !isCooling(s.id));
-  if (!slots.length) throw new AiUnavailableError("Para hablar con Cinnabot hace falta la clave de Groq (GROQ_API_KEY).", ["groq: sin clave"], 0);
+  const dkey = env("DEEPGRAM_API_KEY");
+  if (!slots.length && !dkey) throw new AiUnavailableError("Para hablar con Cinnabot hace falta la clave de Groq (GROQ_API_KEY).", ["groq: sin clave"], 0);
   const models = modelList("GROQ_MODEL_STT", ["whisper-large-v3-turbo", "whisper-large-v3"]);
   const attempts = [];
+  const deepgram = async () => {
+    if (!dkey || isCooling("deepgram-stt")) return null;
+    try {
+      const base2 = env("DEEPGRAM_BASE_URL") || "https://api.deepgram.com";
+      const res = await timedFetch(`${base2}/v1/listen?model=nova-3&language=${encodeURIComponent(opts.language || "es")}&smart_format=true&punctuate=true`, { method: "POST", headers: { Authorization: `Token ${dkey}`, "Content-Type": mime }, body: bytes }, 2e4);
+      if (!res.ok) {
+        attempts.push(`deepgram (nova-3): ${res.status}`);
+        cool("deepgram-stt", res.status === 402 || res.status === 401 || res.status === 403 ? 36e5 : 6e4, `deepgram ${res.status}`);
+        return null;
+      }
+      const j = await res.json();
+      bump("deepgram-stt", true);
+      return { text: String(j?.results?.channels?.[0]?.alternatives?.[0]?.transcript || "").trim(), model: "deepgram-nova-3" };
+    } catch (e) {
+      attempts.push(`deepgram: ${e?.name === "AbortError" ? "tard\xF3 demasiado" : "sin respuesta"}`);
+      return null;
+    }
+  };
   for (const slot of slots)
     for (const model of models) {
       if (isCooling(`${slot.id}:${model}`)) continue;
@@ -1694,6 +1713,8 @@ async function transcribeAudio(bytes, mime = "audio/wav", opts = {}) {
         attempts.push(`${slot.label} (${model}): ${e?.name === "AbortError" ? "tard\xF3 demasiado" : "sin respuesta"}`);
       }
     }
+  const dg = await deepgram();
+  if (dg) return dg;
   throw new AiUnavailableError("No pude escuchar el audio ahora. Intenta de nuevo en un momento.", attempts, 5);
 }
 var TTS_VOICES = ["Leda", "Aoede", "Achernar", "Sulafat", "Despina", "Callirrhoe", "Kore", "Vindemiatrix"];
@@ -3913,7 +3934,7 @@ async function crearApunte(o) {
   if (!mat) throw new Error(ix.materias.length ? `No encontr\xE9 el cuaderno \xAB${o.cuaderno}\xBB. Tus cuadernos: ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todav\xEDa no tienes cuadernos. Crea uno en el portal (Cuadernos \u2192 Nueva materia).");
   const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
   const titulo = (o.titulo || "").replace(/\s+/g, " ").trim().slice(0, 80) || fechaCorta(/* @__PURE__ */ new Date(localDate(now) + "T12:00:00Z"));
-  const paginas = repartir((o.texto || "").slice(0, 2e4), [[etiqueta(`\u{1F4AC} Creado desde Discord \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}`, 40)]], 90);
+  const paginas = repartir((o.texto || "").slice(0, 2e4), [[etiqueta(`${escHtml(o.origen || "\u{1F4AC} Creado desde Discord")} \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}`, 40)]], 90);
   const ids = paginas.map(() => uid());
   for (let n = 0; n < paginas.length; n++) await savePagina(ids[n], { items: paginas[n] });
   const iso = now.toISOString();
@@ -5026,6 +5047,44 @@ function discordStatus() {
   };
 }
 
+// src/shared/esquema.ts
+var ESQUEMA_PROMPT = `Arma un ESQUEMA visual para estudiar medicina. Responde SOLO JSON v\xE1lido, sin texto extra:
+{"titulo": "corto", "flujo": ["paso 1", "paso 2", "..."], "bloques": [{"titulo": "\u2026", "puntos": ["\u2026", "\u2026"]}], "nota": "una l\xEDnea clave (opcional)"}
+- "flujo": solo si hay una secuencia o mecanismo (2 a 7 pasos de pocas palabras); si no, [].
+- "bloques": 2 a 6 cajas con 2 a 5 puntos cortos cada una (m\xE1x. 12 palabras por punto).
+- Espa\xF1ol, contenido correcto y \xFAtil para estudiar.`;
+var escH = (t) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function htmlEsquema(e, o = {}) {
+  const colores = ["#7c3aed", "#0ea5e9", "#ec4899", "#10b981", "#f59e0b", "#6366f1"];
+  const flujo = (e.flujo || []).filter(Boolean).slice(0, 8);
+  const bloques = (e.bloques || []).filter((b) => b && (b.titulo || b.puntos?.length)).slice(0, 6);
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;padding:${o.fluido ? 16 : 28}px;width:${o.fluido ? "auto" : "1100px"};background:linear-gradient(135deg,#fdf4ff,#eff6ff);font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b}
+h1{margin:0 0 18px;font-size:30px;color:#4c1d95;text-align:center}
+.flujo{display:flex;align-items:stretch;justify-content:center;flex-wrap:wrap;gap:8px;margin:0 0 22px}
+.paso{background:#fff;border:2px solid #a78bfa;border-radius:14px;padding:10px 14px;font-weight:600;font-size:17px;max-width:200px;text-align:center;box-shadow:0 2px 6px #0001;display:flex;align-items:center}
+.flecha{display:flex;align-items:center;font-size:26px;color:#7c3aed;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(${bloques.length <= 2 ? bloques.length || 1 : bloques.length === 4 ? 2 : 3},1fr);gap:16px}
+.caja{background:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 3px 10px #0001;border-top:6px solid var(--c)}
+.caja h2{margin:0 0 8px;font-size:20px;color:var(--c)}ul{margin:0;padding-left:20px}li{margin:4px 0;font-size:16.5px;line-height:1.35}
+.nota{margin-top:20px;background:#fef3c7;border-left:6px solid #f59e0b;border-radius:10px;padding:10px 14px;font-size:17px;font-weight:600}
+.pie{margin-top:14px;text-align:right;font-size:13px;color:#94a3b8}${o.fluido ? "@media(max-width:700px){.grid{grid-template-columns:1fr}h1{font-size:22px}}" : ""}
+</style></head><body><div id="esquema">
+<h1>${escH(e.titulo || "Esquema")}</h1>
+${flujo.length ? `<div class="flujo">${flujo.map((p2, i) => `${i ? '<div class="flecha">\u2192</div>' : ""}<div class="paso">${escH(p2)}</div>`).join("")}</div>` : ""}
+${bloques.length ? `<div class="grid">${bloques.map((b, i) => `<div class="caja" style="--c:${colores[i % colores.length]}"><h2>${escH(b.titulo || "")}</h2><ul>${(b.puntos || []).slice(0, 7).map((p2) => `<li>${escH(p2)}</li>`).join("")}</ul></div>`).join("")}</div>` : ""}
+${e.nota ? `<div class="nota">\u{1F4A1} ${escH(e.nota)}</div>` : ""}
+<div class="pie">\u{1F338} Cinnabot</div></div></body></html>`;
+}
+function leerEsquema(texto) {
+  try {
+    const e = JSON.parse(/\{[\s\S]*\}/.exec(texto || "")?.[0] || "null");
+    return e && (e.bloques?.length || e.flujo?.length) ? e : null;
+  } catch {
+    return null;
+  }
+}
+
 // src/shared/voz.ts
 var sinTildes4 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 var plano = (t) => Array.from(t.toLowerCase(), (c) => c.normalize("NFD")[0] || c).join("");
@@ -5455,34 +5514,6 @@ async function archivoGuardado(body) {
 }
 var QUIERE_ESQUEMA = /\b(esquema\w*|diagrama\w*|mapa conceptual|mapa mental|cuadro (resumen|comparativo|sinoptico)|dibuja\w*|grafica\w*|tabla comparativa)\b/;
 var AFIRMA = /^(si|sii+|si porfa|si por favor|dale|ya|ok|okay|bueno|claro|si muestramelo|si hazlo|hazlo|muestramelo|por favor)\b/;
-var ESQUEMA_PROMPT = `Arma un ESQUEMA visual para estudiar medicina. Responde SOLO JSON v\xE1lido, sin texto extra:
-{"titulo": "corto", "flujo": ["paso 1", "paso 2", "..."], "bloques": [{"titulo": "\u2026", "puntos": ["\u2026", "\u2026"]}], "nota": "una l\xEDnea clave (opcional)"}
-- "flujo": solo si hay una secuencia o mecanismo (2 a 7 pasos de pocas palabras); si no, [].
-- "bloques": 2 a 6 cajas con 2 a 5 puntos cortos cada una (m\xE1x. 12 palabras por punto).
-- Espa\xF1ol, contenido correcto y \xFAtil para estudiar.`;
-var escH = (t) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function htmlEsquema(e) {
-  const colores = ["#7c3aed", "#0ea5e9", "#ec4899", "#10b981", "#f59e0b", "#6366f1"];
-  const flujo = (e.flujo || []).filter(Boolean).slice(0, 8);
-  const bloques = (e.bloques || []).filter((b) => b && (b.titulo || b.puntos?.length)).slice(0, 6);
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
-*{box-sizing:border-box}body{margin:0;padding:28px;width:1100px;background:linear-gradient(135deg,#fdf4ff,#eff6ff);font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b}
-h1{margin:0 0 18px;font-size:30px;color:#4c1d95;text-align:center}
-.flujo{display:flex;align-items:stretch;justify-content:center;flex-wrap:wrap;gap:8px;margin:0 0 22px}
-.paso{background:#fff;border:2px solid #a78bfa;border-radius:14px;padding:10px 14px;font-weight:600;font-size:17px;max-width:200px;text-align:center;box-shadow:0 2px 6px #0001;display:flex;align-items:center}
-.flecha{display:flex;align-items:center;font-size:26px;color:#7c3aed;font-weight:700}
-.grid{display:grid;grid-template-columns:repeat(${bloques.length <= 2 ? bloques.length || 1 : bloques.length === 4 ? 2 : 3},1fr);gap:16px}
-.caja{background:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 3px 10px #0001;border-top:6px solid var(--c)}
-.caja h2{margin:0 0 8px;font-size:20px;color:var(--c)}ul{margin:0;padding-left:20px}li{margin:4px 0;font-size:16.5px;line-height:1.35}
-.nota{margin-top:20px;background:#fef3c7;border-left:6px solid #f59e0b;border-radius:10px;padding:10px 14px;font-size:17px;font-weight:600}
-.pie{margin-top:14px;text-align:right;font-size:13px;color:#94a3b8}
-</style></head><body><div id="esquema">
-<h1>${escH(e.titulo || "Esquema")}</h1>
-${flujo.length ? `<div class="flujo">${flujo.map((p2, i) => `${i ? '<div class="flecha">\u2192</div>' : ""}<div class="paso">${escH(p2)}</div>`).join("")}</div>` : ""}
-${bloques.length ? `<div class="grid">${bloques.map((b, i) => `<div class="caja" style="--c:${colores[i % colores.length]}"><h2>${escH(b.titulo || "")}</h2><ul>${(b.puntos || []).slice(0, 7).map((p2) => `<li>${escH(p2)}</li>`).join("")}</ul></div>`).join("")}</div>` : ""}
-${e.nota ? `<div class="nota">\u{1F4A1} ${escH(e.nota)}</div>` : ""}
-<div class="pie">\u{1F338} Cinnabot</div></div></body></html>`;
-}
 async function esquema(texto, quien, historial, adjunto) {
   if (!cfConfigured()) return { tipo: "respuesta", texto: "Para dibujar esquemas falta configurar Cloudflare en el portal." };
   const ctx = historial.slice(-6).map((h) => `${h.rol === "bot" ? "Cinnabot" : "Persona"}: ${h.texto}`).join("\n");
@@ -5502,11 +5533,7 @@ ${ctx}
     temperature: 0.3,
     timeoutMs: 3e4
   });
-  let e = null;
-  try {
-    e = JSON.parse(/\{[\s\S]*\}/.exec(r.text)?.[0] || "null");
-  } catch {
-  }
+  const e = leerEsquema(r.text);
   if (!e || !(e.bloques?.length || e.flujo?.length)) return { tipo: "respuesta", texto: "No me sali\xF3 el esquema esta vez. \xBFMe lo pides de nuevo con el tema?" };
   const png = await screenshotHtml(htmlEsquema(e), "#esquema", 1100);
   const titulo = String(e.titulo || "Esquema").slice(0, 80);
@@ -5561,6 +5588,148 @@ async function vozTask(body, onText) {
   );
 }
 
+// src/shared/vozClase.ts
+var MODOS = ["rapido", "clase", "quiz", "caso", "repaso"];
+var MODO_PROMPT = {
+  rapido: `
+[MODO R\xC1PIDO] Respuestas cortas y directas (2 a 4 oraciones), para dudas puntuales.`,
+  clase: `
+[MODO CLASE A FONDO] Eres su profesor particular. Piensa bien antes de responder y explica de verdad:
+- Empieza por la idea central en una frase, y despu\xE9s desarrolla paso a paso (mecanismo, por qu\xE9 pasa).
+- Da SIEMPRE ejemplos concretos: al menos un ejemplo cl\xEDnico (un paciente, un signo, un examen) y una analog\xEDa cotidiana cuando ayude a entender.
+- Conecta con lo que ya sabe (fisiolog\xEDa \u2194 patolog\xEDa \u2194 cl\xEDnica) y menciona el error t\xEDpico o la confusi\xF3n frecuente.
+- Largo: de 120 a 260 palabras habladas, en p\xE1rrafos naturales (sin listas). Si el tema es enorme, explica la primera parte y ofrece seguir.
+- Termina con UNA pregunta corta para comprobar que entendi\xF3.`,
+  quiz: `
+[MODO QUIZ] Eres su examinador amable.
+- Si reci\xE9n empieza o pide preguntas: haz UNA pregunta (estilo examen de medicina, puede ser de alternativas que leas en voz alta como A, B, C, D) sobre el tema, y espera su respuesta.
+- Cuando responda: dile si est\xE1 bien o mal, explica por qu\xE9 en 2 a 4 oraciones con un ejemplo, y haz la SIGUIENTE pregunta. Sube la dificultad si va bien.
+- Lleva la cuenta ("van tres de cuatro") de forma natural.`,
+  caso: `
+[MODO CASO CL\xCDNICO] Presentas un caso cl\xEDnico interactivo, como en una pr\xE1ctica cl\xEDnica.
+- Si reci\xE9n empieza: presenta un paciente realista del tema (edad, motivo de consulta, s\xEDntomas, antecedentes clave) en 4 a 6 oraciones, y preg\xFAntale qu\xE9 har\xEDa o qu\xE9 sospecha.
+- Seg\xFAn lo que responda, revela datos (examen f\xEDsico, laboratorio, im\xE1genes) solo cuando los pida o cuando corresponda, y gu\xEDala con preguntas hacia el diagn\xF3stico y el manejo.
+- Corrige con cari\xF1o y explica el razonamiento cl\xEDnico. Al final, resume las claves del caso.`,
+  repaso: `
+[MODO REPASO] Repaso r\xE1pido de lo esencial del tema:
+- Da los 3 a 6 puntos m\xE1s importantes para el examen, cada uno en una o dos oraciones claras, con un dato o ejemplo que ayude a recordar (regla mnemot\xE9cnica si existe).
+- Termina preguntando si quiere profundizar en alguno.`
+};
+var EXTRA = `
+- Puedes MOSTRARLE UN ESQUEMA en pantalla cuando ayude (un mecanismo, una clasificaci\xF3n, una comparaci\xF3n, un algoritmo): agrega AL FINAL una l\xEDnea aparte: ESQUEMA: tema del esquema en pocas palabras. Esa l\xEDnea no se lee; en lo que dices puedes decir "te dejo un esquema en pantalla". M\xE1ximo uno por respuesta, y no en cada respuesta.
+- Si arriba vienen DATOS DEL PORTAL (su horario, notas, apuntes, apps) o un DOCUMENTO, \xFAsalos: son los reales de Sophia; dilo con naturalidad ("en tu apunte de fisio dice\u2026").`;
+var sinTildes5 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+var str5 = (v, max = 200) => typeof v === "string" ? v.trim().slice(0, max) : "";
+var modoDe = (m) => MODOS.includes(m) ? m : "clase";
+function limpiarVoz(t) {
+  let imagen;
+  let esquema2;
+  const sin = (t || "").replace(/^\s*\**IMAGEN\**\s*:\s*(.+)$/gim, (_m, spec) => {
+    const [q, cap = ""] = spec.split("|").map((x) => x.trim());
+    if (!imagen && q) imagen = { query: q.slice(0, 80), caption: cap.slice(0, 120) };
+    return "";
+  }).replace(/^\s*\**ESQUEMA\**\s*:\s*(.+)$/gim, (_m, tema) => {
+    if (!esquema2) esquema2 = tema.trim().slice(0, 120);
+    return "";
+  });
+  const texto = sin.replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
+  return { texto, imagen, esquema: esquema2 };
+}
+var conTiempo = (p2, ms, def) => Promise.race([p2.catch(() => def), new Promise((r) => setTimeout(() => r(def), ms))]);
+async function armarEsquema(tema, contexto) {
+  const r = await generate({
+    system: ESQUEMA_PROMPT,
+    systemCompact: ESQUEMA_PROMPT,
+    messages: [{ role: "user", parts: [{ text: `${contexto ? `[LO QUE SE EST\xC1 EXPLICANDO]
+${contexto.slice(0, 4e3)}
+
+` : ""}Esquema de: ${tema}` }] }],
+    tier: "fast",
+    maxTokens: 1e3,
+    temperature: 0.3,
+    timeoutMs: 2e4
+  });
+  return leerEsquema(r.text);
+}
+async function vozClaseTask(body, emitir = () => {
+}) {
+  const { messages, topic = "Medicina" } = body || {};
+  if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
+  const modo = modoDe(body?.modo);
+  const ultima = [...messages].reverse().find((m) => m?.role !== "assistant") || {};
+  const pregunta = String(ultima.content || "");
+  const msgs = buildChatMessages(messages.slice(-12));
+  const [ctx, doc] = await Promise.all([
+    conTiempo(portalContext(pregunta), 3500, { text: "", links: [] }),
+    /\b(biblioteca|pdf|documento)\b/.test(sinTildes5(pregunta)) ? conTiempo(libraryAttachmentFor(pregunta), 6e3, null) : Promise.resolve(null)
+  ]);
+  const last = msgs[msgs.length - 1];
+  if (last && last.role === "user") {
+    const extra = [];
+    if (ctx?.text) last.parts.unshift({ text: `${ctx.text}
+[FIN DE LOS DATOS DEL PORTAL]
+` });
+    if (doc) {
+      last.parts.unshift({ text: `[DOCUMENTO DE SU BIBLIOTECA: \xAB${doc.meta.nombre}\xBB (adjunto)]` });
+      extra.push({ inline: { mime: doc.meta.tipo.split(";")[0], data: toBase64(doc.bytes) } });
+    }
+    last.parts.push(...extra);
+  }
+  const profundo = modo !== "rapido";
+  const sys = VOICE_PROMPT.replace(/- Sé breve: 2 a 5 oraciones \(máximo ~90 palabras\), salvo que te pida explícitamente más detalle\.\n/, profundo ? "" : "$&") + EXTRA + MODO_PROMPT[modo] + `
+Tema actual: ${str5(topic, 160) || "Medicina"}`;
+  const req = {
+    system: sys,
+    systemCompact: sys,
+    messages: msgs,
+    tier: profundo ? "smart" : "fast",
+    prefer: profundo ? "anthropic" : pickBrain({ text: pregunta, attachment: !!(ultima.imageBase64 || doc) }).prefer,
+    reasoning: profundo ? "medium" : "low",
+    maxTokens: profundo ? 1400 : 450,
+    temperature: modo === "caso" || modo === "quiz" ? 0.8 : 0.6,
+    timeoutMs: profundo ? 3e4 : 12e3
+  };
+  const r = await generateStream(req, (t) => emitir({ d: t }));
+  const { texto, imagen, esquema: esquema2 } = limpiarVoz(r.text);
+  if (imagen) emitir({ imagen });
+  let dibujo = null;
+  if (esquema2) {
+    dibujo = await armarEsquema(esquema2, texto).catch(() => null);
+    if (dibujo) emitir({ esquema: dibujo });
+  }
+  return { text: texto || (imagen || dibujo ? "Te dejo algo en pantalla." : "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?"), image: imagen, esquema: dibujo || void 0, modo, model: r.model, provider: r.provider };
+}
+var APUNTE_CLASE = `Convierte esta CLASE HABLADA entre Sophia (estudiante de medicina) y su tutor Cinnabot en un APUNTE DE ESTUDIO.
+Primera l\xEDnea: "TITULO: <t\xEDtulo corto del tema>". Despu\xE9s, texto simple:
+- T\xEDtulos de secci\xF3n con "## ", puntos con "- ".
+- Incluye lo que se explic\xF3 (conceptos, mecanismos, ejemplos cl\xEDnicos, datos clave), las preguntas que hizo Sophia con su respuesta, y si hubo quiz o caso cl\xEDnico, las preguntas/decisiones y lo correcto.
+- No inventes contenido que no se habl\xF3 (puedes ordenar y aclarar). Sin saludos ni relleno. M\xE1ximo ~700 palabras.`;
+async function guardarClaseTask(body) {
+  const turnos = Array.isArray(body?.turns) ? body.turns : [];
+  const charla = turnos.slice(-60).map((t2) => `${t2?.role === "assistant" ? "Cinnabot" : "Sophia"}: ${String(t2?.content || "").replace(/```imagen[\s\S]*?```/g, "").trim()}`).filter((l) => l.length > 10).join("\n");
+  if (charla.length < 40) throw new TaskError(400, "Todav\xEDa no hay una clase para guardar.");
+  const cuaderno = str5(body?.cuaderno, 60);
+  const ix = await leerIndice();
+  if (!ix.materias.some((m) => m.id === cuaderno || m.nombre === cuaderno)) throw new TaskError(400, "Elige un cuaderno.");
+  const r = await generate({
+    system: APUNTE_CLASE,
+    systemCompact: APUNTE_CLASE,
+    messages: [{ role: "user", parts: [{ text: `Tema: ${str5(body?.topic, 120) || "Medicina"}
+"""
+${charla.slice(-3e4)}
+"""` }] }],
+    tier: "smart",
+    maxTokens: 2400,
+    temperature: 0.3,
+    timeoutMs: 45e3
+  });
+  const t = r.text.replace(/^```\w*\s*|```\s*$/g, "").trim();
+  const titulo = (/^\s*TITULO:\s*(.+)$/im.exec(t)?.[1] || `Clase: ${str5(body?.topic, 60) || "Medicina"}`).replace(/[*#"«»]/g, "").trim().slice(0, 80);
+  const texto = t.replace(/^\s*TITULO:.*$/im, "").trim();
+  const a = await crearApunte({ cuaderno, titulo, texto, autor: "Sophia", origen: "\u{1F399}\uFE0F Clase por voz" });
+  return { apunte: { id: a.apunte.id, titulo: a.apunte.titulo }, cuaderno: a.materia.nombre, paginas: a.pagina, url: a.url };
+}
+
 // netlify/edge-src/ai.ts
 setEnvGetter((k) => {
   try {
@@ -5606,6 +5775,7 @@ var POST = {
   "/api/voice/transcribe": [0.5, "No pude escuchar el audio", voiceTranscribeTask],
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
   "/api/voice/speak": [0.25, "No pude generar la voz", voiceSpeakTask],
+  "/api/voice/guardar": [1, "No pude guardar la clase", guardarClaseTask],
   "/api/cuaderno/leer": [1, "No pude leer la letra", leerLetraTask],
   "/api/cuaderno/imagen": [0.5, "No pude buscar la imagen", imagenEjemploTask],
   "/api/clase/turn": [1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask],
@@ -5632,6 +5802,32 @@ async function handler(req, context) {
       const later = (p2) => context?.waitUntil ? context.waitUntil(p2) : p2.catch(() => {
       });
       return json2(await handleInteraction(JSON.parse(body), later));
+    }
+    if (path === "/api/voice/clase" && req.method === "POST") {
+      const wait = limited(ip + ":vozclase", 1);
+      if (wait) return json2({ error: "Demasiadas preguntas seguidas; espera un poco.", retryAfterSec: wait }, 429);
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json2({ error: "Pedido inv\xE1lido" }, 400);
+      }
+      const enc2 = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8e3);
+          try {
+            send({ done: true, ...await vozClaseTask(body, send) });
+          } catch (e) {
+            send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
     }
     if (path === "/api/voz") {
       const ok = vozClaveOk(req.headers.get("x-voz-clave"));
