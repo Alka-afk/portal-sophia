@@ -3,6 +3,7 @@ import { ImageSearchCard } from "./ImageSearchCard";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo, type Expresion } from "./CinnabotLogo";
 import { EsquemaAnimado } from "./EsquemaAnimado";
+import { piezasEsquema, sincronizarEsquema } from "../shared/esquema";
 import { createPortal } from "react-dom";
 import { ScreenEyes, VoiceMic, blobToDataUrl, playPcm, speak, chunkForSpeech, cleanForSpeech, speechRate, voiceProvider, wantsToLook } from "../lib/voice";
 import { guardarClase, transcribeVoice, voiceClase, type EsquemaVoz, type ModoVoz } from "../lib/geminiClient";
@@ -137,6 +138,10 @@ export default function VoiceMode({
   const [modo, setModo] = React.useState<ModoVoz>(() => (localStorage.getItem("sophia_voice_modo") as ModoVoz) || "clase");
   const modoRef = React.useRef(modo);
   const [esquema, setEsquema] = React.useState<EsquemaVoz | null>(null);
+  // el esquema se va dibujando al ritmo de la voz: lo que ya dijo y cuántas piezas se ven
+  const [dicho, setDicho] = React.useState("");
+  const [sync, setSync] = React.useState<{ ver: number; foco: number } | null>(null);
+  const ultimoTrozo = React.useRef("");
   const [preparando, setPreparando] = React.useState("");
   const [expr, setExpr] = React.useState<Expresion>("feliz");
   const exprHasta = React.useRef(0); // una expresión "fuerte" (celebra, confundido…) se mantiene un rato
@@ -194,6 +199,8 @@ export default function VoiceMode({
       gesto("piensa");
       setEsquema(null);
       setPreparando("");
+      setDicho("");
+      setSync(null);
       // Solo mira la pantalla cuando se lo pides ("mira esto", "esta parte"…) o tocaste 📸
       const look = eyes.current.active && (lookNextRef.current || wantsToLook(text));
       const shot = look ? eyes.current.snapshot(focusEl?.()) : null;
@@ -228,7 +235,7 @@ export default function VoiceMode({
             if (x.listas.length) primera = false;
             for (const f of x.listas) if (!esMarca(f)) vivo.push(f);
           },
-          esquema: (e) => (setEsquema(e), setPreparando("")),
+          esquema: (e) => (setEsquema(e), setPreparando(""), setSync({ ver: 0, foco: -1 })),
           imagen: (i) => setPicture(i),
           gesto: (g) => {
             if (!EXPRESIONES.includes(g as Expresion)) return;
@@ -250,6 +257,7 @@ export default function VoiceMode({
       turns.current.push({ role: "assistant", content: r.image ? `${reply}\n\n\`\`\`imagen\n${r.image.query}\n${r.image.caption}\n\`\`\`` : reply });
       setSaid(cleanForSpeech(reply));
       await vivo.done;
+      setSync((v) => v && { ver: 99, foco: -1 }); // terminó de hablar: el esquema queda completo
     } catch (e: any) {
       if (e?.name !== "AbortError") (setSaid(`⚠️ ${e?.message || "No pude responder."}`), gesto("preocupado", 3000));
     } finally {
@@ -288,7 +296,8 @@ export default function VoiceMode({
         await playSystem(parts.slice(i).join(" "));
         return;
       }
-      if (i + 1 < parts.length) fetchPart(i + 1); // el siguiente se pide recién ahora: si la interrumpes, no se paga
+      if (i + 1 < parts.length) fetchPart(i + 1); // los 2 siguientes se preparan mientras suena este (sin silencios)
+      if (i + 2 < parts.length) fetchPart(i + 2);
       setVoiceNote("");
       setP("talking");
       const s = playPcm(a.audio, a.mime, setMouth, speechRate.value);
@@ -322,6 +331,8 @@ export default function VoiceMode({
         while (i >= partes.length && !cerrado && !parado) await new Promise<void>((r) => (wake = r));
         if (parado || i >= partes.length) break;
         actual = i;
+        ultimoTrozo.current = partes[i];
+        setDicho((d) => `${d} ${partes[i]}`);
         if (sistema) {
           setP("talking");
           const sp = speak(partes[i], setMouth);
@@ -338,6 +349,7 @@ export default function VoiceMode({
           continue;
         }
         if (i + 1 < partes.length) fetchPart(i + 1);
+        if (i + 2 < partes.length) fetchPart(i + 2);
         setVoiceNote("");
         setP("talking");
         const pl = playPcm(a.audio, a.mime, setMouth, speechRate.value);
@@ -350,7 +362,7 @@ export default function VoiceMode({
         for (const c of chunkForSpeech(cleanForSpeech(t))) {
           partes.push(c);
           const i = partes.length - 1;
-          if (!sistema && (i === 0 || i === actual + 1)) fetchPart(i); // la que sigue se prepara mientras suena la actual
+          if (!sistema && (i === 0 || i <= actual + 2)) fetchPart(i); // las 2 que siguen se preparan mientras suena la actual
         }
         despertar();
       },
@@ -399,6 +411,24 @@ export default function VoiceMode({
   };
 
   /* ---------- el personaje se mueve solo según lo que pasa ---------- */
+  // cada pieza aparece cuando Cinnabot la nombra; si no la nombra, igual avanza una cada ~2,5 s mientras habla
+  React.useEffect(() => {
+    if (!esquema || !sync) return;
+    setSync((v) => {
+      if (!v) return v;
+      const r = sincronizarEsquema(piezasEsquema(esquema), dicho, 0, 1, ultimoTrozo.current, { ya: v.ver, nota: !!esquema.nota });
+      return { ver: r.ver, foco: r.foco };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dicho, esquema]);
+  React.useEffect(() => {
+    if (!esquema || !sync || phase !== "talking") return;
+    const max = piezasEsquema(esquema).length - (esquema.nota ? 1 : 0); // la nota sale al terminar
+    const t = setInterval(() => setSync((v) => v && { ...v, ver: Math.min(max, v.ver + 1) }), 2500);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [esquema, !!sync, phase]);
+
   const lado = !!(esquema || preparando);
   const anchoRef = React.useRef(ancho);
   anchoRef.current = ancho;
@@ -794,7 +824,10 @@ export default function VoiceMode({
                 key={esquema?.titulo || "boceto"}
                 esquema={esquema}
                 tema={preparando}
+                ver={sync ? sync.ver : undefined}
+                foco={sync?.foco ?? -1}
                 onClose={() => {
+                  setSync(null);
                   setEsquema(null);
                   setPreparando("");
                 }}

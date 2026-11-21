@@ -10,7 +10,8 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { CinnabotLogo } from "./CinnabotLogo";
 import { ImageSearchCard } from "./ImageSearchCard";
-import { MermaidChart } from "./ChatMessage";
+import { EsquemaAnimado } from "./EsquemaAnimado";
+import { esquemaDeMermaid, piezasEsquema, sincronizarEsquema, type EsquemaData } from "../shared/esquema";
 import { useFuentes } from "./FuentesPanel";
 import { useApp } from "../context/AppContext";
 import { appUrl, loadCatalog, type StudyApp } from "../lib/apps";
@@ -24,9 +25,12 @@ type Board =
   | { type: "app"; slug: string; nombre: string; icono?: string; partes: string[]; resumen?: boolean; caption: string }
   | { type: "image"; query: string; caption: string }
   | { type: "diagram"; mermaid: string; caption: string }
+  | { type: "esquema"; esquema: EsquemaData; caption: string }
   | { type: "video"; query: string; caption: string }
   | { type: "animation"; idea: string; caption: string }
   | { type: "card"; title: string; points: string[] };
+/** Lo que se ve del esquema mientras Cinnabot habla (cuántas piezas y cuál está nombrando). */
+type Sync = { ver: number; foco: number } | null;
 interface Question {
   q: string;
   options: string[];
@@ -40,16 +44,25 @@ const LETTERS = ["A", "B", "C", "D", "E"];
 
 /* ============================== pizarra ============================== */
 
-function BoardCard({ item, tema }: { item: Board; tema: string }) {
+/** El esquema de la pizarra (los diagramas Mermaid antiguos también se dibujan así, nunca como código). */
+function esquemaDe(item: Board): EsquemaData | null {
+  if (item.type === "esquema") return item.esquema;
+  if (item.type === "diagram") return esquemaDeMermaid(item.mermaid, item.caption);
+  return null;
+}
+
+function BoardCard({ item, tema, sync }: { item: Board; tema: string; sync?: Sync }) {
   if (item.type === "app") return <AppFrame item={item} />;
   if (item.type === "image") return <ImageSearchCard query={item.query} caption={item.caption} />;
-  if (item.type === "diagram")
+  if (item.type === "esquema" || item.type === "diagram") {
+    const e = esquemaDe(item);
+    if (!e) return null;
     return (
-      <figure className="clase-diagram rounded-2xl border-2 border-sky-200/80 bg-white/90 p-3 shadow-sm dark:border-sky-400/20 dark:bg-slate-900/80">
-        <MermaidChart chart={item.mermaid} />
-        {item.caption && <figcaption className="mt-1 text-center text-[12px] font-extrabold text-sky-900 dark:text-sky-100">📊 {item.caption}</figcaption>}
+      <figure className="clase-esquema min-h-[240px]">
+        <EsquemaAnimado esquema={e} tema={tema} ver={sync ? sync.ver : undefined} foco={sync?.foco ?? -1} compacto />
       </figure>
     );
+  }
   if (item.type === "video") return <VideoCard query={item.query} caption={item.caption} />;
   if (item.type === "animation") return <AnimationCard idea={item.idea} caption={item.caption} tema={tema} />;
   return (
@@ -405,6 +418,9 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
   const [pos, setPos] = React.useState<Pos>("center");
   const [board, setBoard] = React.useState<Board[]>([]);
   const [boardKey, setBoardKey] = React.useState(0);
+  const [sync, setSync] = React.useState<Sync>(null);
+  const piezas = React.useRef<string[]>([]);
+  const notaRef = React.useRef(false);
   const [said, setSaid] = React.useState("");
   const [heard, setHeard] = React.useState("");
   const [thinking, setThinking] = React.useState(false);
@@ -463,7 +479,24 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
     lastSay.current = text;
     setSaid(text);
     history.current.push({ role: "assistant", content: text });
-    await speaker.current?.say(text);
+    // el esquema de la pizarra se va dibujando a medida que Cinnabot nombra cada parte
+    const pz = piezas.current;
+    const conNota = notaRef.current;
+    let ultimo = "";
+    let visto = 0;
+    await speaker.current?.say(
+      text,
+      pz.length
+        ? (dicho, i, total) => {
+            const trozo = dicho.slice(ultimo.length);
+            ultimo = dicho;
+            const r = sincronizarEsquema(pz, dicho, i, total, trozo, { ya: visto, nota: conNota });
+            visto = r.ver;
+            setSync({ ver: r.ver, foco: r.foco });
+          }
+        : undefined,
+    );
+    if (pz.length && piezas.current === pz) setSync({ ver: pz.length, foco: -1 }); // terminó (o la callaste): queda completo
   };
 
   const show = (items: Board[]) => {
@@ -472,6 +505,13 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
     setPos(sideRef.current);
     setBoard(items);
     setBoardKey((k) => k + 1);
+    prepararEsquema(items);
+  };
+  const prepararEsquema = (items: Board[]) => {
+    const e = items.map(esquemaDe).find(Boolean);
+    piezas.current = e ? piezasEsquema(e) : [];
+    notaRef.current = !!e?.nota;
+    setSync(e ? { ver: 0, foco: -1 } : null);
   };
 
   /** Pide una parte de la clase; si falla (corte de conexión, IA ocupada), lo intenta una vez más sola. */
@@ -578,6 +618,7 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
       setThinking(false);
       if (r.board?.length) {
         setBoard([appItem, ...r.board.slice(0, 1)]);
+        prepararEsquema(r.board.slice(0, 1));
       }
       await speak(r.say);
     } catch (e) {
@@ -838,7 +879,7 @@ export default function ClaseCinnabot({ onClose }: { onClose: () => void }) {
                 >
                   {board.map((b, i) => (
                     <motion.div key={i} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + i * 0.5 }}>
-                      <BoardCard item={b} tema={tema} />
+                      <BoardCard item={b} tema={tema} sync={sync} />
                     </motion.div>
                   ))}
                 </motion.div>

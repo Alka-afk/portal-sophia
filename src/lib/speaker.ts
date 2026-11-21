@@ -30,7 +30,8 @@ export function speechAudio(text: string, slot = 0, deepgram = true): Promise<{ 
 }
 
 export interface Speaker {
-  say: (text: string) => Promise<void>;
+  /** onParte: avisa cada trozo que empieza a sonar (lo dicho hasta ahora, n.º de trozo, total), para sincronizar la pizarra. */
+  say: (text: string, onParte?: (dicho: string, i: number, total: number) => void) => Promise<void>;
   stop: () => void;
   readonly talking: boolean;
 }
@@ -45,7 +46,7 @@ export function createSpeaker(onMouth: (v: number) => void, onTalking?: (t: bool
     if (!t) onMouth(0);
   };
 
-  async function say(raw: string) {
+  async function say(raw: string, onParte?: (dicho: string, i: number, total: number) => void) {
     const my = ++gen;
     current?.stop();
     const text = cleanForSpeech(raw);
@@ -59,7 +60,10 @@ export function createSpeaker(onMouth: (v: number) => void, onTalking?: (t: bool
     setTalking(true);
     try {
       const prov = voiceProvider.get(surface);
-      if (prov === "system") return await playSystem(text);
+      if (prov === "system") {
+        onParte?.(text, 0, 1);
+        return await playSystem(text);
+      }
       const parts = chunkForSpeech(text);
       const reqs: Promise<{ audio: string; mime: string } | null>[] = [];
       const fetchPart = (i: number) => (reqs[i] ??= speechAudio(parts[i], i, prov === "deepgram"));
@@ -69,11 +73,14 @@ export function createSpeaker(onMouth: (v: number) => void, onTalking?: (t: bool
         if (!alive()) return;
         if (!a) {
           onNote?.("La voz natural no respondió (límite gratis): sigo con la voz del navegador.");
+          onParte?.(text, parts.length - 1, parts.length);
           await playSystem(parts.slice(i).join(" "));
           return;
         }
-        // el siguiente trozo se pide recién ahora (mientras suena este): si la interrumpes, no se paga
+        // los 2 trozos que siguen se piden mientras suena este (sin silencios entre frases); si la interrumpes, solo se pagan esos
         if (i + 1 < parts.length) fetchPart(i + 1);
+        if (i + 2 < parts.length) fetchPart(i + 2);
+        onParte?.(parts.slice(0, i + 1).join(" "), i, parts.length);
         const s = playPcm(a.audio, a.mime, onMouth, speechRate.value);
         current = s;
         await s.done;

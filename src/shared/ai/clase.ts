@@ -5,13 +5,14 @@
  */
 import { generate, generateStream, getEnv, parseJsonLoose, type AiRequest } from "./ai";
 import { TaskError } from "./tasks";
+import { esquemaDeMermaid, limpiarEsquema, type EsquemaData } from "../esquema";
 
 const str = (v: unknown, def = "", max = 4000) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def);
 
 export type BoardItem =
   | { type: "app"; slug: string; nombre: string; icono?: string; partes: string[]; resumen?: boolean; caption: string }
   | { type: "image"; query: string; caption: string }
-  | { type: "diagram"; mermaid: string; caption: string }
+  | { type: "esquema"; esquema: EsquemaData; caption: string }
   | { type: "video"; query: string; caption: string }
   | { type: "animation"; idea: string; caption: string }
   | { type: "card"; title: string; points: string[] };
@@ -23,12 +24,12 @@ Respondes SIEMPRE solo con JSON válido (sin texto fuera del JSON).
 "say" = lo que dices en voz alta:
 - Español neutro, cercano, como hablando (nada de markdown, viñetas, emojis ni citas [n]).
 - Máximo 90 palabras. Frases cortas. Un concepto por turno, bien explicado, con un ejemplo clínico breve cuando ayude.
-- Refiérete a la pizarra ("mira la imagen", "fíjate en el diagrama") cuando muestres algo.
+- Refiérete a la pizarra ("mira la imagen", "fíjate en el esquema") cuando muestres algo.
 - Termina invitando a seguir ("¿seguimos?", "¿te quedó claro o lo vemos con otro ejemplo?").
 
 "board" = 1 o 2 cosas para la pizarra, de estos tipos:
 - {"type":"image","query":"búsqueda en INGLÉS 2-5 palabras","caption":"pie en español"} → imagen real (anatomía, histología, radiografías, ECG, signos clínicos). Es lo más común.
-- {"type":"diagram","mermaid":"flowchart TD\\n  A[\\"Texto\\"] --> B[\\"Texto\\"]","caption":"..."} → para mecanismos, cascadas y algoritmos. Máx. 8 nodos, textos cortos SIEMPRE entre comillas, sin paréntesis fuera de comillas.
+- {"type":"esquema","titulo":"corto","flujo":["paso 1","paso 2","…"],"bloques":[{"titulo":"…","puntos":["…","…"]}],"nota":"la idea clave en 1 línea","caption":"..."} → esquema que se DIBUJA MIENTRAS HABLAS: cada pieza aparece cuando la nombras. Úsalo para mecanismos, cascadas, estructuras con partes, clasificaciones, comparaciones y algoritmos. "flujo" (2-7 pasos de 2-5 palabras) solo si hay secuencia; "bloques" 0-4 cajas con 2-4 puntos cortos. IMPORTANTE: pon las piezas EN EL MISMO ORDEN en que las vas diciendo en "say" y nómbralas con LAS MISMAS PALABRAS (si dices «núcleo caseoso», la pieza dice «Núcleo caseoso»). Nada de Mermaid ni código.
 - {"type":"animation","idea":"descripción precisa de qué se mueve y qué se rotula","caption":"..."} → SOLO cuando el movimiento es la clave (latido y válvulas, flujo por la nefrona, potencial de acción, peristaltismo, intercambio gaseoso). Máx. 1 por turno y no en todos.
 - {"type":"video","query":"búsqueda de YouTube en español o inglés","caption":"..."} → SOLO para cosas que se entienden viéndolas hacer: técnicas de examen físico, procedimientos, ruidos cardíacos, maniobras. Ocasional.
 - {"type":"card","title":"...","points":["...","..."]} → resumen de 2-4 puntos clave (también úsalo para valores, criterios o clasificaciones).
@@ -40,7 +41,11 @@ function cleanBoard(raw: any): BoardItem[] {
   for (const b of Array.isArray(raw) ? raw.slice(0, 3) : []) {
     const caption = str(b?.caption, "", 140);
     if (b?.type === "image" && str(b.query)) out.push({ type: "image", query: str(b.query, "", 80), caption });
-    else if (b?.type === "diagram" && str(b.mermaid)) out.push({ type: "diagram", mermaid: str(b.mermaid, "", 1500), caption });
+    else if (b?.type === "esquema" || b?.type === "diagram") {
+      // un esquema propio; si la IA igual manda Mermaid, se convierte (nunca se muestra el código)
+      const e = b?.type === "esquema" ? limpiarEsquema(b?.esquema && typeof b.esquema === "object" ? b.esquema : b) : esquemaDeMermaid(str(b?.mermaid, "", 1500), caption);
+      if (e) out.push({ type: "esquema", esquema: { ...e, titulo: e.titulo || caption }, caption });
+    }
     else if (b?.type === "video" && str(b.query)) out.push({ type: "video", query: str(b.query, "", 100), caption });
     else if (b?.type === "animation" && str(b.idea)) out.push({ type: "animation", idea: str(b.idea, "", 400), caption });
     else if (b?.type === "card" && str(b.title))
@@ -73,7 +78,7 @@ export async function claseTurnTask(body: any) {
   const material = str(body?.context, "", body?.abrir ? 9000 : 6000);
 
   let task = "";
-  let maxTokens = 900;
+  let maxTokens = 1300;
   if (mode === "start")
     task = `Empieza la clase de ${materia} sobre «${tema}».
 Devuelve {"outline":["5 a 7 títulos cortos de las partes de la clase, en orden"],"say":"saludo de 1 frase + explica la PRIMERA parte","board":[...]}`;
@@ -85,7 +90,7 @@ Ahora explica la parte ${step + 1}: «${outline[step]}». Devuelve {"say":"...",
   else if (mode === "ask" && body?.abrir?.nombre)
     task = `Sophia te pidió: «${str(body?.question, "", 600)}». Ya abriste en la pizarra la app «${str(body.abrir.nombre, "", 120)}» en la parte «${str(body.abrir.seccion, "", 200)}» (el MATERIAL DE ESTUDIO es exactamente el texto de esa parte).
 Explícale esa parte con tus palabras, siguiendo el material: lo más importante primero, con un ejemplo clínico breve (máximo 120 palabras en "say"). Menciona que lo está viendo en la app ("como ves ahí en el lector…").
-En "board" pon como máximo 1 cosa que complemente (una imagen real o un diagrama); la app ya ocupa la pizarra. ${outline.length ? `Al final ofrece seguir con la clase.` : ""} Devuelve {"say":"...","board":[...]}`;
+En "board" pon como máximo 1 cosa que complemente (una imagen real o un esquema); la app ya ocupa la pizarra. ${outline.length ? `Al final ofrece seguir con la clase.` : ""} Devuelve {"say":"...","board":[...]}`;
   else if (mode === "ask")
     task = `Sophia te interrumpe y dice: «${str(body?.question, "", 600)}».
 Respóndele (si pide algo concreto como una imagen, un video o una animación, muéstralo en la pizarra). ${outline.length ? `Después ofrece seguir con la parte ${step + 1} del plan («${outline[Math.min(step, outline.length - 1)] || ""}»).` : ""} Devuelve {"say":"...","board":[...]}`;

@@ -46,3 +46,95 @@ export function leerEsquema(texto: string): Esquema | null {
     return null;
   }
 }
+
+export interface EsquemaData {
+  titulo?: string;
+  flujo?: string[];
+  bloques?: { titulo?: string; puntos?: string[] }[];
+  nota?: string;
+}
+
+const s = (v: unknown, max = 140) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+/** Deja un esquema que venga de la IA limpio y con límites (o null si no trae nada). */
+export function limpiarEsquema(raw: any): EsquemaData | null {
+  if (!raw || typeof raw !== "object") return null;
+  const flujo = (Array.isArray(raw.flujo) ? raw.flujo : []).map((x: any) => s(x, 70)).filter(Boolean).slice(0, 8);
+  const bloques = (Array.isArray(raw.bloques) ? raw.bloques : [])
+    .map((b: any) => ({ titulo: s(b?.titulo, 60), puntos: (Array.isArray(b?.puntos) ? b.puntos : []).map((p: any) => s(p, 120)).filter(Boolean).slice(0, 6) }))
+    .filter((b: any) => b.titulo || b.puntos.length)
+    .slice(0, 6);
+  if (!flujo.length && !bloques.length) return null;
+  return { titulo: s(raw.titulo, 80), flujo, bloques, nota: s(raw.nota, 160) || undefined };
+}
+
+/**
+ * Convierte un diagrama Mermaid (lo que a veces manda la IA, incluso todo en una línea) en un esquema:
+ * los nodos en el orden en que aparecen quedan como pasos del flujo. Así nunca se ve el código crudo.
+ */
+export function esquemaDeMermaid(mermaid: string, titulo = ""): EsquemaData | null {
+  const vistos = new Map<string, string>();
+  const re = /([A-Za-z][\w-]*)\s*(?:\[\[|\[\(|\(\(|\[|\(|\{\{|\{|>)\s*"?([^"\]\)\}\n]+?)"?\s*(?:\]\]|\)\]|\)\)|\]|\)|\}\}|\})/g;
+  for (const m of String(mermaid || "").matchAll(re)) {
+    const id = m[1];
+    const label = m[2].replace(/<br\s*\/?>/gi, " ").replace(/\s+/g, " ").trim();
+    if (/^(flowchart|graph|subgraph|classDef|style)$/i.test(id) || !label) continue;
+    if (!vistos.has(id)) vistos.set(id, label);
+  }
+  const nodos = [...vistos.values()].slice(0, 12);
+  if (!nodos.length) return null;
+  if (nodos.length <= 8) return { titulo, flujo: nodos, bloques: [] };
+  return { titulo, flujo: nodos.slice(0, 6), bloques: [{ titulo: "Además", puntos: nodos.slice(6) }] };
+}
+
+/** Las piezas del esquema en el orden en que se van mostrando (pasos del flujo, cajas y la nota final). */
+export function piezasEsquema(e: EsquemaData): string[] {
+  return [
+    ...(e.flujo || []),
+    ...(e.bloques || []).map((b) => [b.titulo, ...(b.puntos || [])].filter(Boolean).join(" · ")),
+    ...(e.nota ? [e.nota] : []),
+  ];
+}
+
+const normal = (t: string) =>
+  t
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9ñ ]+/g, " ");
+const VACIAS = new Set("para pero como cuando donde desde hasta entre sobre tiene tienen esta este estos estas esas esos eso ese esa porque sino tambien mucho muchos muy mas menos cada otro otra otros otras todo toda todos todas puede pueden hace hacen".split(" "));
+const raices = (t: string) => [...new Set(normal(t).split(" ").filter((w) => w.length >= 4 && !VACIAS.has(w)).map((w) => w.slice(0, 6)))];
+
+/**
+ * ¿Cuántas piezas del esquema mostrar, según lo que Cinnabot ya dijo? Aparece cada pieza que ya nombró
+ * (y todas las anteriores) y, aunque no las nombre, avanzan al ritmo de la explicación.
+ * Devuelve { ver: cuántas se ven, foco: la pieza de la que está hablando ahora (o -1) }.
+ */
+export function sincronizarEsquema(
+  piezas: string[],
+  dicho: string,
+  parte: number,
+  total: number,
+  ultimoTrozo = "",
+  o: { ya?: number; nota?: boolean } = {},
+): { ver: number; foco: number } {
+  const dichas = new Set(raices(dicho));
+  const ahora = new Set(raices(ultimoTrozo || dicho));
+  const ya = o.ya ?? 0;
+  // la nota final (la idea clave) resume todo: repite palabras del comienzo, así que sale al final y no por coincidencia
+  const buscables = o.nota ? piezas.length - 1 : piezas.length;
+  let ver = 0;
+  let foco = -1;
+  for (let i = 0; i < buscables; i++) {
+    const r = raices(piezas[i]);
+    if (!r.length) continue;
+    const basta = Math.min(3, Math.ceil(r.length / 2)); // ~la mitad de sus palabras (máx. 3 para las cajas largas)
+    // de a poco: una pieza nombrada puede adelantarse como mucho 2 lugares a lo que ya se ve
+    if (i <= Math.max(ya, ver) + 1 && r.filter((w) => dichas.has(w)).length >= basta) ver = Math.max(ver, i + 1);
+    if (r.filter((w) => ahora.has(w)).length >= basta) foco = i;
+  }
+  const ritmo = total > 0 ? Math.floor((piezas.length * parte) / total) : piezas.length; // va un poco detrás de la voz
+  ver = Math.max(1, ya, ver, ritmo);
+  if (foco >= ver) foco = -1;
+  return { ver: Math.min(piezas.length, ver), foco };
+}
