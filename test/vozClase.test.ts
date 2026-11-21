@@ -25,9 +25,15 @@ const srv = http.createServer((req, res) => {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify({ titulo: "Potencial de acción", flujo: ["Fase 0", "Fase 2", "Fase 3"], bloques: [{ titulo: "Iones", puntos: ["Na entra", "K sale"] }] }) } }] }));
     }
+    const todo = JSON.stringify(body.messages);
+    if (/búsqueda en inglés de 2 a 5 palabras para encontrar/.test(todo) && !body.stream) {
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "erythema migrans rash | Eritema migratorio" } }] }));
+    }
     if (body.stream) {
+      const RESP = /SIN MARCAS/.test(todo) ? "GESTO: explica\nEl eritema migratorio es una mancha roja que crece. Aparece en la enfermedad de Lyme." : RESP_CLASE;
       res.writeHead(200, { "content-type": "text/event-stream" });
-      for (let i = 0; i < RESP_CLASE.length; i += 12) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: RESP_CLASE.slice(i, i + 12) } }] })}\n\n`);
+      for (let i = 0; i < RESP.length; i += 12) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: RESP.slice(i, i + 12) } }] })}\n\n`);
       res.write("data: [DONE]\n\n");
       return res.end();
     }
@@ -90,6 +96,20 @@ for (const [modo, marca] of [["quiz", /MODO QUIZ/], ["caso", /MODO CASO CLÍNICO
   assert.match(pedidos.find((p) => p.stream).messages[0].content, marca);
 }
 ok("quiz, caso clínico y repaso tienen sus propias reglas");
+
+/* lo pide y la IA no lo puso: se hace igual */
+const ev2: any[] = [];
+const r2 = await vozClaseTask({ modo: "clase", messages: [{ role: "user", content: "SIN MARCAS hazme un esquema del eritema y muéstrame una foto" }] }, (e) => ev2.push(e));
+assert.ok(ev2.some((e) => e.preparando), "empieza a dibujar el esquema aunque la IA no lo marcó");
+assert.ok(r2.esquema, "y lo entrega");
+assert.deepEqual(r2.image, { query: "erythema migrans rash", caption: "Eritema migratorio" });
+assert.ok(ev2.some((e) => e.imagen));
+const ev3: any[] = [];
+const r3 = await vozClaseTask({ modo: "rapido", messages: [{ role: "user", content: "SIN MARCAS qué es el eritema" }] }, (e) => ev3.push(e));
+assert.ok(!ev3.some((e) => e.preparando || e.imagen) && !r3.image, "si no lo pide ni la IA lo ve útil, no muestra nada");
+const sysProactivo = pedidos.find((p) => p.stream).messages[0].content;
+assert.match(sysProactivo, /TÚ decides cuándo sirve, y SIEMPRE que te lo pidan/);
+ok("decide solo cuándo mostrar esquema o imagen, y si se lo piden lo hace aunque la IA lo olvide");
 
 /* esquema de la página: versión que se adapta a la pantalla */
 assert.match(htmlEsquema({ titulo: "X", bloques: [{ titulo: "a", puntos: ["b"] }] }, { fluido: true }), /width:auto/);

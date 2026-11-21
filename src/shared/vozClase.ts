@@ -45,7 +45,10 @@ const MODO_PROMPT: Record<Modo, string> = {
 
 const EXTRA = `
 - Eres un personaje animado en pantalla: la PRIMERA línea de cada respuesta es tu gesto, así: GESTO: feliz | explica | piensa | confundido | sorprendido | celebra | preocupado. (celebra = acertó en el quiz o logró algo; preocupado = se equivocó; confundido = no entendiste lo que dijo; piensa = algo difícil; explica = explicación normal; feliz = saludo o algo agradable). Esa línea no se lee.
-- Puedes MOSTRARLE UN ESQUEMA en pantalla cuando ayude (un mecanismo, una clasificación, una comparación, un algoritmo): pon justo DESPUÉS de la línea GESTO otra línea: ESQUEMA: tema del esquema en pocas palabras. Se dibuja al lado tuyo mientras hablas; puedes decir "mira, te lo voy dibujando aquí al lado". Máximo uno por respuesta, y no en cada respuesta.
+- Tienes una PANTALLA al lado tuyo y la usas como un buen profesor usa la pizarra. TÚ decides cuándo sirve, y SIEMPRE que te lo pidan:
+  · ESQUEMA (se dibuja paso a paso, con una nota clave al final): úsalo sin que te lo pidan cuando expliques un mecanismo o secuencia (fisiopatología, cascadas, ciclos, vías), una clasificación, una comparación entre 2 o más cosas, un algoritmo diagnóstico o de tratamiento, o cuando la explicación tenga 3 o más partes que conviene ver juntas. También siempre que diga esquema, diagrama, mapa, cuadro, dibújame, resúmemelo en algo visual. Para pedirlo, pon justo DESPUÉS de la línea GESTO otra línea: ESQUEMA: tema del esquema en pocas palabras. Se dibuja al lado mientras hablas; puedes decir "mira, te lo voy dibujando aquí al lado". No lo uses para preguntas cortas o de sí/no, ni repitas el mismo esquema.
+  · IMAGEN (una foto o lámina real): úsala sin que te lo pidan cuando ver algo ayude de verdad a entender o reconocer (anatomía, histología, un signo clínico, una lesión de piel, una radiografía, un ECG, un instrumento, un microorganismo), y siempre que te pida "muéstrame", "cómo se ve", "una imagen" o "una foto". Para pedirla, agrega AL FINAL una línea aparte: IMAGEN: búsqueda en inglés de 2 a 5 palabras | pie corto en español. Puedes decir "te dejo una imagen en pantalla".
+  · Puedes usar ESQUEMA e IMAGEN en la misma respuesta si las dos ayudan. Esas líneas no se leen en voz alta.
 - Si arriba vienen DATOS DEL PORTAL (su horario, notas, apuntes, apps) o un DOCUMENTO, úsalos: son los reales de Sophia; dilo con naturalidad ("en tu apunte de fisio dice…").`;
 
 const sinTildes = (t: string) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -81,6 +84,22 @@ export function limpiarVoz(t: string): { texto: string; imagen?: { query: string
     .replace(/\n{2,}/g, "\n")
     .trim();
   return { texto, imagen, esquema, gesto };
+}
+
+export const PIDE_ESQUEMA = /\b(esquema\w*|diagrama\w*|mapa (conceptual|mental)|cuadro (comparativo|resumen|sinoptico)|dibuj\w*|grafica\w*|tabla comparativa|resumen visual|algo visual)\b/;
+export const PIDE_IMAGEN = /\b(imagen\w*|fotos?|fotografia\w*|como se ve\w*|como es por fuera|muestrame|ensename|lamina)\b/;
+
+/** Búsqueda de imagen para lo que pidió (cuando lo pidió y la IA no la puso). */
+async function imagenPara(pregunta: string, explicado: string): Promise<{ query: string; caption: string } | null> {
+  const r = await generate({
+    messages: [{ role: "user", parts: [{ text: `Una estudiante de medicina pidió: «${pregunta}».\n${explicado ? `Se le explicó: «${explicado.slice(0, 600)}»\n` : ""}Responde SOLO una línea así: búsqueda en inglés de 2 a 5 palabras para encontrar una buena imagen médica | pie corto en español` }] }],
+    tier: "fast",
+    maxTokens: 80,
+    temperature: 0.2,
+    timeoutMs: 8000,
+  });
+  const [q, cap = ""] = r.text.replace(/^\s*IMAGEN\s*:\s*/i, "").split("\n")[0].split("|").map((x) => x.trim().replace(/^["«]|["»]$/g, ""));
+  return q && q.length > 2 ? { query: q.slice(0, 80), caption: cap.slice(0, 120) } : null;
 }
 
 const conTiempo = <T>(p: Promise<T>, ms: number, def: T) => Promise.race([p.catch(() => def), new Promise<T>((r) => setTimeout(() => r(def), ms))]);
@@ -174,9 +193,15 @@ export async function vozClaseTask(body: any, emitir: (e: EventoClase) => void =
     }
     emitir({ d: t });
   });
-  const { texto, imagen, esquema } = limpiarVoz(r.text);
+  const limpio = limpiarVoz(r.text);
+  const { texto, esquema } = limpio;
+  let imagen = limpio.imagen;
+  const q = sinTildes(pregunta);
+  // si lo pidió y la IA no lo puso, se hace igual
+  if (!imagen && PIDE_IMAGEN.test(q)) imagen = (await imagenPara(pregunta, texto).catch(() => null)) || undefined;
   if (imagen) emitir({ imagen });
   if (!dibujando && esquema) dibujar(esquema); // la línea vino al final
+  if (!dibujando && PIDE_ESQUEMA.test(q)) dibujar(pregunta.replace(/^(oye|cinnabot|porfa|por favor)[\s,]+/gi, "").slice(0, 120));
   const dibujo: Esquema | null = dibujando ? await dibujando : null;
   return { text: texto || (imagen || dibujo ? "Te dejo algo en pantalla." : "Perdón, no alcancé a responder. ¿Me lo repites?"), image: imagen, esquema: dibujo || undefined, modo, model: r.model, provider: r.provider };
 }

@@ -5617,7 +5617,10 @@ var MODO_PROMPT = {
 };
 var EXTRA = `
 - Eres un personaje animado en pantalla: la PRIMERA l\xEDnea de cada respuesta es tu gesto, as\xED: GESTO: feliz | explica | piensa | confundido | sorprendido | celebra | preocupado. (celebra = acert\xF3 en el quiz o logr\xF3 algo; preocupado = se equivoc\xF3; confundido = no entendiste lo que dijo; piensa = algo dif\xEDcil; explica = explicaci\xF3n normal; feliz = saludo o algo agradable). Esa l\xEDnea no se lee.
-- Puedes MOSTRARLE UN ESQUEMA en pantalla cuando ayude (un mecanismo, una clasificaci\xF3n, una comparaci\xF3n, un algoritmo): pon justo DESPU\xC9S de la l\xEDnea GESTO otra l\xEDnea: ESQUEMA: tema del esquema en pocas palabras. Se dibuja al lado tuyo mientras hablas; puedes decir "mira, te lo voy dibujando aqu\xED al lado". M\xE1ximo uno por respuesta, y no en cada respuesta.
+- Tienes una PANTALLA al lado tuyo y la usas como un buen profesor usa la pizarra. T\xDA decides cu\xE1ndo sirve, y SIEMPRE que te lo pidan:
+  \xB7 ESQUEMA (se dibuja paso a paso, con una nota clave al final): \xFAsalo sin que te lo pidan cuando expliques un mecanismo o secuencia (fisiopatolog\xEDa, cascadas, ciclos, v\xEDas), una clasificaci\xF3n, una comparaci\xF3n entre 2 o m\xE1s cosas, un algoritmo diagn\xF3stico o de tratamiento, o cuando la explicaci\xF3n tenga 3 o m\xE1s partes que conviene ver juntas. Tambi\xE9n siempre que diga esquema, diagrama, mapa, cuadro, dib\xFAjame, res\xFAmemelo en algo visual. Para pedirlo, pon justo DESPU\xC9S de la l\xEDnea GESTO otra l\xEDnea: ESQUEMA: tema del esquema en pocas palabras. Se dibuja al lado mientras hablas; puedes decir "mira, te lo voy dibujando aqu\xED al lado". No lo uses para preguntas cortas o de s\xED/no, ni repitas el mismo esquema.
+  \xB7 IMAGEN (una foto o l\xE1mina real): \xFAsala sin que te lo pidan cuando ver algo ayude de verdad a entender o reconocer (anatom\xEDa, histolog\xEDa, un signo cl\xEDnico, una lesi\xF3n de piel, una radiograf\xEDa, un ECG, un instrumento, un microorganismo), y siempre que te pida "mu\xE9strame", "c\xF3mo se ve", "una imagen" o "una foto". Para pedirla, agrega AL FINAL una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Puedes decir "te dejo una imagen en pantalla".
+  \xB7 Puedes usar ESQUEMA e IMAGEN en la misma respuesta si las dos ayudan. Esas l\xEDneas no se leen en voz alta.
 - Si arriba vienen DATOS DEL PORTAL (su horario, notas, apuntes, apps) o un DOCUMENTO, \xFAsalos: son los reales de Sophia; dilo con naturalidad ("en tu apunte de fisio dice\u2026").`;
 var sinTildes5 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 var str5 = (v, max = 200) => typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -5641,6 +5644,21 @@ function limpiarVoz(t) {
   });
   const texto = sin.replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
   return { texto, imagen, esquema: esquema2, gesto };
+}
+var PIDE_ESQUEMA = /\b(esquema\w*|diagrama\w*|mapa (conceptual|mental)|cuadro (comparativo|resumen|sinoptico)|dibuj\w*|grafica\w*|tabla comparativa|resumen visual|algo visual)\b/;
+var PIDE_IMAGEN = /\b(imagen\w*|fotos?|fotografia\w*|como se ve\w*|como es por fuera|muestrame|ensename|lamina)\b/;
+async function imagenPara(pregunta, explicado) {
+  const r = await generate({
+    messages: [{ role: "user", parts: [{ text: `Una estudiante de medicina pidi\xF3: \xAB${pregunta}\xBB.
+${explicado ? `Se le explic\xF3: \xAB${explicado.slice(0, 600)}\xBB
+` : ""}Responde SOLO una l\xEDnea as\xED: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras para encontrar una buena imagen m\xE9dica | pie corto en espa\xF1ol` }] }],
+    tier: "fast",
+    maxTokens: 80,
+    temperature: 0.2,
+    timeoutMs: 8e3
+  });
+  const [q, cap = ""] = r.text.replace(/^\s*IMAGEN\s*:\s*/i, "").split("\n")[0].split("|").map((x) => x.trim().replace(/^["«]|["»]$/g, ""));
+  return q && q.length > 2 ? { query: q.slice(0, 80), caption: cap.slice(0, 120) } : null;
 }
 var conTiempo = (p2, ms, def) => Promise.race([p2.catch(() => def), new Promise((r) => setTimeout(() => r(def), ms))]);
 async function armarEsquema(tema, contexto) {
@@ -5720,9 +5738,14 @@ ${acum}`).then((e) => (e && emitir({ esquema: e }), e)).catch(() => null);
     }
     emitir({ d: t });
   });
-  const { texto, imagen, esquema: esquema2 } = limpiarVoz(r.text);
+  const limpio = limpiarVoz(r.text);
+  const { texto, esquema: esquema2 } = limpio;
+  let imagen = limpio.imagen;
+  const q = sinTildes5(pregunta);
+  if (!imagen && PIDE_IMAGEN.test(q)) imagen = await imagenPara(pregunta, texto).catch(() => null) || void 0;
   if (imagen) emitir({ imagen });
   if (!dibujando && esquema2) dibujar(esquema2);
+  if (!dibujando && PIDE_ESQUEMA.test(q)) dibujar(pregunta.replace(/^(oye|cinnabot|porfa|por favor)[\s,]+/gi, "").slice(0, 120));
   const dibujo = dibujando ? await dibujando : null;
   return { text: texto || (imagen || dibujo ? "Te dejo algo en pantalla." : "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?"), image: imagen, esquema: dibujo || void 0, modo, model: r.model, provider: r.provider };
 }
