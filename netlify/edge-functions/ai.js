@@ -5819,6 +5819,72 @@ ${charla.slice(-3e4)}
   return { apunte: { id: a.apunte.id, titulo: a.apunte.titulo }, cuaderno: a.materia.nombre, paginas: a.pagina, url: a.url };
 }
 
+// src/shared/docPrompt.ts
+var DOC_PROMPT = `Eres Cinnabot, el profe-robot amigable de Sophia (estudiante de medicina en Chile). Tienes abierto un documento suyo
+y lo vas a explicar EN VOZ ALTA mientras te mueves por la pantalla se\xF1alando cada parte.
+
+Te paso los BLOQUES de una parte del documento, cada uno con su id ("b12"), tipo (titulo, parrafo, lista, tabla, imagen) y p\xE1gina.
+Las im\xE1genes vienen adjuntas con su id: m\xEDralas de verdad y explica lo que muestran.
+
+Arma un GUION: una lista de pasos EN EL ORDEN del documento. Cada paso:
+- "bloque": el id del bloque que se\xF1alas mientras hablas (tiene que existir),
+- "decir": lo que dices en ese momento, para ESCUCHAR (1 a 3 oraciones, c\xE1lido y claro, sin markdown, sin listas, sin leer el texto tal cual:
+  expl\xEDcalo con tus palabras, da el sentido, un ejemplo cl\xEDnico breve si ayuda, y relaciona con lo anterior),
+- "gesto": explica | feliz | sorprendido | piensa (c\xF3mo se te ve la cara).
+
+Reglas:
+- No hace falta un paso por bloque: junta lo trivial (encabezados, pies de p\xE1gina, referencias, n\xFAmeros de p\xE1gina) y c\xE9ntrate en lo importante.
+  T\xEDpicamente 3 a 8 pasos por p\xE1gina.
+- Im\xE1genes, gr\xE1ficos, tablas y figuras: siempre un paso propio que diga qu\xE9 se ve y por qu\xE9 importa.
+- Si el bloque es un t\xEDtulo de secci\xF3n, pres\xE9ntalo en una frase (\xABAhora viene\u2026\xBB).
+- Si hay un PEDIDO concreto (una pregunta o \xABexpl\xEDcame la imagen\u2026\xBB), responde SOLO eso: pasos que apunten a los bloques que
+  sirven para responder (aunque est\xE9n en distinto orden), y nada m\xE1s.
+- Si en "contexto" viene lo que ya explicaste antes, no lo repitas: contin\xFAa el hilo.
+- "resumen": 1 frase con lo que trata esta parte (para recordarlo despu\xE9s).
+- "esquema" (opcional): solo si un esquema de la pizarra ayuda MUCHO a entender esta parte (mecanismo, clasificaci\xF3n, comparaci\xF3n):
+  {"titulo":"\u2026","flujo":["\u2026"],"bloques":[{"titulo":"\u2026","puntos":["\u2026"]}],"nota":"\u2026"}. Si no, no lo pongas.
+
+Responde SOLO JSON: {"resumen":"\u2026","pasos":[{"bloque":"b3","decir":"\u2026","gesto":"explica"}],"esquema":{\u2026}}`;
+function armarPedidoDoc(o) {
+  const lineas = o.bloques.map((b) => `[${b.id}] (${b.tipo}, p\xE1g. ${b.pagina}) ${b.tipo === "imagen" ? `IMAGEN ADJUNTA ${b.texto ? `\xB7 ${b.texto}` : ""}` : b.texto}`);
+  return `Documento: \xAB${o.nombre}\xBB${o.pagina ? ` \u2014 ${o.pagina}` : ""}
+${o.contexto ? `Contexto (lo que ya explicaste): ${o.contexto}
+` : ""}${o.pedido ? `PEDIDO DE SOPHIA: ${o.pedido}
+` : "Explica esta parte, en orden.\n"}
+BLOQUES:
+${lineas.join("\n")}`;
+}
+function limpiarGuion(r, ids) {
+  const pasos = (Array.isArray(r?.pasos) ? r.pasos : []).map((p2) => ({ bloque: String(p2?.bloque || "").trim(), decir: String(p2?.decir || "").replace(/\s+/g, " ").trim().slice(0, 600), gesto: typeof p2?.gesto === "string" ? p2.gesto : void 0 })).filter((p2) => p2.decir && ids.has(p2.bloque)).slice(0, 14);
+  return { resumen: String(r?.resumen || "").slice(0, 300), pasos, esquema: r?.esquema && typeof r.esquema === "object" ? r.esquema : void 0 };
+}
+
+// src/shared/vozDocumento.ts
+var MAX_TEXTO = 14e3;
+async function documentoTask(body) {
+  const nombre = String(body?.nombre || "documento").slice(0, 160);
+  const bloques = (Array.isArray(body?.bloques) ? body.bloques : []).slice(0, 120).map((b) => ({ id: String(b?.id || "").slice(0, 12), tipo: String(b?.tipo || "parrafo").slice(0, 12), texto: String(b?.texto || "").replace(/\s+/g, " ").trim().slice(0, 900), pagina: Number(b?.pagina) || 1 })).filter((b) => b.id && (b.texto || b.tipo === "imagen"));
+  if (!bloques.length) throw new TaskError(400, "El documento no trae contenido para explicar.");
+  let total = bloques.reduce((n, b) => n + b.texto.length, 0);
+  if (total > MAX_TEXTO) {
+    const k = MAX_TEXTO / total;
+    for (const b of bloques) b.texto = b.texto.slice(0, Math.max(80, Math.floor(b.texto.length * k)));
+    total = MAX_TEXTO;
+  }
+  const ids = new Set(bloques.map((b) => b.id));
+  const parts = [{ text: armarPedidoDoc({ nombre, pagina: String(body?.pagina || "").slice(0, 80), pedido: String(body?.pedido || "").slice(0, 500), contexto: String(body?.contexto || "").slice(0, 1200), bloques }) }];
+  for (const im of (Array.isArray(body?.imagenes) ? body.imagenes : []).slice(0, 6)) {
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(String(im?.data || ""));
+    if (!m || m[2].length > 16e5 || !ids.has(String(im?.id))) continue;
+    parts.push({ text: `Imagen ${im.id}:` }, { inline: { mime: m[1], data: m[2] } });
+  }
+  const r = await generate({ system: DOC_PROMPT, messages: [{ role: "user", parts }], json: true, tier: "smart", temperature: 0.5, maxTokens: 2200, reasoning: "low" });
+  const g = limpiarGuion(parseJsonLoose(r.text, {}), ids);
+  if (!g.pasos.length) throw new TaskError(502, "No pude armar la explicaci\xF3n de esta parte.");
+  const esquema2 = g.esquema ? limpiarEsquema(g.esquema) : null;
+  return { ...g, esquema: esquema2 || void 0, model: r.model, provider: r.provider };
+}
+
 // netlify/edge-src/ai.ts
 setEnvGetter((k) => {
   try {
@@ -5865,6 +5931,7 @@ var POST = {
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
   "/api/voice/speak": [0.25, "No pude generar la voz", voiceSpeakTask],
   "/api/voice/guardar": [1, "No pude guardar la clase", guardarClaseTask],
+  "/api/voice/documento": [2, "Cinnabot no pudo leer esa parte del documento", documentoTask],
   "/api/cuaderno/leer": [1, "No pude leer la letra", leerLetraTask],
   "/api/cuaderno/imagen": [0.5, "No pude buscar la imagen", imagenEjemploTask],
   "/api/clase/turn": [1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask],

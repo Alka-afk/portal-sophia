@@ -12,7 +12,10 @@
     "dist": "vite build && electron-builder --win portable"
   },
   "dependencies": {
+    "jszip": "^3.10.2",
+    "mammoth": "^1.13.0",
     "msedge-tts": "^2.1.1",
+    "pdfjs-dist": "^6.5.438",
     "three": "^0.187.0"
   },
   "devDependencies": {

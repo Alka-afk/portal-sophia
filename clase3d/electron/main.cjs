@@ -6,10 +6,9 @@
  *  - app://local/local/ollama/... → IA local (Ollama en este PC), de respaldo o si se elige.
  * La configuración (portal, voz, IA) queda en config.json en la carpeta de datos del programa.
  */
-const { app, BrowserWindow, protocol, net, session, shell, ipcMain } = require("electron");
+const { app, BrowserWindow, protocol, net, session, shell, ipcMain, screen } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
-const { pathToFileURL } = require("node:url");
 
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 
@@ -59,6 +58,19 @@ async function edgeTts(text, voz, rate) {
   }
 }
 
+const TIPOS = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".wasm": "application/wasm",
+  ".glb": "model/gltf-binary",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
+};
 const escXml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 async function manejar(req) {
@@ -112,8 +124,18 @@ async function manejar(req) {
   let rel = decodeURIComponent(u.pathname).replace(/^\/+/, "") || "index.html";
   const file = path.normalize(path.join(DIST, rel));
   if (!file.startsWith(DIST)) return new Response("no", { status: 403 });
-  return net.fetch(pathToFileURL(fs.existsSync(file) ? file : path.join(DIST, "index.html")).toString());
+  // se responde con el tipo correcto (los workers de JavaScript, como el de PDF, no corren sin él)
+  const real = fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(DIST, "index.html");
+  const tipo = TIPOS[path.extname(real).toLowerCase()] || "application/octet-stream";
+  return new Response(fs.readFileSync(real), { headers: { "content-type": tipo } });
 }
+
+const PRELOAD = path.join(__dirname, "preload.cjs");
+const ICONO = path.join(__dirname, "..", "public", "cinnabot.png");
+let principal = null;
+let companero = null;
+let lector = null;
+let docActual = null; // { nombre, bytes } del último documento que le pasaron
 
 function ventana() {
   const win = new BrowserWindow({
@@ -123,9 +145,15 @@ function ventana() {
     minHeight: 600,
     backgroundColor: "#0f1530",
     title: "Cinnabot Clases 3D",
-    icon: path.join(__dirname, "..", "public", "cinnabot.png"),
+    icon: ICONO,
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, "preload.cjs") },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: PRELOAD },
+  });
+  principal = win;
+  win.on("closed", () => {
+    principal = null;
+    // si cierras el programa principal estando el compañero o el lector abiertos, ellos siguen vivos
+    if (!companero && !lector) app.quit();
   });
   win.loadURL("app://local/index.html");
   // enlaces externos (fuentes de imágenes, etc.) en el navegador
@@ -133,8 +161,110 @@ function ventana() {
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
-  ipcMain.on("pantalla-completa", () => win.setFullScreen(!win.isFullScreen()));
 }
+
+/* --------- Cinnabot compañero: miniventana transparente, siempre encima, sin quitarte el foco --------- */
+function abrirCompanero() {
+  if (companero) return companero.showInactive();
+  const area = screen.getPrimaryDisplay().workArea;
+  const w = 320;
+  const h = 340;
+  companero = new BrowserWindow({
+    width: w,
+    height: h,
+    x: area.x + area.width - w - 24,
+    y: area.y + area.height - h - 8,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    alwaysOnTop: true,
+    backgroundColor: "#00000000",
+    title: "Cinnabot",
+    icon: ICONO,
+    show: false,
+    webPreferences: { contextIsolation: true, sandbox: true, preload: PRELOAD, backgroundThrottling: false },
+  });
+  companero.setAlwaysOnTop(true, "floating");
+  companero.loadURL("app://local/index.html?modo=companero");
+  companero.once("ready-to-show", () => companero?.showInactive()); // aparece sin robarte la ventana en la que estás
+  companero.on("closed", () => {
+    companero = null;
+    if (!principal && !lector) app.quit();
+  });
+  principal?.minimize();
+}
+function cerrarCompanero() {
+  companero?.close();
+  if (!principal) ventana();
+  else {
+    principal.restore();
+    principal.focus();
+  }
+}
+
+/* --------- Lector: el documento abierto, con Cinnabot explicándolo --------- */
+function abrirLector() {
+  if (lector) {
+    lector.webContents.send("doc-nuevo");
+    lector.show();
+    lector.focus();
+    return;
+  }
+  lector = new BrowserWindow({
+    width: 1360,
+    height: 920,
+    minWidth: 900,
+    minHeight: 600,
+    backgroundColor: "#ece8ff",
+    title: "Cinnabot · Lector",
+    icon: ICONO,
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, sandbox: true, preload: PRELOAD },
+  });
+  lector.loadURL("app://local/index.html?modo=lector");
+  lector.on("closed", () => {
+    lector = null;
+    companero?.showInactive(); // el compañero vuelve a su esquina
+    if (!principal && !companero) app.quit();
+  });
+  companero?.hide();
+}
+
+ipcMain.on("pantalla-completa", (e) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  w?.setFullScreen(!w.isFullScreen());
+});
+ipcMain.on("companero-abrir", () => abrirCompanero());
+ipcMain.on("companero-cerrar", () => cerrarCompanero());
+ipcMain.on("companero-mover", (_e, dx, dy) => {
+  if (!companero) return;
+  const [x, y] = companero.getPosition();
+  companero.setPosition(Math.round(x + dx), Math.round(y + dy));
+});
+// el compañero cambia de tamaño (globo de texto, esquema) dejando fija su esquina de abajo a la derecha
+ipcMain.on("companero-tam", (_e, w, h) => {
+  if (!companero) return;
+  const b = companero.getBounds();
+  const W = Math.round(Math.max(200, Math.min(1400, w)));
+  const H = Math.round(Math.max(200, Math.min(1000, h)));
+  if (W === b.width && H === b.height) return;
+  companero.setBounds({ x: b.x + b.width - W, y: b.y + b.height - H, width: W, height: H });
+});
+ipcMain.handle("doc-abrir", (_e, nombre, bytes) => {
+  docActual = { nombre: String(nombre), bytes };
+  abrirLector();
+  return true;
+});
+ipcMain.handle("doc-actual", () => docActual);
+ipcMain.on("lector-a-companero", () => {
+  lector?.close();
+  abrirCompanero();
+});
 
 app.whenReady().then(() => {
   protocol.handle("app", manejar);

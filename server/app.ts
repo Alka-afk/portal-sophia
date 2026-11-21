@@ -22,6 +22,7 @@ import { bibliotecaRoute } from "../src/shared/bibliotecaHttp";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../src/shared/discord";
 import { vozClaveOk, vozTask } from "../src/shared/voz";
 import { guardarClaseTask, vozClaseTask } from "../src/shared/vozClase";
+import { documentoTask } from "../src/shared/vozDocumento";
 
 export { buildChatMessages } from "../src/shared/ai/tasks";
 
@@ -212,6 +213,7 @@ export function createApp() {
   post(app, "/api/voice/chat", 1, "Cinnabot no pudo responder", voiceChatTask);
   post(app, "/api/voice/speak", 0.5, "No pude generar la voz", voiceSpeakTask);
   post(app, "/api/voice/guardar", 1, "No pude guardar la clase", guardarClaseTask);
+  post(app, "/api/voice/documento", 2, "Cinnabot no pudo leer esa parte del documento", documentoTask);
   app.post("/api/voice/clase", rateLimit(1), async (req, res) => {
     res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
     res.setHeader("Cache-Control", "no-store");

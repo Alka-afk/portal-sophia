@@ -33,6 +33,7 @@ import { cfConfigured } from "../../src/shared/cfBrowser";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../../src/shared/discord";
 import { vozClaveOk, vozTask } from "../../src/shared/voz";
 import { guardarClaseTask, vozClaseTask } from "../../src/shared/vozClase";
+import { documentoTask } from "../../src/shared/vozDocumento";
 
 declare const Netlify: { env: { get(k: string): string | undefined } };
 setEnvGetter((k) => {
@@ -86,6 +87,7 @@ const POST: Record<string, [number, string, (b: any) => Promise<unknown>]> = {
   "/api/voice/chat": [1, "Cinnabot no pudo responder", voiceChatTask],
   "/api/voice/speak": [0.25, "No pude generar la voz", voiceSpeakTask],
   "/api/voice/guardar": [1, "No pude guardar la clase", guardarClaseTask],
+  "/api/voice/documento": [2, "Cinnabot no pudo leer esa parte del documento", documentoTask],
   "/api/cuaderno/leer": [1, "No pude leer la letra", leerLetraTask],
   "/api/cuaderno/imagen": [0.5, "No pude buscar la imagen", imagenEjemploTask],
   "/api/clase/turn": [1, "Cinnabot no pudo preparar esta parte de la clase", claseTurnTask],
