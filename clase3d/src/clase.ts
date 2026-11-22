@@ -8,7 +8,9 @@ import { Pizarra } from "./pizarra";
 import { EXPRESIONES, type Expresion } from "./cara";
 import { VoiceMic, vozEnVivo, cortarFrases, esMarca, sinMarcas, transcribir, type Vivo } from "./voz";
 import { preguntar, guardarClase, hayLocal, type Msg } from "./cerebro";
-import { ajustes, guardarAjustes, MODOS, VOCES_EDGE, type Modo } from "./ajustes";
+import { ajustes, guardarAjustes, MODOS, type Modo } from "./ajustes";
+import { montarPanelVoz } from "./vozPanel";
+import { elegirDocumentos } from "./origen";
 import { abrirArchivos, prepararSoltar, ACEPTA_INPUT, type Intencion } from "./archivos";
 
 /** El programa principal: la clase en el salón 3D. */
@@ -52,7 +54,7 @@ export function iniciarClase() {
   <div id="soltar" hidden><div>📄 Suelta el documento y Cinnabot te lo explica</div></div>
   <section id="ajustes" class="panel lateral" hidden>
     <h2>Voz e IA</h2>
-    <label>Voz de Cinnabot<select id="s-voz">${VOCES_EDGE.map((v) => `<option value="edge:${v.id}">Edge · ${v.nombre}</option>`).join("")}<option value="portal">Voz del portal (Deepgram / Gemini)</option></select></label>
+    <label>Voz de Cinnabot <small class="nota">(toca una para elegirla y escucharla)</small></label><div id="vp-clase"></div>
     <label>Velocidad <input id="r-vel" type="range" min="0.8" max="1.5" step="0.05"><output id="o-vel"></output></label>
     <label>Quién piensa<select id="s-cerebro"><option value="auto">Automático (portal; si falla, la IA de este PC)</option><option value="portal">Solo el portal (más inteligente)</option><option value="local">Solo la IA de este PC (sin internet)</option></select></label>
     <label>Modelo local (Ollama)<input id="i-modelo"></label>
@@ -358,15 +360,15 @@ export function iniciarClase() {
   setTimeout(() => (escena.acercarse(2.8), escena.hacer("saludar", 2.6), expresar("feliz", 2600)), 1200);
 
   /* ------------------------------ ajustes ------------------------------ */
-  const sVoz = $<HTMLSelectElement>("#s-voz");
-  sVoz.value = ajustes.voz === "portal" ? "portal" : `edge:${ajustes.vozEdge}`;
-  if (!(window as any).escritorio) {
-    // en la página solo está la voz del portal (Edge funciona en el programa de escritorio)
-    sVoz.value = "portal";
-    sVoz.disabled = true;
-    sVoz.title = "En la página se usa la voz del portal; las voces de Edge están en el programa de escritorio.";
-  }
-  sVoz.onchange = () => (sVoz.value === "portal" ? guardarAjustes({ voz: "portal" }) : guardarAjustes({ voz: "edge", vozEdge: sVoz.value.slice(5) }));
+  const probarVoz = (frase: string) => {
+    callar();
+    const v = vozEnVivo((x) => (escena.cara.boca = x), undefined, (h) => (escena.hablando = h));
+    vivo = v;
+    expresar("feliz", 2500);
+    v.push(frase);
+    v.close();
+  };
+  const panelVoz = montarPanelVoz($("#vp-clase"), probarVoz);
   const rVel = $<HTMLInputElement>("#r-vel");
   rVel.value = String(ajustes.velocidad);
   const pintarVel = () => ($("#o-vel").textContent = `${Math.round(ajustes.velocidad * 100)}%`);
@@ -386,17 +388,11 @@ export function iniciarClase() {
   }
   $("#b-ajustes").onclick = () => {
     $("#ajustes").hidden = !$("#ajustes").hidden;
+    panelVoz.pintar();
     revisarLocal();
   };
   $("#b-cerrar-aj").onclick = () => ($("#ajustes").hidden = true);
-  $("#b-probar").onclick = () => {
-    callar();
-    const v = vozEnVivo((x) => (escena.cara.boca = x), undefined, (h) => (escena.hablando = h));
-    vivo = v;
-    expresar("feliz", 2500);
-    v.push("¡Hola, Sophia! Así sueno ahora. ¿Te gusta esta voz?");
-    v.close();
-  };
+  $("#b-probar").onclick = () => probarVoz("¡Hola, Sophia! Así sueno ahora. ¿Te gusta esta voz?");
   $("#b-pantalla").onclick = () => ((window as any).escritorio?.pantallaCompleta?.() ?? (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()));
 
   /* ------------------------------ guardar como apunte ------------------------------ */
@@ -438,8 +434,15 @@ export function iniciarClase() {
   };
   let intencion: Intencion = "leer";
   $<HTMLInputElement>("#i-archivo").accept = ACEPTA_INPUT;
-  $("#b-doc").onclick = () => ((intencion = "leer"), $<HTMLInputElement>("#i-archivo").click());
-  $("#b-clase-docs").onclick = () => ((intencion = "clase"), $<HTMLInputElement>("#i-archivo").click());
+  const elegirYAbrir = async (int: Intencion) => {
+    const fs = await elegirDocumentos(int === "clase" ? "📚 ¿Con qué documentos hacemos la clase?" : "📄 ¿Qué documento leemos?");
+    if (!fs.length) return;
+    callar();
+    expresar("sorprendido", 1500);
+    abrirArchivos(fs, (m) => ($("#estado").textContent = m), int);
+  };
+  $("#b-doc").onclick = () => void elegirYAbrir("leer");
+  $("#b-clase-docs").onclick = () => void elegirYAbrir("clase");
   $<HTMLInputElement>("#i-archivo").onchange = (e) => {
     const fs = [...((e.target as HTMLInputElement).files || [])];
     (e.target as HTMLInputElement).value = "";

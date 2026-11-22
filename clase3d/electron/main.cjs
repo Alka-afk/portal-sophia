@@ -208,27 +208,64 @@ function cerrarCompanero() {
 }
 
 /* --------- Lector: el documento abierto, con Cinnabot explicándolo --------- */
-function abrirLector() {
+let lectorMini = false;
+let lectorGrande = null; // dónde estaba la ventana grande antes de achicarse
+const MINI = { w: 460, h: 600 };
+function ponerMini(si) {
+  if (!lector) return;
+  if (si && !lectorMini) {
+    if (lector.isMaximized()) lector.unmaximize();
+    if (lector.isFullScreen()) lector.setFullScreen(false);
+    lectorGrande = lector.getBounds();
+    const area = screen.getDisplayMatching(lectorGrande).workArea;
+    lector.setMinimumSize(340, 440);
+    lector.setBounds({ x: area.x + area.width - MINI.w - 20, y: area.y + area.height - MINI.h - 12, width: MINI.w, height: MINI.h });
+    lector.setAlwaysOnTop(true, "floating");
+    lector.setSkipTaskbar(false);
+  } else if (!si && lectorMini) {
+    lector.setAlwaysOnTop(false);
+    lector.setMinimumSize(900, 600);
+    if (lectorGrande) lector.setBounds(lectorGrande);
+    lector.focus();
+  }
+  lectorMini = si;
+  lector.webContents.send("lector-mini", si);
+}
+function abrirLector(mini = false) {
   if (lector) {
     lector.webContents.send("doc-nuevo"); // ya está abierto: agrega los nuevos como pestañas
-    lector.show();
-    lector.focus();
+    if (mini) ponerMini(true);
+    if (lectorMini) lector.showInactive();
+    else {
+      lector.show();
+      lector.focus();
+    }
     return;
   }
+  const area = screen.getPrimaryDisplay().workArea;
+  lectorMini = mini;
   lector = new BrowserWindow({
-    width: 1360,
-    height: 920,
-    minWidth: 900,
-    minHeight: 600,
+    width: mini ? MINI.w : 1360,
+    height: mini ? MINI.h : 920,
+    ...(mini ? { x: area.x + area.width - MINI.w - 20, y: area.y + area.height - MINI.h - 12 } : {}),
+    minWidth: mini ? 340 : 900,
+    minHeight: mini ? 440 : 600,
+    frame: false, // la barra del lector trae sus propios botones (y así puede volverse miniventana)
+    alwaysOnTop: mini,
     backgroundColor: "#ece8ff",
     title: "Cinnabot · Lector",
     icon: ICONO,
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, preload: PRELOAD },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: PRELOAD, backgroundThrottling: false },
   });
-  lector.loadURL("app://local/index.html?modo=lector");
+  if (mini) {
+    lectorGrande = { width: 1360, height: 920, x: area.x + Math.max(0, (area.width - 1360) / 2), y: area.y + Math.max(0, (area.height - 920) / 2) };
+    lector.setAlwaysOnTop(true, "floating");
+  }
+  lector.loadURL(`app://local/index.html?modo=lector${mini ? "&mini" : ""}`);
   lector.on("closed", () => {
     lector = null;
+    lectorMini = false;
     companero?.showInactive(); // el compañero vuelve a su esquina
     companero?.webContents.send("companero-visible", true);
     if (!principal && !companero) app.quit();
@@ -264,7 +301,15 @@ ipcMain.handle("doc-abrir", (_e, nombre, bytes, intencion) => {
   pendientes.push({ nombre: String(nombre), bytes, intencion: intencion === "clase" ? "clase" : "leer" });
   return true;
 });
-ipcMain.on("doc-mostrar", () => abrirLector()); // después de pasar todos los archivos, se abre (o avisa) al lector
+ipcMain.on("doc-mostrar", (_e, mini) => abrirLector(!!mini));
+ipcMain.on("lector-mini", (_e, si) => ponerMini(!!si));
+ipcMain.on("ventana", (e, que) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w) return;
+  if (que === "min") w.minimize();
+  else if (que === "max") w.isMaximized() ? w.unmaximize() : w.maximize();
+  else if (que === "cerrar") w.close();
+}); // después de pasar todos los archivos, se abre (o avisa) al lector
 ipcMain.handle("docs-pendientes", () => {
   const p = pendientes;
   pendientes = [];

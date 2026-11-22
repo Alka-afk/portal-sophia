@@ -12,7 +12,7 @@ export interface DocPendiente {
 }
 export const ACEPTA_INPUT = ".pdf,.pptx,.docx,.png,.jpg,.jpeg,.webp,.txt,.md,.ppt,.doc";
 
-export async function abrirArchivos(fs: File[] | FileList, aviso?: (m: string) => void, intencion: Intencion = "leer", enEsteLector = false) {
+export async function abrirArchivos(fs: File[] | FileList, aviso?: (m: string) => void, intencion: Intencion = "leer", enEsteLector = false, mini = false) {
   const lista = [...fs].slice(0, 6);
   const malos = lista.filter((f) => !ACEPTA.test(f.name));
   const buenos = lista.filter((f) => ACEPTA.test(f.name) && f.size <= 120 * 1024 * 1024);
@@ -25,7 +25,7 @@ export async function abrirArchivos(fs: File[] | FileList, aviso?: (m: string) =
     if (esc?.abrirDocumento) await esc.abrirDocumento(f.name, bytes, intencion);
     else await guardarLocal({ nombre: f.name, bytes, intencion });
   }
-  if (esc?.mostrarLector) return esc.mostrarLector();
+  if (esc?.mostrarLector) return esc.mostrarLector(mini);
   // en el navegador: el lector lee los pendientes (si ya estás en él, solo los agrega)
   if (enEsteLector) window.dispatchEvent(new Event("docs-nuevos"));
   else location.href = `${location.pathname}?modo=lector`;
