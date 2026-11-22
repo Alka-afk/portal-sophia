@@ -10,7 +10,7 @@ import { EXPRESIONES, type Expresion } from "./cara";
 import { vozEnVivo, cortarFrases, esMarca, sinMarcas, type Vivo } from "./voz";
 import { preguntar, type Msg } from "./cerebro";
 import { escucharNombre } from "./escucha";
-import { abrirArchivo, prepararSoltar } from "./archivos";
+import { abrirArchivos, prepararSoltar, ACEPTA_INPUT, type Intencion } from "./archivos";
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const BASE_W = 320; // el área de Cinnabot (abajo a la derecha de la ventana)
@@ -26,11 +26,12 @@ export function iniciarCompanero() {
 <nav id="menu" aria-label="Opciones de Cinnabot">
   <button id="m-oido" title="Escuchar «Cinnabot» (encendido)">👂</button>
   <button id="m-teclado" title="Escribirle">⌨️</button>
-  <button id="m-doc" title="Abrir un documento">📄</button>
+  <button id="m-doc" title="Abrir documentos (te los explica)">📄</button>
+  <button id="m-clase" title="Subir documentos y hacer clase">🎓</button>
   <button id="m-casa" title="Volver al programa">🏠</button>
   <button id="m-salir" title="Cerrar Cinnabot">✕</button>
 </nav>
-<input id="i-archivo" type="file" accept=".pdf,.pptx,.docx,.png,.jpg,.jpeg,.webp,.txt,.md,.ppt,.doc" hidden>`;
+<input id="i-archivo" type="file" multiple hidden>`;
   const esc = (window as any).escritorio;
   const escena = new Escena($("#escena"), { flotante: true, pxPorUnidad: 92 });
   const pizarra = new Pizarra(escena.pizarraEl);
@@ -101,6 +102,7 @@ export function iniciarCompanero() {
       (_d, i, _t, frase) => {
         if (my !== turnoId) return;
         decir(frase);
+        escucha.registrarDicho(frase);
         // un gesto por frase
         if (/\?\s*$/.test(frase)) escena.hacer("preguntar", 2);
         else if (/!\s*$/.test(frase)) escena.hacer("abrir", 1.5), escena.saltar(2.2);
@@ -220,20 +222,35 @@ export function iniciarCompanero() {
   };
 
   /* ---------------- documentos ---------------- */
-  const recibirDoc = (f: File) => {
+  let intencion: Intencion = "leer";
+  const recibirDocs = (fs: File[]) => {
     callar();
     turnoId++;
     expresar("sorprendido", 1400);
     escena.saltar(3);
-    decir(`📄 ¡Uh, «${f.name}»! Lo abro y te lo explico…`);
-    abrirArchivo(f, (m) => decir(m, 6000));
+    decir(fs.length === 1 ? `📄 ¡Uh, «${fs[0].name}»! Lo abro…` : `📚 ¡${fs.length} documentos! Los abro…`);
+    abrirArchivos(fs, (m) => decir(m, 6000), intencion);
+    intencion = "leer";
   };
-  prepararSoltar(null, recibirDoc);
-  $("#m-doc").onclick = () => $<HTMLInputElement>("#i-archivo").click();
+  prepararSoltar(null, recibirDocs);
+  $<HTMLInputElement>("#i-archivo").accept = ACEPTA_INPUT;
+  $("#m-doc").onclick = () => ((intencion = "leer"), $<HTMLInputElement>("#i-archivo").click());
+  $("#m-clase").onclick = () => ((intencion = "clase"), $<HTMLInputElement>("#i-archivo").click());
   $<HTMLInputElement>("#i-archivo").onchange = (e) => {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (f) recibirDoc(f);
+    const fs = [...((e.target as HTMLInputElement).files || [])];
+    (e.target as HTMLInputElement).value = "";
+    if (fs.length) recibirDocs(fs);
   };
+  // mientras está oculto (abriste el lector), se calla y apaga su micrófono; al volver, lo prende de nuevo
+  let oidoAntes = true;
+  esc?.onVisible?.((v: boolean) => {
+    if (!v) {
+      oidoAntes = escucha.encendida;
+      callar();
+      turnoId++;
+      escucha.apagar();
+    } else if (oidoAntes) escucha.encender().then(pintarOido);
+  });
   $("#m-casa").onclick = () => esc?.cerrarCompanero?.();
   // cerrar del todo: se despide con la mano y se cierra el programa
   $("#m-salir").onclick = () => {

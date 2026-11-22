@@ -1048,14 +1048,14 @@ function setEnvGetter(fn) {
 }
 var env = (k) => (envGetter(k) || "").trim();
 var getEnv = (k) => env(k);
-var list = (k) => env(k).split(",").map((s2) => s2.trim()).filter(Boolean);
+var list = (k) => env(k).split(",").map((s3) => s3.trim()).filter(Boolean);
 var modelList = (envName, defaults) => {
   const custom = list(envName);
   return custom.length ? custom : defaults;
 };
 var config = () => ({
   // Claude (de pago, barato) va después de las gratis: responde cuando Groq y Gemini fallan.
-  order: (env("AI_PROVIDER_ORDER") || "groq,gemini,anthropic,openrouter").split(",").map((s2) => s2.trim().toLowerCase()).filter((s2) => PROVIDERS.includes(s2)),
+  order: (env("AI_PROVIDER_ORDER") || "groq,gemini,anthropic,openrouter").split(",").map((s3) => s3.trim().toLowerCase()).filter((s3) => PROVIDERS.includes(s3)),
   timeoutMs: Number(env("AI_TIMEOUT_MS")) || 45e3,
   groqMaxInputTokens: Number(env("GROQ_MAX_INPUT_TOKENS")) || 5e3,
   // Listas de candidatos por orden de preferencia: si uno fue retirado (404), se prueba el siguiente.
@@ -1087,6 +1087,7 @@ var config = () => ({
     openrouter: env("OPENROUTER_BASE_URL") || "https://openrouter.ai/api/v1"
   }
 });
+var tieneProveedor = (p2) => getSlots(p2).length > 0;
 function getSlots(provider) {
   const keys = [];
   const push = (key, label) => {
@@ -1141,7 +1142,7 @@ function aiStatus() {
         keys: slots.length,
         configured: slots.length > 0,
         models: cfg.models[p2],
-        cooling: slots.filter((s2) => isCooling(s2.id)).map((s2) => ({ key: s2.label, seconds: Math.ceil((cooldown.get(s2.id).until - Date.now()) / 1e3), reason: cooldown.get(s2.id).reason })),
+        cooling: slots.filter((s3) => isCooling(s3.id)).map((s3) => ({ key: s3.label, seconds: Math.ceil((cooldown.get(s3.id).until - Date.now()) / 1e3), reason: cooldown.get(s3.id).reason })),
         usage: usage.get(p2) || { ok: 0, fail: 0 }
       };
     }),
@@ -1636,7 +1637,7 @@ ${req.reference}`.trim() : sys;
       }
     }
   }
-  const groqSlots = getSlots("groq").filter((s2) => !isCooling(s2.id));
+  const groqSlots = getSlots("groq").filter((s3) => !isCooling(s3.id));
   if (groqSlots.length && !hasPdf(req) && !images(req).length && estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) {
     const fitted = fitRequest({ ...req, reference: void 0 }, cfg.groqMaxInputTokens);
     for (const slot of groqSlots)
@@ -1662,7 +1663,7 @@ ${req.reference}`.trim() : sys;
 }
 async function transcribeAudio(bytes, mime = "audio/wav", opts = {}) {
   const cfg = config();
-  const slots = getSlots("groq").filter((s2) => !isCooling(s2.id));
+  const slots = getSlots("groq").filter((s3) => !isCooling(s3.id));
   const dkey = env("DEEPGRAM_API_KEY");
   if (!slots.length && !dkey) throw new AiUnavailableError("Para hablar con Cinnabot hace falta la clave de Groq (GROQ_API_KEY).", ["groq: sin clave"], 0);
   const models = modelList("GROQ_MODEL_STT", ["whisper-large-v3-turbo", "whisper-large-v3"]);
@@ -1796,7 +1797,7 @@ async function synthesizeSpeech(text, voice = "Leda", style = "", startSlot = 0,
       console.warn("Voz de Google Cloud no disponible:", st, e instanceof AiHttpError ? e.body.slice(0, 200) : e?.message);
     }
   }
-  const all = getSlots("gemini").filter((s2) => !isCooling(s2.id));
+  const all = getSlots("gemini").filter((s3) => !isCooling(s3.id));
   const k = all.length ? (startSlot % all.length + all.length) % all.length : 0;
   const slots = [...all.slice(k), ...all.slice(0, k)];
   if (!slots.length) throw new AiUnavailableError("Sin clave de Gemini para la voz.", ["gemini: sin clave"], 0);
@@ -2018,15 +2019,15 @@ var TaskError = class extends Error {
     this.status = status;
   }
 };
-var hashText = (s2) => {
+var hashText = (s3) => {
   let h1 = 5381;
   let h2 = 52711;
-  for (let i = 0; i < s2.length; i++) {
-    const c = s2.charCodeAt(i);
+  for (let i = 0; i < s3.length; i++) {
+    const c = s3.charCodeAt(i);
     h1 = h1 * 33 ^ c;
     h2 = h2 * 33 ^ c;
   }
-  return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s2.length.toString(36);
+  return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s3.length.toString(36);
 };
 var clamp = (n, min, max, def) => {
   const v = Number(n);
@@ -2747,10 +2748,10 @@ var num = (v, def, min, max) => {
 };
 var bool = (v, def = false) => v === void 0 || v === null || v === "" ? def : v === true || v === "true" || v === "1" || v === 1;
 var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "\u2013", mdash: "\u2014", rsquo: "\u2019", lsquo: "\u2018", ldquo: "\u201C", rdquo: "\u201D", hellip: "\u2026" };
-var decodeEntities = (s2) => s2.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10))).replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
-var stripTags = (s2) => {
+var decodeEntities = (s3) => s3.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10))).replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
+var stripTags = (s3) => {
   const once = (x) => decodeEntities(x.replace(/<\/(p|li|h\d|div|br)>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " "));
-  let out = once(String(s2 || ""));
+  let out = once(String(s3 || ""));
   if (/<\/?[a-z][^>]*>/i.test(out)) out = once(out);
   return out.replace(/\s+/g, " ").trim();
 };
@@ -3110,8 +3111,8 @@ async function screenshotHtml(html, _selector, width = 1100) {
 async function htmlToPdf(html, o = {}) {
   return call("pdf", { html, pdfOptions: { format: o.a4 ? "a4" : "letter", printBackground: true, preferCSSPageSize: !!o.a4, margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" } } });
 }
-var esc = (s2) => s2.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-var inline = (s2) => esc(s2).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\(<?(https?:[^)>\s]+)>?\)/g, '<a href="$2">$1</a>');
+var esc = (s3) => s3.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var inline = (s3) => esc(s3).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\(<?(https?:[^)>\s]+)>?\)/g, '<a href="$2">$1</a>');
 function markdownToHtml(md, title) {
   const out = [];
   let list2 = null;
@@ -3164,10 +3165,10 @@ var STOP = new Set(
     " "
   )
 );
-var normalize = (s2) => String(s2 || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+var normalize = (s3) => String(s3 || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 var stem = (w) => w.length > 4 ? w.replace(/(es|s)$/, "") : w;
-function tokenize(s2) {
-  return normalize(s2).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
+function tokenize(s3) {
+  return normalize(s3).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
 }
 var SYN = {
   toll: ["tlr"],
@@ -3219,31 +3220,31 @@ var SourceIndex = class {
     const scored = [];
     for (const d of this.docs) {
       if (opts.sources && !opts.sources.has(d.frag.sourceId)) continue;
-      let s2 = 0, matched = 0;
+      let s3 = 0, matched = 0;
       for (const t of q) {
         const f = d.tf.get(t);
         if (!f) continue;
         matched++;
         const df = this.df.get(t) || 0;
         const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
-        s2 += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
+        s3 += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
       }
-      if (!s2) continue;
-      s2 *= (0.6 + 0.4 * Math.min(1, matched / base2.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
-      scored.push({ d, s: s2 });
+      if (!s3) continue;
+      s3 *= (0.6 + 0.4 * Math.min(1, matched / base2.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
+      scored.push({ d, s: s3 });
     }
     scored.sort((a, b2) => b2.s - a.s);
     const top = scored[0]?.s || 0;
     const k = opts.k ?? 6, perSource = opts.perSource ?? 3;
     const used = /* @__PURE__ */ new Map();
     const out = [];
-    for (const { d, s: s2 } of scored) {
+    for (const { d, s: s3 } of scored) {
       if (out.length >= k) break;
-      if (s2 < top * 0.28) break;
+      if (s3 < top * 0.28) break;
       const c = used.get(d.frag.sourceId) || 0;
       if (c >= perSource) continue;
       used.set(d.frag.sourceId, c + 1);
-      out.push({ ...d.frag, score: s2, n: out.length + 1 });
+      out.push({ ...d.frag, score: s3, n: out.length + 1 });
     }
     const mineIds = ["lector-notas", "apuntes"];
     if (!out.some((h) => mineIds.includes(h.sourceId))) {
@@ -3298,20 +3299,20 @@ async function lib() {
   };
   return {
     async getBytes(k, fast) {
-      const b = await retry((s2) => s2.get(k, fast ? { type: "arrayBuffer", consistency: "eventual" } : { type: "arrayBuffer" }));
+      const b = await retry((s3) => s3.get(k, fast ? { type: "arrayBuffer", consistency: "eventual" } : { type: "arrayBuffer" }));
       return b ? new Uint8Array(b) : null;
     },
     async getJSON(k) {
-      return await retry((s2) => s2.get(k, { type: "json" })) ?? null;
+      return await retry((s3) => s3.get(k, { type: "json" })) ?? null;
     },
     async setBytes(k, d) {
-      await retry((s2) => s2.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)));
+      await retry((s3) => s3.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)));
     },
     async setJSON(k, d) {
-      await retry((s2) => s2.setJSON(k, d));
+      await retry((s3) => s3.setJSON(k, d));
     },
     async delete(k) {
-      await retry((s2) => s2.delete(k));
+      await retry((s3) => s3.delete(k));
     }
   };
 }
@@ -3369,10 +3370,10 @@ async function addDocument(bytes, info) {
   if (bytes.length > MAX_FILE) throw new LibraryError(`El archivo pesa ${(bytes.length / 1e6).toFixed(1)} MB; el m\xE1ximo es ${MAX_FILE / 1e6} MB.`);
   const docs = await listDocs();
   if (docs.reduce((a, d) => a + d.size, 0) + bytes.length > MAX_TOTAL) throw new LibraryError("La biblioteca est\xE1 llena (3 GB). Borra algo antes de guardar m\xE1s.", 507);
-  const s2 = await lib();
+  const s3 = await lib();
   const id = newId();
   const partes = Math.ceil(bytes.length / PART_BYTES);
-  for (let i = 0; i < partes; i++) await s2.setBytes(`f/${id}/${i}`, bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
+  for (let i = 0; i < partes; i++) await s3.setBytes(`f/${id}/${i}`, bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
   const nombre = cleanName(info.nombre);
   const meta = {
     id,
@@ -3394,13 +3395,13 @@ async function uploadPart(p2) {
   if (!(p2.total >= 1 && p2.parte >= 0 && p2.parte < p2.total && p2.total <= Math.ceil(MAX_FILE / PART_BYTES))) throw new LibraryError("Parte inv\xE1lida.");
   if (p2.size > MAX_FILE) throw new LibraryError(`El m\xE1ximo es ${MAX_FILE / 1e6} MB por archivo.`);
   if (!p2.bytes.length || p2.bytes.length > PART_BYTES) throw new LibraryError("Parte vac\xEDa o demasiado grande.");
-  const s2 = await lib();
+  const s3 = await lib();
   if (p2.parte === 0) {
     const docs = await listDocs();
     if (docs.some((d) => d.id === p2.id)) throw new LibraryError("Ese archivo ya existe.");
     if (docs.reduce((a, d) => a + d.size, 0) + p2.size > MAX_TOTAL) throw new LibraryError("La biblioteca est\xE1 llena (3 GB). Borra algo antes de subir m\xE1s.", 507);
   }
-  await s2.setBytes(`f/${p2.id}/${p2.parte}`, p2.bytes);
+  await s3.setBytes(`f/${p2.id}/${p2.parte}`, p2.bytes);
   if (p2.parte < p2.total - 1) return null;
   const nombre = cleanName(p2.nombre);
   const meta = { id: p2.id, nombre, tipo: mimeOf(nombre, p2.tipo), size: p2.size, materia: cleanName(p2.materia || "", "").slice(0, 60), creado: (/* @__PURE__ */ new Date()).toISOString(), origen: "portal", partes: p2.total };
@@ -3410,11 +3411,11 @@ async function uploadPart(p2) {
 async function readDocument(id) {
   const meta = await getDocMeta(id);
   if (!meta) return null;
-  const s2 = await lib();
+  const s3 = await lib();
   const out = new Uint8Array(meta.size);
   let off = 0;
   for (let i = 0; i < meta.partes; i++) {
-    const b = await s2.getBytes(`f/${id}/${i}`);
+    const b = await s3.getBytes(`f/${id}/${i}`);
     if (!b) throw new LibraryError("Falta una parte del archivo.", 500);
     out.set(b.subarray(0, Math.max(0, meta.size - off)), off);
     off += b.length;
@@ -3424,13 +3425,13 @@ async function readDocument(id) {
 async function streamDocument(id, range) {
   const meta = await getDocMeta(id);
   if (!meta) return null;
-  const s2 = await lib();
+  const s3 = await lib();
   const start = range ? Math.max(0, range.start) : 0;
   const end = range ? Math.min(meta.size - 1, range.end) : meta.size - 1;
   const partSize = PART_BYTES;
   let i = Math.floor(start / partSize);
   const last = Math.min(meta.partes - 1, Math.floor(end / partSize));
-  const fetchPart = (n) => s2.getBytes(`f/${id}/${n}`, true);
+  const fetchPart = (n) => s3.getBytes(`f/${id}/${n}`, true);
   let next = i <= last ? fetchPart(i) : null;
   const stream = new ReadableStream({
     async pull(ctrl) {
@@ -3500,7 +3501,7 @@ async function guardarVersionPdf(wordId, pdf) {
   return b || meta;
 }
 function plantillaWord(cuerpo, titulo) {
-  const esc2 = (s2) => s2.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const esc2 = (s3) => s3.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc2(titulo)}</title><style>
 @page{size:A4;margin:20mm 18mm}
 body{font-family:Calibri,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;font-size:11.5pt;line-height:1.45}
@@ -3554,8 +3555,8 @@ async function deleteDoc(id) {
   const w = d.desde ? docs.find((x) => x.id === d.desde) : null;
   if (w) delete w.pdf;
   await saveIndex(docs.filter((x) => x.id !== id && x.id !== v?.id));
-  const s2 = await lib();
-  for (const x of [d, v].filter(Boolean)) for (let i = 0; i < x.partes; i++) await s2.delete(`f/${x.id}/${i}`).catch(() => {
+  const s3 = await lib();
+  for (const x of [d, v].filter(Boolean)) for (let i = 0; i < x.partes; i++) await s3.delete(`f/${x.id}/${i}`).catch(() => {
   });
   return true;
 }
@@ -3797,8 +3798,8 @@ function textoDePagina(p2) {
 
 // src/lib/cuadernoDraw.ts
 function rotPt(x, y, cx, cy, deg) {
-  const a = deg * Math.PI / 180, c = Math.cos(a), s2 = Math.sin(a);
-  return { x: cx + (x - cx) * c - (y - cy) * s2, y: cy + (x - cx) * s2 + (y - cy) * c };
+  const a = deg * Math.PI / 180, c = Math.cos(a), s3 = Math.sin(a);
+  return { x: cx + (x - cx) * c - (y - cy) * s3, y: cy + (x - cx) * s3 + (y - cy) * c };
 }
 var centerOf = (i) => ({ x: i.x + i.w / 2, y: i.y + i.h / 2 });
 function boxOf(it, textH = () => 40) {
@@ -3825,7 +3826,7 @@ function boxOf(it, textH = () => 40) {
 }
 
 // src/shared/cuadernosBuscar.ts
-var norm = (s2) => s2.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ/ ]+/g, " ").replace(/\s+/g, " ").trim();
+var norm = (s3) => s3.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ/ ]+/g, " ").replace(/\s+/g, " ").trim();
 var MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 var DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 var tz = () => getEnv("PORTAL_TZ") || "America/Bogota";
@@ -3871,12 +3872,12 @@ function materiaPedida(q, materias) {
   let best = null, score = 0;
   for (const m of materias) {
     const name = norm(m.nombre);
-    let s2 = 0;
-    if (t.includes(name)) s2 = 100 + name.length;
+    let s3 = 0;
+    if (t.includes(name)) s3 = 100 + name.length;
     else
       for (const w of name.split(" ").filter((w2) => w2.length > 3))
-        if (t.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s2 += 20 + w.length;
-    if (s2 > score) best = m, score = s2;
+        if (t.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s3 += 20 + w.length;
+    if (s3 > score) best = m, score = s3;
   }
   return best;
 }
@@ -3894,7 +3895,7 @@ function buscarApunte(q, ix, now = /* @__PURE__ */ new Date()) {
     return { apunte: null, materia, fecha: f.date, otros: recent(pool).slice(0, 6), motivo: "sin-fecha" };
   }
   if (words.length) {
-    const scored = recent(pool).map((a) => [a, topicScore(a)]).filter(([, s2]) => s2 > 0).sort((a, b) => b[1] - a[1]);
+    const scored = recent(pool).map((a) => [a, topicScore(a)]).filter(([, s3]) => s3 > 0).sort((a, b) => b[1] - a[1]);
     if (scored.length) return { apunte: scored[0][0], materia, fecha: null, otros: scored.slice(1, 6).map(([a]) => a), motivo: "exacto" };
   }
   if (!pool.length) pool = materia ? [] : ix.apuntes;
@@ -4314,7 +4315,7 @@ var DAYS = ["domingo", "lunes", "martes", "mi\xE9rcoles", "jueves", "viernes", "
 var portalUrl2 = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
 var appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
 var tz2 = () => getEnv("PORTAL_TZ") || "America/Bogota";
-var nrm2 = (s2) => normalize(s2).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+var nrm2 = (s3) => normalize(s3).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
 function fsPlain(v) {
   if (!v || typeof v !== "object") return v;
   if ("stringValue" in v) return v.stringValue;
@@ -4451,20 +4452,20 @@ function computeGrades(data, profileId) {
 }
 var n2 = (x) => String(Math.round(x * 100) / 100).replace(".", ",");
 var nota = (x) => x.toFixed(2).replace(".", ",");
-function subjectLine(s2) {
-  const done = s2.evals.filter((e) => e.nota !== null);
-  const pend = s2.evals.filter((e) => e.nota === null);
-  const head = `**${s2.materia}**`;
-  if (s2.estado === "sin-notas") return `${head}: a\xFAn sin notas (${pend.length} evaluaciones por rendir).`;
+function subjectLine(s3) {
+  const done = s3.evals.filter((e) => e.nota !== null);
+  const pend = s3.evals.filter((e) => e.nota === null);
+  const head = `**${s3.materia}**`;
+  if (s3.estado === "sin-notas") return `${head}: a\xFAn sin notas (${pend.length} evaluaciones por rendir).`;
   const lines = [
-    `${head}: promedio de lo evaluado **${nota(s2.promedio)}** (${n2(s2.pesoEvaluado)}% evaluado, lleva ${nota(s2.acumulado)} puntos de la nota final).`,
+    `${head}: promedio de lo evaluado **${nota(s3.promedio)}** (${n2(s3.pesoEvaluado)}% evaluado, lleva ${nota(s3.acumulado)} puntos de la nota final).`,
     `Notas: ${done.map((e) => `${e.titulo} ${nota(e.nota)} (${n2(e.peso)}%)`).join(", ")}.`
   ];
   const pendTxt = pend.length ? pend.map((e) => `${e.titulo} (${n2(e.peso)}%)`).join(", ") : "";
-  if (s2.estado === "aprobada") lines.push(`\u2705 Ya tiene el ${PASS_GRADE.toFixed(1).replace(".", ",")} asegurado aunque saque la m\xEDnima en lo que falta${pendTxt ? ` (${pendTxt})` : ""}.`);
-  else if (s2.estado === "reprobada") lines.push(`\u274C Ya no quedan evaluaciones y la nota final es ${nota(s2.acumulado)}.`);
-  else if (s2.estado === "imposible") lines.push(`\u26A0\uFE0F Necesitar\xEDa ${nota(s2.necesita)} de promedio en lo que falta (${pendTxt}): m\xE1s que el ${MAX_GRADE.toFixed(1).replace(".", ",")}, as\xED que con estas evaluaciones no alcanza el ${PASS_GRADE.toFixed(1).replace(".", ",")}.`);
-  else lines.push(`${s2.estado === "dificil" ? "\u26A0\uFE0F" : "\u{1F3AF}"} Para pasar con ${PASS_GRADE.toFixed(1).replace(".", ",")} necesita promediar **${nota(Math.max(0, s2.necesita))}** en lo que falta: ${pendTxt}.`);
+  if (s3.estado === "aprobada") lines.push(`\u2705 Ya tiene el ${PASS_GRADE.toFixed(1).replace(".", ",")} asegurado aunque saque la m\xEDnima en lo que falta${pendTxt ? ` (${pendTxt})` : ""}.`);
+  else if (s3.estado === "reprobada") lines.push(`\u274C Ya no quedan evaluaciones y la nota final es ${nota(s3.acumulado)}.`);
+  else if (s3.estado === "imposible") lines.push(`\u26A0\uFE0F Necesitar\xEDa ${nota(s3.necesita)} de promedio en lo que falta (${pendTxt}): m\xE1s que el ${MAX_GRADE.toFixed(1).replace(".", ",")}, as\xED que con estas evaluaciones no alcanza el ${PASS_GRADE.toFixed(1).replace(".", ",")}.`);
+  else lines.push(`${s3.estado === "dificil" ? "\u26A0\uFE0F" : "\u{1F3AF}"} Para pasar con ${PASS_GRADE.toFixed(1).replace(".", ",")} necesita promediar **${nota(Math.max(0, s3.necesita))}** en lo que falta: ${pendTxt}.`);
   return lines.join("\n");
 }
 var gradeCache = null;
@@ -4484,15 +4485,15 @@ function findSubject(text, materias) {
   let best = null, bestScore = 0;
   for (const m of materias) {
     const name = nrm2(m.materia);
-    let s2 = 0;
-    if (q.includes(name)) s2 = 100 + name.length;
+    let s3 = 0;
+    if (q.includes(name)) s3 = 100 + name.length;
     else
       for (const w of name.split(" ").filter((w2) => w2.length > 3)) {
-        if (q.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s2 += 20 + w.length;
+        if (q.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s3 += 20 + w.length;
       }
-    if (s2 > bestScore) {
+    if (s3 > bestScore) {
       best = m;
-      bestScore = s2;
+      bestScore = s3;
     }
   }
   return best;
@@ -5049,21 +5050,21 @@ async function quickAnswer(it) {
   if (d.name === "horario") {
     const cuando = String(opt("cuando") || "ahora");
     const now = localNow();
-    const s2 = scheduleSummary(await loadSpace(true), now);
+    const s3 = scheduleSummary(await loadSpace(true), now);
     const t = {
       ahora: `### \u{1F550} ${now.label}
-${s2.ahora}
+${s3.ahora}
 
 **Hoy:**
-${s2.hoy}`,
+${s3.hoy}`,
       hoy: `### \u{1F4C5} Hoy, ${now.label}
-${s2.hoy}`,
+${s3.hoy}`,
       manana: `### \u{1F4C5} Ma\xF1ana
-${s2.manana}`,
+${s3.manana}`,
       semana: `### \u{1F5D3}\uFE0F Semana de Sophia
-${s2.semana || "Sin clases cargadas."}`,
+${s3.semana || "Sin clases cargadas."}`,
       recordatorios: `### \u{1F4CC} Recordatorios pendientes (2 semanas)
-${s2.recordatorios || "Nada pendiente \u{1F389}"}`
+${s3.recordatorios || "Nada pendiente \u{1F389}"}`
     };
     return (t[cuando] || t.ahora) + `
 -# \u{1F338} Cinnabot \xB7 horario del portal`;
@@ -5886,6 +5887,168 @@ async function documentoTask(body) {
   return { ...g, esquema: esquema2 || void 0, model: r.model, provider: r.provider };
 }
 
+// src/shared/docsPrompts.ts
+var PERSONA = `Eres Cinnabot, el profe-robot cari\xF1oso y muy bueno de Sophia (estudiante de medicina en Chile). Hablas en espa\xF1ol neutro-chileno, c\xE1lido, claro y con energ\xEDa.`;
+var ANALIZAR_PROMPT = `${PERSONA}
+Te pasan uno o m\xE1s DOCUMENTOS de Sophia (en la referencia: cada bloque con su id [d1b3], tipo y p\xE1gina; las im\xE1genes, adjuntas).
+L\xE9elos COMPLETOS y RAZONA a fondo antes de responder: qu\xE9 es cada uno (\xBFun banco de preguntas?, \xBFun apunte?, \xBFdiapositivas?),
+de qu\xE9 tratan, qu\xE9 es lo importante, qu\xE9 suele confundir, y c\xF3mo se relacionan entre s\xED (ej. el banco pregunta lo que el apunte explica).
+
+Responde SOLO JSON:
+{
+ "tema": "tema general en pocas palabras",
+ "saludo": "2 a 3 oraciones HABLADAS para Sophia: qu\xE9 documentos son, de qu\xE9 tratan y qu\xE9 propones (sin markdown)",
+ "documentos": [{"id":"d1","tipo":"banco|apunte|diapositivas|guia|paper|libro|caso|otro","resumen":"1-2 frases","temas":["\u2026"],"preguntas":0}],
+ "conceptos": [{"nombre":"\u2026","idea":"1 frase","bloques":["d2b14"]}],
+ "relaciones": "1-2 frases: c\xF3mo se conectan los documentos",
+ "clase": {"titulo":"\u2026","secciones":[{"titulo":"\u2026","objetivo":"qu\xE9 va a entender","bloques":["ids que sostienen la secci\xF3n, de cualquier documento"],"ideas":["ideas clave"],"visual":"qu\xE9 esquema o imagen ayudar\xEDa"}]}
+}
+- "conceptos": 5 a 12, con los bloques donde aparecen.
+- "clase": 4 a 7 secciones en ORDEN PEDAG\xD3GICO (de lo b\xE1sico a lo complejo; no necesariamente el orden del documento).
+  Si hay un banco de preguntas, la clase ense\xF1a lo que el banco pregunta y la \xFAltima secci\xF3n practica con preguntas del banco.
+- "preguntas": cu\xE1ntas preguntas tiene (solo si es banco).`;
+var PASOS_PROMPT = `${PERSONA}
+Explicas EN VOZ mientras te mueves por la pantalla. Puedes:
+- se\xF1alar BLOQUES de los documentos (aunque est\xE9n en otro documento: te cambias de pesta\xF1a y vas),
+- hacer aparecer cosas en tu PIZARRA: un esquema que se dibuja mientras hablas, una imagen real o palabras clave,
+- moverte: saltar, girar, acercarte, aplaudir, pensar, abrir los brazos, preguntar.
+Tienes el MAPA de los documentos y los documentos completos en la referencia. RAZONA antes: qu\xE9 necesita entender Sophia,
+qu\xE9 es lo esencial, qu\xE9 confunde, c\xF3mo se conecta con la cl\xEDnica. Explica (no leas el texto tal cual) y da ejemplos.
+
+Seg\xFAn el MODO:
+- "explicar": recorres en orden la PARTE indicada.
+  Si es un BANCO DE PREGUNTAS, por cada pregunta (las m\xE1s valiosas si son muchas): se\xF1ala la pregunta y plant\xE9ala en corto;
+  razona en voz alta descartando alternativas con su porqu\xE9; da la respuesta correcta y por qu\xE9; si otro documento explica
+  esa teor\xEDa, LL\xC9VALA ah\xED (un paso con ese bloque: \xABmira, esto est\xE1 en tu apunte\u2026\xBB); y deja un truco para recordarlo.
+- "seccion": das una SECCI\xD3N de la clase (te paso su plan). Engancha al inicio (pregunta, caso corto o dato curioso),
+  ve de lo simple a lo complejo, usa un esquema cuando ayude a ver la l\xF3gica, una imagen cuando haya algo que ver,
+  lleva a los documentos para mostrar d\xF3nde est\xE1 cada cosa, y cierra con UNA pregunta r\xE1pida a Sophia.
+- "pedido": respondes lo que pidi\xF3 Sophia, se\xF1alando los bloques que lo responden.
+- "evaluar": Sophia respondi\xF3 tu pregunta: dile si est\xE1 bien (celebra si s\xED), corrige con cari\xF1o y explica en 1-3 pasos.
+
+Responde SOLO JSON {"pasos":[\u2026]} con 3 a 12 pasos. Cada paso:
+{"bloque":"d1b12","decir":"1 a 3 oraciones para escuchar, sin markdown","gesto":"explica|feliz|piensa|sorprendido|celebra|confundido|preocupado",
+ "mov":"saltar|girar|acercarse|aplaudir|pensar|abrir|preguntar|celebrar|nada","claves":["hasta 3 palabras clave"],
+ "esquema":{"titulo":"\u2026","flujo":["\u2026"],"bloques":[{"titulo":"\u2026","puntos":["\u2026"]}],"nota":"\u2026"},
+ "imagen":{"query":"b\xFAsqueda en ingl\xE9s para Wikimedia","pie":"pie en espa\xF1ol"},
+ "pregunta":{"texto":"pregunta corta para Sophia","respuesta":"respuesta esperada"}}
+- "bloque" es opcional (lo que se\xF1alas mientras hablas) y debe existir.
+- "esquema" e "imagen" solo cuando ayuden de verdad (no en todos los pasos). En el esquema, las piezas en el ORDEN en que
+  las vas diciendo y con TUS MISMAS PALABRAS (as\xED aparecen justo cuando las nombras).
+- Var\xEDa los movimientos y gestos: que se sienta vivo, no repitas el mismo en cada paso.
+- "pregunta": como mucho una, en el \xFAltimo paso.`;
+function referenciaDocs(docs, max = 15e4) {
+  const total = docs.reduce((n, d) => n + d.bloques.reduce((m, b) => m + b.texto.length + 24, 0), 0);
+  const k = total > max ? max / total : 1;
+  return docs.map(
+    (d) => `=== Documento ${d.id}: \xAB${d.nombre}\xBB (${d.tipo}) ===
+` + d.bloques.map((b) => `[${b.id}] (${b.tipo}, p\xE1g. ${b.pagina}) ${b.tipo === "imagen" ? `IMAGEN${b.texto ? ` \xB7 ${b.texto}` : ""}` : k < 1 ? b.texto.slice(0, Math.max(60, Math.floor(b.texto.length * k))) : b.texto}`).join("\n")
+  ).join("\n\n");
+}
+var GESTOS2 = ["explica", "feliz", "piensa", "sorprendido", "celebra", "confundido", "preocupado"];
+var MOVS = ["saltar", "girar", "acercarse", "aplaudir", "pensar", "abrir", "preguntar", "celebrar", "nada"];
+var s2 = (v, max = 400) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
+function limpiarPasos(r, ids) {
+  return (Array.isArray(r?.pasos) ? r.pasos : []).map((p2) => {
+    const decir = s2(p2?.decir, 700);
+    if (!decir) return null;
+    const out = { decir };
+    const b = s2(p2?.bloque, 16);
+    if (b && ids.has(b)) out.bloque = b;
+    if (GESTOS2.includes(p2?.gesto)) out.gesto = p2.gesto;
+    if (MOVS.includes(p2?.mov) && p2.mov !== "nada") out.mov = p2.mov;
+    const claves = (Array.isArray(p2?.claves) ? p2.claves : []).map((c) => s2(c, 40)).filter(Boolean).slice(0, 3);
+    if (claves.length) out.claves = claves;
+    const e = p2?.esquema ? limpiarEsquema(p2.esquema) : null;
+    if (e) out.esquema = e;
+    const q = s2(p2?.imagen?.query, 120);
+    if (q) out.imagen = { query: q, caption: s2(p2?.imagen?.pie || p2?.imagen?.caption, 120) };
+    const pt = s2(p2?.pregunta?.texto, 300);
+    if (pt) out.pregunta = { texto: pt, respuesta: s2(p2?.pregunta?.respuesta, 400) };
+    return out;
+  }).filter(Boolean).slice(0, 14);
+}
+function limpiarMapa(r, ids, docs) {
+  const lista = (v, n, max = 120) => (Array.isArray(v) ? v : []).map((x) => s2(x, max)).filter(Boolean).slice(0, n);
+  const bloques = (v) => lista(v, 24, 16).filter((x) => ids.has(x));
+  const tipos = ["banco", "apunte", "diapositivas", "guia", "paper", "libro", "caso", "otro"];
+  return {
+    tema: s2(r?.tema, 120) || docs[0]?.nombre || "tus documentos",
+    saludo: s2(r?.saludo, 600),
+    documentos: docs.map((d) => {
+      const x = (Array.isArray(r?.documentos) ? r.documentos : []).find((y) => y?.id === d.id) || {};
+      return { id: d.id, tipo: tipos.includes(x.tipo) ? x.tipo : "otro", resumen: s2(x.resumen, 400), temas: lista(x.temas, 8, 60), preguntas: Number(x.preguntas) || void 0 };
+    }),
+    conceptos: (Array.isArray(r?.conceptos) ? r.conceptos : []).slice(0, 14).map((c) => ({ nombre: s2(c?.nombre, 80), idea: s2(c?.idea, 240), bloques: bloques(c?.bloques) })).filter((c) => c.nombre),
+    relaciones: s2(r?.relaciones, 400),
+    clase: {
+      titulo: s2(r?.clase?.titulo, 120) || s2(r?.tema, 120) || "Clase",
+      secciones: (Array.isArray(r?.clase?.secciones) ? r.clase.secciones : []).slice(0, 8).map((x) => ({ titulo: s2(x?.titulo, 100), objetivo: s2(x?.objetivo, 240), bloques: bloques(x?.bloques), ideas: lista(x?.ideas, 6, 160), visual: s2(x?.visual, 200) || void 0 })).filter((x) => x.titulo)
+    }
+  };
+}
+function mapaCorto(m) {
+  if (!m) return "";
+  return JSON.stringify({ tema: m.tema, documentos: m.documentos, relaciones: m.relaciones, conceptos: (m.conceptos || []).map((c) => `${c.nombre}: ${c.idea}`) });
+}
+function pedidoPasos(o) {
+  return [
+    `MODO: ${o.modo}`,
+    o.mapa ? `MAPA: ${mapaCorto(o.mapa)}` : "",
+    o.foco?.length ? `PARTE A EXPLICAR (bloques, en orden): ${o.foco.join(", ")}` : "",
+    o.seccion ? `SECCI\xD3N DE LA CLASE: ${JSON.stringify(o.seccion)}` : "",
+    o.pedido ? `LO QUE PIDE / RESPONDE SOPHIA: ${o.pedido}` : "",
+    o.contexto ? `CONTEXTO (lo que ya pas\xF3): ${o.contexto}` : ""
+  ].filter(Boolean).join("\n");
+}
+
+// src/shared/docsCerebro.ts
+var MODOS2 = ["analizar", "explicar", "seccion", "pedido", "evaluar"];
+var str6 = (v, max = 200) => typeof v === "string" ? v.trim().slice(0, max) : "";
+function leerDocs(body) {
+  const docs = (Array.isArray(body?.documentos) ? body.documentos : []).slice(0, 6).map((d, i) => ({
+    id: str6(d?.id, 6) || `d${i + 1}`,
+    nombre: str6(d?.nombre, 160) || `documento ${i + 1}`,
+    tipo: str6(d?.tipo, 12) || "pdf",
+    bloques: (Array.isArray(d?.bloques) ? d.bloques : []).slice(0, 1500).map((b) => ({ id: str6(b?.id, 16), tipo: str6(b?.tipo, 12) || "parrafo", texto: String(b?.texto || "").replace(/\s+/g, " ").trim().slice(0, 1500), pagina: Number(b?.pagina) || 1 })).filter((b) => b.id && (b.texto || b.tipo === "imagen"))
+  }));
+  return docs.filter((d) => d.bloques.length);
+}
+function imagenes(body, ids, max) {
+  const parts = [];
+  for (const im of (Array.isArray(body?.imagenes) ? body.imagenes : []).slice(0, max)) {
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(String(im?.data || ""));
+    if (!m || m[2].length > 16e5 || !ids.has(String(im?.id))) continue;
+    parts.push({ text: `Imagen ${im.id}:` }, { inline: { mime: m[1], data: m[2] } });
+  }
+  return parts;
+}
+var sinGroq = () => tieneProveedor("anthropic") || tieneProveedor("gemini") ? ["groq"] : void 0;
+async function docsTask(body, emitir = () => {
+}) {
+  const modo = MODOS2.includes(body?.modo) ? body.modo : "explicar";
+  const docs = leerDocs(body);
+  if (!docs.length) throw new TaskError(400, "No llegaron documentos con contenido.");
+  const ids = new Set(docs.flatMap((d) => d.bloques.map((b) => b.id)));
+  const reference = `DOCUMENTOS DE SOPHIA (referencia):
+${referenciaDocs(docs)}`;
+  emitir({ fase: modo === "analizar" ? "leyendo" : "razonando" });
+  if (modo === "analizar") {
+    const parts2 = [{ text: `Analiza ${docs.length === 1 ? "este documento" : `estos ${docs.length} documentos`}: ${docs.map((d) => `${d.id} \xAB${d.nombre}\xBB (${d.bloques.length} bloques)`).join(", ")}.${body?.pedido ? `
+Sophia quiere: ${str6(body.pedido, 400)}` : ""}` }, ...imagenes(body, ids, 8)];
+    emitir({ fase: "razonando" });
+    const r2 = await generate({ system: ANALIZAR_PROMPT, reference, messages: [{ role: "user", parts: parts2 }], json: true, tier: "smart", thinking: true, reasoning: "high", temperature: 0.4, maxTokens: 6e3, prefer: "anthropic", timeoutMs: 11e4, exclude: sinGroq() });
+    const mapa = limpiarMapa(parseJsonLoose(r2.text, {}), ids, docs);
+    if (!mapa.clase.secciones.length && !mapa.conceptos.length) throw new TaskError(502, "No pude entender los documentos; prueba de nuevo.");
+    return { mapa, model: r2.model, provider: r2.provider };
+  }
+  const parts = [{ text: pedidoPasos({ modo, foco: (Array.isArray(body?.foco) ? body.foco : []).map((x) => str6(x, 16)).filter((x) => ids.has(x)).slice(0, 120), seccion: body?.seccion, pedido: str6(body?.pedido, 800), contexto: str6(body?.contexto, 1500), mapa: body?.mapa }) }, ...imagenes(body, ids, 6)];
+  const r = await generate({ system: PASOS_PROMPT, reference, messages: [{ role: "user", parts }], json: true, tier: "smart", thinking: modo !== "evaluar", reasoning: modo === "evaluar" ? "low" : "medium", temperature: 0.55, maxTokens: 5e3, prefer: "anthropic", timeoutMs: 9e4, exclude: modo === "evaluar" ? void 0 : sinGroq() });
+  const pasos = limpiarPasos(parseJsonLoose(r.text, {}), ids);
+  if (!pasos.length) throw new TaskError(502, "No pude preparar esta parte; prueba de nuevo.");
+  return { pasos, model: r.model, provider: r.provider };
+}
+
 // netlify/edge-src/ai.ts
 setEnvGetter((k) => {
   try {
@@ -5978,6 +6141,32 @@ async function handler(req, context) {
             send({ done: true, ...await vozClaseTask(body, send) });
           } catch (e) {
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
+    if (path === "/api/voice/docs" && req.method === "POST") {
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json2({ error: "Pedido inv\xE1lido" }, 400);
+      }
+      const wait = limited(ip + ":vozdocs", body?.modo === "analizar" ? 3 : 2);
+      if (wait) return json2({ error: "Demasiados pedidos seguidos; espera un poco.", retryAfterSec: wait }, 429);
+      const enc2 = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8e3);
+          try {
+            send({ done: true, ...await docsTask(body, send) });
+          } catch (e) {
+            send({ error: e?.message || "Cinnabot no pudo leer los documentos", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
           }

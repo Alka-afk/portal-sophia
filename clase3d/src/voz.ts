@@ -48,7 +48,9 @@ const pronunciar = (t: string) => t.replace(/\bSo(?:ph|f)[ií]a\b/g, "Sofía").r
 
 async function audioDe(texto: string, slot: number): Promise<Audio> {
   texto = pronunciar(texto);
-  const orden = ajustes.voz === "portal" ? [pedirPortal, pedirEdge] : [pedirEdge, pedirPortal];
+  // en la página (sin el programa de escritorio) no hay voz de Edge: se usa la del portal
+  const escritorio = !!(window as any).escritorio;
+  const orden = !escritorio ? [pedirPortal] : ajustes.voz === "portal" ? [pedirPortal, pedirEdge] : [pedirEdge, pedirPortal];
   for (const f of orden) {
     try {
       return await f(texto, slot);

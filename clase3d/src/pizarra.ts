@@ -35,6 +35,21 @@ export class Pizarra {
     this.zonaEsq.innerHTML = `<div class="pz-portada"><p class="pz-materia">${esc(materia)}</p><h1>${esc(tema)}</h1><p class="pz-sub">Clase con Cinnabot 🌸</p></div>`;
   }
 
+  /** El plan de la clase, con la sección actual marcada (las anteriores con ✓). */
+  plan(titulo: string, secciones: string[], actual = -1) {
+    this.limpiar();
+    this.el.classList.add("con-esq");
+    this.zonaEsq.innerHTML = `<div class="pz-plan"><p class="pz-materia">🎓 Clase</p><h2>${esc(titulo)}</h2><ol>${secciones
+      .map((t, i) => `<li class="${i < actual ? "hecha" : i === actual ? "ahora" : ""}" style="--i:${i}">${esc(t)}</li>`)
+      .join("")}</ol></div>`;
+  }
+  /** Tarjeta grande con el título de la sección que empieza. */
+  seccion(n: number, total: number, titulo: string, objetivo = "") {
+    this.limpiar();
+    this.el.classList.add("con-esq");
+    this.zonaEsq.innerHTML = `<div class="pz-portada"><p class="pz-materia">Parte ${n} de ${total}</p><h1>${esc(titulo)}</h1>${objetivo ? `<p class="pz-sub">${esc(objetivo)}</p>` : ""}</div>`;
+  }
+
   limpiar() {
     this.esquema = null;
     this.piezas = [];

@@ -23,6 +23,7 @@ import { discordStatus, handleInteraction, registerCommands, verifyDiscord } fro
 import { vozClaveOk, vozTask } from "../src/shared/voz";
 import { guardarClaseTask, vozClaseTask } from "../src/shared/vozClase";
 import { documentoTask } from "../src/shared/vozDocumento";
+import { docsTask } from "../src/shared/docsCerebro";
 
 export { buildChatMessages } from "../src/shared/ai/tasks";
 
@@ -214,6 +215,20 @@ export function createApp() {
   post(app, "/api/voice/speak", 0.5, "No pude generar la voz", voiceSpeakTask);
   post(app, "/api/voice/guardar", 1, "No pude guardar la clase", guardarClaseTask);
   post(app, "/api/voice/documento", 2, "Cinnabot no pudo leer esa parte del documento", documentoTask);
+  app.post("/api/voice/docs", rateLimit(2), async (req, res) => {
+    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    const send = (o: unknown) => res.write(JSON.stringify(o) + "\n");
+    const vivo = setInterval(() => send({ k: 1 }), 8000);
+    try {
+      send({ done: true, ...(await docsTask(req.body, send)) });
+    } catch (e: any) {
+      send({ error: e?.message || "Cinnabot no pudo leer los documentos", retryAfterSec: e?.retryAfterSec });
+    }
+    clearInterval(vivo);
+    res.end();
+  });
+
   app.post("/api/voice/clase", rateLimit(1), async (req, res) => {
     res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
     res.setHeader("Cache-Control", "no-store");

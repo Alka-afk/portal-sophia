@@ -19,6 +19,12 @@
   to = "/.netlify/functions/api/api/:splat"
   status = 200
 
+# Cinnabot 3D (clases con documentos) vive en /cinnabot3d/ (se arma desde clase3d/)
+[[redirects]]
+  from = "/cinnabot3d/*"
+  to = "/cinnabot3d/index.html"
+  status = 200
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
