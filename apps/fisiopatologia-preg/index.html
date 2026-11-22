@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Banco de Fisiopatología · 40 preguntas</title>
+<meta name="description" content="Banco de Fisiopatología: 40 preguntas de selección múltiple con pistas y explicación al responder (endocrino, respiratorio, cardiovascular, renal, gastro, hematología y crecimiento).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --page-bg:#eef3fa; --ink:#334155; --mute:#64748b;
+  --glass-hi:rgba(255,255,255,.82); --glass-lo:rgba(255,255,255,.5); --glass-border:rgba(255,255,255,.9);
+  --shadow-sm:0 1px 2px rgba(15,23,42,.05),0 4px 12px -4px rgba(100,116,139,.16);
+  --shadow-md:0 1px 2px rgba(15,23,42,.04),0 8px 22px -6px rgba(100,116,139,.2),0 16px 36px -14px rgba(100,116,139,.16);
+  --shadow-lg:0 2px 4px rgba(15,23,42,.04),0 14px 30px -8px rgba(100,116,139,.24),0 32px 64px -20px rgba(100,116,139,.22);
+  --inner-glow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(148,163,184,.12);
+  --accent:#38bdf8; --brand:#4db6f2; --blush:#ff9ac7; --pink:#ec4899;
+  --amb-1:rgba(191,219,254,.75); --amb-2:rgba(251,207,232,.65); --amb-3:rgba(254,240,138,.38); --amb-4:rgba(221,214,254,.6); --amb-5:rgba(204,251,241,.5);
+  --sky-top:#cdeaff; --sky-mid:#e9f5ff; --sky-bottom:#fff0f6; --cloud:rgba(255,255,255,.85); --cloud-op:.75;
+  --ok:#10b981; --ok-soft:rgba(16,185,129,.14); --ok-ink:#047857;
+  --bad:#f43f5e; --bad-soft:rgba(244,63,94,.12); --bad-ink:#be123c;
+  --hint:#f59e0b; --hint-soft:rgba(254,243,199,.75); --hint-ink:#92400e;
+  --chip:rgba(255,255,255,.6);
+}
+.dark{
+  color-scheme:dark;
+  --page-bg:#0a0f1f; --ink:#dbe4f5; --mute:#94a3b8;
+  --glass-hi:rgba(32,42,74,.7); --glass-lo:rgba(22,30,56,.55); --glass-border:rgba(255,255,255,.1);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.35),0 4px 14px -4px rgba(0,0,0,.5);
+  --shadow-md:0 1px 2px rgba(0,0,0,.35),0 10px 26px -6px rgba(0,0,0,.55),0 18px 40px -16px rgba(0,0,0,.5);
+  --shadow-lg:0 2px 4px rgba(0,0,0,.4),0 16px 34px -8px rgba(0,0,0,.6),0 34px 70px -22px rgba(0,0,0,.6);
+  --inner-glow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(0,0,0,.35);
+  --accent:#7dd3fc; --brand:#7cc9f7; --blush:#f7a8d0; --pink:#f9a8d4;
+  --amb-1:rgba(56,100,200,.28); --amb-2:rgba(190,70,150,.2); --amb-3:rgba(120,90,30,.1); --amb-4:rgba(100,70,200,.25); --amb-5:rgba(20,130,130,.16);
+  --sky-top:#0a1130; --sky-mid:#0c1330; --sky-bottom:#1a1238; --cloud:rgba(150,170,255,.5); --cloud-op:.12;
+  --ok:#34d399; --ok-soft:rgba(52,211,153,.14); --ok-ink:#6ee7b7;
+  --bad:#fb7185; --bad-soft:rgba(251,113,133,.14); --bad-ink:#fda4af;
+  --hint:#fbbf24; --hint-soft:rgba(120,90,20,.28); --hint-ink:#fde68a;
+  --chip:rgba(255,255,255,.06);
+}
+*{box-sizing:border-box}
+html{background:var(--page-bg);-webkit-tap-highlight-color:transparent;scroll-behavior:smooth}
+body{margin:0;min-height:100vh;color:var(--ink);font-family:Nunito,system-ui,sans-serif;background:var(--page-bg);position:relative;isolation:isolate;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:-12%;z-index:-2;pointer-events:none;
+  background-image:radial-gradient(at 0% 0%,var(--amb-1) 0,transparent 45%),radial-gradient(at 100% 0%,var(--amb-2) 0,transparent 45%),radial-gradient(at 85% 65%,var(--amb-3) 0,transparent 40%),radial-gradient(at 15% 85%,var(--amb-4) 0,transparent 45%),radial-gradient(at 70% 100%,var(--amb-5) 0,transparent 40%),linear-gradient(180deg,var(--sky-top) 0%,var(--sky-mid) 48%,var(--sky-bottom) 100%);
+  animation:drift 46s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(-2%,1.5%,0) scale(1.04)}}
+.clouds{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:var(--cloud-op)}
+.clouds span{position:absolute;background:var(--cloud);border-radius:999px;filter:blur(1px);animation:cloud linear infinite}
+.clouds span::before,.clouds span::after{content:"";position:absolute;background:inherit;border-radius:50%}
+.clouds span::before{width:55%;height:160%;left:14%;bottom:20%}
+.clouds span::after{width:40%;height:130%;right:12%;bottom:25%}
+@keyframes cloud{from{transform:translateX(-30vw)}to{transform:translateX(130vw)}}
+h1,h2,h3,.display{font-family:"Baloo 2",Nunito,sans-serif}
+button{font-family:inherit;color:inherit}
+.wrap{max-width:860px;margin:0 auto;padding:18px 14px 90px}
+.glass{background:linear-gradient(135deg,var(--glass-hi),var(--glass-lo));-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);border:1px solid var(--glass-border);box-shadow:var(--shadow-md),var(--inner-glow);border-radius:28px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:800;font-size:13px;border:1px solid var(--glass-border);background:linear-gradient(135deg,var(--glass-hi),var(--glass-lo));box-shadow:var(--shadow-sm),var(--inner-glow);transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .2s}
+.pill:hover{transform:scale(1.04);box-shadow:var(--shadow-md),var(--inner-glow)}
+.pill:active{transform:scale(.97)}
+.pill:focus-visible,.opt:focus-visible,.btn:focus-visible,.dot:focus-visible{outline:3px solid rgba(56,189,248,.55);outline-offset:2px}
+.btn{appearance:none;border:1px solid rgba(255,255,255,.6);cursor:pointer;font:800 16px Nunito,sans-serif;border-radius:999px;padding:13px 26px;color:#fff;
+  background:linear-gradient(90deg,#f472b6,#fb7185 45%,#818cf8);box-shadow:0 10px 24px -8px rgba(244,114,182,.55);transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+.btn:hover{transform:scale(1.04)} .btn:active{transform:scale(.97)}
+.btn.sky{background:linear-gradient(90deg,#38bdf8,#818cf8);box-shadow:0 10px 24px -8px rgba(56,189,248,.55)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.hidden{display:none!important}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.logo{width:44px;height:44px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(224,242,254,.9),rgba(252,231,243,.9));border:1px solid rgba(255,255,255,.8);box-shadow:var(--shadow-sm);animation:float 4.5s ease-in-out infinite;flex:none}
+.dark .logo{background:linear-gradient(135deg,rgba(56,189,248,.2),rgba(244,114,182,.2));border-color:rgba(255,255,255,.1)}
+@keyframes float{50%{transform:translateY(-5px)}}
+.top h1{font-size:clamp(18px,4.2vw,24px);margin:0;line-height:1.1;color:var(--accent)}
+.top h1 b{background:linear-gradient(90deg,#ec4899,#f43f5e);-webkit-background-clip:text;background-clip:text;color:transparent}
+.dark .top h1 b{background-image:linear-gradient(90deg,#f9a8d4,#fb7185)}
+.top small{display:block;font-size:11.5px;font-weight:700;color:var(--mute)}
+.top .sp{flex:1}
+
+/* start */
+.hero{padding:30px 24px;text-align:center;position:relative;overflow:hidden}
+.mascot{width:132px;height:auto;animation:float 4s ease-in-out infinite;filter:drop-shadow(0 10px 16px rgba(77,182,242,.28))}
+.hero h2{font-size:clamp(28px,6vw,40px);margin:6px 0 2px;line-height:1.05}
+.hero h2 span{background:linear-gradient(90deg,#38bdf8,#818cf8 50%,#ec4899);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--mute);font-weight:600;max-width:560px;margin:8px auto 18px}
+.stats{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin:0 0 20px}
+.stat{padding:10px 16px;border-radius:20px;min-width:96px}
+.stat b{display:block;font:800 24px "Baloo 2";color:var(--accent);line-height:1}
+.stat span{font-size:12px;font-weight:700;color:var(--mute)}
+.lbl{font-weight:900;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:16px 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{border:1.5px solid var(--glass-border);background:var(--chip);border-radius:999px;padding:7px 13px;cursor:pointer;font-weight:800;font-size:13px;transition:.18s}
+.chip.on{background:linear-gradient(90deg,rgba(77,182,242,.9),rgba(129,140,248,.9));color:#fff;border-color:transparent;box-shadow:0 6px 14px -6px rgba(77,182,242,.7)}
+.chip .c{opacity:.7;font-weight:700;margin-left:2px}
+.toggles{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.tg{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;cursor:pointer;padding:8px 12px;border-radius:16px;background:var(--chip);border:1px solid var(--glass-border)}
+.tg input{accent-color:#ec4899;width:17px;height:17px}
+.go-row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:22px}
+.saved{margin-top:12px;font-size:13px;color:var(--mute);font-weight:700}
+
+/* quiz */
+.bar{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.prog{flex:1;min-width:140px;height:12px;border-radius:999px;background:rgba(255,255,255,.55);overflow:hidden;box-shadow:inset 0 1px 3px rgba(100,116,139,.2)}
+.dark .prog{background:rgba(255,255,255,.08)}
+.prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#a78bfa,#f472b6);border-radius:inherit;transition:width .45s cubic-bezier(.22,1,.36,1)}
+.score{font-weight:900;font-size:14px;white-space:nowrap}
+.score .ok{color:var(--ok)} .score .bad{color:var(--bad)}
+.grid{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;padding:12px;border-radius:22px}
+.dot{width:32px;height:32px;border-radius:11px;border:1.5px solid var(--glass-border);background:var(--chip);font:800 12px Nunito;cursor:pointer;transition:.15s}
+.dot:hover{transform:translateY(-2px)}
+.dot.ok{background:var(--ok);color:#fff;border-color:transparent}
+.dot.bad{background:var(--bad);color:#fff;border-color:transparent}
+.dot.cur{box-shadow:0 0 0 3px rgba(56,189,248,.6)}
+.qcard{padding:22px 22px 18px;animation:pop .4s cubic-bezier(.22,1,.36,1)}
+@keyframes pop{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+.qhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.num{font:800 15px "Baloo 2";padding:3px 12px;border-radius:999px;color:#fff;background:linear-gradient(90deg,#38bdf8,#818cf8)}
+.tag{font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:rgba(255,154,199,.22);color:#be185d}
+.dark .tag{color:#f9a8d4}
+.flag{font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--hint-soft);color:var(--hint-ink);border:1px dashed rgba(245,158,11,.5)}
+.qtext{font-size:17px;font-weight:700;line-height:1.55;margin:4px 0 14px;white-space:pre-line}
+.tblw{overflow-x:auto;margin:0 0 14px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;border-radius:16px;overflow:hidden;border:1px solid var(--glass-border)}
+th,td{padding:8px 10px;text-align:center}
+th{background:rgba(77,182,242,.18);font-weight:900}
+td{background:rgba(255,255,255,.45);font-weight:700;border-top:1px solid rgba(148,163,184,.18)}
+.dark td{background:rgba(255,255,255,.04)}
+td:first-child{font:800 15px "Baloo 2";color:var(--accent)}
+.opts{display:grid;gap:10px}
+.opt{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;cursor:pointer;padding:13px 14px;border-radius:20px;font:700 15.5px/1.45 Nunito,sans-serif;
+  border:1.5px solid var(--glass-border);background:linear-gradient(135deg,var(--glass-hi),var(--glass-lo));box-shadow:var(--shadow-sm),var(--inner-glow);transition:transform .2s cubic-bezier(.34,1.56,.64,1),border-color .2s,background .2s}
+.opt:hover:not(:disabled){transform:translateY(-2px);border-color:rgba(56,189,248,.6)}
+.opt .k{flex:none;width:30px;height:30px;border-radius:11px;display:grid;place-items:center;font:800 14px "Baloo 2";background:rgba(77,182,242,.16);color:var(--accent)}
+.opt:disabled{cursor:default}
+.opt.ok{border-color:var(--ok);background:var(--ok-soft)}
+.opt.ok .k{background:var(--ok);color:#fff}
+.opt.bad{border-color:var(--bad);background:var(--bad-soft);animation:shake .4s}
+.opt.bad .k{background:var(--bad);color:#fff}
+.opt.dim{opacity:.55}
+@keyframes shake{25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.hintbox{margin-top:12px;padding:12px 14px;border-radius:18px;background:var(--hint-soft);color:var(--hint-ink);font-weight:700;font-size:14.5px;line-height:1.5;border:1px solid rgba(245,158,11,.35);animation:pop .3s}
+.fb{margin-top:14px;padding:16px;border-radius:22px;animation:pop .35s;border:1.5px solid}
+.fb.ok{background:var(--ok-soft);border-color:rgba(16,185,129,.45)}
+.fb.bad{background:var(--bad-soft);border-color:rgba(244,63,94,.4)}
+.fb h3{margin:0 0 6px;font-size:19px;display:flex;align-items:center;gap:8px}
+.fb.ok h3{color:var(--ok-ink)} .fb.bad h3{color:var(--bad-ink)}
+.fb p{margin:0;font-weight:600;line-height:1.6;font-size:15px}
+.fb .extra{margin-top:10px;padding-top:10px;border-top:1px dashed rgba(148,163,184,.4);font-size:14px}
+.nav{display:flex;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap}
+.kbd{font-size:12px;color:var(--mute);font-weight:700;text-align:center;margin-top:12px}
+.kbd kbd{font:800 11px Nunito;padding:2px 6px;border-radius:6px;background:var(--chip);border:1px solid var(--glass-border)}
+
+/* results */
+.res{padding:28px 22px;text-align:center}
+.ring{width:170px;height:170px;margin:6px auto 6px;position:relative}
+.ring svg{transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font:800 40px "Baloo 2";color:var(--accent)}
+.res h2{margin:4px 0;font-size:30px}
+.bytema{display:grid;gap:8px;margin:20px auto 6px;max-width:520px;text-align:left}
+.bt{display:grid;grid-template-columns:150px 1fr 54px;align-items:center;gap:10px;font-weight:800;font-size:14px}
+.bt .tr{height:10px;border-radius:999px;background:rgba(148,163,184,.25);overflow:hidden}
+.bt .tr i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#f472b6);border-radius:inherit}
+.conf{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden}
+.conf span{position:absolute;top:-20px;font-size:20px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+@media (max-width:560px){.qcard{padding:18px 14px}.qtext{font-size:16px}.opt{font-size:15px;padding:12px}.bt{grid-template-columns:128px 1fr 40px;font-size:13px}.nav{flex-wrap:nowrap}.nav .pill{padding:8px 11px}.nav .btn{padding:11px 16px;font-size:15px}.wrap{padding:12px 10px 80px}}
+@media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="clouds" aria-hidden="true">
+  <span style="top:9%;width:150px;height:38px;animation-duration:95s;animation-delay:-20s"></span>
+  <span style="top:28%;width:110px;height:28px;animation-duration:120s;animation-delay:-70s"></span>
+  <span style="top:62%;width:180px;height:44px;animation-duration:140s;animation-delay:-40s"></span>
+  <span style="top:82%;width:120px;height:30px;animation-duration:105s;animation-delay:-90s"></span>
+</div>
+
+<div class="wrap">
+  <header class="top">
+    <div class="logo" aria-hidden="true">🩺</div>
+    <div>
+      <h1>Banco de <b>Fisiopatología</b></h1>
+      <small>40 preguntas · pistas y explicación en cada una ☁️</small>
+    </div>
+    <div class="sp"></div>
+    <button class="pill" id="home" title="Volver al inicio">🏠 <span>Inicio</span></button>
+    <button class="pill" id="theme" title="Cambiar tema" aria-label="Cambiar modo claro u oscuro">🌙</button>
+  </header>
+
+  <!-- INICIO -->
+  <section id="start" class="glass hero">
+    <svg class="mascot" viewBox="0 0 160 120" aria-hidden="true">
+      <defs><radialGradient id="cg" cx="45%" cy="35%" r="75%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e3f2ff"/></radialGradient></defs>
+      <path d="M38 98c-17 0-28-11-28-25 0-13 10-23 23-24 3-19 19-33 39-33 17 0 31 10 37 25 3-1 6-2 9-2 15 0 27 12 27 27s-12 32-30 32z" fill="url(#cg)" stroke="#bfe3fb" stroke-width="3"/>
+      <ellipse cx="62" cy="66" rx="5" ry="6.5" fill="#334155"/><ellipse cx="98" cy="66" rx="5" ry="6.5" fill="#334155"/>
+      <circle cx="64" cy="63.5" r="1.8" fill="#fff"/><circle cx="100" cy="63.5" r="1.8" fill="#fff"/>
+      <ellipse cx="50" cy="78" rx="8" ry="5" fill="#ffb3d1" opacity=".8"/><ellipse cx="110" cy="78" rx="8" ry="5" fill="#ffb3d1" opacity=".8"/>
+      <path d="M73 77q7 7 14 0" stroke="#334155" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <g transform="translate(118 18)"><circle r="13" fill="#fff" stroke="#f9a8d4" stroke-width="2.5"/><path d="M-6 0h12M0-6v12" stroke="#ec4899" stroke-width="3.5" stroke-linecap="round"/></g>
+    </svg>
+    <h2><span>¿Le sabes a la fisiopato?</span></h2>
+    <p>Responde y te digo al tiro si está bien o mal, con la explicación. Si te pierdes, pide una 💡 pista.</p>
+    <div class="stats">
+      <div class="stat glass"><b id="sTotal">40</b><span>preguntas</span></div>
+      <div class="stat glass"><b>7</b><span>temas</span></div>
+      <div class="stat glass"><b id="sBest">—</b><span>mejor puntaje</span></div>
+    </div>
+    <div class="lbl">Temas</div>
+    <div class="chips" id="temas"></div>
+    <div class="lbl">Opciones</div>
+    <div class="toggles">
+      <label class="tg"><input type="checkbox" id="optShufQ"> 🔀 Mezclar preguntas</label>
+      <label class="tg"><input type="checkbox" id="optShufO"> 🎲 Mezclar alternativas</label>
+    </div>
+    <div class="go-row">
+      <button class="btn" id="go">☁️ Empezar</button>
+      <button class="btn sky hidden" id="resume">▶ Continuar donde quedé</button>
+      <button class="btn sky hidden" id="wrongOnly">🔁 Repasar mis errores</button>
+    </div>
+    <div class="saved" id="savedTxt"></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz" class="hidden">
+    <div class="bar">
+      <div class="prog" aria-hidden="true"><i id="progBar"></i></div>
+      <div class="score" id="score"></div>
+      <button class="pill" id="toggleGrid" title="Ver todas las preguntas">🗂️</button>
+    </div>
+    <div class="grid glass hidden" id="grid"></div>
+    <article class="glass qcard" id="qcard" aria-live="polite"></article>
+    <div class="nav">
+      <button class="pill" id="prev">← Anterior</button>
+      <button class="pill" id="finish">🏁 Terminar</button>
+      <button class="btn sky" id="next">Siguiente →</button>
+    </div>
+    <div class="kbd">Atajos: <kbd>A</kbd>–<kbd>E</kbd> responder · <kbd>P</kbd> pista · <kbd>←</kbd> <kbd>→</kbd> moverse</div>
+  </section>
+
+  <!-- RESULTADOS -->
+  <section id="results" class="glass res hidden"></section>
+</div>
+<div class="conf" id="conf" aria-hidden="true"></div>
+
+<script>
+const PREGUNTAS = [
+{n:1,t:"Endocrino",q:"Paciente de 20 años remitido a su consulta por presiones arteriales en promedio de 170/108 y una tomografía de abdomen que muestra un adenoma suprarrenal. Con base en la etiología más probable de su hipertensión arterial secundaria, escoja la opción que corresponda a los hallazgos en orina:",
+o:["Disminución de aldosterona, aumento de K, disminución de Na.","Aumento de aldosterona, aumento de K, disminución de Na.","Disminución de renina plasmática, aumento de K, disminución de K y aumento de aldosterona.","Aumento de aldosterona, aumento de K, aumento de Na.","Aumento de renina plasmática, disminución de Na, disminución de K y aumento de aldosterona."],c:[1],
+p:"¿Qué hormona fabrica típicamente un adenoma de la zona glomerulosa? Piensa qué hace esa hormona en el túbulo colector con el Na⁺ y el K⁺.",
+b:"Es un hiperaldosteronismo primario (síndrome de Conn). La aldosterona reabsorbe Na⁺ por los canales ENaC y secreta K⁺ por ROMK en las células principales. Por eso en la orina sube el K⁺ y baja el Na⁺. En plasma la renina está suprimida. La tríada clínica es HTA, hipokalemia y alcalosis metabólica.",
+m:"La correcta es la B. El adenoma suprarrenal produce aldosterona en exceso (Conn), que retiene Na⁺ y elimina K⁺ por la orina: orina con ↑K⁺ y ↓Na⁺. Las opciones con renina aumentada describen un hiperaldosteronismo secundario (por ejemplo, estenosis de la arteria renal), y la renina se mide en plasma, no en orina."},
+
+{n:2,t:"Respiratorio",flag:"sin",q:"Usted está realizando una investigación sobre el comportamiento de los volúmenes pulmonares en los pacientes con EPOC y a 100 pacientes les realiza una medición de volúmenes pulmonares estáticos. Basado solo en la fisiopatología, ¿cuál esperaría que fuera el resultado de la investigación?",
+o:["Atrapamiento de aire basado en el aumento de la capacidad vital a expensas del volumen de reserva inspiratorio.","Atrapamiento de aire basado en el aumento de la capacidad vital a expensas del volumen residual.","Atrapamiento de aire basado en el aumento de la capacidad residual funcional a expensas del volumen residual.","Volúmenes pulmonares pequeños por disminución de la capacidad pulmonar total a expensas de la disminución de todos los volúmenes pulmonares.","El atrapamiento de aire es un hallazgo radiográfico y no se puede determinar por ese examen."],c:[2],
+p:"En la EPOC el aire entra pero le cuesta salir. ¿Qué volumen queda \"atrapado\" al final de la espiración y qué capacidad lo contiene?",
+b:"En la EPOC hay hiperinsuflación: aumentan el volumen residual (VR), la capacidad residual funcional (CRF = VR + VRE) y la capacidad pulmonar total, y sube el cociente VR/CPT. La capacidad vital no aumenta, disminuye, porque el aire atrapado le quita espacio.",
+m:"La correcta es la C. El aire retenido aumenta el volumen residual y, con él, la capacidad residual funcional. La capacidad vital disminuye, no aumenta (descarta A y B). Volúmenes pequeños con CPT baja (D) son un patrón restrictivo. Y los volúmenes estáticos sí demuestran atrapamiento (E es falsa)."},
+
+{n:3,t:"Respiratorio",q:"De acuerdo con la patogenia de la EPOC es correcto afirmar que:",
+o:["Un paciente con mutación homocigótica en el gen de la codificación de la proteína alfa 1 antitripsina tendrá mayor riesgo de desarrollar enfisema que uno que tenga una mutación heterocigótica.","Al paralizarse los cilios del epitelio respiratorio se disminuye el aclaramiento mucociliar, lo que contribuye al componente de la bronquitis crónica.","La respuesta disminuida del músculo liso bronquial a los estímulos broncoconstrictores es lo que ayuda a obstruir la vía aérea.","La disminución en la capacidad de fagocitosis en el EPOC es lo que explica el proceso de inflamación crónica de la vía aérea conocido más comúnmente como bronquitis crónica."],c:[0],
+p:"Piensa en la genética de la alfa-1 antitripsina: ¿cuántas copias defectuosas producen un déficit grave?",
+b:"El genotipo homocigoto PiZZ deja la alfa-1 antitripsina en un 10–15 % de lo normal. Sin ese freno, la elastasa de los neutrófilos destruye los septos alveolares y aparece un enfisema panacinar precoz, de predominio basal. Los heterocigotos (PiMZ) tienen un riesgo solo levemente mayor.",
+m:"La clave del banco es la A: el homocigoto tiene un déficit mucho más grave que el heterocigoto, así que su riesgo de enfisema es mayor. La B fue tu trampa más probable: el daño ciliar existe, pero la bronquitis crónica se explica sobre todo por la hipersecreción de moco (hiperplasia de glándulas submucosas y células caliciformes). La C es al revés: hay hiperreactividad bronquial. La D tampoco: la inflamación se debe al reclutamiento de neutrófilos, macrófagos y linfocitos CD8."},
+
+{n:4,t:"Endocrino",q:"Paciente mujer de 25 años de edad consulta por cuadro de 1 mes de evolución de masa en el cuello, piel húmeda y frágil, caída del cabello, fatiga y ansiedad. Al examen físico se encuentra: frecuencia cardíaca 150 lpm, frecuencia respiratoria 22 rpm, presión arterial 145/90 mmHg, saturación de oxígeno 95 %. La conducta adecuada en esta paciente es:",
+o:["Tratar rápidamente la presión arterial con medicamentos antihipertensivos.","Pedir catecolaminas en orina pensando en un feocromocitoma.","Complementar la exploración de la paciente con imágenes radiológicas.","Pedir una TSH y T4 L por sospecha de un hipertiroidismo.","Explicar a la paciente que su enfermedad es autolimitada."],c:[3],
+p:"Masa en el cuello + taquicardia + piel húmeda + caída de pelo + ansiedad… ¿qué glándula está en el cuello?",
+b:"Es un cuadro clásico de hipertiroidismo (por ejemplo, Graves o bocio tóxico). El primer paso es la función tiroidea: TSH suprimida y T4 libre elevada. Después vienen los anticuerpos (TRAb), la ecografía o la gammagrafía. La HTA de predominio sistólico, con presión diferencial amplia, es típica del estado hiperdinámico.",
+m:"La correcta es la D: primero hay que confirmar la sospecha con TSH y T4 libre. El feocromocitoma es un tumor de la suprarrenal, no explica una masa en el cuello. Bajar la presión no trata la causa (un betabloqueante sí ayuda a los síntomas). Las imágenes se piden después de confirmar el estado funcional."},
+
+{n:5,t:"Cardiovascular",flag:"sin",q:"Una disfunción cardiovascular que cause una disminución sobre la presión arterial media evoca en el funcionamiento normal del reflejo barorreceptor arterial una disminución en:",
+o:["Contractilidad miocárdica.","Frecuencia cardíaca.","Resistencia vascular periférica.","Actividad nerviosa simpática.","Tasa de descarga barorreceptora."],c:[4],
+p:"Si la presión baja, la pared del seno carotídeo se estira menos… ¿qué le pasa a las señales que manda el barorreceptor?",
+b:"Con la PAM baja se estiran menos el seno carotídeo y el arco aórtico, y cae la descarga de los barorreceptores. El núcleo del tracto solitario deja de frenar al simpático: sube el simpático y baja el vagal. Así aumentan la FC, la contractilidad y la resistencia periférica para recuperar la presión.",
+m:"La correcta es la E. Lo único que disminuye es la tasa de descarga barorreceptora. Todo lo demás (contractilidad, FC, resistencia vascular y simpático) aumenta como compensación. Recuerda: barorreceptor activo = freno del simpático."},
+
+{n:6,t:"Crecimiento",q:"Con respecto al crecimiento, las afirmaciones son correctas EXCEPTO:",
+o:["Un niño cretino tiene disminución de la talla pero su enanismo conserva las proporciones en el cuerpo.","Estradiol estimula directamente la producción de IGF-I desde el cartílago.","La hipersecreción de hormonas tiroideas en niños tiende a disminuir la talla.","El panhipopituitarismo en niños lleva a enanismo y a disfunción gonadal.","Las hormonas tiroideas son permisivas para la somatotropina."],c:[0],
+p:"Compara el enanismo por déficit de GH con el cretinismo: ¿cuál de los dos conserva las proporciones del cuerpo?",
+b:"El cretinismo (hipotiroidismo congénito) produce un enanismo desproporcionado: extremidades cortas, edad ósea muy retrasada y facies típica. El enanismo proporcionado es el del déficit de GH. Las demás son verdaderas: el exceso tiroideo acelera el crecimiento pero cierra antes las epífisis (talla final baja), y la hormona tiroidea es permisiva para la GH.",
+m:"La clave es la A: el cretino NO conserva las proporciones (es un enanismo desproporcionado). Ojo con la B: la nota del banco dice que el estradiol actúa sobre todo de forma indirecta (aumentando la GH, que luego eleva el IGF-1), pero la respuesta oficial fue la A."},
+
+{n:7,t:"Cardiovascular",q:"¿Cómo afecta la disfunción diastólica ventricular al gasto cardíaco en la insuficiencia cardíaca?",
+o:["Disminuye la poscarga ventricular y el volumen sistólico.","Disminuye la precarga ventricular y el volumen sistólico.","Aumenta la poscarga ventricular y el volumen sistólico.","Aumenta la precarga ventricular y el volumen sistólico."],c:[1],
+p:"Diástole = llenado. Si el ventrículo está rígido y no se relaja, ¿llena más o menos?",
+b:"El ventrículo rígido llena menos: cae el volumen telediastólico (la precarga) y, por Frank-Starling, cae el volumen sistólico. Las presiones de llenado suben (congestión) aunque la fracción de eyección se conserve: es la IC con FE preservada.",
+m:"La correcta es la B. La poscarga es la resistencia contra la que el ventrículo eyecta (un problema sistólico), y no cambia en forma primaria en la disfunción diastólica. Lo que falla es el llenado: menos precarga y, por tanto, menos volumen sistólico."},
+
+{n:8,t:"Renal",q:"De la insuficiencia renal intrínseca se puede afirmar que:",
+o:["Las estructuras más afectadas son la porción contorneada proximal y el tubo conector.","Corresponde al 50 % de todas las insuficiencias renales agudas.","Inicialmente se presenta con poliuria y posteriormente con oliguria.","Se presenta con más frecuencia por el efecto tóxico de algunas sustancias y medicamentos.","Se presenta por isquemia, necrosis y apoptosis de las células tubulares."],c:[4],
+p:"La forma más común de IRA intrínseca es la necrosis tubular aguda. ¿Cuál es su causa principal?",
+b:"La necrosis tubular aguda, sobre todo isquémica, es la causa intrínseca más frecuente: muerte por necrosis y apoptosis de las células tubulares, con cilindros pardos granulosos. Los segmentos más vulnerables son el S3 del túbulo proximal (porción recta) y la rama ascendente gruesa de Henle.",
+m:"La correcta es la E. A: lo más afectado es el túbulo proximal recto y la rama ascendente gruesa, no el tubo conector. B: la más frecuente es la prerrenal (~55–60 %). C: la NTA suele empezar con oliguria, y la poliuria aparece en la recuperación. D: la isquemia es más frecuente que los tóxicos."},
+
+{n:9,t:"Cardiovascular",q:"¿Cuál es la principal causa de la disnea en la insuficiencia cardíaca izquierda?",
+o:["Aumento de la presión venosa pulmonar.","Disminución del gasto cardíaco.","Disfunción diastólica ventricular.","Retención de sodio."],c:[0],
+p:"Si el ventrículo izquierdo falla, la sangre se acumula \"aguas arriba\"… ¿qué hay justo antes de la aurícula izquierda?",
+b:"Sube la presión al final de la diástole del VI, luego la de la aurícula izquierda y la de las venas y capilares pulmonares. Sobre ~18–25 mmHg hay edema intersticial y alveolar, el pulmón se pone rígido y aparecen disnea, ortopnea y disnea paroxística nocturna.",
+m:"La correcta es la A. La sangre se devuelve hacia el pulmón (nota del banco: la presión del ventrículo supera la de la aurícula y la sangre se devuelve). El bajo gasto da fatiga, no la disnea; la disfunción diastólica y la retención de Na⁺ contribuyen, pero el mecanismo final de la disnea es la congestión venosa pulmonar."},
+
+{n:10,t:"Respiratorio",q:"Gabriel es fumador desde hace 30 años y está preocupado por la posibilidad de un EPOC. Desea cambiar a un vaporizador porque cree que tiene menos riesgo. Usted le explica:",
+o:["Es una buena decisión y así disminuye totalmente el riesgo de padecer EPOC.","No se está reduciendo el riesgo de padecer EPOC, pues aún existe combustión en ese proceso.","Ahora tiene aún más riesgo de padecer de EPOC, porque se demostró ser más dañino el vaporizador.","Debería de retomar el cigarrillo, pues si ya no le hizo algo, ya no le va a hacer nada.","Al menos disminuyó el riesgo de padecer cáncer derivado del uso del cigarrillo."],c:[1],
+p:"¿Inhalar un aerosol calentado con nicotina y otras sustancias deja de irritar la vía aérea?",
+b:"Cambiar al vapeo no elimina el riesgo: el aerosol lleva nicotina, aldehídos (formaldehído, acroleína), metales y partículas ultrafinas que inflaman la vía aérea. Un detalle: técnicamente el vaporizador calienta, no quema, pero el banco acepta esta opción porque igual genera productos tóxicos. Lo que reduce el riesgo es dejarlo por completo.",
+m:"La correcta es la B: el riesgo de EPOC no desaparece con el vaporizador. No hay evidencia sólida de que sea \"más dañino\" que el cigarrillo (C), ni de que reduzca el cáncer (E). La A promete algo falso y la D no tiene sentido. Lo indicado es la cesación completa, con apoyo."},
+
+{n:11,t:"Endocrino",table:{h:["","Insulina","Glucagón","Péptido C"],r:[["A","disminuida","aumentado","disminuido"],["B","aumentada","aumentado","aumentado"],["C","disminuida","disminuido","aumentado"],["D","disminuida","aumentado","aumentado"],["E","disminuida","disminuido","disminuido"]]},
+q:"Estefanía es una paciente de 16 años, la cual ingresa al servicio de urgencias por polidipsia, polifagia y poliuria asociado a pérdida subjetiva de 20 kg en los últimos 2 meses. Usted le ordena una glicemia la cual es de 360 mg/dl. Con la información del caso clínico, ¿cuál de las siguientes opciones es la correcta?",
+o:["Fila A","Fila D","Fila C","Fila B","Fila E"],c:[0],
+p:"Joven, con pérdida de peso marcada: falta absoluta de insulina. El péptido C sale junto con la insulina… y sin insulina, ¿quién queda sin freno?",
+b:"Es un debut de diabetes tipo 1: la destrucción autoinmune de las células β baja la insulina y el péptido C (se secretan 1:1 desde la proinsulina). Sin la inhibición paracrina de la insulina, las células α liberan más glucagón, y eso suma hiperglucemia, cetogénesis y catabolismo (de ahí la pérdida de peso).",
+m:"La correcta es la fila A: insulina ↓, glucagón ↑, péptido C ↓. Un péptido C aumentado (filas B, C y D) indicaría que el páncreas sí produce insulina, como en la DM2 inicial. Y en la fila E el glucagón bajo no calza: sin insulina, el glucagón sube."},
+
+{n:12,t:"Endocrino",q:"Emanuel es un niño de 7 años, sin antecedentes patológicos conocidos hasta ahora. Es traído por sus padres a urgencias porque está \"muy dormido y no responde cuando lo llaman\". Ellos le comentan que el niño lleva una semana con vómito, diarrea y dolor abdominal; además, algo que les parece curioso es que su aliento huele a frutas. En urgencias se le toma una glicemia al paciente, que da como resultado 500 mg/dl. De acuerdo a sus conocimientos sobre la fisiología del páncreas endocrino, ¿qué otro paraclínico puede brindar información sobre la causa de la hiperglicemia?",
+o:["Niveles de GLP1: si está disminuido, el paciente presenta diabetes tipo II.","Niveles de péptido C: si están disminuidos, el paciente presenta diabetes tipo I.","Niveles de adrenalina: si están disminuidos, el paciente presenta diabetes tipo II.","Niveles de glucagón: si están elevados, el paciente presenta diabetes tipo I."],c:[1],
+p:"Busca el marcador que refleja la insulina que fabrica el propio páncreas (y que no se altera con la insulina inyectada).",
+b:"El péptido C mide la insulina endógena: bajo indica DM1 y normal o alto orienta a DM2. El aliento a frutas (acetona), los vómitos y la somnolencia sugieren cetoacidosis diabética, frecuente al debut de la DM1. Los autoanticuerpos (anti-GAD65, IA-2, ZnT8) confirman el origen autoinmune.",
+m:"La correcta es la B. El GLP-1 y la adrenalina no diferencian los tipos de diabetes. El glucagón (D) puede estar elevado tanto en la DM1 como en la DM2, así que no distingue entre ellas (nota del banco)."},
+
+{n:13,t:"Gastro",q:"¿Por qué la hernia hiatal puede provocar dispepsia?",
+o:["Debido a que ocasiona la disminución del óxido nítrico, el bicarbonato y las prostaglandinas.","Debido a que provoca de forma directa citólisis de las células de la mucosa gástrica.","Porque se debilita el esfínter esofágico inferior y aumenta el reflujo gastroesofágico.","Porque provoca alteraciones en el sistema nervioso entérico, disminuyendo las secreciones gástricas."],c:[2],
+p:"Cuando una parte del estómago sube al tórax por el hiato, ¿qué barrera antirreflujo pierde su apoyo?",
+b:"Una porción del estómago pasa por el hiato esofágico y la unión esofagogástrica pierde el refuerzo del pilar diafragmático y el ángulo de His. El EEI se vuelve incompetente, el ácido refluye y aparecen pirosis, regurgitación y dispepsia.",
+m:"La correcta es la C. La hernia no daña directamente la mucosa ni sus factores protectores (A, B) ni altera el sistema nervioso entérico (D). El problema es mecánico: falla la barrera del EEI y aumenta el reflujo."},
+
+{n:14,t:"Respiratorio",flag:"sin",q:"¿Cuál es la presentación clínica más común que se da en el paciente con enfermedad pulmonar obstructiva crónica?",
+o:["Bulloso.","Enfisematoso.","Bronquítico agudo.","Bronquítico crónico.","Patología mixta."],c:[3],
+p:"El banco busca el fenotipo con tos productiva crónica (\"abotagado azul\") como el más frecuente.",
+b:"El banco marca el fenotipo bronquítico crónico: tos con expectoración al menos 3 meses al año durante 2 años seguidos, a menudo con hipoxemia, cianosis y cor pulmonale. En la práctica muchos pacientes tienen componentes mixtos, por eso esta clave quedó sin confirmar.",
+m:"El banco marcó la D (bronquítico crónico). Ojo: en el banco esta pregunta quedó sin confirmar, y en la práctica la mayoría de los pacientes tiene una mezcla de bronquitis crónica y enfisema. Repasa con tu profe cuál esperan en el examen."},
+
+{n:15,t:"Crecimiento",q:"El crecimiento del feto en la vida intrauterina cumple con uno de los siguientes enunciados:",
+o:["Depende principalmente de factores genéticos desde el inicio de la fecundación hasta el nacimiento.","Las hormonas que más intervienen al inicio de la gestación son la insulina y la somatotropina.","Los factores IGF-1 y IGF-2 son de más importancia que las demás hormonas.","La secreción placentaria de la GH es indispensable para la secreción de IGF en el feto."],c:[3],
+p:"La GH hipofisaria del feto casi no influye en su crecimiento… pero hay otra GH, producida por otro órgano del embarazo.",
+b:"La placenta produce su propia GH (la GH variante, GH-V), que reemplaza a la GH hipofisaria materna y regula el IGF-1, asegurando nutrientes para el feto. Esa es la respuesta oficial del banco.",
+m:"La clave oficial es la D (la GH placentaria). Ojo: la C también describe algo real, porque en el feto los IGF (sobre todo IGF-2) y la insulina son los grandes promotores del crecimiento. Para el examen, recuerda la clave del banco. El crecimiento no depende solo de la genética (A): la nutrición y la placenta pesan mucho."},
+
+{n:16,t:"Renal",q:"De las siguientes opciones, señale cuál NO es causa de IRA prerrenal:",
+o:["Diarrea y vómito.","Hipertensión.","Quemaduras.","Hipoalbuminemia.","Falla cardíaca."],c:[1],
+p:"Prerrenal = el riñón está sano, pero le llega menos sangre. ¿Cuál de estas opciones NO baja la perfusión renal?",
+b:"La IRA prerrenal se debe a hipovolemia (diarrea, vómitos, quemaduras) o a un volumen circulante efectivo bajo (hipoalbuminemia, falla cardíaca, cirrosis). La hipertensión no reduce la perfusión: se asocia más a daño intrínseco (nefroesclerosis, microangiopatía en la crisis hipertensiva).",
+m:"La correcta es la B. Todas las demás reducen el flujo que llega al riñón: pérdidas de líquido (A, C), salida de líquido al intersticio por baja presión oncótica (D) o bajo gasto (E). La HTA se relaciona con la IRA intrínseca, no con la prerrenal."},
+
+{n:17,t:"Crecimiento",q:"Estimulan la condrogénesis y por consiguiente el crecimiento de los huesos las siguientes hormonas, EXCEPTO UNA. Señálela:",
+o:["IGF-1.","Somatotropina.","Somatomedina C.","Andrógenos.","Cortisol."],c:[4],
+p:"¿Qué hormona, en exceso o con tratamientos con corticoides prolongados, frena el crecimiento de los niños?",
+b:"Los glucocorticoides inhiben a los condrocitos, la secreción de GH y la acción del IGF-1, y por eso causan talla baja. En cambio, la somatotropina (GH) estimula la síntesis de IGF-1; la somatomedina C es el mismo IGF-1; y los andrógenos impulsan el estirón puberal.",
+m:"La correcta es la E (cortisol). Trampa típica: \"somatomedina C\" suena distinta, pero es el mismo IGF-1, y \"somatotropina\" es la GH. Ambas estimulan la condrogénesis."},
+
+{n:18,t:"Hematología",flag:"sin",q:"La absorción de hierro tiene una de las siguientes características:",
+o:["Los depósitos de ferritina en el enterocito determinan la absorción de hierro.","La absorción de hierro es directamente proporcional al contenido de ferritina del enterocito.","Es favorecido por medio alcalino.","En condiciones fisiológicas, la absorción corresponde al 50 % de lo ingerido.","Requiere de proteínas transportadoras en la membrana luminal pero no en la basal."],c:[0],
+p:"Piensa en el \"bloqueo mucoso\": si el enterocito ya tiene mucho hierro guardado como ferritina, ¿deja pasar más?",
+b:"El hierro absorbido queda guardado como ferritina en el enterocito o pasa a la sangre por la ferroportina. Si hay mucho hierro (hepcidina alta), la salida se bloquea, el hierro queda en el enterocito y se pierde cuando este se descama.",
+m:"La respuesta coherente con la fisiología es la A (el banco no traía la clave). B: la relación es inversa, no directa. C: el medio ácido la favorece (HCl y vitamina C reducen Fe³⁺ a Fe²⁺). D: se absorbe ~10 % (1–2 mg de 10–20 mg). E: hacen falta transportadores en ambas caras: DMT1 y citocromo b duodenal en la luminal, ferroportina y hefestina en la basolateral."},
+
+{n:19,t:"Renal",flag:"revisar",q:"El síndrome nefrótico se caracteriza por lo siguiente, EXCEPTO:",
+o:["Hipoproteinemia.","Lipiduria.","Oliguria.","Proteinuria.","Hematuria."],c:[2,4],
+p:"El nefrótico es una falla del filtro de proteínas (el podocito), no una inflamación con sangre. ¿Qué hallazgos son propios del nefrítico?",
+b:"El banco acepta la C y la E. El síndrome nefrótico tiene proteinuria >3,5 g/24 h, hipoalbuminemia (hipoproteinemia), edema, hiperlipidemia y lipiduria (cuerpos grasos ovales, cruces de Malta). La hematuria y la oliguria son propias del síndrome nefrítico.",
+m:"El banco dio como correctas la C (oliguria) y la E (hematuria): ambas son del síndrome nefrítico. La hipoproteinemia, la lipiduria y la proteinuria sí pertenecen al nefrótico. El banco marcó esta pregunta para revisar."},
+
+{n:20,t:"Cardiovascular",q:"Las siguientes son funciones de los péptidos natriuréticos, excepto una. Señálela:",
+o:["Reducir la vasoconstricción arterial.","Aumentar la resistencia.","Disminuir la precarga ventricular.","Aumentar la contractilidad miocárdica."],c:[1],
+p:"Los péptidos natriuréticos son como un \"anti SRAA\": todo lo que hacen busca bajar presión y volumen.",
+b:"El ANP (de la aurícula) y el BNP (del ventrículo) se liberan cuando estas cámaras se estiran. Producen vasodilatación, natriuresis y aumento de la TFG; inhiben la renina, la aldosterona, la ADH y el simpático, y disminuyen la precarga. Nunca aumentan la resistencia: la disminuyen.",
+m:"La correcta es la B: los péptidos natriuréticos disminuyen la resistencia, porque vasodilatan. La D tampoco es un efecto importante de ellos, pero el banco eligió la B por ser lo opuesto directo a su acción principal."},
+
+{n:21,t:"Renal",flag:"revisar",q:"¿Cuál de las siguientes puede ser la causa más frecuente de insuficiencia renal aguda?",
+o:["Glomerulonefritis postinfecciosa.","Hemorragia por fractura abierta.","Diabetes mellitus descompensada.","Crisis hipertensiva.","Insuficiencia cardíaca derecha."],c:[1],
+p:"El tipo de IRA más frecuente es la prerrenal. ¿Qué opción produce hipovolemia directa?",
+b:"La IRA prerrenal es la más frecuente (~55–60 %), y su causa típica es la hipovolemia: hemorragia, deshidratación, quemaduras. Si se corrige a tiempo, es reversible; si se prolonga, evoluciona a necrosis tubular aguda.",
+m:"El banco dio como correcta la B (hemorragia = hipovolemia = IRA prerrenal). La glomerulonefritis y la crisis hipertensiva son causas intrínsecas, menos frecuentes. El banco marcó esta pregunta para revisar."},
+
+{n:22,t:"Cardiovascular",q:"¿Cuál de los siguientes NO es un mecanismo compensatorio en la insuficiencia cardíaca crónica?",
+o:["Activación del sistema renina-angiotensina-aldosterona.","Taquicardia.","Hipertrofia ventricular.","Dilatación ventricular."],c:[1],
+p:"Separa los mecanismos de largo plazo (volumen, remodelación) de la respuesta refleja inmediata de los barorreceptores.",
+b:"En la IC crónica compensan el SRAA (retiene volumen), la hipertrofia y la dilatación (remodelación y aprovechamiento de Frank-Starling). La taquicardia es una respuesta aguda de los barorreceptores; si se mantiene, acorta la diástole, aumenta el consumo de O₂ y empeora la función.",
+m:"La correcta es la B. El banco considera la taquicardia un mecanismo agudo (mediado por barorreceptores), no uno crónico. El SRAA, la hipertrofia y la dilatación (remodelación) son las compensaciones crónicas clásicas."},
+
+{n:23,t:"Gastro",q:"Los inhibidores de bomba de protones son medicamentos que se usan frecuentemente para el tratamiento de la dispepsia. ¿Cuál de las siguientes afirmaciones describe de forma correcta su mecanismo de acción?",
+o:["Inhibe la bomba HCO3/K+ ATPasa en las células principales gástricas, disminuyendo la producción de HCl.","Inhibe la H+/K+ ATPasa en las células parietales gástricas, disminuyendo la formación de HCl.","Inhibe la H+/K+ ATPasa en las células principales gástricas, disminuyendo la formación de HCl.","Inhibe la Na/K ATPasa en las células parietales gástricas, disminuyendo la formación de HCl."],c:[1],
+p:"¿Qué célula gástrica fabrica el HCl? (Las principales fabrican otra cosa…)",
+b:"El omeprazol y similares son profármacos que se activan en el medio ácido y se unen de forma covalente (irreversible) a la H⁺/K⁺ ATPasa de la célula parietal. Así bloquean el paso final de la secreción ácida. Por eso se toman 30 minutos antes del desayuno.",
+m:"La correcta es la B. Las células principales producen pepsinógeno, no ácido (descarta A y C). La Na⁺/K⁺ ATPasa existe en casi todas las células y no es el blanco de los IBP (D)."},
+
+{n:24,t:"Renal",q:"La alteración que se presenta en el síndrome nefrótico se relaciona con una de las siguientes alternativas:",
+o:["Depósito de inmunocomplejos que compromete las células epiteliales.","Formación de complejos antígeno-anticuerpo en el endotelio.","Respuesta inmune con participación de linfocitos.","Engrosamiento del filtro glomerular por proceso inflamatorio.","Disminución de la luz de los capilares glomerulares."],c:[0],
+p:"En el glomérulo, las \"células epiteliales viscerales\" son los podocitos. ¿Qué se daña en el nefrótico?",
+b:"En el nefrótico el daño está en el podocito (célula epitelial visceral). Por ejemplo, en la glomerulopatía membranosa se depositan inmunocomplejos subepiteliales (anti-PLA2R) y en la de cambios mínimos se borran los pedicelos. Al perderse la barrera, sale proteína.",
+m:"La correcta es la A. Los depósitos endoteliales o subendoteliales (B), la inflamación (D) y la reducción de la luz capilar (E) atraen leucocitos y sangran: son el patrón del síndrome nefrítico."},
+
+{n:25,t:"Hematología",q:"Los siguientes valores de laboratorio corresponden a un adulto de 25 años: recuento de eritrocitos 4,1 × 10⁶/µl; Hb 8,3 g/dl; HTO 24 %; VCM 69 fl; HbCM 20 pg; CHCM 30 g/l; reticulocitos 3 %. Usted puede deducir que:",
+o:["Estos parámetros siempre corresponden a una anemia nutricional.","Los valores permiten deducir que es una anemia arregenerativa.","La anemia que se identifica es hipocrómica, megaloblástica.","La velocidad de sedimentación globular debe estar aumentada.","La saturación de la hemoglobina está disminuida."],c:[3],
+p:"Si en el tubo hay menos glóbulos rojos, ¿sedimentan más rápido o más lento?",
+b:"En la anemia la VSG aumenta: hay menos eritrocitos, se forman pilas (rouleaux) con más facilidad y caen más rápido. Además, este hemograma muestra una anemia microcítica (VCM <80) e hipocrómica (HCM <27).",
+m:"La correcta es la D. A: una anemia microcítica no siempre es nutricional (también la causan las talasemias, la inflamación y la anemia sideroblástica). C: la megaloblástica es macrocítica (VCM >100, por déficit de B12 o folato). E: en la anemia la saturación de la Hb es normal; lo que baja es el contenido total de O₂."},
+
+{n:26,t:"Cardiovascular",q:"¿Qué ley fisiológica describe la relación entre la precarga ventricular y el volumen sistólico?",
+o:["Ley de Fick.","Ley de Poiseuille.","Ley de Frank-Starling.","Ley de Ohm.","Ley de Laplace."],c:[2],
+p:"\"El corazón bombea lo que recibe\".",
+b:"Frank-Starling: a mayor volumen telediastólico, mayor estiramiento de los sarcómeros (óptimo ~2,2 µm), mayor sensibilidad al Ca²⁺ y mayor fuerza, así que aumenta el volumen sistólico. Por eso el gasto de ambos ventrículos se iguala latido a latido.",
+m:"La correcta es la C. Fick sirve para el gasto cardíaco y la difusión. Poiseuille relaciona el flujo con el radio⁴. Ohm (hemodinámico) dice flujo = ΔP/R. Laplace dice tensión de la pared = P × r / 2h."},
+
+{n:27,t:"Respiratorio",q:"De acuerdo con lo que sabe del cor pulmonale, es INCORRECTO decir que:",
+o:["Es causada por la hipoxemia censada en el centro respiratorio bulbar que responde con eferencias vasoconstrictoras.","Se da en consecuencia de que el organismo intente aumentar la relación V/Q.","Es causada por una hipertensión del tipo pre-capilar.","Se da en respuesta al aumento de la poscarga del ventrículo derecho."],c:[0],
+p:"La vasoconstricción pulmonar por hipoxia ¿la ordena el cerebro o ocurre directamente en el vaso, alvéolo por alvéolo?",
+b:"La vasoconstricción pulmonar hipóxica es un reflejo local: el músculo liso arteriolar cierra sus canales de K⁺ sensibles al O₂ y desvía el flujo hacia alvéolos bien ventilados para mejorar la V/Q. Si se generaliza, causa hipertensión pulmonar precapilar, aumenta la poscarga del VD y aparecen hipertrofia o dilatación del VD (cor pulmonale).",
+m:"La correcta (la afirmación incorrecta) es la A: no hay eferencias vasoconstrictoras desde el bulbo, porque la respuesta es local en el vaso pulmonar. Las otras tres opciones describen bien la secuencia del cor pulmonale."},
+
+{n:28,t:"Endocrino",q:"Trabajando como médico en urgencias usted se encuentra con la señora Luz, una paciente con diabetes mellitus tipo 2 que en este momento tiene una hiperglucemia hiperosmolar. Lo primero que usted piensa es que la paciente necesita insulina, pero antes de aplicarla se acuerda de un efecto fisiológico importante de la insulina y le pide un ionograma. ¿Cuál es este efecto?",
+o:["La insulina estimula la Na/K ATPasa, por eso puede disminuir la kalemia.","La insulina estimula la glucogenogénesis, por eso puede disminuir la natremia.","La insulina estimula la externalización del GLUT4, puede disminuir la calcemia.","La insulina estimula la gluconeogénesis, por eso puede aumentar la fosfatemia."],c:[0],
+p:"¿Por qué hay que medir un ion antes de poner insulina? Piensa en la bomba que mete K⁺ a la célula.",
+b:"La insulina activa la Na⁺/K⁺ ATPasa: el K⁺ entra a las células y cae en la sangre, con riesgo de arritmias. En la crisis hiperglucémica, si el K⁺ está bajo 3,3 mEq/L, primero se repone potasio y después se inicia la insulina.",
+m:"La correcta es la A. B: la glucogenogénesis no cambia el sodio. C: el GLUT4 sí se externaliza, pero eso no afecta el calcio. D: la insulina inhibe la gluconeogénesis (no la estimula) y tiende a bajar el fósforo, no a subirlo."},
+
+{n:29,t:"Cardiovascular",q:"El factor que más incide en el desarrollo de hipertensión arterial de predominio sistólico en el paciente adulto mayor es:",
+o:["Disminución en el compliance arterial.","Disminución en la respuesta de los barorreceptores arteriales.","Disminución en el volumen sanguíneo.","Cambios en la relación plasma/eritrocitos.","Aumento en la rigidez ventricular."],c:[1],
+p:"Con la edad, el sistema que \"amortigua\" los cambios bruscos de presión pierde sensibilidad…",
+b:"El banco da como correcta la disminución de la respuesta barorreceptora. Con la edad los barorreceptores pierden sensibilidad (en parte porque la pared rígida se estira menos), y el control fino de la presión se hace menos eficaz.",
+m:"La clave del banco es la B. Ojo: muchos textos dicen que el factor principal de la HTA sistólica del adulto mayor es la rigidez arterial (↓ compliance, opción A). Ambos procesos van juntos: la arteria rígida se estira menos y eso hace menos sensibles a los barorreceptores. Para el examen, recuerda la clave del banco."},
+
+{n:30,t:"Cardiovascular",q:"Los pacientes con hipertensión arterial poseen un cambio estructural de los vasos sanguíneos muy característico de esta enfermedad. Seleccione la correcta:",
+o:["Remodelación distrófica, que se caracteriza por una disminución en el número de vasos y aumento de su luz, sin incrementar el grosor de la pared.","Remodelación distrófica, que se caracteriza por una disminución en el número de vasos y aumento de su luz, con incremento del grosor de la pared.","Remodelación eutrófica, que se caracteriza por una disminución en el número de vasos y disminución de su luz, sin incrementar el grosor de la pared.","Remodelación eutrófica, que se caracteriza por disminución en el número de vasos y aumento de su luz, sin incrementar el grosor de la pared.","Remodelación displásica, que se caracteriza por una disminución en el número de vasos y disminución de su luz, con incremento de el grosor de la pared."],c:[2],
+p:"\"Eutrófico\" significa que no crece la cantidad de pared; solo se reordena. Y en la HTA la luz… ¿se abre o se cierra?",
+b:"En la HTA esencial las arteriolas de resistencia sufren una remodelación eutrófica interna: la misma cantidad de pared se reorganiza alrededor de una luz más pequeña, y sube la relación media/luz. Además hay rarefacción (menos vasos). Ambas cosas aumentan la resistencia periférica.",
+m:"La correcta es la C. En la HTA la luz se achica, no se agranda (descarta A, B y D). La remodelación con aumento del grosor de la pared es la hipertrófica, más propia de la HTA secundaria o la diabetes; \"displásica\" y \"distrófica\" no son los términos usados aquí."},
+
+{n:31,t:"Hematología",q:"La prueba sanguínea más sensible para detectar los estadios iniciales de la anemia ferropriva es:",
+o:["Protoporfirina.","Ferritina.","Hepcidina.","Transferrina.","Hemoglobina."],c:[1],
+p:"¿Qué se acaba primero cuando falta hierro: los depósitos o la hemoglobina?",
+b:"La ferropenia avanza por etapas. Primero cae la ferritina (se vacían los depósitos). Después baja la saturación de transferrina y suben la TIBC, la protoporfirina libre y el receptor soluble de transferrina. Al final baja la Hb y aparece la microcitosis. Una ferritina <15–30 ng/ml es el dato más precoz y específico (ojo: sube con la inflamación).",
+m:"La correcta es la B. La hemoglobina (E) es lo último en alterarse; la protoporfirina y la transferrina cambian después de la ferritina, y la hepcidina no es una prueba de rutina para el diagnóstico."},
+
+{n:32,t:"Hematología",table:{h:["","Ferritina","Receptor de transferrina","Protoporfirina libre","% saturación de transferrina"],r:[["A","disminuida","aumentada","aumentada","disminuida"],["B","aumentada","disminuida","disminuida","aumentada"],["C","aumentada","aumentada","disminuida","disminuida"],["D","disminuida","aumentada","disminuida","aumentada"],["E","disminuida","disminuida","aumentada","aumentada"]]},
+q:"En una anemia ferropénica se encuentra lo siguiente:",o:["Fila C","Fila E","Fila B","Fila D","Fila A"],c:[4],
+p:"Falta hierro: los depósitos se vacían, la célula \"pide\" más hierro (más receptores) y la protoporfirina se queda sin hierro con el que unirse.",
+b:"En la ferropenia la ferritina baja (sin depósitos), aumentan los receptores de transferrina (la célula busca hierro) y la protoporfirina libre (no se forma el hem), y la saturación de transferrina baja (circula poco hierro).",
+m:"La correcta es la fila A: ferritina ↓, receptor de transferrina ↑, protoporfirina libre ↑, saturación ↓. Truco: sin hierro, todo lo que \"guarda o transporta\" hierro baja, y lo que \"lo busca o lo espera\" sube."},
+
+{n:33,t:"Gastro",q:"A continuación aparecen causas de dispepsia. Señale las que correspondan a dispepsia funcional:\n1. Administración de AINES\n2. Vaciamiento gástrico lento\n3. Enfermedad por reflujo gastroesofágico (ERGE)\n4. H. pylori\n5. Úlcera péptica",
+o:["3 y 4","1 y 3","2 y 5","2 y 4","3 y 5"],c:[3],
+p:"Funcional = sin una lesión estructural que lo explique. ¿Cuáles de la lista no dejan una lesión visible en la endoscopía?",
+b:"Según el banco, la dispepsia funcional se asocia al vaciamiento gástrico lento (dismotilidad) y a H. pylori (gastritis sin úlcera; muchos textos la incluyen porque los síntomas mejoran al erradicarlo). AINES, ERGE y úlcera péptica son causas orgánicas o secundarias.",
+m:"La correcta es la D (2 y 4). Los AINES (1) son una causa farmacológica, la ERGE (3) tiene su propia entidad y la úlcera (5) es una lesión orgánica: ninguna es funcional."},
+
+{n:34,t:"Gastro",q:"¿Cuál de los siguientes NO es un factor que interviene en la defensa de la mucosa gástrica?",
+o:["Bicarbonato.","Óxido nítrico.","Prostaglandina E2.","Endotelina.","FGF (factor de crecimiento de fibroblastos)."],c:[3],
+p:"Busca el potente vasoconstrictor: si baja el flujo de sangre a la mucosa, esta queda desprotegida.",
+b:"La mucosa se defiende con moco y bicarbonato, buen flujo sanguíneo (lo mantienen el óxido nítrico y la PGE2) y renovación epitelial (factores de crecimiento como EGF y FGF). La endotelina-1 es vasoconstrictora: reduce el flujo y participa en la lesión (por estrés o por AINES).",
+m:"La correcta es la D. El bicarbonato neutraliza el ácido; el óxido nítrico y la PGE2 mantienen el flujo y el moco; el FGF ayuda a reparar. La endotelina hace lo contrario."},
+
+{n:35,t:"Respiratorio",flag:"clase",q:"Según el caso clínico de la paciente vista en la clase, es INCORRECTO decir que:",
+o:["Como médicos, una recomendación que podría servirle a la paciente es mudarse a otro piso térmico más cercano al nivel del mar.","Su patrón respiratorio y disminución del desplazamiento diafragmático se deben a la respuesta del centro respiratorio bulbar.","No debemos corregir su hipoxemia a niveles normales de inmediato.","La hiperresonancia en el hemitórax izquierdo quiere decir que los niveles de proteasa de la paciente superaron los niveles de anti-proteasa en el parénquima."],c:[1],
+p:"Un diafragma aplanado que se mueve poco, ¿es una orden del bulbo o una consecuencia mecánica del pulmón hiperinsuflado?",
+b:"La hiperinsuflación aplana el diafragma: se mueve menos y trabaja en desventaja, así que entran los músculos accesorios y la respiración con labios fruncidos. Es un problema mecánico, no una orden del bulbo. Las demás son verdaderas: a menor altitud hay más PO₂; en el retenedor de CO₂ el O₂ se titula (meta 88–92 %); y el enfisema refleja el desequilibrio proteasa/antiproteasa.",
+m:"Respuesta sugerida: la B. Esta pregunta depende del caso visto en clase y no tenía clave en el banco, así que confírmala con tus apuntes. Fisiológicamente, la menor excursión diafragmática se explica por la hiperinsuflación (mecánica) y no por el centro respiratorio."},
+
+{n:36,t:"Cardiovascular",flag:"sin",q:"¿Cuál es el mecanismo fisiopatológico por el cual se produce hipertensión en la apnea obstructiva del sueño?",
+o:["Liberación de catecolaminas ante el estrés que realizan disminución del tono arterial y por lo tanto vasoconstricción e hipertensión arterial.","Liberación de catecolaminas ante el estrés que realizan aumento del tono arterial y por lo tanto vasoconstricción que aumenta la resistencia arterial periférica e induce la hipertensión arterial.","Liberación de catecolaminas solo a nivel pulmonar que inducen vasoconstricción de las arterias pulmonares y estas aumentan la resistencia pulmonar y por lo tanto la presión arterial.","Liberación de catecolaminas ante el estrés que realizan aumento del tono arterial y por lo tanto vasodilatación que se compensa con aumento de la endotelina 1 y por lo tanto una posterior vasoconstricción que induce la hipertensión arterial."],c:[1],
+p:"Cada apnea causa hipoxia y un microdespertar. ¿Qué sistema se enciende? ¿Qué le hace al tono de las arterias?",
+b:"Las apneas repetidas causan hipoxemia e hipercapnia intermitentes y microdespertares. Se activan los quimiorreceptores y el simpático, suben las catecolaminas, aumenta el tono arterial y la resistencia periférica. Con el tiempo se suman la endotelina, el estrés oxidativo y el SRAA, y la HTA persiste también de día (a menudo resistente).",
+m:"Respuesta coherente con la fisiología: la B (el banco no traía la clave). La A se contradice (menos tono no produce vasoconstricción); la C explicaría hipertensión pulmonar, no sistémica; la D también se contradice (más tono no produce vasodilatación)."},
+
+{n:37,t:"Crecimiento",q:"Son efectos del factor de crecimiento insulínico tipo 1 (IGF-1) los siguientes, excepto uno. Señálelo:",
+o:["Lipólisis.","Balance nitrogenado positivo.","Síntesis de proteína.","Condrogénesis.","Captación periférica de glucosa."],c:[0],
+p:"El IGF-1 se \"parece\" a la insulina. ¿La insulina degrada grasa o la guarda?",
+b:"El IGF-1 tiene efectos parecidos a la insulina: síntesis proteica, balance nitrogenado positivo, condrogénesis y captación de glucosa. La lipólisis es un efecto directo de la GH (que es antiinsulínica), no del IGF-1.",
+m:"La correcta es la A. Truco: la GH tiene efectos directos \"anti-insulina\" (lipólisis, hiperglucemia) y efectos indirectos, a través del IGF-1, \"tipo insulina\" (anabolismo y crecimiento)."},
+
+{n:38,t:"Endocrino",q:"Paciente de 48 años con un IMC de 36, hipertenso crónico diagnosticado hace 5 años, llega a su consulta para una revisión general. Trae resultados de exámenes de sangre: glicemia en ayunas de 120 mg/dl y una Hb glicada de 6 %. Al examen físico: perímetro abdominal de 104 cm; se observa que la piel está oscura, gruesa y aterciopelada en los pliegues y en las arrugas del cuerpo. ¿Cómo espera encontrar los siguientes exámenes de sangre?",
+o:["Insulina ↓, Glicemia ↑, VLDL ↓, Glucagón ↑","Insulina ↑, Glicemia ↑, VLDL ↓, Glucagón ↑","Insulina ↓, Glicemia ↑, VLDL ↑, Glucagón ↓","Insulina ↑, Glicemia ↓, VLDL ↑, Glucagón ↑","Insulina ↑, Glicemia ↑, VLDL ↑, Glucagón ↑"],c:[4],
+p:"Piel oscura y aterciopelada en los pliegues = acantosis nigricans. ¿Qué indica sobre la insulina?",
+b:"Es resistencia a la insulina (síndrome metabólico con prediabetes: glicemia de 100–125 y HbA1c de 5,7–6,4 %). El páncreas compensa con hiperinsulinemia, pero la glicemia igual sube. La lipólisis visceral manda ácidos grasos al hígado, que produce más VLDL, y las células α resistentes no frenan el glucagón.",
+m:"La correcta es la E: todo aumentado. La acantosis nigricans aparece porque el exceso de insulina estimula los receptores de IGF-1 de la piel. Es una etapa temprana: la insulina todavía está alta (no baja, como en la A o la C)."},
+
+{n:39,t:"Crecimiento",flag:"anulada",q:"Del crecimiento puberal y prepuberal es correcto afirmar que:",
+o:["La talla de los niños alcanza a ser mayor porque los andrógenos predominan en ellos.","El pico de crecimiento de la pubertad coincide con un pico de secreción de IGF-1.","Durante la infancia, el crecimiento de niñas y niños es diferente, siendo un poco menor en los niños.","En la pubertad la secreción hormonal que se inicia simultáneamente en niños y niñas predomina en los niños por los andrógenos."],c:[1],
+p:"El estirón puberal llega cuando los esteroides sexuales aumentan la GH… ¿y qué sube después de la GH?",
+b:"En la pubertad, los esteroides sexuales (sobre todo los estrógenos, también en los varones a partir de la aromatización) aumentan la amplitud de los pulsos de GH, y el IGF-1 alcanza su pico de la vida junto con la máxima velocidad de crecimiento.",
+m:"La más coherente es la B. Esta pregunta fue anulada en el examen, así que no te preocupes demasiado. A: los varones son más altos sobre todo porque su pubertad empieza más tarde y dura más. C: en la infancia crecen de forma similar. D: la pubertad no comienza a la vez, porque las niñas empiezan ~2 años antes."},
+
+{n:40,t:"Hematología",q:"Un proceso inflamatorio crónico se acompaña generalmente de anemia. La principal razón para que esto ocurra es:",
+o:["Disminución de los niveles plasmáticos de la transferrina.","Inhibición de la ferroportina por la hepcidina en todas las células que almacenan Fe.","Disminución en la absorción de Fe en la membrana luminal del enterocito por bloqueo en el citocromo.","Disminución de la vida media de los eritrocitos por daño en las membranas del glóbulo rojo.","Inhibición de la formación de ferritina por caída en la síntesis de la apoferritina."],c:[1],
+p:"IL-6 → hígado → ¿qué hormona del hierro sube? ¿Qué puerta de salida del hierro cierra?",
+b:"En la inflamación, la IL-6 aumenta la hepcidina, que degrada la ferroportina en enterocitos, macrófagos y hepatocitos. El hierro queda atrapado: el hierro sérico baja, la ferritina queda normal o alta, y la anemia es normocítica o levemente microcítica. Así se le \"esconde\" el hierro a las bacterias.",
+m:"La correcta es la B. El bloqueo ocurre en la salida basolateral (ferroportina), no en la entrada luminal (C). La transferrina baja algo (A) y la vida media del eritrocito se acorta un poco (D), pero no son la causa principal. La ferritina aumenta, no disminuye (E)."}
+];
+
+(function(){
+  "use strict";
+  var $=function(id){return document.getElementById(id)};
+  var L="ABCDE";
+  var KEY="fisiopato-banco2-v1";
+  var TEMAS=["Endocrino","Respiratorio","Cardiovascular","Renal","Gastro","Hematología","Crecimiento"];
+  var EMO={Endocrino:"🧪",Respiratorio:"🫁",Cardiovascular:"🫀",Renal:"🫘",Gastro:"🍽️",Hematología:"🩸",Crecimiento:"📏"};
+  var FLAGS={sin:"⚠️ Sin clave confirmada en el banco",revisar:"🔎 El banco la marcó para revisar",anulada:"🚫 Anulada en el examen",clase:"📒 Caso de clase · confírmala con tus apuntes"};
+  var OKS=["¡Bien ahí! ✨","¡Exacto! ☁️","¡Eso es! 💖","¡Le sabes! 🌟","¡Perfecto! 🎀","¡Muy bien! 🩺"];
+  var BADS=["Casi, pero no 💭","Uy, esta no era 🌧️","No pasa nada, aprendamos 📚","Ojo con esta 👀"];
+
+  var store={};
+  try{store=JSON.parse(localStorage.getItem(KEY)||"{}")||{}}catch(e){store={}}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}}
+  store.ans=store.ans||{}; // n -> índice original elegido (último intento)
+
+  // tema
+  var dark=store.dark;
+  if(dark===undefined){try{dark=matchMedia("(prefers-color-scheme: dark)").matches}catch(e){dark=false}}
+  function applyTheme(){document.documentElement.classList.toggle("dark",!!dark);$("theme").textContent=dark?"☀️":"🌙"}
+  applyTheme();
+  $("theme").onclick=function(){dark=!dark;store.dark=dark;save();applyTheme()};
+
+  // estado de la ronda
+  var sel={}; TEMAS.forEach(function(t){sel[t]=true});
+  var order=[],perm={},resp={},hintOn={},cur=0;
+
+  function renderChips(){
+    var h="";
+    TEMAS.forEach(function(t){
+      var c=PREGUNTAS.filter(function(q){return q.t===t}).length;
+      h+='<button class="chip'+(sel[t]?" on":"")+'" data-t="'+t+'">'+EMO[t]+" "+t+' <span class="c">'+c+"</span></button>";
+    });
+    $("temas").innerHTML=h;
+    Array.prototype.forEach.call($("temas").children,function(b){b.onclick=function(){sel[b.dataset.t]=!sel[b.dataset.t];if(!TEMAS.some(function(t){return sel[t]}))sel[b.dataset.t]=true;renderChips();countSel()}});
+  }
+  function countSel(){var n=PREGUNTAS.filter(function(q){return sel[q.t]}).length;$("sTotal").textContent=n;$("go").textContent="☁️ Empezar ("+n+")"}
+  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
+  function isOk(q,i){return q.c.indexOf(i)>=0}
+
+  function refreshStart(){
+    $("sBest").textContent=store.best!=null?store.best+"%":"—";
+    var wrong=PREGUNTAS.filter(function(q){return store.ans[q.n]!=null&&!isOk(q,store.ans[q.n])}).length;
+    $("wrongOnly").classList.toggle("hidden",!wrong);
+    $("wrongOnly").textContent="🔁 Repasar mis errores ("+wrong+")";
+    $("resume").classList.toggle("hidden",!(store.run&&store.run.order&&store.run.order.length));
+    var done=Object.keys(store.ans).length;
+    $("savedTxt").textContent=done?("Tu avance queda guardado en este dispositivo · "+done+" de "+PREGUNTAS.length+" respondidas alguna vez"):"";
+  }
+
+  function start(list){
+    order=list.map(function(q){return q.n});
+    if($("optShufQ").checked)shuffle(order);
+    perm={};resp={};hintOn={};cur=0;
+    order.forEach(function(n){var q=byN(n);var p=q.o.map(function(_,i){return i});if($("optShufO").checked&&!q.table)shuffle(p);perm[n]=p});
+    persistRun();show("quiz");renderAll();
+  }
+  function byN(n){for(var i=0;i<PREGUNTAS.length;i++)if(PREGUNTAS[i].n===n)return PREGUNTAS[i]}
+  function persistRun(){store.run={order:order,perm:perm,resp:resp,hint:hintOn,cur:cur};save()}
+
+  function show(id){["start","quiz","results"].forEach(function(s){$(s).classList.toggle("hidden",s!==id)});window.scrollTo({top:0,behavior:"smooth"})}
+
+  function tally(){var ok=0,bad=0;order.forEach(function(n){if(resp[n]!=null){isOk(byN(n),resp[n])?ok++:bad++}});return{ok:ok,bad:bad}}
+
+  function renderBar(){
+    var t=tally(),done=t.ok+t.bad;
+    $("progBar").style.width=(order.length?done/order.length*100:0)+"%";
+    $("score").innerHTML='<span class="ok">✔ '+t.ok+'</span> · <span class="bad">✘ '+t.bad+"</span> · "+done+"/"+order.length;
+    var h="";
+    order.forEach(function(n,k){var c=resp[n]==null?"":(isOk(byN(n),resp[n])?"ok":"bad");h+='<button class="dot '+c+(k===cur?" cur":"")+'" data-k="'+k+'" aria-label="Pregunta '+n+'">'+n+"</button>"});
+    $("grid").innerHTML=h;
+    Array.prototype.forEach.call($("grid").children,function(b){b.onclick=function(){cur=+b.dataset.k;persistRun();renderAll()}});
+  }
+
+  function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+
+  function renderQ(){
+    var n=order[cur],q=byN(n),p=perm[n],r=resp[n],answered=r!=null;
+    var h='<div class="qhead"><span class="num">Pregunta '+n+'</span><span class="tag">'+EMO[q.t]+" "+q.t+"</span>"+(q.flag?'<span class="flag">'+FLAGS[q.flag]+"</span>":"")+"</div>";
+    h+='<div class="qtext">'+esc(q.q)+"</div>";
+    if(q.table){h+='<div class="tblw"><table><thead><tr>'+q.table.h.map(function(x){return"<th>"+esc(x)+"</th>"}).join("")+"</tr></thead><tbody>"+q.table.r.map(function(row){return"<tr>"+row.map(function(x){return"<td>"+esc(x)+"</td>"}).join("")+"</tr>"}).join("")+"</tbody></table></div>"}
+    h+='<div class="opts">';
+    p.forEach(function(oi,pos){
+      var cls="";
+      if(answered){if(isOk(q,oi))cls="ok";else if(oi===r)cls="bad";else cls="dim"}
+      h+='<button class="opt '+cls+'" data-o="'+oi+'"'+(answered?" disabled":"")+'><span class="k">'+L[pos]+"</span><span>"+esc(q.o[oi])+"</span></button>";
+    });
+    h+="</div>";
+    if(!answered){h+='<div class="tools"><button class="pill" id="hintBtn">💡 '+(hintOn[n]?"Ocultar pista":"Ver pista")+"</button></div>"}
+    if(hintOn[n]&&!answered)h+='<div class="hintbox">💡 '+esc(q.p)+"</div>";
+    if(answered){
+      var good=isOk(q,r);
+      var letters=q.c.map(function(ci){return L[p.indexOf(ci)]}).sort().join(" y ");
+      h+='<div class="fb '+(good?"ok":"bad")+'"><h3>'+(good?OKS[n%OKS.length]:BADS[n%BADS.length])+"</h3>";
+      if(!good)h+='<p style="margin-bottom:8px"><b>Respuesta correcta: '+letters+"</b></p>";
+      h+="<p>"+esc(good?q.b:q.m)+"</p>";
+      if(good&&q.c.length>1)h+='<p class="extra">✅ Esta pregunta acepta como correctas: <b>'+letters+"</b>.</p>";
+      if(!good)h+='<p class="extra">💡 Pista para recordarla: '+esc(q.p)+"</p>";
+      h+="</div>";
+    }
+    var card=$("qcard");card.innerHTML=h;card.style.animation="none";void card.offsetWidth;card.style.animation="";
+    Array.prototype.forEach.call(card.querySelectorAll(".opt"),function(b){b.onclick=function(){answer(+b.dataset.o)}});
+    if($("hintBtn"))$("hintBtn").onclick=function(){hintOn[n]=!hintOn[n];persistRun();renderQ()};
+    $("prev").disabled=cur===0;
+    $("next").textContent=cur===order.length-1?"Ver resultado 🏁":"Siguiente →";
+  }
+  function renderAll(){renderBar();renderQ()}
+
+  function answer(oi){
+    var n=order[cur];if(resp[n]!=null)return;
+    resp[n]=oi;store.ans[n]=oi;persistRun();
+    if(isOk(byN(n),oi))burst(6);
+    renderAll();
+    setTimeout(function(){var fb=document.querySelector(".fb");if(fb&&fb.getBoundingClientRect().bottom>innerHeight)fb.scrollIntoView({behavior:"smooth",block:"nearest"})},80);
+  }
+
+  function burst(k){var c=$("conf");var em=["☁️","💖","✨","🌸","⭐"];for(var i=0;i<k;i++){var s=document.createElement("span");s.textContent=em[i%em.length];s.style.left=Math.random()*100+"vw";s.style.animationDuration=(1.6+Math.random()*1.4)+"s";c.appendChild(s);setTimeout(function(x){return function(){x.remove()}}(s),3200)}}
+
+  function finish(){
+    var t=tally(),tot=order.length,pct=tot?Math.round(t.ok/tot*100):0;
+    if(t.ok+t.bad===tot&&tot>=10){store.best=Math.max(store.best||0,pct)}
+    store.run=null;save();
+    var msg=pct>=90?"¡Eres una crack! 🏆":pct>=75?"¡Muy bien! Vas lista 💖":pct>=55?"¡Bien! Un repasito más ☁️":"Vamos de nuevo, tú puedes 🌈";
+    var R=70,C=2*Math.PI*R;
+    var h='<div class="ring"><svg width="170" height="170"><circle cx="85" cy="85" r="'+R+'" fill="none" stroke="rgba(148,163,184,.25)" stroke-width="14"/><circle cx="85" cy="85" r="'+R+'" fill="none" stroke="url(#rg)" stroke-width="14" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+C*(1-pct/100)+'"/><defs><linearGradient id="rg"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#f472b6"/></linearGradient></defs></svg><b>'+pct+"%</b></div>";
+    h+="<h2>"+msg+'</h2><p style="font-weight:700;color:var(--mute)">'+t.ok+" correctas · "+t.bad+" incorrectas · "+(tot-t.ok-t.bad)+" sin responder</p>";
+    h+='<div class="bytema">';
+    TEMAS.forEach(function(tm){var qs=order.filter(function(n){return byN(n).t===tm});if(!qs.length)return;var ok=qs.filter(function(n){return resp[n]!=null&&isOk(byN(n),resp[n])}).length;h+='<div class="bt"><span>'+EMO[tm]+" "+tm+'</span><span class="tr"><i style="width:'+ok/qs.length*100+'%"></i></span><span>'+ok+"/"+qs.length+"</span></div>"});
+    h+="</div>";
+    var wrong=order.filter(function(n){return resp[n]==null||!isOk(byN(n),resp[n])});
+    h+='<div class="go-row">'+(wrong.length?'<button class="btn" id="rWrong">🔁 Repasar '+wrong.length+(wrong.length===1?" pendiente":" pendientes")+"</button>":"")+'<button class="btn sky" id="rAll">↻ Empezar de nuevo</button><button class="pill" id="rHome">🏠 Inicio</button></div>';
+    $("results").innerHTML=h;show("results");
+    if(pct>=75)burst(28);
+    if($("rWrong"))$("rWrong").onclick=function(){start(wrong.map(byN))};
+    $("rAll").onclick=function(){start(PREGUNTAS.filter(function(q){return sel[q.t]}))};
+    $("rHome").onclick=goHome;
+  }
+  function goHome(){if(order.length&&$("quiz").classList.contains("hidden")===false)persistRun();refreshStart();show("start")}
+
+  $("go").onclick=function(){start(PREGUNTAS.filter(function(q){return sel[q.t]}))};
+  $("wrongOnly").onclick=function(){start(PREGUNTAS.filter(function(q){return store.ans[q.n]!=null&&!isOk(q,store.ans[q.n])}))};
+  $("resume").onclick=function(){var r=store.run;order=r.order;perm=r.perm;resp=r.resp||{};hintOn=r.hint||{};cur=Math.min(r.cur||0,order.length-1);show("quiz");renderAll()};
+  $("home").onclick=goHome;
+  $("prev").onclick=function(){if(cur>0){cur--;persistRun();renderAll();scrollQ()}};
+  $("next").onclick=function(){if(cur<order.length-1){cur++;persistRun();renderAll();scrollQ()}else finish()};
+  $("finish").onclick=function(){var t=tally();var left=order.length-t.ok-t.bad;if(left&&!confirm("Te quedan "+left+" sin responder. ¿Terminar igual?"))return;finish()};
+  $("toggleGrid").onclick=function(){$("grid").classList.toggle("hidden")};
+  function scrollQ(){var y=$("quiz").getBoundingClientRect().top+scrollY-8;if(scrollY>y)window.scrollTo({top:y,behavior:"smooth"})}
+  addEventListener("keydown",function(e){
+    if($("quiz").classList.contains("hidden")||e.ctrlKey||e.metaKey||e.altKey)return;
+    var k=e.key.toUpperCase(),n=order[cur];
+    if(L.indexOf(k)>=0&&k.length===1){var pos=L.indexOf(k);if(resp[n]==null&&pos<perm[n].length)answer(perm[n][pos])}
+    else if(k==="P"){if(resp[n]==null){hintOn[n]=!hintOn[n];persistRun();renderQ()}}
+    else if(e.key==="ArrowRight"){$("next").click()}
+    else if(e.key==="ArrowLeft"){$("prev").click()}
+  });
+
+  renderChips();countSel();refreshStart();
+})();
+</script>
+<script src="../_cinnabot.js" defer></script>
+</body>
+</html>

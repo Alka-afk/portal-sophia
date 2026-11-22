@@ -1,6 +1,6 @@
 {
  "version": 1,
- "actualizado": "2026-11-13",
+ "actualizado": "2026-11-22",
  "fuentes": [
   {
    "id": "clase-inmuno",
@@ -166,6 +166,19 @@
    "total": 27,
    "app": "microlinfocitotoxicida",
    "url": "https://hubsophh.pages.dev/microlinfocitotoxicida/"
+  },
+  {
+   "id": "fisiopatologia-preg",
+   "nombre": "Banco de Fisiopatología · 40 preguntas",
+   "icono": "🧠",
+   "descripcion": "Página de estudio.",
+   "tags": [
+    "fisiopatologia-preg"
+   ],
+   "archivo": "fuentes/fisiopatologia-preg.json",
+   "total": 55,
+   "app": "fisiopatologia-preg",
+   "url": "https://hubsophh.pages.dev/fisiopatologia-preg/"
   }
  ]
 }
