@@ -135,7 +135,7 @@ const ICONO = path.join(__dirname, "..", "public", "cinnabot.png");
 let principal = null;
 let companero = null;
 let lector = null;
-let docActual = null; // { nombre, bytes } del último documento que le pasaron
+let pendientes = []; // documentos que le pasaron y el lector todavía no abre: { nombre, bytes, intencion }
 
 function ventana() {
   const win = new BrowserWindow({
@@ -210,7 +210,7 @@ function cerrarCompanero() {
 /* --------- Lector: el documento abierto, con Cinnabot explicándolo --------- */
 function abrirLector() {
   if (lector) {
-    lector.webContents.send("doc-nuevo");
+    lector.webContents.send("doc-nuevo"); // ya está abierto: agrega los nuevos como pestañas
     lector.show();
     lector.focus();
     return;
@@ -230,9 +230,13 @@ function abrirLector() {
   lector.on("closed", () => {
     lector = null;
     companero?.showInactive(); // el compañero vuelve a su esquina
+    companero?.webContents.send("companero-visible", true);
     if (!principal && !companero) app.quit();
   });
-  companero?.hide();
+  if (companero) {
+    companero.webContents.send("companero-visible", false); // oculto: se calla y apaga su micrófono
+    companero.hide();
+  }
 }
 
 ipcMain.on("pantalla-completa", (e) => {
@@ -256,12 +260,16 @@ ipcMain.on("companero-tam", (_e, w, h) => {
   if (W === b.width && H === b.height) return;
   companero.setBounds({ x: b.x + b.width - W, y: b.y + b.height - H, width: W, height: H });
 });
-ipcMain.handle("doc-abrir", (_e, nombre, bytes) => {
-  docActual = { nombre: String(nombre), bytes };
-  abrirLector();
+ipcMain.handle("doc-abrir", (_e, nombre, bytes, intencion) => {
+  pendientes.push({ nombre: String(nombre), bytes, intencion: intencion === "clase" ? "clase" : "leer" });
   return true;
 });
-ipcMain.handle("doc-actual", () => docActual);
+ipcMain.on("doc-mostrar", () => abrirLector()); // después de pasar todos los archivos, se abre (o avisa) al lector
+ipcMain.handle("docs-pendientes", () => {
+  const p = pendientes;
+  pendientes = [];
+  return p;
+});
 ipcMain.on("lector-a-companero", () => {
   lector?.close();
   abrirCompanero();

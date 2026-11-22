@@ -9,7 +9,7 @@ import { EXPRESIONES, type Expresion } from "./cara";
 import { VoiceMic, vozEnVivo, cortarFrases, esMarca, sinMarcas, transcribir, type Vivo } from "./voz";
 import { preguntar, guardarClase, hayLocal, type Msg } from "./cerebro";
 import { ajustes, guardarAjustes, MODOS, VOCES_EDGE, type Modo } from "./ajustes";
-import { abrirArchivo, prepararSoltar } from "./archivos";
+import { abrirArchivos, prepararSoltar, ACEPTA_INPUT, type Intencion } from "./archivos";
 
 /** El programa principal: la clase en el salón 3D. */
 export function iniciarClase() {
@@ -43,9 +43,12 @@ export function iniciarClase() {
     <input id="i-materia" placeholder="Materia (ej. Patología)">
     <input id="i-tema" placeholder="Tema (opcional, ej. Granuloma y tuberculosis)">
     <button id="b-empezar" class="grande">Empezar la clase →</button>
+    <div class="o-separador"><span>o</span></div>
+    <button id="b-clase-docs" class="grande sec-grande">📚 Subir documentos y hacer clase</button>
+    <small class="nota">PDF, PowerPoint, Word o imágenes (puedes elegir varios: un banco de preguntas y un apunte, por ejemplo). Cinnabot los lee, razona y prepara la clase.</small>
     <small id="aviso-local"></small>
   </section>
-  <input id="i-archivo" type="file" accept=".pdf,.pptx,.docx,.png,.jpg,.jpeg,.webp,.txt,.md,.ppt,.doc" hidden>
+  <input id="i-archivo" type="file" multiple hidden>
   <div id="soltar" hidden><div>📄 Suelta el documento y Cinnabot te lo explica</div></div>
   <section id="ajustes" class="panel lateral" hidden>
     <h2>Voz e IA</h2>
@@ -357,6 +360,12 @@ export function iniciarClase() {
   /* ------------------------------ ajustes ------------------------------ */
   const sVoz = $<HTMLSelectElement>("#s-voz");
   sVoz.value = ajustes.voz === "portal" ? "portal" : `edge:${ajustes.vozEdge}`;
+  if (!(window as any).escritorio) {
+    // en la página solo está la voz del portal (Edge funciona en el programa de escritorio)
+    sVoz.value = "portal";
+    sVoz.disabled = true;
+    sVoz.title = "En la página se usa la voz del portal; las voces de Edge están en el programa de escritorio.";
+  }
   sVoz.onchange = () => (sVoz.value === "portal" ? guardarAjustes({ voz: "portal" }) : guardarAjustes({ voz: "edge", vozEdge: sVoz.value.slice(5) }));
   const rVel = $<HTMLInputElement>("#r-vel");
   rVel.value = String(ajustes.velocidad);
@@ -427,14 +436,24 @@ export function iniciarClase() {
     $("#b-mic").classList.remove("on");
     (window as any).escritorio?.abrirCompanero?.();
   };
-  $("#b-doc").onclick = () => $<HTMLInputElement>("#i-archivo").click();
+  let intencion: Intencion = "leer";
+  $<HTMLInputElement>("#i-archivo").accept = ACEPTA_INPUT;
+  $("#b-doc").onclick = () => ((intencion = "leer"), $<HTMLInputElement>("#i-archivo").click());
+  $("#b-clase-docs").onclick = () => ((intencion = "clase"), $<HTMLInputElement>("#i-archivo").click());
   $<HTMLInputElement>("#i-archivo").onchange = (e) => {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (f) abrirArchivo(f, (m) => ($("#estado").textContent = m));
-  };
-  prepararSoltar($("#soltar"), (f) => {
+    const fs = [...((e.target as HTMLInputElement).files || [])];
+    (e.target as HTMLInputElement).value = "";
+    if (!fs.length) return;
     callar();
     expresar("sorprendido", 1500);
-    abrirArchivo(f, (m) => ($("#estado").textContent = m));
+    abrirArchivos(fs, (m) => ($("#estado").textContent = m), intencion);
+  };
+  prepararSoltar($("#soltar"), (fs) => {
+    callar();
+    expresar("sorprendido", 1500);
+    // si todavía no empieza la clase, soltar documentos = hacer clase con ellos
+    abrirArchivos(fs, (m) => ($("#estado").textContent = m), $("#inicio").hidden ? "leer" : "clase");
   });
+  // en la página (sin programa de escritorio) no hay compañero flotante
+  if (!(window as any).escritorio) $("#b-companero").hidden = true;
 }

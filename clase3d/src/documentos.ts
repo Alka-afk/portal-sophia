@@ -14,7 +14,8 @@ pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 export type TipoBloque = "titulo" | "parrafo" | "lista" | "tabla" | "imagen";
 export interface Bloque {
-  id: string;
+  id: string; // único entre todos los documentos abiertos: "d2b14" = documento 2, bloque 14
+  doc?: string; // a qué documento pertenece ("d2")
   tipo: TipoBloque;
   texto: string;
   pagina: number;
@@ -22,6 +23,7 @@ export interface Bloque {
   imagen?: () => Promise<string | null>; // la imagen (dataURL) para que la IA la vea
 }
 export interface Documento {
+  id: string; // "d1", "d2"…
   nombre: string;
   tipo: "pdf" | "pptx" | "docx" | "imagen" | "texto";
   paginas: HTMLElement[];
@@ -31,17 +33,24 @@ export interface Documento {
 const ANCHO = 920; // ancho de página en pantalla
 const esc = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 let nId = 0;
-const nuevoId = () => `b${++nId}`;
+let prefijo = "d1";
+const nuevoId = () => `${prefijo}b${++nId}`;
 
-export async function abrirDocumento(nombre: string, bytes: ArrayBuffer, cont: HTMLElement, progreso?: (t: string) => void): Promise<Documento> {
+export async function abrirDocumento(nombre: string, bytes: ArrayBuffer, cont: HTMLElement, progreso?: (t: string) => void, id = "d1"): Promise<Documento> {
   nId = 0;
+  prefijo = id;
   cont.innerHTML = "";
   const ext = (/\.([a-z0-9]+)$/i.exec(nombre)?.[1] || "").toLowerCase();
-  if (ext === "pdf") return abrirPdf(nombre, bytes, cont, progreso);
-  if (ext === "pptx") return abrirPptx(nombre, bytes, cont);
-  if (ext === "docx") return abrirDocx(nombre, bytes, cont);
-  if (["png", "jpg", "jpeg", "webp", "gif", "bmp"].includes(ext)) return abrirImagen(nombre, bytes, cont, ext);
-  if (["txt", "md"].includes(ext)) return abrirTexto(nombre, bytes, cont);
+  let d: Omit<Documento, "id"> | null = null;
+  if (ext === "pdf") d = await abrirPdf(nombre, bytes, cont, progreso);
+  else if (ext === "pptx") d = await abrirPptx(nombre, bytes, cont);
+  else if (ext === "docx") d = await abrirDocx(nombre, bytes, cont);
+  else if (["png", "jpg", "jpeg", "webp", "gif", "bmp"].includes(ext)) d = await abrirImagen(nombre, bytes, cont, ext);
+  else if (["txt", "md"].includes(ext)) d = await abrirTexto(nombre, bytes, cont);
+  if (d) {
+    for (const b of d.bloques) b.doc = id;
+    return { ...d, id } as Documento;
+  }
   if (["ppt", "doc"].includes(ext)) throw new Error(`Los archivos .${ext} antiguos no los puedo abrir: en PowerPoint o Word usa «Guardar como» → ${ext === "ppt" ? "PPTX" : "DOCX"} o PDF, y me lo pasas de nuevo.`);
   throw new Error(`No sé abrir archivos .${ext || "?"}. Pásame un PDF, PPTX, DOCX, una imagen o un texto.`);
 }
@@ -90,7 +99,7 @@ async function imgADataUrl(src: string, max = 640): Promise<string | null> {
 /* --------------------------------- PDF --------------------------------- */
 async function abrirPdf(nombre: string, bytes: ArrayBuffer, cont: HTMLElement, progreso?: (t: string) => void): Promise<Documento> {
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes) }).promise;
-  const doc: Documento = { nombre, tipo: "pdf", paginas: [], bloques: [] };
+  const doc: Documento = { id: prefijo, nombre, tipo: "pdf", paginas: [], bloques: [] };
   const n = Math.min(pdf.numPages, 80);
   for (let i = 1; i <= n; i++) {
     progreso?.(`Abriendo página ${i} de ${n}…`);
@@ -218,7 +227,7 @@ async function abrirPptx(nombre: string, bytes: ArrayBuffer, cont: HTMLElement):
   const k = ANCHO / cx; // EMU → px
   const rel = (doc: Document, id: string) => [...doc.getElementsByTagName("Relationship")].find((r) => r.getAttribute("Id") === id)?.getAttribute("Target") || "";
   const ids = [...pres.getElementsByTagName("p:sldId")].map((s) => s.getAttribute("r:id") || "");
-  const docu: Documento = { nombre, tipo: "pptx", paginas: [], bloques: [] };
+  const docu: Documento = { id: prefijo, nombre, tipo: "pptx", paginas: [], bloques: [] };
   let n = 0;
   for (const rid of ids) {
     const destino = rel(relsP, rid);
@@ -290,7 +299,7 @@ async function abrirDocx(nombre: string, bytes: ArrayBuffer, cont: HTMLElement):
   p.classList.add("docx");
   p.style.height = "auto";
   p.innerHTML = r.value;
-  const docu: Documento = { nombre, tipo: "docx", paginas: [p], bloques: [] };
+  const docu: Documento = { id: prefijo, nombre, tipo: "docx", paginas: [p], bloques: [] };
   // cada ~14 bloques es una "sección" (para ir explicando de a partes)
   let i = 0;
   for (const el of [...p.children] as HTMLElement[]) {
@@ -318,14 +327,14 @@ async function abrirImagen(nombre: string, bytes: ArrayBuffer, cont: HTMLElement
   im.className = "doc-lienzo";
   const id = nuevoId();
   const el = recuadro(p, 0, 0, ANCHO, alto, id, "imagen");
-  return { nombre, tipo: "imagen", paginas: [p], bloques: [{ id, tipo: "imagen", texto: nombre, pagina: 1, el, imagen: () => imgADataUrl(url, 1100) }] };
+  return { id: prefijo, nombre, tipo: "imagen", paginas: [p], bloques: [{ id, tipo: "imagen", texto: nombre, pagina: 1, el, imagen: () => imgADataUrl(url, 1100) }] };
 }
 async function abrirTexto(nombre: string, bytes: ArrayBuffer, cont: HTMLElement): Promise<Documento> {
   const t = new TextDecoder().decode(bytes);
   const p = pagina(cont, 1, 0);
   p.classList.add("docx");
   p.style.height = "auto";
-  const docu: Documento = { nombre, tipo: "texto", paginas: [p], bloques: [] };
+  const docu: Documento = { id: prefijo, nombre, tipo: "texto", paginas: [p], bloques: [] };
   t.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).slice(0, 400).forEach((par, i) => {
     const titulo = /^#{1,6}\s/.test(par) || (par.length < 70 && !/[.:;]$/.test(par) && !par.includes("\n"));
     const el = document.createElement(titulo ? "h2" : "p");

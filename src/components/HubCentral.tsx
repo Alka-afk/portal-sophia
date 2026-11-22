@@ -273,15 +273,26 @@ export const HubCentral = () => {
           <div className="flex-1 text-center lg:text-left">
             <span className="inline-flex items-center gap-1 rounded-full bg-violet-100/80 px-2.5 py-0.5 text-[10.5px] font-black uppercase tracking-wider text-violet-700 dark:bg-white/10 dark:text-violet-200">Nuevo ✨</span>
             <h3 className="mt-1 font-display text-xl font-bold text-[color:var(--t-slate-700)] sm:text-2xl">Clases con Cinnabot 🎓</h3>
-            <p className="mt-1 text-sm font-semibold text-[color:var(--t-slate-400)]">Elige materia y tema: Cinnabot te explica hablando, con imágenes, videos y animaciones. Interrúmpela cuando quieras y pídele que te haga preguntas.</p>
+            <p className="mt-1 text-sm font-semibold text-[color:var(--t-slate-400)]">Elige materia y tema: Cinnabot te explica hablando, con imágenes, videos y animaciones. Interrúmpela cuando quieras y pídele que te haga preguntas. O sube tus documentos (un banco de preguntas, un apunte…) y Cinnabot 3D los lee, razona y te arma la clase.</p>
           </div>
-          <button
-            type="button"
-            onClick={() => setClaseOpen(true)}
-            className="shrink-0 cursor-pointer rounded-full bg-gradient-to-r from-sky-500 via-violet-500 to-pink-500 px-6 py-3 text-sm font-extrabold text-white shadow-lg transition hover:brightness-110"
-          >
-            Empezar una clase →
-          </button>
+          <div className="flex shrink-0 flex-col items-stretch gap-2">
+            <button
+              type="button"
+              onClick={() => setClaseOpen(true)}
+              className="cursor-pointer rounded-full bg-gradient-to-r from-sky-500 via-violet-500 to-pink-500 px-6 py-3 text-sm font-extrabold text-white shadow-lg transition hover:brightness-110"
+            >
+              Empezar una clase →
+            </button>
+            {/* Cinnabot 3D en la página: sube documentos (un banco, un apunte…) y él los lee, razona y te hace la clase */}
+            <a
+              href="/cinnabot3d/"
+              target="_blank"
+              rel="noopener"
+              className="cursor-pointer rounded-full border-2 border-violet-300 bg-white/80 px-6 py-2.5 text-center text-sm font-extrabold text-violet-700 shadow transition hover:bg-violet-50 dark:border-violet-400/40 dark:bg-white/10 dark:text-violet-200"
+            >
+              📚 Clase 3D con documentos
+            </a>
+          </div>
         </div>
       </section>
       <AnimatePresence>

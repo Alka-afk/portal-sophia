@@ -116,6 +116,9 @@ export const config = () => ({
   },
 });
 
+/** ¿Hay alguna clave configurada para ese proveedor? */
+export const tieneProveedor = (p: ProviderId) => getSlots(p).length > 0;
+
 function getSlots(provider: ProviderId): Slot[] {
   const keys: { key: string; label: string }[] = [];
   const push = (key: string, label: string) => {

@@ -1,7 +1,11 @@
 /**
- * Lector guiado: el documento abierto y Cinnabot recorriéndolo. En cada paso se mueve al lado del párrafo, tabla o imagen,
- * lo resalta, lo señala con la mano y lo explica en voz (sabe qué hay y dónde está).
- * Le puedes preguntar o mandar («Cinnabot, explica esa imagen», «sigue», «para», «repite», «vuelve», «ve a la página 3», «resúmelo»).
+ * Lector con Cinnabot: uno o varios documentos (cada uno en su pestaña) y Cinnabot que los entiende.
+ *  1. Apenas los abre, los LEE COMPLETOS y RAZONA (qué es cada uno, temas, conceptos, cómo se conectan) — /api/voice/docs "analizar".
+ *  2. Te los EXPLICA (página por página; si es un banco de preguntas, razona cada pregunta y te lleva a la teoría del otro documento),
+ *     o PREPARA UNA CLASE con ellos (secciones en orden pedagógico, con esquemas, imágenes, palabras clave, movimientos y preguntas).
+ *  3. Le hablas cuando quieras: si no está hablando, te escucha sin decir su nombre; mientras explica, lo interrumpes con «Cinnabot».
+ * En cada paso se va al bloque (aunque esté en otro documento), lo resalta, lo señala y lo explica; la pizarra de la derecha se
+ * dibuja al ritmo de la voz.
  */
 import { Escena } from "./escena";
 import { Pizarra } from "./pizarra";
@@ -10,58 +14,70 @@ import { vozEnVivo, cortarFrases, type Vivo } from "./voz";
 import { hayLocal } from "./cerebro";
 import { ajustes } from "./ajustes";
 import { escucharNombre } from "./escucha";
-import { abrirArchivo, documentoPendiente, prepararSoltar } from "./archivos";
+import { abrirArchivos, documentosPendientes, prepararSoltar, ACEPTA_INPUT } from "./archivos";
 import { abrirDocumento, partes as partesDe, type Bloque, type Documento } from "./documentos";
-import { DOC_PROMPT, armarPedidoDoc, limpiarGuion, type PasoDoc } from "../../src/shared/docPrompt";
+import { ANALIZAR_PROMPT, PASOS_PROMPT, limpiarMapa, limpiarPasos, pedidoPasos, referenciaDocs, type Mapa, type Paso } from "../../src/shared/docsPrompts";
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const esc = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
-type Guion = { resumen: string; pasos: PasoDoc[]; esquema?: any };
+const sinTildes = (t: string) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+const ICONO: Record<string, string> = { banco: "🧾", apunte: "📘", diapositivas: "🖥️", guia: "🧭", paper: "🔬", libro: "📚", caso: "🩺", otro: "📄" };
+
+type Unidad = { key: string; body: any; titulo: string; intro?: () => Promise<void> };
+type Plan = { tipo: "explicar"; doc: string; i: number; paso: number } | { tipo: "clase"; i: number; paso: number };
 
 export async function iniciarLector() {
   document.documentElement.classList.add("modo-lector");
   document.body.innerHTML = `
 <header class="l-barra">
-  <span class="l-icono">📄</span>
-  <div class="l-titulo"><b id="l-nombre">Abriendo…</b><small id="l-pag"></small></div>
+  <span class="l-icono">🤖</span>
+  <div class="l-titulo"><b id="l-nombre">Cinnabot lee contigo</b><small id="l-pag"></small></div>
   <div class="l-controles">
-    <button id="l-play" class="l-prim">▶ Explícamelo</button>
-    <button id="l-resumen">📝 Resumen</button>
+    <button id="l-clase" class="l-prim" title="Cinnabot prepara una clase con tus documentos">🎓 Hazme una clase</button>
+    <button id="l-play" title="Explicar el documento abierto, en orden">▶ Explícamelo</button>
     <button id="l-pausa" hidden>⏸ Pausa</button>
     <button id="l-ant" title="Paso anterior">⏮</button>
     <button id="l-sig" title="Paso siguiente">⏭</button>
   </div>
-  <form id="l-f"><input id="l-i" placeholder="Pregúntale algo del documento…" autocomplete="off"><button aria-label="Preguntar">➤</button></form>
-  <button id="l-oido" title="Escuchar «Cinnabot»">👂</button>
-  <button id="l-otro" title="Abrir otro documento">📂</button>
+  <form id="l-f"><input id="l-i" placeholder="Pregúntale o respóndele…" autocomplete="off"><button aria-label="Enviar">➤</button></form>
+  <button id="l-oido" class="l-oido" title="Micrófono">🎙️ …</button>
   <button id="l-compa" title="Volver al compañero flotante">🫧</button>
 </header>
+<nav id="l-tabs" aria-label="Documentos"><button id="l-mas" title="Agregar documentos">＋ Agregar</button></nav>
 <main id="l-hojas"></main>
+<aside id="l-pizarra" hidden><button id="l-pz-x" aria-label="Cerrar pizarra">✕</button><div id="l-pz-zoom"></div></aside>
 <div id="escena" class="l-capa"></div>
+<div id="l-claves"></div>
 <div id="l-globo" hidden><p id="l-globo-t"></p><div id="l-botones"></div></div>
-<aside id="panel" class="l-panel" hidden><button id="panel-x" aria-label="Cerrar">✕</button><div id="panel-zoom"></div></aside>
-<div id="soltar" hidden><div>📄 Suelta el documento y te lo explico</div></div>
-<input id="i-archivo" type="file" accept=".pdf,.pptx,.docx,.png,.jpg,.jpeg,.webp,.txt,.md,.ppt,.doc" hidden>
-<div id="l-cargando"><div class="l-spinner"></div><p id="l-cargando-t">Abriendo el documento…</p></div>`;
+<div id="soltar" hidden><div>📄 Suelta tus documentos (puedes soltar varios)</div></div>
+<input id="i-archivo" type="file" multiple hidden>
+<div id="l-cargando"><div class="l-spinner"></div><p id="l-cargando-t">Abriendo…</p></div>`;
+  $<HTMLInputElement>("#i-archivo").accept = ACEPTA_INPUT;
 
-  const escena = new Escena($("#escena"), { flotante: true, pxPorUnidad: 76 });
+  const escena = new Escena($("#escena"), { flotante: true, pxPorUnidad: 74 });
   const pizarra = new Pizarra(escena.pizarraEl);
-  $("#panel-zoom").appendChild(escena.pizarraEl);
+  $("#l-pz-zoom").appendChild(escena.pizarraEl);
   escena.pizarraEl.classList.add("pizarra-flotante");
   escena.ponerEnPx(innerWidth - 150, 260, true);
 
-  let doc: Documento | null = null;
-  let partes: Bloque[][] = [];
-  const guiones = new Map<number, Promise<Guion>>();
-  const resumenes: string[] = [];
-  let estado: { modo: "quieto" | "explicando" | "pausado"; parte: number; paso: number } = { modo: "quieto", parte: 0, paso: 0 };
+  const docs: Documento[] = [];
+  const bloques = new Map<string, Bloque>();
+  const scrollDe = new Map<string, number>();
+  let activo = "";
+  let mapa: Mapa | null = null;
+  let analisis: Promise<Mapa | null> | null = null;
+  let intencionClase = false;
+  let plan: Plan | null = null;
+  let reproduciendo = false;
   let token = 0;
   let vivo: Vivo | null = null;
   let enfocado: Bloque | null = null;
-  let esperandoSeguir = false;
+  let resolverRespuesta: ((t: string) => void) | null = null;
+  const cache = new Map<string, Promise<Paso[]>>();
+  const hechos: string[] = []; // de qué ya habló (contexto para no repetir)
 
-  /* ---------------- globo de diálogo (sigue a Cinnabot) ---------------- */
+  /* ======================= globo, estado, pizarra ======================= */
   const decir = (t: string, botones: [string, () => void][] = []) => {
     $("#l-globo-t").textContent = t;
     const bs = $("#l-botones");
@@ -81,10 +97,9 @@ export async function iniciarLector() {
       const w = g.offsetWidth;
       const h = g.offsetHeight;
       let top = p.y - p.alto - h - 4;
-      if (top < 64) top = p.y + p.alto * 0.9;
+      if (top < 110) top = p.y + p.alto * 0.9;
       const L = Math.max(8, Math.min(innerWidth - w - 8, p.x - w / 2));
-      const T = Math.max(64, Math.min(innerHeight - h - 8, top));
-      // solo se mueve cuando Cinnabot cambia de lugar (no con su flotar), así los botones se pueden tocar
+      const T = Math.max(110, Math.min(innerHeight - h - 8, top));
       if (Math.abs(L - (parseFloat(g.style.left) || 0)) > 24 || Math.abs(T - (parseFloat(g.style.top) || 0)) > 24) {
         g.style.left = `${L}px`;
         g.style.top = `${T}px`;
@@ -97,29 +112,313 @@ export async function iniciarLector() {
     escena.expresar(e);
     if (ms) setTimeout(() => escena.expresar(escena.hablando ? "explica" : "neutral"), ms);
   };
+  const mover = (m?: string) => {
+    if (m === "saltar") escena.saltar(3);
+    else if (m === "girar") escena.girar();
+    else if (m === "acercarse") escena.acercarse(2.4);
+    else if (m === "aplaudir") escena.hacer("aplaudir", 1.6);
+    else if (m === "pensar") escena.hacer("pensar", 2);
+    else if (m === "abrir") escena.hacer("abrir", 1.6);
+    else if (m === "preguntar") escena.hacer("preguntar", 2.2);
+    else if (m === "celebrar") escena.expresar("celebra");
+  };
+  // la pizarra de la derecha (esquemas, imágenes, el plan de la clase)
+  const ajustarPizarra = () => {
+    const pz = $("#l-pizarra");
+    const k = pz.clientWidth / 1500;
+    $("#l-pz-zoom").style.transform = `scale(${k})`;
+    if (k > 0) escena.pizarraEl.style.height = `${Math.round(pz.clientHeight / k)}px`; // la pizarra llena todo el panel
+    pizarra.ajustar();
+    ajustarHojas();
+  };
+  /** Las hojas se achican para caber en el espacio libre (con la pizarra abierta queda menos). */
+  const ajustarHojas = () => {
+    const h = $("#l-hojas");
+    const cs = getComputedStyle(h);
+    const libre = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 32;
+    const z = Math.max(0.45, Math.min(1, libre / 920));
+    document.querySelectorAll<HTMLElement>(".l-doc").forEach((d) => (d.style.zoom = String(z)));
+  };
+  const abrirPizarra = (si: boolean) => {
+    $("#l-pizarra").hidden = !si;
+    document.body.classList.toggle("con-pizarra", si);
+    ajustarPizarra();
+    if (enfocado) ubicarJunto(enfocado);
+  };
+  $("#l-pz-x").onclick = () => abrirPizarra(false);
+  window.addEventListener("resize", () => {
+    ajustarPizarra();
+    if (enfocado) ubicarJunto(enfocado);
+  });
 
-  /* ---------------- moverse al bloque, resaltarlo y señalarlo ---------------- */
-  const ubicarJunto = (b: Bloque) => {
+  /* ======================= documentos y pestañas ======================= */
+  const docDe = (id: string) => docs.find((d) => d.id === id);
+  const pintarTabs = () => {
+    const nav = $("#l-tabs");
+    nav.querySelectorAll(".l-tab").forEach((x) => x.remove());
+    for (const d of docs) {
+      const info = mapa?.documentos.find((x) => x.id === d.id);
+      const b = document.createElement("button");
+      b.className = `l-tab${d.id === activo ? " activa" : ""}`;
+      b.dataset.doc = d.id;
+      b.title = info?.resumen || d.nombre;
+      b.innerHTML = `<span>${ICONO[info?.tipo || ""] || "📄"}</span>${esc(d.nombre.replace(/\.[a-z0-9]+$/i, ""))}${info?.tipo ? `<small>${esc(info.tipo)}</small>` : ""}`;
+      b.onclick = () => verDoc(d.id);
+      nav.insertBefore(b, $("#l-mas"));
+    }
+  };
+  /** Muestra ese documento (su pestaña). Con `animado`, Cinnabot salta para "cambiarse" de documento. */
+  const verDoc = (id: string, animado = false) => {
+    if (!docDe(id) || id === activo) return;
+    if (activo) scrollDe.set(activo, $("#l-hojas").scrollTop);
+    activo = id;
+    document.querySelectorAll<HTMLElement>(".l-doc").forEach((c) => (c.hidden = c.dataset.doc !== id));
+    $("#l-hojas").scrollTop = scrollDe.get(id) || 0;
+    pintarTabs();
+    pintarPagina();
+    if (animado) {
+      escena.saltar(3.2);
+      const t = document.querySelector<HTMLElement>(`.l-tab[data-doc="${id}"]`);
+      t?.classList.remove("salta");
+      void t?.offsetWidth;
+      t?.classList.add("salta");
+    }
+  };
+  const pintarPagina = () => {
+    const d = docDe(activo);
+    if (!d || reproduciendo) return;
+    const hojas = $("#l-hojas").getBoundingClientRect();
+    const actual = d.paginas.findIndex((p) => p.getBoundingClientRect().bottom > hojas.top + hojas.height * 0.35);
+    const que = d.tipo === "pptx" ? "Diapositiva" : d.tipo === "pdf" ? "Página" : "Parte";
+    $("#l-pag").textContent = `${d.nombre} · ${d.tipo === "pdf" || d.tipo === "pptx" ? `${que} ${Math.max(1, actual + 1)} de ${d.paginas.length}` : `${partesDe(d).length} parte(s)`}`;
+  };
+  $("#l-hojas").addEventListener(
+    "scroll",
+    () => {
+      pintarPagina();
+      if (enfocado && enfocado.doc === activo) ubicarJunto(enfocado);
+    },
+    { passive: true },
+  );
+
+  async function cargarPendientes() {
+    const pend = await documentosPendientes();
+    if (!pend.length) {
+      if (!docs.length) {
+        $("#l-cargando").hidden = true;
+        decir("Pásame tus documentos (PDF, PowerPoint, Word o imágenes; puedes varios) y los leo contigo 📚", [["📂 Elegir archivos", () => $<HTMLInputElement>("#i-archivo").click()]]);
+      }
+      return;
+    }
+    if (pend.some((p) => p.intencion === "clase")) intencionClase = true;
+    $("#l-cargando").hidden = false;
+    let primero = "";
+    for (const p of pend) {
+      const id = `d${docs.length + 1}`;
+      const cont = document.createElement("section");
+      cont.className = "l-doc";
+      cont.dataset.doc = id;
+      cont.hidden = true;
+      $("#l-hojas").appendChild(cont);
+      $("#l-cargando-t").textContent = `Abriendo «${p.nombre}»…`;
+      try {
+        const d = await abrirDocumento(p.nombre, p.bytes, cont, (m) => ($("#l-cargando-t").textContent = `«${p.nombre}»: ${m}`), id);
+        if (!d.bloques.length) throw new Error(`En «${p.nombre}» no encontré texto ni imágenes que pueda leer.`);
+        docs.push(d);
+        d.bloques.forEach((b) => bloques.set(b.id, b));
+        primero ||= id;
+      } catch (e: any) {
+        cont.remove();
+        decir(`⚠️ ${e?.message || `No pude abrir «${p.nombre}»`}`);
+        expresar("preocupado", 3000);
+      }
+    }
+    $("#l-cargando").hidden = true;
+    if (!primero) return;
+    ajustarHojas();
+    verDoc(primero);
+    pintarTabs();
+    document.title = `Cinnabot · ${docs.map((d) => d.nombre).join(" + ")}`;
+    $("#l-nombre").textContent = docs.length === 1 ? docs[0].nombre : `${docs.length} documentos`;
+    cache.clear();
+    void analizar();
+  }
+
+  /* ======================= la IA (portal; si no, la de este PC) ======================= */
+  const paraIA = () => docs.map((d) => ({ id: d.id, nombre: d.nombre, tipo: d.tipo, bloques: d.bloques.map((b) => ({ id: b.id, tipo: b.tipo, texto: b.texto, pagina: b.pagina })) }));
+  async function imagenesDe(bs: Bloque[], max = 4) {
+    const out: { id: string; data: string }[] = [];
+    for (const b of bs) {
+      if (out.length >= max) break;
+      if (b?.tipo === "imagen" && b.imagen) {
+        const d = await b.imagen().catch(() => null);
+        if (d) out.push({ id: b.id, data: d });
+      }
+    }
+    return out;
+  }
+  async function ia(body: any, onFase?: (f: string) => void): Promise<any> {
+    try {
+      const res = await fetch("/api/voice/docs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ documentos: paraIA(), ...body }) });
+      if (!res.ok || !/ndjson/.test(res.headers.get("content-type") || "")) {
+        const j = await res.json().catch(() => ({}));
+        throw new Error(j.error || (res.status === 404 ? "El portal todavía no tiene esta función (falta hacer merge)." : `El portal respondió ${res.status}`));
+      }
+      const rd = res.body!.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf("\n")) >= 0) {
+          const l = buf.slice(0, i).trim();
+          buf = buf.slice(i + 1);
+          if (!l) continue;
+          const o = JSON.parse(l);
+          if (o.error) throw new Error(o.error);
+          if (o.fase) onFase?.(o.fase);
+          if (o.done) return o;
+        }
+      }
+      throw new Error("Se cortó la respuesta del portal");
+    } catch (e) {
+      if (ajustes.cerebro === "portal" || !(await hayLocal())) throw e;
+      return iaLocal(body);
+    }
+  }
+  /** Sin portal: la IA de este PC (Ollama), solo con texto y con los documentos recortados. */
+  async function iaLocal(body: any) {
+    const ds = paraIA();
+    const ids = new Set(ds.flatMap((d) => d.bloques.map((b) => b.id)));
+    const analizarlo = body.modo === "analizar";
+    const res = await fetch("/local/ollama/api/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: ajustes.modeloLocal,
+        stream: false,
+        think: false,
+        format: "json",
+        options: { temperature: 0.4, num_ctx: 16384 },
+        messages: [
+          { role: "system", content: analizarlo ? ANALIZAR_PROMPT : PASOS_PROMPT },
+          { role: "user", content: `${referenciaDocs(ds as any, 22000)}\n\n${analizarlo ? "Analiza estos documentos." : pedidoPasos(body)}` },
+        ],
+      }),
+    });
+    const j = await res.json();
+    const r = JSON.parse(j.message?.content || "{}");
+    return analizarlo ? { mapa: limpiarMapa(r, ids, ds as any) } : { pasos: limpiarPasos(r, ids) };
+  }
+
+  /* ======================= 1. leer y razonar (el mapa) ======================= */
+  const opcionesInicio = (): [string, () => void][] => {
+    const d = docDe(activo);
+    const banco = mapa?.documentos.find((x) => x.id === activo)?.tipo === "banco";
+    return [
+      ["🎓 Hazme una clase", () => void empezarClase()],
+      [banco ? "🧾 Resolvamos el banco" : `▶ Explícame «${(d?.nombre || "").replace(/\.[a-z0-9]+$/i, "").slice(0, 28)}»`, () => empezarExplicar()],
+      ["📝 Resumen", () => void pedido("Hazme un resumen corto de todo, llevándome a las partes clave.")],
+    ];
+  };
+  function analizar(): Promise<Mapa | null> {
+    const my = ++token;
+    callar();
+    plan = null;
+    botonesReproduciendo(false);
+    escena.pensando = true;
+    expresar("piensa");
+    decir(docs.length > 1 ? `📖 Estoy leyendo tus ${docs.length} documentos completos…` : "📖 Estoy leyendo tu documento completo…");
+    // mientras lee, "recorre" las hojas con la mirada
+    let vistazo = 0;
+    const leer = setInterval(() => {
+      const d = docDe(activo);
+      if (!d || my !== token) return;
+      const b = d.bloques[(vistazo += 3) % d.bloques.length];
+      const r = b.el.getBoundingClientRect();
+      if (r.bottom > 80 && r.top < innerHeight) {
+        escena.ponerEnPx(Math.min(innerWidth - 120, r.right + 110), Math.max(170, Math.min(innerHeight - 140, r.top + 40)));
+        escena.apuntarPx(r.right, r.top + 20, 1.2);
+      }
+    }, 1500);
+    const p = (async () => {
+      try {
+        const r = await ia({ modo: "analizar", imagenes: await imagenesDe(docs.flatMap((d) => d.bloques), 8) }, (f) => {
+          if (my === token && f === "razonando") decir("🤔 Ya los leí. Ahora estoy pensando cómo se conectan y qué es lo importante…");
+        });
+        return (r.mapa as Mapa) || null;
+      } finally {
+        clearInterval(leer);
+      }
+    })();
+    analisis = p;
+    p.then(async (m) => {
+      if (my !== token) return;
+      mapa = m;
+      escena.pensando = false;
+      pintarTabs();
+      if (!m) return;
+      const banco = m.documentos.find((x) => x.tipo === "banco");
+      if (banco) verDoc(banco.id); // el banco de preguntas al frente
+      $("#l-nombre").textContent = m.tema;
+      escena.dejarDeApuntar();
+      escena.ponerEnPx(innerWidth - 150, 300);
+      expresar("feliz", 2500);
+      escena.saltar(3);
+      if (intencionClase) {
+        intencionClase = false;
+        await hablar(m.saludo || `¡Listo! Ya entendí tus documentos de ${m.tema}. Te preparé una clase.`, my);
+        if (my === token) void empezarClase();
+        return;
+      }
+      const opciones = opcionesInicio();
+      await hablar(m.saludo || `¡Listo! Ya entendí tus documentos de ${m.tema}. ¿Qué hacemos?`, my, opciones);
+      if (my === token) {
+        decir("¿Qué hacemos?", opciones);
+        escucha.abrirVentana(15000);
+      }
+    }).catch((e: any) => {
+      if (my !== token) return;
+      escena.pensando = false;
+      expresar("preocupado", 3000);
+      decir(`⚠️ ${e?.message || "No pude leer los documentos"}`, [["🔄 Reintentar", () => void analizar()]]);
+    });
+    return p.catch(() => null);
+  }
+
+  /* ======================= moverse, resaltar, señalar ======================= */
+  const limiteDerecho = () => ($("#l-pizarra").hidden ? innerWidth : $("#l-pizarra").getBoundingClientRect().left);
+  function ubicarJunto(b: Bloque) {
     const r = b.el.getBoundingClientRect();
     const pag = (b.el.closest(".doc-pagina") as HTMLElement)?.getBoundingClientRect() || r;
-    const y = Math.max(150, Math.min(innerHeight - 120, r.top + Math.min(r.height, 260) / 2));
-    const derecha = innerWidth - pag.right;
-    const izquierda = pag.left;
+    const y = Math.max(170, Math.min(innerHeight - 120, r.top + Math.min(r.height, 260) / 2));
+    const der = limiteDerecho();
     let x: number;
-    if (derecha > 230) x = Math.min(innerWidth - 115, pag.right + 125);
-    else if (izquierda > 230) x = Math.max(115, pag.left - 125);
-    else x = innerWidth - 120; // ventana angosta: se queda en el borde, encima de la hoja
+    if (der - pag.right > 220) x = Math.min(der - 110, pag.right + 120);
+    else if (pag.left > 220) x = Math.max(110, pag.left - 120);
+    else x = der - 115;
     escena.ponerEnPx(x, y);
-    // apunta al borde del bloque que le queda más cerca
     const px = x > r.right ? r.right : x < r.left ? r.left : r.left + r.width / 2;
     escena.apuntarPx(px, Math.max(r.top + 12, Math.min(r.bottom - 12, y)), 60);
-  };
-  const enfocar = async (b: Bloque) => {
+  }
+  const irAPizarra = () => {
+    const pz = $("#l-pizarra").getBoundingClientRect();
     enfocado?.el.classList.remove("foco");
+    enfocado = null;
+    escena.ponerEnPx(Math.max(110, pz.left - 105), innerHeight * 0.5);
+    escena.apuntarPx(pz.left + 60, innerHeight * 0.45, 60);
+  };
+  async function enfocar(b: Bloque) {
+    enfocado?.el.classList.remove("foco");
+    if (b.doc && b.doc !== activo) {
+      verDoc(b.doc, true);
+      await espera(350);
+    }
     enfocado = b;
     b.el.classList.add("foco");
     b.el.scrollIntoView({ behavior: "smooth", block: b.el.offsetHeight > innerHeight * 0.6 ? "start" : "center" });
-    // espera a que la hoja termine de moverse para ubicarse bien al lado del bloque
     let antes = -1;
     for (let i = 0; i < 14; i++) {
       await espera(90);
@@ -128,34 +427,44 @@ export async function iniciarLector() {
       antes = y;
     }
     ubicarJunto(b);
-    pintarPagina();
-  };
-  // si mueves la hoja, Cinnabot sigue al bloque que está explicando
-  $("#l-hojas").addEventListener("scroll", () => enfocado && ubicarJunto(enfocado), { passive: true });
-  window.addEventListener("resize", () => (enfocado ? ubicarJunto(enfocado) : escena.ponerEnPx(innerWidth - 150, 260, true)));
+  }
+  /** Palabras clave que "saltan" como stickers junto al bloque (o junto a Cinnabot). */
+  function stickers(claves: string[]) {
+    const capa = $("#l-claves");
+    capa.innerHTML = "";
+    const ref = enfocado?.el.getBoundingClientRect();
+    const p = escena.enPantalla;
+    claves.forEach((c, i) => {
+      const s = document.createElement("span");
+      s.className = "sticker";
+      s.textContent = c;
+      const x = ref ? Math.min(limiteDerecho() - 230, ref.right - 60 + i * 18) : p.x - 160;
+      const y = ref ? Math.max(118, ref.top - 34 + i * 40) : Math.max(118, p.y - p.alto - 60 - i * 40);
+      s.style.left = `${Math.max(8, x)}px`;
+      s.style.top = `${y}px`;
+      s.style.setProperty("--r", `${(i % 2 ? 1 : -1) * (3 + i * 2)}deg`);
+      s.style.animationDelay = `${0.25 + i * 0.35}s`;
+      capa.appendChild(s);
+    });
+  }
 
-  const pintarPagina = () => {
-    if (!doc) return;
-    const hojas = $("#l-hojas").getBoundingClientRect();
-    const actual = doc.paginas.findIndex((p) => p.getBoundingClientRect().bottom > hojas.top + hojas.height * 0.35);
-    const n = doc.tipo === "pdf" || doc.tipo === "pptx" ? doc.paginas.length : partes.length;
-    const i = enfocado && (escena.hablando || escena.pensando) ? enfocado.pagina : doc.tipo === "pdf" || doc.tipo === "pptx" ? actual + 1 : (enfocado?.pagina ?? 1);
-    $("#l-pag").textContent = `${doc.tipo === "pptx" ? "Diapositiva" : doc.tipo === "pdf" ? "Página" : "Parte"} ${Math.max(1, i)} de ${n}`;
-  };
-  $("#l-hojas").addEventListener("scroll", pintarPagina, { passive: true });
-
-  /* ---------------- hablar ---------------- */
+  /* ======================= hablar ======================= */
   function callar() {
     vivo?.stop();
     vivo = null;
     escena.cara.boca = 0;
     escena.hablando = false;
   }
-  async function hablar(texto: string, my: number, botones: [string, () => void][] = []) {
+  async function hablar(texto: string, my: number, botones: [string, () => void][] = [], onParte?: (dicho: string, i: number, total: number, frase: string) => void) {
     callar();
     const v = vozEnVivo(
       (x) => (escena.cara.boca = x),
-      (_d, _i, _t, frase) => my === token && decir(frase, botones),
+      (dicho, i, total, frase) => {
+        if (my !== token) return;
+        decir(frase, botones);
+        escucha.registrarDicho(frase);
+        onParte?.(dicho, i, total, frase);
+      },
       (h) => my === token && (escena.hablando = h),
     );
     vivo = v;
@@ -165,194 +474,246 @@ export async function iniciarLector() {
     await v.done;
   }
 
-  /* ---------------- guiones (la IA arma qué decir en cada bloque) ---------------- */
-  const paraIA = (bs: Bloque[]) => bs.map((b) => ({ id: b.id, tipo: b.tipo, texto: b.texto, pagina: b.pagina }));
-  async function imagenesDe(bs: Bloque[], max = 4) {
-    const out: { id: string; data: string }[] = [];
-    for (const b of bs) {
-      if (out.length >= max) break;
-      if (b.tipo === "imagen" && b.imagen) {
-        const d = await b.imagen().catch(() => null);
-        if (d) out.push({ id: b.id, data: d });
-      }
+  /* ======================= un paso ======================= */
+  async function reproducir(paso: Paso, my: number) {
+    const b = paso.bloque ? bloques.get(paso.bloque) : undefined;
+    // lo visual primero: la pizarra (esquema/imagen) y el bloque
+    if (paso.esquema) {
+      abrirPizarra(true);
+      pizarra.mostrarEsquema(paso.esquema, true);
+    } else if (paso.imagen) {
+      abrirPizarra(true);
+      pizarra.limpiar();
+      void pizarra.mostrarImagen(paso.imagen);
     }
-    return out;
-  }
-  async function pedirGuion(body: any, bloques: Bloque[]): Promise<Guion> {
-    try {
-      const r = await fetch("/api/voice/documento", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || `El portal respondió ${r.status}`);
-      return j;
-    } catch (e) {
-      // sin portal: la IA de este PC (solo texto)
-      if (ajustes.cerebro === "portal" || !(await hayLocal())) throw e;
-      const res = await fetch("/local/ollama/api/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: ajustes.modeloLocal, stream: false, think: false, format: "json", options: { temperature: 0.4, num_ctx: 8192 }, messages: [{ role: "system", content: DOC_PROMPT }, { role: "user", content: armarPedidoDoc({ ...body, bloques: body.bloques }) }] }),
-      });
-      const j = await res.json();
-      const g = limpiarGuion(JSON.parse(j.message?.content || "{}"), new Set(bloques.map((b) => b.id)));
-      if (!g.pasos.length) throw e;
-      return g;
-    }
-  }
-  const nombrePag = (i: number) => (doc!.tipo === "pptx" ? `diapositiva ${i + 1} de ${partes.length}` : doc!.tipo === "pdf" ? `página ${i + 1} de ${partes.length}` : `parte ${i + 1} de ${partes.length}`);
-  function guionDe(i: number): Promise<Guion> {
-    if (!guiones.has(i)) {
-      const bs = partes[i];
-      const p = (async () => pedirGuion({ nombre: doc!.nombre, pagina: nombrePag(i), bloques: paraIA(bs), imagenes: await imagenesDe(bs), contexto: resumenes.slice(-4).join(" ") }, bs))();
-      p.catch(() => guiones.delete(i)); // si falla, se puede volver a pedir
-      guiones.set(i, p);
-    }
-    return guiones.get(i)!;
-  }
-  const bloque = (id: string) => doc!.bloques.find((b) => b.id === id);
-
-  async function reproducir(paso: PasoDoc, my: number) {
-    const b = bloque(paso.bloque);
-    if (!b || my !== token) return;
-    await enfocar(b);
+    if (b) await enfocar(b);
+    else if (paso.esquema || paso.imagen) irAPizarra();
     if (my !== token) return;
-    if (paso.gesto && EXPRESIONES.includes(paso.gesto as Expresion)) expresar(paso.gesto as Expresion);
-    else expresar("explica");
-    if (b.tipo === "imagen" && Math.random() < 0.5) escena.saltar(1.8);
-    await hablar(paso.decir, my);
+    expresar(paso.gesto && EXPRESIONES.includes(paso.gesto as Expresion) ? (paso.gesto as Expresion) : "explica");
+    mover(paso.mov);
+    if (paso.claves?.length) stickers(paso.claves);
+    await hablar(paso.decir, my, [], (dicho, i, total, frase) => {
+      if (!paso.esquema) return;
+      const antes = pizarra.piezaFoco;
+      pizarra.sincronizar(dicho, i, total, frase);
+      // si nombra una pieza nueva del esquema y no está en un bloque, la señala en la pizarra
+      if (pizarra.piezaFoco >= 0 && pizarra.piezaFoco !== antes && !b) escena.apuntarPx($("#l-pizarra").getBoundingClientRect().left + 80, innerHeight * 0.45, 1.5);
+    });
+    if (paso.esquema) pizarra.completar();
+    $("#l-claves").querySelectorAll(".sticker").forEach((s) => s.classList.add("chao"));
+    hechos.push(paso.decir.slice(0, 90));
+    if (my !== token) return;
+    if (paso.pregunta) await preguntarle(paso.pregunta, my);
   }
 
-  /* ---------------- explicar todo, en orden ---------------- */
-  function botonesExplicando(si: boolean) {
-    $("#l-play").hidden = si;
-    $("#l-pausa").hidden = !si;
+  /** Cinnabot le hace una pregunta a Sophia y espera su respuesta (por voz o escrita); después la evalúa. */
+  async function preguntarle(q: { texto: string; respuesta: string }, my: number) {
+    expresar("feliz");
+    escena.hacer("preguntar", 2.4);
+    escena.acercarse(2.4);
+    const bs: [string, () => void][] = [
+      ["🤷 No sé", () => resolverRespuesta?.("no sé")],
+      ["⏭ Saltar", () => resolverRespuesta?.("")],
+    ];
+    decir(`❓ ${q.texto}`, bs);
+    escucha.abrirVentana(30000);
+    $<HTMLInputElement>("#l-i").placeholder = "Escribe tu respuesta…";
+    const resp = await Promise.race([new Promise<string>((r) => (resolverRespuesta = r)), espera(45000).then(() => "")]);
+    resolverRespuesta = null;
+    $<HTMLInputElement>("#l-i").placeholder = "Pregúntale o respóndele…";
+    if (my !== token) return;
+    if (!resp) return void (await hablar("¡Te la dejo de tarea! Sigamos.", my));
+    escena.pensando = true;
+    expresar("piensa");
+    decir(`💭 «${resp}»`);
+    try {
+      const r = await ia({ modo: "evaluar", pedido: `Pregunta: ${q.texto}\nRespuesta esperada: ${q.respuesta}\nSophia respondió: ${resp}`, mapa });
+      escena.pensando = false;
+      for (const p of (r.pasos as Paso[]).map((x) => ({ ...x, pregunta: undefined }))) {
+        if (my !== token) return;
+        await reproducir(p, my);
+      }
+    } catch {
+      escena.pensando = false;
+      await hablar(`La respuesta era: ${q.respuesta}.`, my);
+    }
   }
-  async function explicarDesde(parte: number, paso = 0) {
+
+  /* ======================= reproducir un plan (explicar o clase) ======================= */
+  function botonesReproduciendo(si: boolean) {
+    reproduciendo = si;
+    $("#l-pausa").hidden = !si;
+    $("#l-play").hidden = si;
+    $("#l-clase").hidden = si;
+  }
+  function unidad(p: Plan, i: number): Unidad | null {
+    if (p.tipo === "explicar") {
+      const d = docDe(p.doc);
+      const partes = d ? partesDe(d) : [];
+      if (!d || i >= partes.length) return null;
+      const bs = partes[i];
+      const que = d.tipo === "pptx" ? "diapositiva" : d.tipo === "pdf" ? "página" : "parte";
+      return { key: `explicar:${d.id}:${i}`, titulo: `${que} ${i + 1} de ${partes.length}`, body: { modo: "explicar", foco: bs.map((b) => b.id), _imgs: bs } };
+    }
+    const secs = mapa?.clase.secciones || [];
+    if (i >= secs.length) return null;
+    const s = secs[i];
+    return {
+      key: `clase:${i}`,
+      titulo: s.titulo,
+      body: { modo: "seccion", seccion: { ...s, numero: i + 1, de: secs.length, siguiente: secs[i + 1]?.titulo || "" }, _imgs: s.bloques.map((x) => bloques.get(x)!).filter(Boolean) },
+      intro: async () => {
+        abrirPizarra(true);
+        pizarra.seccion(i + 1, secs.length, s.titulo, s.objetivo);
+        irAPizarra();
+        escena.girar();
+        expresar("feliz", 1800);
+      },
+    };
+  }
+  function pasosDe(u: Unidad): Promise<Paso[]> {
+    if (!cache.has(u.key)) {
+      const p = (async () => {
+        const { _imgs, ...body } = u.body;
+        const r = await ia({ ...body, mapa, contexto: hechos.slice(-8).join(" · "), imagenes: await imagenesDe(_imgs || [], 5) });
+        return r.pasos as Paso[];
+      })();
+      p.catch(() => cache.delete(u.key));
+      cache.set(u.key, p);
+    }
+    return cache.get(u.key)!;
+  }
+  async function correr() {
     const my = ++token;
-    estado = { modo: "explicando", parte, paso };
-    esperandoSeguir = false;
-    botonesExplicando(true);
-    for (let p = parte; p < partes.length; p++) {
-      estado.parte = p;
-      let g: Guion;
+    callar();
+    botonesReproduciendo(true);
+    while (plan && my === token) {
+      const u = unidad(plan, plan.i);
+      if (!u) break;
+      const sig = unidad(plan, plan.i + 1);
+      let pasos: Paso[];
       try {
-        if (!(await Promise.race([guionDe(p).then(() => true), espera(250).then(() => false)]))) {
+        if (plan.paso === 0 && u.intro) await u.intro();
+        const listo = await Promise.race([pasosDe(u).then(() => true), espera(300).then(() => false)]);
+        if (!listo) {
           escena.pensando = true;
           expresar("piensa");
-          decir(`💭 Leyendo la ${nombrePag(p)}…`);
-          await enfocar(partes[p][0]);
+          decir(`🤔 Pensando cómo explicarte ${plan.tipo === "clase" ? `«${u.titulo}»` : `la ${u.titulo}`}…`);
         }
-        g = await guionDe(p);
+        pasos = await pasosDe(u);
+        escena.pensando = false;
       } catch (e: any) {
         if (my !== token) return;
         escena.pensando = false;
         expresar("preocupado", 3000);
-        decir(`⚠️ ${e?.message || "No pude leer esta parte"}`, [["Reintentar", () => void explicarDesde(p, 0)]]);
-        estado.modo = "pausado";
-        botonesExplicando(false);
+        botonesReproduciendo(false);
+        decir(`⚠️ ${e?.message || "No pude preparar esta parte"}`, [["🔄 Reintentar", () => void correr()]]);
         return;
       }
-      escena.pensando = false;
-      if (my !== token) return;
-      if (p + 1 < partes.length) guionDe(p + 1).catch(() => {}); // la siguiente se prepara mientras explica esta
-      if (g.esquema) {
-        $("#panel").hidden = false;
-        pizarra.mostrarEsquema(g.esquema, false);
-      }
-      for (let s = p === parte ? paso : 0; s < g.pasos.length; s++) {
+      if (my !== token || !plan) return;
+      if (sig) pasosDe(sig).catch(() => {}); // la siguiente se prepara mientras explica esta
+      $("#l-pag").textContent = `${plan.tipo === "clase" ? `🎓 ${mapa?.clase.titulo || "Clase"} · ` : ""}${u.titulo}`;
+      for (; plan && plan.paso < pasos.length; plan.paso++) {
         if (my !== token) return;
-        estado.paso = s;
-        await reproducir(g.pasos[s], my);
+        await reproducir(pasos[plan.paso], my);
       }
-      if (g.resumen && !resumenes.includes(g.resumen)) resumenes.push(g.resumen);
+      if (!plan || my !== token) return;
+      plan.i++;
+      plan.paso = 0;
     }
     if (my !== token) return;
-    estado = { modo: "quieto", parte: 0, paso: 0 };
-    botonesExplicando(false);
+    const eraClase = plan?.tipo === "clase";
+    plan = null;
+    botonesReproduciendo(false);
     escena.dejarDeApuntar();
+    enfocado?.el.classList.remove("foco");
     expresar("celebra", 2600);
-    await hablar("¡Y eso es todo el documento! ¿Te quedó alguna duda? Pregúntame lo que quieras.", my);
-    escucha.abrirVentana(10000);
+    if (eraClase && mapa) {
+      abrirPizarra(true);
+      pizarra.plan(mapa.clase.titulo, mapa.clase.secciones.map((s) => s.titulo), mapa.clase.secciones.length);
+      irAPizarra();
+    }
+    await hablar(eraClase ? "¡Terminamos la clase! Lo hiciste increíble. ¿Te quedó alguna duda? Pregúntame lo que quieras." : "¡Y eso es todo! ¿Te quedó alguna duda? Pregúntame lo que quieras.", my);
+    escucha.abrirVentana(12000);
   }
-  function pausar(mensaje = "⏸ En pausa. Dime «sigue» o toca ▶ para continuar.") {
+  async function empezarClase() {
+    if (!mapa) {
+      decir("💭 Primero termino de leer tus documentos y después parto con la clase…");
+      intencionClase = true;
+      if (!analisis) void analizar();
+      return;
+    }
+    if (!mapa.clase.secciones.length) return decir("No logré armar secciones con estos documentos 😕 Pídeme que te los explique.", opcionesInicio());
+    const my = ++token;
+    plan = { tipo: "clase", i: 0, paso: 0 };
+    pasosDe(unidad(plan, 0)!).catch(() => {}); // ya la empieza a preparar
+    botonesReproduciendo(true);
+    abrirPizarra(true);
+    pizarra.plan(mapa.clase.titulo, mapa.clase.secciones.map((s) => s.titulo));
+    irAPizarra();
+    expresar("feliz");
+    escena.hacer("abrir", 2);
+    escena.saltar(3);
+    await hablar(`¡Vamos! Hoy: ${mapa.clase.titulo}. Lo vemos en ${mapa.clase.secciones.length} partes: ${mapa.clase.secciones.map((s) => s.titulo).join(", ")}.`, my);
+    if (my === token) void correr();
+  }
+  function empezarExplicar(doc = activo, desde = 0) {
+    plan = { tipo: "explicar", doc, i: desde, paso: 0 };
+    void correr();
+  }
+  function pausar(msg = "⏸ En pausa. Dime «sigue» o toca ▶.") {
     token++;
     callar();
     escena.pensando = false;
-    if (estado.modo === "explicando") estado.modo = "pausado";
-    botonesExplicando(false);
-    $("#l-play").textContent = estado.modo === "pausado" ? "▶ Seguir" : "▶ Explícamelo";
-    decir(mensaje);
+    botonesReproduciendo(false);
+    $("#l-play").textContent = plan ? "▶ Seguir" : "▶ Explícamelo";
+    decir(msg, plan && msg ? [["▶ Seguir", () => void correr()]] : []);
   }
-  const seguir = () => (estado.modo === "pausado" ? explicarDesde(estado.parte, estado.paso) : explicarDesde(0, 0));
-  async function moverPaso(d: number) {
-    const g = await guionDe(estado.parte).catch(() => null);
-    if (!g) return;
-    let { parte, paso } = estado;
-    paso += d;
-    if (paso < 0 && parte > 0) {
-      parte--;
-      paso = Math.max(0, ((await guionDe(parte).catch(() => null))?.pasos.length || 1) - 1);
-    } else if (paso >= g.pasos.length) {
-      parte = Math.min(partes.length - 1, parte + 1);
-      paso = 0;
-    }
-    void explicarDesde(parte, Math.max(0, paso));
+  const seguir = () => (plan ? void correr() : empezarExplicar());
+  function moverPaso(d: number) {
+    if (!plan) return;
+    plan.paso = Math.max(0, plan.paso + d);
+    void correr();
   }
 
-  /* ---------------- preguntas y órdenes ---------------- */
+  /* ======================= lo que dice o escribe Sophia ======================= */
   async function pedido(texto: string) {
-    const t = texto.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
-    const venia = estado.modo === "explicando" || esperandoSeguir;
-    if (/^(sigue|sigamos|continua|continuemos|dale|ya|ok|si|siguiente|adelante)\b/.test(t) && (estado.modo === "pausado" || esperandoSeguir)) return void seguir();
+    if (resolverRespuesta) return resolverRespuesta(texto); // estaba respondiendo una pregunta de Cinnabot
+    const t = sinTildes(texto);
+    if (/^(sigue|sigamos|continua|continuemos|dale|si|siguiente|adelante)\b/.test(t) && plan && !reproduciendo) return void correr();
     if (/^(para|pausa|detente|espera|alto|callate|silencio)\b/.test(t)) return pausar();
-    if (/^(repite|repitelo|otra vez|de nuevo)\b/.test(t)) return void explicarDesde(estado.parte, estado.paso);
-    if (/^(vuelve|atras|anterior|regresa)\b/.test(t)) return void moverPaso(-1);
-    if (/^(salta|siguiente paso|avanza)\b/.test(t)) return void moverPaso(1);
+    if (/^(repite|repitelo|otra vez|de nuevo)\b/.test(t) && plan) return void correr();
+    if (/^(vuelve|atras|anterior|regresa)\b/.test(t)) return moverPaso(-1);
+    if (/^(salta|siguiente paso|avanza)\b/.test(t)) return moverPaso(1);
+    if (/(hazme|haz|dame|prepara|preparame|quiero|hagamos) (una )?clase/.test(t)) return void empezarClase();
+    if (/^(explicame|explica|resolvamos|resuelve|revisemos)( el| la| este| esta| las)? ?(banco|documento|apunte|pdf|preguntas|todo)/.test(t)) return empezarExplicar();
     const pg = /(pagina|diapositiva|lamina|slide)\s+(\d+)/.exec(t);
     if (pg && /^(ve|anda|vamos|explica|explicame|muestrame|abre|lee)\b|^(pagina|diapositiva)/.test(t)) {
-      const n = Math.max(1, Math.min(partes.length, Number(pg[2]))) - 1;
-      return void explicarDesde(n, 0);
+      const d = docDe(activo);
+      if (d) return empezarExplicar(d.id, Math.max(0, Math.min(partesDe(d).length - 1, Number(pg[2]) - 1)));
     }
-    if (/^(resume|resumelo|resumen|hazme un resumen)/.test(t)) texto = "Hazme un resumen corto de todo el documento, señalando las partes clave.";
-    // una pregunta: la IA busca en el documento qué bloques sirven y Cinnabot va a ellos
-    const vuelta = { ...estado };
+    // una pregunta: Cinnabot razona con los documentos y va a lo que la responde
+    const habiaPlan = !!plan;
     pausar("");
     const my = ++token;
     escena.pensando = true;
     expresar("piensa");
     decir(`💭 «${texto}»`);
     try {
-      const actual = enfocado?.pagina ?? partes[estado.parte]?.[0]?.pagina ?? 1;
-      const cerca = doc!.bloques.filter((b) => Math.abs(b.pagina - actual) <= 2 || b.tipo === "titulo");
-      const resto = doc!.bloques.filter((b) => !cerca.includes(b));
-      const bloques = [...cerca, ...resto].slice(0, 120);
-      const quiereImagen = /imagen|figura|foto|grafico|dibujo|diagrama|esquema|tabla|eso|esa|este|esta/.test(t);
-      const imgs = await imagenesDe([...(enfocado?.tipo === "imagen" ? [enfocado] : []), ...bloques.filter((b) => b.pagina === actual), ...(quiereImagen ? bloques : [])].filter((b, i, a) => a.indexOf(b) === i), 4);
-      const g = await pedirGuion(
-        { nombre: doc!.nombre, pagina: `Sophia está mirando la ${nombrePag(Math.max(0, partes.findIndex((p) => p[0]?.pagina === actual)))}${enfocado ? ` (lo último que señalaste es ${enfocado.id})` : ""}`, pedido: texto, bloques: paraIA(bloques), imagenes: imgs, contexto: resumenes.slice(-6).join(" ") },
-        bloques,
-      );
+      const cerca = [enfocado, ...(docDe(activo)?.bloques.filter((b) => b.tipo === "imagen" && enfocado && Math.abs(b.pagina - enfocado.pagina) <= 1) || [])].filter(Boolean) as Bloque[];
+      const r = await ia({ modo: "pedido", pedido: `${texto}${enfocado ? ` (Sophia está mirando ${enfocado.id}, en «${docDe(enfocado.doc || activo)?.nombre}»)` : ""}`, mapa, contexto: hechos.slice(-8).join(" · "), imagenes: await imagenesDe(cerca, 4) });
       escena.pensando = false;
-      if (my !== token) return;
-      if (g.esquema) {
-        $("#panel").hidden = false;
-        pizarra.mostrarEsquema(g.esquema, false);
-      }
-      for (const p of g.pasos) {
+      for (const p of r.pasos as Paso[]) {
         if (my !== token) return;
         await reproducir(p, my);
       }
       if (my !== token) return;
-      escucha.abrirVentana(10000);
-      if (venia) {
-        estado = { ...vuelta, modo: "pausado" };
-        esperandoSeguir = true;
-        $("#l-play").textContent = "▶ Seguir";
-        const bs: [string, () => void][] = [
-          ["▶ Sí, sigue", () => void seguir()],
-          ["Otra pregunta", () => $<HTMLInputElement>("#l-i").focus()],
-        ];
-        decir("¿Sigo con la explicación?", bs);
-        await hablar("¿Sigo con la explicación?", my, bs);
+      escucha.abrirVentana(12000);
+      if (habiaPlan) {
+        const q = plan?.tipo === "clase" ? "¿Sigo con la clase?" : "¿Sigo con la explicación?";
+        const bs: [string, () => void][] = [["▶ Sí, sigue", () => void correr()], ["Otra pregunta", () => $<HTMLInputElement>("#l-i").focus()]];
+        await hablar(q, my, bs);
+        if (my === token) decir(q, bs);
       }
     } catch (e: any) {
       if (my !== token) return;
@@ -362,121 +723,98 @@ export async function iniciarLector() {
     }
   }
 
-  /* ---------------- controles ---------------- */
-  $("#l-play").onclick = () => void seguir();
+  /* ======================= controles ======================= */
+  $("#l-clase").onclick = () => void empezarClase();
+  $("#l-play").onclick = () => seguir();
   $("#l-pausa").onclick = () => pausar();
-  $("#l-resumen").onclick = () => void pedido("resumen");
-  $("#l-ant").onclick = () => void moverPaso(-1);
-  $("#l-sig").onclick = () => void moverPaso(1);
+  $("#l-ant").onclick = () => moverPaso(-1);
+  $("#l-sig").onclick = () => moverPaso(1);
   $<HTMLFormElement>("#l-f").onsubmit = (e) => {
     e.preventDefault();
     const t = $<HTMLInputElement>("#l-i").value.trim();
     $<HTMLInputElement>("#l-i").value = "";
     if (t) void pedido(t);
   };
-  $("#panel-x").onclick = () => ($("#panel").hidden = true);
-  $("#l-compa").onclick = () => {
-    const e = (window as any).escritorio;
-    if (e?.lectorACompanero) e.lectorACompanero();
-  };
-  $("#l-otro").onclick = () => $<HTMLInputElement>("#i-archivo").click();
+  $("#l-compa").onclick = () => (window as any).escritorio?.lectorACompanero?.();
+  if (!(window as any).escritorio) $("#l-compa").hidden = true;
+  $("#l-mas").onclick = () => $<HTMLInputElement>("#i-archivo").click();
   $<HTMLInputElement>("#i-archivo").onchange = (e) => {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (f) abrirArchivo(f, (m) => decir(m));
+    const fs = [...((e.target as HTMLInputElement).files || [])];
+    (e.target as HTMLInputElement).value = "";
+    if (fs.length) abrirArchivos(fs, (m) => decir(m), "leer", true);
   };
-  prepararSoltar($("#soltar"), (f) => abrirArchivo(f, (m) => decir(m)));
-  // tocar a Cinnabot: pausa (si explica) o te escucha
+  prepararSoltar($("#soltar"), (fs) => abrirArchivos(fs, (m) => decir(m), "leer", true));
+  window.addEventListener("docs-nuevos", () => void cargarPendientes());
+  (window as any).escritorio?.onDocumentoNuevo?.(() => void cargarPendientes());
   window.addEventListener("click", (e) => {
-    if ((e.target as HTMLElement).closest("button, input, a, #l-globo")) return;
+    if ((e.target as HTMLElement).closest("button, input, a, #l-globo, #l-pizarra")) return;
     if (!escena.tocaCinnabot(e.clientX, e.clientY)) return;
-    if (estado.modo === "explicando" || escena.hablando) pausar();
+    if (reproduciendo || escena.hablando) pausar();
     else {
       escena.hacer("saludar", 1.4);
       escena.saltar(2.4);
-      decir("¿Sí? Pregúntame lo que quieras del documento 👂");
-      escucha.abrirVentana(9000);
+      decir("¿Sí? Te escucho 👂", mapa ? opcionesInicio() : []);
+      escucha.abrirVentana(12000);
     }
   });
   window.addEventListener("keydown", (e) => {
     if ((e.target as HTMLElement).closest("input")) return;
-    if (e.code === "Space") (e.preventDefault(), estado.modo === "explicando" ? pausar() : void seguir());
-    if (e.key === "ArrowRight") void moverPaso(1);
-    if (e.key === "ArrowLeft") void moverPaso(-1);
+    if (e.code === "Space") (e.preventDefault(), reproduciendo ? pausar() : seguir());
+    if (e.key === "ArrowRight") moverPaso(1);
+    if (e.key === "ArrowLeft") moverPaso(-1);
   });
 
-  /* ---------------- escucha con su nombre ---------------- */
+  /* ======================= micrófono ======================= */
+  let estadoMic: "oyendo" | "transcribiendo" | "" = "";
+  const pintarOido = () => {
+    const b = $("#l-oido");
+    b.classList.toggle("apagado", !escucha.encendida);
+    b.classList.toggle("oye", estadoMic === "oyendo");
+    b.textContent = !escucha.encendida
+      ? "🔇 Micrófono apagado"
+      : estadoMic === "oyendo"
+        ? "🗣️ Te oigo…"
+        : estadoMic === "transcribiendo"
+          ? "✍️ Entendiendo…"
+          : reproduciendo || escena.hablando
+            ? "🎙️ Di «Cinnabot» para interrumpir"
+            : "🎙️ Te escucho: háblame";
+  };
   const escucha = escucharNombre({
     onPedido: (t) => void pedido(t),
     onNombreSolo: () => {
+      if (resolverRespuesta) return;
       pausar("¿Sí? 👂");
       escena.hacer("saludar", 1.2);
       expresar("feliz", 1500);
-      escucha.abrirVentana(9000);
+      escucha.abrirVentana(12000);
     },
-    ocupado: () => escena.hablando,
+    onEstado: (s) => ((estadoMic = s), pintarOido()),
+    ocupado: () => escena.hablando || reproduciendo,
+    libre: () => !escena.hablando && !reproduciendo,
   });
-  const pintarOido = () => ($("#l-oido").textContent = escucha.encendida ? "👂" : "🔇");
-  escucha.encender().then(pintarOido);
+  setInterval(pintarOido, 700);
+  escucha.encender().then((ok) => {
+    pintarOido();
+    if (!ok) decir("No pude usar el micrófono 😕 Revisa que el programa tenga permiso (Configuración de Windows → Privacidad → Micrófono). Mientras, escríbeme arriba.");
+  });
   $("#l-oido").onclick = async () => {
     if (escucha.encendida) escucha.apagar();
     else await escucha.encender();
     pintarOido();
   };
 
-  /* ---------------- abrir el documento ---------------- */
-  async function cargar() {
-    token++;
-    callar();
-    guiones.clear();
-    resumenes.length = 0;
-    estado = { modo: "quieto", parte: 0, paso: 0 };
-    enfocado = null;
-    $("#l-cargando").hidden = false;
-    const d = await documentoPendiente();
-    if (!d) {
-      $("#l-cargando").hidden = true;
-      $("#l-nombre").textContent = "Sin documento";
-      decir("Arrástrame un PDF, PPTX, DOCX o una imagen y te lo explico 📄", [["📂 Elegir archivo", () => $<HTMLInputElement>("#i-archivo").click()]]);
-      return;
-    }
-    $("#l-nombre").textContent = d.nombre;
-    document.title = `Cinnabot · ${d.nombre}`;
-    try {
-      doc = await abrirDocumento(d.nombre, d.bytes, $("#l-hojas"), (m) => ($("#l-cargando-t").textContent = m));
-      partes = partesDe(doc);
-    } catch (e: any) {
-      $("#l-cargando").hidden = true;
-      expresar("preocupado", 4000);
-      decir(`⚠️ ${e?.message || "No pude abrir ese archivo"}`, [["📂 Abrir otro", () => $<HTMLInputElement>("#i-archivo").click()]]);
-      return;
-    }
-    $("#l-cargando").hidden = true;
-    pintarPagina();
-    if (!doc.bloques.length) {
-      decir("Abrí el documento, pero no encontré texto ni imágenes que pueda leer 😕");
-      return;
-    }
-    // ya empieza a preparar la primera parte mientras saluda
-    guionDe(0).catch(() => {});
-    escena.hacer("saludar", 2.2);
-    escena.saltar(3);
-    expresar("feliz", 2500);
-    const n = partes.length;
-    const que = doc.tipo === "pptx" ? `${n} diapositiva${n > 1 ? "s" : ""}` : doc.tipo === "pdf" ? `${n} página${n > 1 ? "s" : ""}` : "el documento";
-    const hola = `¡Listo! Abrí «${doc.nombre.replace(/\.[a-z0-9]+$/i, "")}», ${que}. ¿Te lo explico entero o quieres que vea algo en particular?`;
-    decir(hola, [
-      ["▶ Explícamelo", () => void explicarDesde(0, 0)],
-      ["📝 Un resumen", () => void pedido("resumen")],
-    ]);
-    const my = token;
-    await hablar(hola, my, [
-      ["▶ Explícamelo", () => void explicarDesde(0, 0)],
-      ["📝 Un resumen", () => void pedido("resumen")],
-    ]);
-    if (my === token) escucha.abrirVentana(12000);
-  }
-  (window as any).escritorio?.onDocumentoNuevo?.(() => void cargar());
-  (window as any).__lector = { escena, pedido, explicarDesde, get doc() { return doc; } }; // para pruebas
-  await cargar();
+  (window as any).__lector = {
+    escena,
+    pedido,
+    empezarClase,
+    empezarExplicar,
+    get docs() {
+      return docs;
+    },
+    get mapa() {
+      return mapa;
+    },
+  }; // para pruebas
+  await cargarPendientes();
 }
-

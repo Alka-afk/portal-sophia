@@ -8,8 +8,10 @@ contextBridge.exposeInMainWorld("escritorio", {
   moverVentana: (dx, dy) => ipcRenderer.send("companero-mover", dx, dy),
   tamVentana: (w, h) => ipcRenderer.send("companero-tam", w, h),
   // documentos: se los pasas y se abren en el lector
-  abrirDocumento: (nombre, bytes) => ipcRenderer.invoke("doc-abrir", nombre, bytes),
-  documentoActual: () => ipcRenderer.invoke("doc-actual"),
+  abrirDocumento: (nombre, bytes, intencion) => ipcRenderer.invoke("doc-abrir", nombre, bytes, intencion),
+  mostrarLector: () => ipcRenderer.send("doc-mostrar"),
+  documentosPendientes: () => ipcRenderer.invoke("docs-pendientes"),
+  onVisible: (cb) => ipcRenderer.on("companero-visible", (_e, v) => cb(v)),
   onDocumentoNuevo: (cb) => ipcRenderer.on("doc-nuevo", () => cb()),
   lectorACompanero: () => ipcRenderer.send("lector-a-companero"),
 });

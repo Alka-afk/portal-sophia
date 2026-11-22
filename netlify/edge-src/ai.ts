@@ -34,6 +34,7 @@ import { discordStatus, handleInteraction, registerCommands, verifyDiscord } fro
 import { vozClaveOk, vozTask } from "../../src/shared/voz";
 import { guardarClaseTask, vozClaseTask } from "../../src/shared/vozClase";
 import { documentoTask } from "../../src/shared/vozDocumento";
+import { docsTask } from "../../src/shared/docsCerebro";
 
 declare const Netlify: { env: { get(k: string): string | undefined } };
 setEnvGetter((k) => {
@@ -135,6 +136,33 @@ export default async function handler(req: Request, context: any) {
             send({ done: true, ...(await vozClaseTask(body, send)) });
           } catch (e: any) {
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
+    /* Cinnabot 3D con documentos: analiza (razona) y arma pasos. Puede tardar: va en NDJSON con latidos */
+    if (path === "/api/voice/docs" && req.method === "POST") {
+      let body: any = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inválido" }, 400);
+      }
+      const wait = limited(ip + ":vozdocs", body?.modo === "analizar" ? 3 : 2);
+      if (wait) return json({ error: "Demasiados pedidos seguidos; espera un poco.", retryAfterSec: wait }, 429);
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o: unknown) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8000);
+          try {
+            send({ done: true, ...(await docsTask(body, send)) });
+          } catch (e: any) {
+            send({ error: e?.message || "Cinnabot no pudo leer los documentos", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
           }

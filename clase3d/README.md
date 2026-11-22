@@ -16,11 +16,23 @@ Programa de escritorio (Windows) para las clases con Cinnabot en 3D: habla, se m
 - Cuando ayuda, hace aparecer esquemas o imágenes flotando a su lado.
 - Se arrastra con el mouse. Al pasar el mouse encima aparece su menú: 👂 micrófono, ⌨️ escribirle, 📄 documento y 🏠 volver al programa.
 
-## Documentos explicados
-- Puedes **arrastrar** un PDF, PPTX, DOCX, una imagen o un texto sobre Cinnabot (o sobre el programa), o elegirlo con 📄.
-- Se abre el **lector**. Cinnabot recorre el documento: se pone al lado de cada párrafo, tabla o imagen, lo resalta, lo señala y lo explica en voz alta. Las imágenes las mira de verdad.
-- Le puedes preguntar («Cinnabot, explícame la figura de la página 2») o darle órdenes («sigue», «para», «repite», «vuelve», «ve a la página 3», «resúmelo»). También sirven los botones ▶ ⏸ ⏮ ⏭, la barra espaciadora y las flechas.
+## Documentos: los lee, razona y te hace la clase
+- **📚 Subir documentos y hacer clase** (en la pantalla de inicio, en el compañero 🎓 o en el lector): eliges uno o varios archivos (PDF, PPTX, DOCX, imágenes o texto; por ejemplo, un banco de preguntas y un apunte).
+- Se abren en el **lector**, cada uno en su pestaña. Cinnabot los **lee completos y razona**: qué es cada uno, de qué tratan, cuáles son los conceptos clave y dónde están, y cómo se relacionan (por ejemplo, el banco pregunta lo que el apunte explica). Con eso arma un plan de clase.
+- **🎓 Clase**: la da en secciones, de lo básico a lo complejo.
+  - Salta entre los documentos para mostrarte dónde está cada cosa.
+  - Dibuja esquemas en la pizarra de la derecha al ritmo de la voz y muestra imágenes.
+  - Hace saltar palabras clave como stickers y se mueve (salta, gira, aplaude, te pregunta).
+  - Al final de cada sección te hace una pregunta y evalúa tu respuesta, por voz o escrita.
+- **▶ Explicar**: recorre el documento abierto. Si es un banco, por cada pregunta razona en voz alta, descarta alternativas, da la respuesta y te lleva al apunte donde está la teoría.
+- **Hablarle**: si no está hablando, te escucha sin que digas su nombre. Mientras explica, lo interrumpes diciendo «Cinnabot». No se confunde con su propia voz por los parlantes.
+- Órdenes: «hazme una clase», «sigue», «para», «repite», «vuelve», «ve a la página 3», «resúmelo», o cualquier pregunta. Se pueden agregar más documentos con «＋ Agregar».
 - Los archivos .ppt y .doc antiguos no se pueden abrir: hay que guardarlos como PPTX/DOCX o PDF.
+
+## En la página
+- La misma app se publica en **sophii.netlify.app/cinnabot3d/**, con el botón «📚 Clase 3D con documentos» en el Hub.
+- Ahí usa la voz del portal; Edge y el compañero flotante son solo del programa de escritorio.
+- Se arma con `npm run build:3d` (desde la raíz del portal, que ya lo incluye en `build:web`).
 
 ## IA sin internet (opcional)
 1. Instalar [Ollama](https://ollama.com).

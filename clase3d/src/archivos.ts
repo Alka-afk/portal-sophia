@@ -1,21 +1,40 @@
-/** Pasarle un documento a Cinnabot: arrastrándolo o eligiéndolo. Se abre en el lector. */
+/**
+ * Pasarle documentos a Cinnabot (uno o varios): arrastrándolos o eligiéndolos. Se abren en el lector, cada uno en su pestaña.
+ * «intencion»: "leer" (te los explica / le preguntas) o "clase" (los analiza y prepara una clase con ellos).
+ */
 
 const ACEPTA = /\.(pdf|pptx|docx|png|jpe?g|webp|gif|bmp|txt|md|ppt|doc)$/i;
-
-export async function abrirArchivo(f: File, aviso?: (m: string) => void) {
-  if (!ACEPTA.test(f.name)) return aviso?.("Ese tipo de archivo no lo sé abrir. Pásame un PDF, PPTX, DOCX, una imagen o un texto.");
-  if (f.size > 120 * 1024 * 1024) return aviso?.("Ese archivo es demasiado grande (más de 120 MB).");
-  aviso?.(`Abriendo «${f.name}»…`);
-  const bytes = await f.arrayBuffer();
-  const esc = (window as any).escritorio;
-  if (esc?.abrirDocumento) return esc.abrirDocumento(f.name, bytes);
-  // en el navegador (pruebas): se guarda aquí y se abre el lector en la misma pestaña
-  await guardarLocal({ nombre: f.name, bytes });
-  location.href = `${location.pathname}?modo=lector`;
+export type Intencion = "leer" | "clase";
+export interface DocPendiente {
+  nombre: string;
+  bytes: ArrayBuffer;
+  intencion: Intencion;
 }
+export const ACEPTA_INPUT = ".pdf,.pptx,.docx,.png,.jpg,.jpeg,.webp,.txt,.md,.ppt,.doc";
 
-/** Muestra el aviso «suelta aquí» al arrastrar un archivo sobre la ventana, y lo recibe al soltarlo. */
-export function prepararSoltar(aviso: HTMLElement | null, onArchivo: (f: File) => void) {
+export async function abrirArchivos(fs: File[] | FileList, aviso?: (m: string) => void, intencion: Intencion = "leer", enEsteLector = false) {
+  const lista = [...fs].slice(0, 6);
+  const malos = lista.filter((f) => !ACEPTA.test(f.name));
+  const buenos = lista.filter((f) => ACEPTA.test(f.name) && f.size <= 120 * 1024 * 1024);
+  if (malos.length) aviso?.(`No sé abrir ${malos.map((f) => `«${f.name}»`).join(", ")}. Pásame PDF, PPTX, DOCX, imágenes o texto.`);
+  if (!buenos.length) return;
+  aviso?.(buenos.length === 1 ? `Abriendo «${buenos[0].name}»…` : `Abriendo ${buenos.length} documentos…`);
+  const esc = (window as any).escritorio;
+  for (const f of buenos) {
+    const bytes = await f.arrayBuffer();
+    if (esc?.abrirDocumento) await esc.abrirDocumento(f.name, bytes, intencion);
+    else await guardarLocal({ nombre: f.name, bytes, intencion });
+  }
+  if (esc?.mostrarLector) return esc.mostrarLector();
+  // en el navegador: el lector lee los pendientes (si ya estás en él, solo los agrega)
+  if (enEsteLector) window.dispatchEvent(new Event("docs-nuevos"));
+  else location.href = `${location.pathname}?modo=lector`;
+}
+/** Compatibilidad: un solo archivo. */
+export const abrirArchivo = (f: File, aviso?: (m: string) => void, intencion: Intencion = "leer") => abrirArchivos([f], aviso, intencion);
+
+/** Muestra el aviso «suelta aquí» al arrastrar archivos sobre la ventana, y los recibe al soltarlos. */
+export function prepararSoltar(aviso: HTMLElement | null, onArchivos: (fs: File[]) => void) {
   let n = 0;
   const tieneArchivo = (e: DragEvent) => [...(e.dataTransfer?.types || [])].includes("Files");
   window.addEventListener("dragenter", (e) => {
@@ -36,44 +55,51 @@ export function prepararSoltar(aviso: HTMLElement | null, onArchivo: (f: File) =
     e.preventDefault();
     n = 0;
     if (aviso) aviso.hidden = true;
-    const f = e.dataTransfer?.files?.[0];
-    if (f) onArchivo(f);
+    const fs = [...(e.dataTransfer?.files || [])];
+    if (fs.length) onArchivos(fs);
   });
 }
 
-/** El documento que hay que mostrar en el lector. */
-export async function documentoPendiente(): Promise<{ nombre: string; bytes: ArrayBuffer } | null> {
+/** Los documentos que hay que abrir en el lector (y los saca de la cola). */
+export async function documentosPendientes(): Promise<DocPendiente[]> {
   const esc = (window as any).escritorio;
-  if (esc?.documentoActual) return esc.documentoActual();
-  return leerLocal();
+  if (esc?.documentosPendientes) return (await esc.documentosPendientes()) || [];
+  return sacarLocales();
 }
 
-/* --- guardado local (solo para el navegador) --- */
+/* --- cola local (solo para el navegador / la página) --- */
 function bd(): Promise<IDBDatabase> {
   return new Promise((ok, mal) => {
-    const r = indexedDB.open("cinnabot3d", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("doc");
+    const r = indexedDB.open("cinnabot3d", 2);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains("pendientes")) r.result.createObjectStore("pendientes", { autoIncrement: true });
+    };
     r.onsuccess = () => ok(r.result);
     r.onerror = () => mal(r.error);
   });
 }
-async function guardarLocal(v: { nombre: string; bytes: ArrayBuffer }) {
+async function guardarLocal(v: DocPendiente) {
   const d = await bd();
   await new Promise((ok) => {
-    const t = d.transaction("doc", "readwrite");
-    t.objectStore("doc").put(v, "actual");
+    const t = d.transaction("pendientes", "readwrite");
+    t.objectStore("pendientes").add(v);
     t.oncomplete = ok;
   });
 }
-async function leerLocal(): Promise<{ nombre: string; bytes: ArrayBuffer } | null> {
+async function sacarLocales(): Promise<DocPendiente[]> {
   try {
     const d = await bd();
     return await new Promise((ok) => {
-      const r = d.transaction("doc").objectStore("doc").get("actual");
-      r.onsuccess = () => ok(r.result || null);
-      r.onerror = () => ok(null);
+      const t = d.transaction("pendientes", "readwrite");
+      const st = t.objectStore("pendientes");
+      const r = st.getAll();
+      r.onsuccess = () => {
+        st.clear();
+        ok(r.result || []);
+      };
+      r.onerror = () => ok([]);
     });
   } catch {
-    return null;
+    return [];
   }
 }
