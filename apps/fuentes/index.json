@@ -1,6 +1,6 @@
 {
  "version": 1,
- "actualizado": "2026-11-22",
+ "actualizado": "2026-11-23",
  "fuentes": [
   {
    "id": "clase-inmuno",
@@ -179,6 +179,19 @@
    "total": 55,
    "app": "fisiopatologia-preg",
    "url": "https://hubsophh.pages.dev/fisiopatologia-preg/"
+  },
+  {
+   "id": "banco-de-fisiopatologia-75-pregu",
+   "nombre": "Banco de Fisiopatología · 75 preguntas",
+   "icono": "🧠",
+   "descripcion": "Página de estudio.",
+   "tags": [
+    "banco-de-fisiopatologia-75-pregu"
+   ],
+   "archivo": "fuentes/banco-de-fisiopatologia-75-pregu.json",
+   "total": 101,
+   "app": "banco-de-fisiopatologia-75-pregu",
+   "url": "https://hubsophh.pages.dev/banco-de-fisiopatologia-75-pregu/"
   }
  ]
 }
