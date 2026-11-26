@@ -1,7 +1,7 @@
 // @ts-nocheck
 /* Reconstruido desde la versión publicada del Portal Sophia. */
 
-import { useApp } from "../context/AppContext";
+import { useApp, usePomodoroTiempo } from "../context/AppContext";
 
 export const PomodoroMini = ({ compact: compact = false }) => {
   const {
@@ -15,7 +15,7 @@ export const PomodoroMini = ({ compact: compact = false }) => {
       pausePomodoro,
       resetPomodoro,
       setIsPomodoroModalOpen,
-    } = useApp(),
+    } = { ...useApp(), ...usePomodoroTiempo() },
     d = String(pomodoroMinutes).padStart(2, "0"),
     p = String(pomodoroSeconds).padStart(2, "0"),
     g = pomodoroDuration > 0 ? Math.max(0, Math.min(100, ((pomodoroDuration - pomodoroTimeLeft) / pomodoroDuration) * 100)) : 0;
@@ -86,7 +86,7 @@ export const PomodoroMini = ({ compact: compact = false }) => {
       </div>
       <div className="w-full bg-[color:var(--b-slate-200)]/50 h-1 rounded-full overflow-hidden">
         <div
-          className="bg-gradient-to-r from-[var(--b-sky-400)] to-[var(--b-xec4899)] h-full rounded-full transition-all duration-1000"
+          className="bg-gradient-to-r from-[var(--b-sky-400)] to-[var(--b-xec4899)] h-full rounded-full transition-none"
           style={{ width: `${g}%` }}
         />
       </div>

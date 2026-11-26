@@ -57,7 +57,7 @@ El **Portal Sophia** es la página de estudio de medicina que Ale le hizo a Soph
 - 📱 **[[App Android (tablet)]]**
 - ⚙️ **[[Técnico]]**
   - [[Arquitectura]] · [[Datos y nube]] · [[Despliegue y variables]] · [[Rutas de la API]]
-  - [[Respaldos]] · [[Registro de errores]] · [[Pruebas y CI]] · [[Seguridad]] · [[Deuda técnica]] · [[Mapa de archivos]]
+  - [[Respaldos]] · [[Registro de errores]] · [[Pruebas y CI]] · [[Seguridad]] · [[Rendimiento]] · [[Deuda técnica]] · [[Mapa de archivos]]
 - 🗺️ **[[Hoja de ruta]]**
   - [[Ideas sueltas]]
 - 🕓 **[[Historial completo]]**: todo en orden, con un PR por nota.

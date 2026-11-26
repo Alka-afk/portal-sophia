@@ -37,7 +37,7 @@ export const SpotifyPlayer = () => {
         B && (k ? (r(k), s || a(k.volumePercent)) : getSpotifyToken() || e(false));
       };
       w();
-      const T = setInterval(w, 2500);
+      const T = setInterval(() => !document.hidden && w(), 2500); // con la pestaña escondida no pregunta
       return () => {
         ((B = false), clearInterval(T));
       };

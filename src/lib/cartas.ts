@@ -174,7 +174,10 @@ export function subscribeToLetters(cb) {
   current = mergeLetters(getLocalLetters(), []);
   if (current.length) cb([...current]);
   syncCloud().catch(() => {});
-  const iv = setInterval(() => syncCloud().catch(() => {}), 6e3);
+  // La nube avisa sola (onSnapshot); esto es solo un respaldo: cada 60 s y solo con la pestaña a la vista
+  const iv = setInterval(() => !document.hidden && syncCloud().catch(() => {}), 60e3);
+  const alVolver = () => !document.hidden && syncCloud().catch(() => {});
+  document.addEventListener("visibilitychange", alVolver);
   let unsubFs = () => {};
   try {
     unsubFs = onSnapshot(
@@ -221,6 +224,7 @@ export function subscribeToLetters(cb) {
   return () => {
     listeners.delete(cb);
     clearInterval(iv);
+    document.removeEventListener("visibilitychange", alVolver);
     unsubFs();
   };
 }

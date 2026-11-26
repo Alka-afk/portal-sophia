@@ -936,13 +936,15 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     } catch {}
   }, [triggerCelebration]);
 
+  // Solo vigila cuándo termina (sin volver a dibujar todo el portal cada segundo): los relojes del
+  // Pomodoro cuentan solos con usePomodoroTiempo().
   useEffect(() => {
-    if (!isRunning) return;
-    const interval = setInterval(() => {
+    if (!isRunning || pomodoro.endAt === null) return;
+    const t = window.setTimeout(() => {
       forceTick((n) => n + 1);
-      if (pomodoro.endAt !== null && pomodoro.endAt - Date.now() <= 0) finishPomodoro();
-    }, 250);
-    return () => clearInterval(interval);
+      finishPomodoro();
+    }, Math.max(0, pomodoro.endAt - Date.now()) + 50);
+    return () => clearTimeout(t);
   }, [isRunning, pomodoro.endAt, finishPomodoro]);
 
   // Al volver a la pestaña después de un rato, comprueba si ya terminó
@@ -1104,6 +1106,8 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
       pomodoroSeconds: timeLeft % 60,
       pomodoroTimeLeft: timeLeft,
       pomodoroDuration: pomodoro.duration,
+      pomodoroEndAt: pomodoro.endAt,
+      pomodoroRemaining: pomodoro.remaining,
       adjustPomodoroMinutes,
       pomodoroIsRunning: isRunning,
       pomodoroPhase: pomodoro.phase,
@@ -1144,7 +1148,7 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
-      activeTab, appSlug, user, profile, subjects, schedule, spaceCode, calendarNotes, notes, library, studySessions, activeSessionId, timeLeft, pomodoro, isRunning,
+      activeTab, appSlug, user, profile, subjects, schedule, spaceCode, calendarNotes, notes, library, studySessions, activeSessionId, pomodoro, isRunning,
       isPomodoroModalOpen, googleTasks, isTasksConnected, isTasksLoading, isInspirationOpen, currentInspiration, surpriseMessages, activeSurpriseMessage,
       isSurpriseModalOpen, isSecretAdminOpen, sharePresence,
     ]
@@ -1158,3 +1162,21 @@ export const useApp = (): AppContextValue => {
   if (!ctx) throw new Error("useApp debe usarse dentro de <AppProvider>");
   return ctx;
 };
+
+/** Tiempo del Pomodoro que se actualiza solo una vez por segundo y solo en quien lo muestra. */
+export function usePomodoroTiempo() {
+  const { pomodoroEndAt, pomodoroRemaining } = useApp() as any;
+  const [, tic] = useState(0);
+  useEffect(() => {
+    if (pomodoroEndAt == null) return;
+    let id: number;
+    const siguiente = () => {
+      tic((n) => n + 1);
+      id = window.setTimeout(siguiente, 1000 - (Date.now() % 1000) + 5);
+    };
+    id = window.setTimeout(siguiente, 1000 - (Date.now() % 1000) + 5);
+    return () => clearTimeout(id);
+  }, [pomodoroEndAt]);
+  const left = pomodoroEndAt != null ? Math.max(0, Math.ceil((pomodoroEndAt - Date.now()) / 1000)) : pomodoroRemaining ?? 0;
+  return { pomodoroTimeLeft: left, pomodoroMinutes: Math.floor(left / 60), pomodoroSeconds: left % 60 };
+}
