@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from "react";
+import { iniciarReposo } from "./lib/reposo";
 import { ajustesActuales, usePortalAjustes } from "./lib/portalAjustes";
 import { EncabezadoAuto } from "./components/EncabezadoAuto";
 import { AnimatePresence } from "motion/react";
@@ -91,12 +92,23 @@ const MainContent = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Precarga el resto de pestañas cuando el navegador está libre
+  // Precarga una pestaña solo cuando se va a abrir (mouse encima, foco o dedo en su botón del menú),
+  // en vez de bajarlas todas al entrar: la página ocupa bastante menos memoria.
   useEffect(() => {
-    const idle = (window as any).requestIdleCallback || ((fn: () => void) => setTimeout(fn, 1800));
-    const id = idle(() => Object.values(loaders).forEach((load) => load().catch(() => {})));
-    return () => (window as any).cancelIdleCallback?.(id);
+    const hecho = new Set<string>();
+    const precargar = (e: Event) => {
+      const id = (e.target as HTMLElement | null)?.closest?.("[data-tab]")?.getAttribute("data-tab");
+      if (!id || hecho.has(id) || !(id in loaders)) return;
+      hecho.add(id);
+      (loaders as Record<string, () => Promise<unknown>>)[id]().catch(() => hecho.delete(id));
+    };
+    for (const n of ["pointerover", "focusin", "touchstart"]) document.addEventListener(n, precargar, { passive: true });
+    return () => {
+      for (const n of ["pointerover", "focusin", "touchstart"]) document.removeEventListener(n, precargar);
+    };
   }, []);
+  // Reposo: congela lo decorativo cuando nadie está usando la página
+  useEffect(() => iniciarReposo(), []);
 
   const Tab = Tabs[activeTab] || Tabs.horario;
 

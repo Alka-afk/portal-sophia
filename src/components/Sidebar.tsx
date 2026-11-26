@@ -206,6 +206,7 @@ export const Sidebar: React.FC = () => {
                   return (
                     <button
                       key={item.id}
+                      data-tab={item.id}
                       onClick={() => {
                         setActiveTab(item.id);
                         if (!docked && !hoverCapable()) collapse();
@@ -322,6 +323,7 @@ export const Sidebar: React.FC = () => {
         return (
           <button
             key={item.id}
+            data-tab={item.id}
             onClick={() => setActiveTab(item.id)}
             aria-current={active ? "page" : undefined}
             className={`relative flex min-w-[3.1rem] flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 text-[10px] font-extrabold ${active ? "text-[color:var(--brand)]" : "text-[color:var(--ink)]/55"}`}

@@ -720,8 +720,11 @@ html.nav-collapsed [data-focus-wide] { max-width: 1760px; }
   [data-portal-main] { margin-left: max(5.5rem, calc((100vw - 105rem) / 2)); }
   html:not(.nav-docked):not(.nav-collapsed):not(.focus-mode) [data-portal-main] { max-width: min(105rem, calc(100vw - 6.5rem)); }
 }
-@media (min-width: 1280px) {
-  html.nav-docked [data-portal-main] { margin-left: max(18rem, calc((100vw - 105rem) / 2)); max-width: min(105rem, calc(100vw - 19rem)); }
+/* Menú anclado o abierto (al pasar el mouse o tocarlo): el contenido se corre y se angosta para que
+   el menú no tape nada; al encogerse, vuelve a su ancho con la misma animación. */
+@media (min-width: 768px) {
+  html.nav-docked:not(.focus-mode) [data-portal-main],
+  html.nav-expanded:not(.focus-mode) [data-portal-main] { margin-left: max(18rem, calc((100vw - 105rem) / 2)) !important; max-width: min(105rem, calc(100vw - 19rem)) !important; }
 }
 
 
@@ -890,3 +893,32 @@ html.chat-resizing iframe { pointer-events: none; }
   user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* ============================================================================
+ * 9) AHORRO DE RECURSOS (mismo diseño, menos trabajo para la tarjeta gráfica)
+ * ========================================================================== */
+/* Las animaciones lentas del fondo (cielo, nubes, aurora, texto degradado) avanzan a saltos muy
+   chicos unas pocas veces por segundo en vez de 60: el movimiento se ve igual, pero los ~30 paneles
+   de vidrio (que difuminan lo que tienen detrás) no tienen que volver a dibujarse en cada cuadro. */
+.ambient-mesh-bg::before { animation-timing-function: steps(184); }
+.sky-cloud.c1 { animation-timing-function: steps(1440); }
+.sky-cloud.c2 { animation-timing-function: steps(1800); }
+.sky-cloud.c3 { animation-timing-function: steps(2160); }
+.sky-cloud.c4 { animation-timing-function: steps(1620); }
+.sky-stars { animation-timing-function: steps(20); }
+.lib-aurora { animation-timing-function: steps(96); }
+.lib-gradient-text { animation-timing-function: steps(64); }
+
+/* En reposo (sin tocar nada un rato, otra ventana encima o la pestaña escondida) se congela todo lo
+   decorativo justo donde estaba; al mover el mouse, tocar o escribir, sigue. */
+html.reposo .ambient-mesh-bg::before,
+html.reposo .sky-cloud,
+html.reposo .sky-stars,
+html.reposo .lib-aurora,
+html.reposo .lib-gradient-text,
+html.reposo .float-animation,
+html.reposo .animate-pulse,
+html.reposo .animate-bounce,
+html.reposo .cb-anim,
+html.reposo .cb-anim *,
+html.reposo .cb-float { animation-play-state: paused !important; }

@@ -44,6 +44,9 @@ tags: [portal-sophia, portal]
 ### Ancho de la página
 El contenido llega hasta 105rem (1.680 px; antes 80rem). El ancho lo fijan las reglas de `[data-portal-main]` en `index.css` (desde el PR #47; en el PR #46 solo se había cambiado la clase de `App.tsx` y no bastaba). Con el menú encogido, el contenido empieza justo después de la barrita del menú y deja un margen chico a la derecha. Con el menú anclado, empieza después del menú completo.
 
+### Al abrir el menú
+Desde el PR #48, al abrir el menú (pasando el mouse o tocándolo) el contenido se corre a la derecha y se angosta para no quedar tapado. Al encogerse, vuelve a su ancho con la misma animación (`html.nav-expanded` en `index.css`).
+
 ### Botones del menú que se esconden
 Desde el panel de admin → **🧭 Menú** se apaga cualquier botón (por ejemplo Horario Escolar y Calculadora, si se usa [[Mi semestre]]). Desaparece del menú lateral, de la barra del celular, de «Buscar» (Ctrl+K) y de su atajo Alt. Si estaba abierta esa pestaña, se va a la primera que se vea. No se borra nada.
 - Se guarda en la nube (`spaces/sophia-portal-ajustes-v1`) y vale para todos los dispositivos. Se recuerda en el navegador para que el menú salga al tiro.
@@ -70,6 +73,8 @@ Desde el panel de admin → **🧭 Menú** se apaga cualquier botón (por ejempl
 `UpdateBanner.tsx` muestra «Hay una versión nueva del portal», con botón Actualizar, cuando se publica algo mientras la página está abierta. Compara el archivo principal (`/assets/index-XXXX.js`) de la página abierta con el publicado.
 
 ### Rendimiento
+Ver [[Rendimiento]] (animaciones a saltos, reposo y pestañas a pedido).
+
 - La carga inicial bajó de 3,2 MB a 1,25 MB (326 KB comprimido).
 - Cada pestaña se descarga cuando se usa; Mermaid (2,9 MB) solo si aparece un diagrama; KaTeX solo en las pantallas que lo usan.
 - El color se maneja con 229 tokens claro/oscuro generados (`theme-tokens.css`, que no se edita a mano).
@@ -87,6 +92,7 @@ Alt+1 a Alt+9: Hub, Horario, Calculadora, Cinnabot, Apps, Biblioteca, Apuntes, C
 - [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|PR #45]]: encabezado que se esconde solo con pestañita para bajarlo, y botones del menú que se apagan desde el panel.
 - [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|PR #46]]: página más ancha.
 - [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|PR #47]]: el ancho de verdad (reglas de `index.css`).
+- [[PR 48 - El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica|PR #48]]: el menú abierto corre el contenido; menos gasto (ver [[Rendimiento]]).
 
 ## Código
 `src/index.css`, `src/theme-tokens.css`, `Sidebar.tsx`, `SkyDecor.tsx`, `ThemeToggle.tsx`, `CommandPalette.tsx`, `Toaster.tsx`, `src/lib/toast.ts`, `ErrorBoundary.tsx`, `UpdateBanner.tsx`, `index.html` (tema antes de pintar).

@@ -15,6 +15,7 @@ Cómo está construido todo, para mantenerlo sin romper nada.
 - [[Registro de errores]]: el panel 🐞 Errores y los avisos en `#log-cinnabot`.
 - [[Pruebas y CI]]
 - [[Seguridad]]
+- [[Rendimiento]]: qué se hace para gastar poca memoria y poca gráfica.
 - [[Deuda técnica]]: el inventario del 26-11-2026.
 - [[Mapa de archivos]]
 

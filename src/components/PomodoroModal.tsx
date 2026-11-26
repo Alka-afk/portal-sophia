@@ -2,7 +2,7 @@
 /* Reconstruido desde la versión publicada del Portal Sophia. */
 import { AnimatePresence } from "motion/react";
 import { motion } from "motion/react";
-import { useApp } from "../context/AppContext";
+import { useApp, usePomodoroTiempo } from "../context/AppContext";
 
 export const PomodoroModal = () => {
   const {
@@ -23,7 +23,7 @@ export const PomodoroModal = () => {
     skipPomodoro,
     completedPomodoros,
     subjects,
-  } = useApp();
+  } = { ...useApp(), ...usePomodoroTiempo() };
   if (!isPomodoroModalOpen) return null;
   const B = String(pomodoroMinutes).padStart(2, "0"),
     w = String(pomodoroSeconds).padStart(2, "0"),
@@ -88,7 +88,7 @@ export const PomodoroModal = () => {
                   strokeDasharray="264"
                   strokeDashoffset={264 - (264 * T) / 100}
                   strokeLinecap="round"
-                  className="transition-all duration-1000 ease-linear"
+                  className="transition-none"
                 />
               </svg>
               <div className="absolute flex flex-col items-center">

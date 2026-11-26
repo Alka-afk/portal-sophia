@@ -410,10 +410,25 @@ const sumar = (s: string, n: number) => {
 
 const duracion = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`);
 /** Lo que pasa ahora (hora de Colombia): reloj, clase en curso con su barra, la que viene y el día de hoy. */
+/** Solo el reloj cuenta cada segundo (el resto de la tarjeta se actualiza cada 15 s). */
+function Reloj() {
+  const [, tic] = React.useState(0);
+  React.useEffect(() => {
+    let id: number;
+    const sig = () => {
+      tic((n) => n + 1);
+      id = window.setTimeout(sig, 1000 - (Date.now() % 1000) + 5);
+    };
+    id = window.setTimeout(sig, 1000 - (Date.now() % 1000) + 5);
+    return () => clearTimeout(id);
+  }, []);
+  return <>{new Intl.DateTimeFormat("es-CO", { timeZone: ZONA, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }).format(new Date())}</>;
+}
+
 function EnVivo({ sem }: { sem: Semestre }) {
   const [t, setT] = React.useState(() => horaColombia());
   React.useEffect(() => {
-    const i = window.setInterval(() => setT(horaColombia()), 1000);
+    const i = window.setInterval(() => setT(horaColombia()), 15_000);
     return () => clearInterval(i);
   }, []);
   const ahoraMin = t.min;
@@ -432,7 +447,6 @@ function EnVivo({ sem }: { sem: Semestre }) {
       const l = deDia(f);
       if (l.length) siguiente = { c: l[0], fecha: f };
     }
-  const reloj = new Intl.DateTimeFormat("es-CO", { timeZone: ZONA, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }).format(new Date());
   const fechaTxt = new Intl.DateTimeFormat("es-CO", { timeZone: ZONA, weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const miZona = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const otraHora = miZona !== ZONA && miZona !== "America/Bogota" ? new Intl.DateTimeFormat("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()) : "";
@@ -452,7 +466,7 @@ function EnVivo({ sem }: { sem: Semestre }) {
         <div>
           <p className="text-[10px] font-black uppercase tracking-[.16em] text-pink-500">Colombia (UTC−5)</p>
           <p className="font-display text-[26px] font-bold leading-none tabular-nums" data-reloj>
-            {reloj}
+            <Reloj />
           </p>
           <p className="text-[11.5px] font-bold opacity-60 first-letter:uppercase">
             {fechaTxt}
@@ -467,7 +481,7 @@ function EnVivo({ sem }: { sem: Semestre }) {
           (() => {
             const i = aMin(ahora.inicio),
               f = aMin(ahora.fin);
-            const p = Math.min(100, Math.max(0, ((ahoraMin + t.seg / 60 - i) / (f - i)) * 100));
+            const p = Math.min(100, Math.max(0, ((ahoraMin + t.seg / 60 - i) / (f - i)) * 100)); // se mueve cada 15 s (suave por la transición)
             const col = colorDeClase(ahora);
             return (
               <div className="space-y-1.5" data-en-clase>
@@ -479,7 +493,7 @@ function EnVivo({ sem }: { sem: Semestre }) {
                   {ahora.lugar && <span className="text-[12.5px] font-bold opacity-60"> · 📍 {ahora.lugar}</span>}
                 </p>
                 <div className="h-2.5 overflow-hidden rounded-full bg-slate-200/70 dark:bg-white/10">
-                  <div className="h-full rounded-full transition-[width] duration-1000" style={{ width: `${p}%`, background: `linear-gradient(90deg, ${col.borde}, ${col.texto})` }} />
+                  <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${p}%`, background: `linear-gradient(90deg, ${col.borde}, ${col.texto})` }} />
                 </div>
                 <p className="text-[12px] font-bold opacity-70">
                   Termina a las {ahora.fin} · quedan {duracion(f - ahoraMin)}

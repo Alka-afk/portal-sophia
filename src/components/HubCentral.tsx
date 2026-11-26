@@ -5,7 +5,7 @@ import { AnimatePresence } from "motion/react";
 import { collection } from "firebase/firestore";
 import { motion } from "motion/react";
 import { onSnapshot } from "firebase/firestore";
-import { useApp } from "../context/AppContext";
+import { useApp, usePomodoroTiempo } from "../context/AppContext";
 import { DEFAULT_EVALS, promedioDb } from "../lib/promedioFirebase";
 import { CinnabotLogo } from "./CinnabotLogo";
 const ClaseCinnabot = React.lazy(() => import("./ClaseCinnabot"));
@@ -41,7 +41,7 @@ export const HubCentral = () => {
       toggleGoogleTask,
       deleteGoogleTask,
       isTasksLoading,
-    } = useApp(),
+    } = { ...useApp(), ...usePomodoroTiempo() },
     [H, L] = React.useState(""),
     [U, O] = React.useState(null),
     [W, j] = React.useState(false),
@@ -237,7 +237,7 @@ export const HubCentral = () => {
               <span className="material-symbols-outlined text-lg">auto_awesome</span>Inspiración Diaria
             </button>
             <button
-              onClick={() => setActiveTab("cinnabot")}
+              data-tab="cinnabot" onClick={() => setActiveTab("cinnabot")}
               className="bg-gradient-to-r from-[var(--b-sky-400)] to-[var(--b-indigo-400)] hover:from-[var(--b-sky-500)] hover:to-[var(--b-indigo-500)] text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 rounded-full shadow-md shadow-sky-400/25 hover:scale-103 transition-all flex items-center gap-2 cursor-pointer border border-[color:var(--o-white)]/60"
             >
               <span className="material-symbols-outlined text-lg">psychology</span>Tutor IA Cinnabot
@@ -383,7 +383,7 @@ export const HubCentral = () => {
                     strokeDasharray="264"
                     strokeDashoffset={264 - (264 * $e) / 100}
                     strokeLinecap="round"
-                    className="transition-all duration-1000 ease-linear"
+                    className="transition-none"
                   />
                   <defs>
                     <linearGradient id="pomodoroGradient" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -450,7 +450,7 @@ export const HubCentral = () => {
                 <h3 className="font-display text-xl font-bold text-[color:var(--t-slate-700)]">Promedio Actual</h3>
               </div>
               <button
-                onClick={() => setActiveTab("calculadora")}
+                data-tab="calculadora" onClick={() => setActiveTab("calculadora")}
                 className="text-xs font-extrabold text-[color:var(--t-sky-600)] hover:text-[color:var(--t-xec4899)] underline flex items-center gap-1 cursor-pointer"
               >
                 <span>Calculadora</span>
@@ -484,7 +484,7 @@ export const HubCentral = () => {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <button
-              onClick={() => setActiveTab("horario")}
+              data-tab="horario" onClick={() => setActiveTab("horario")}
               className="liquid-glass p-4 text-left hover:scale-[1.02] transition-all flex flex-col justify-between group cursor-pointer"
             >
               <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[var(--b-sky-100)] to-[var(--b-blue-50)] text-[color:var(--t-x0284c7)] flex items-center justify-center border border-[color:var(--o-white)] shadow-2xs">
@@ -496,7 +496,7 @@ export const HubCentral = () => {
               </div>
             </button>
             <button
-              onClick={() => setActiveTab("apuntes")}
+              data-tab="apuntes" onClick={() => setActiveTab("apuntes")}
               className="liquid-glass p-4 text-left hover:scale-[1.02] transition-all flex flex-col justify-between group cursor-pointer"
             >
               <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[var(--b-pink-100)] to-[var(--b-rose-50)] text-[color:var(--t-xec4899)] flex items-center justify-center border border-[color:var(--o-white)] shadow-2xs">
@@ -508,7 +508,7 @@ export const HubCentral = () => {
               </div>
             </button>
             <button
-              onClick={() => setActiveTab("calculadora")}
+              data-tab="calculadora" onClick={() => setActiveTab("calculadora")}
               className="liquid-glass p-4 text-left hover:scale-[1.02] transition-all flex flex-col justify-between group cursor-pointer"
             >
               <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[var(--b-amber-100)] to-[var(--b-yellow-50)] text-[color:var(--t-amber-700)] flex items-center justify-center border border-[color:var(--o-white)] shadow-2xs">
@@ -520,7 +520,7 @@ export const HubCentral = () => {
               </div>
             </button>
             <button
-              onClick={() => setActiveTab("biblioteca")}
+              data-tab="biblioteca" onClick={() => setActiveTab("biblioteca")}
               className="liquid-glass p-4 text-left hover:scale-[1.02] transition-all flex flex-col justify-between group cursor-pointer"
             >
               <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[var(--b-purple-100)] to-[var(--b-indigo-50)] text-[color:var(--t-purple-700)] flex items-center justify-center border border-[color:var(--o-white)] shadow-2xs">
@@ -532,7 +532,7 @@ export const HubCentral = () => {
               </div>
             </button>
             <button
-              onClick={() => setActiveTab("apps")}
+              data-tab="apps" onClick={() => setActiveTab("apps")}
               className="col-span-full liquid-glass relative overflow-hidden p-4 text-left hover:scale-[1.01] transition-all flex items-center gap-4 group cursor-pointer"
               style={{ isolation: "isolate" }}
               aria-label="Abrir Apps de estudio"
