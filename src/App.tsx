@@ -1,4 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from "react";
+import { ajustesActuales, usePortalAjustes } from "./lib/portalAjustes";
+import { EncabezadoAuto } from "./components/EncabezadoAuto";
 import { AnimatePresence } from "motion/react";
 import { AppProvider, useApp } from "./context/AppContext";
 import { Sidebar } from "./components/Sidebar";
@@ -59,6 +61,13 @@ const MainContent = () => {
     surpriseMessages,
     sharePresence,
   } = useApp();
+  const { ocultas, encabezadoAuto } = usePortalAjustes();
+  // si la pestaña abierta se escondió desde el panel de admin, va a la primera que se vea
+  useEffect(() => {
+    if (!ocultas.includes(activeTab)) return;
+    const libre = ["hub", "semestre", "horario", "calculadora", "cinnabot", "apps", "biblioteca", "apuntes", "cuadernos", "preguntas", "perfil"].find((t) => !ocultas.includes(t));
+    if (libre) setActiveTab(libre);
+  }, [ocultas, activeTab, setActiveTab]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteMounted, setPaletteMounted] = useState(false);
   useEffect(() => {
@@ -74,7 +83,8 @@ const MainContent = () => {
         setPaletteOpen((v) => !v);
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) {
         e.preventDefault();
-        setActiveTab(tabs[Number(e.key) - 1]);
+        const t = tabs[Number(e.key) - 1];
+        if (!ajustesActuales().ocultas.includes(t)) setActiveTab(t);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -100,9 +110,18 @@ const MainContent = () => {
       <main
         id="contenido"
         data-portal-main
-        className={`flex-1 min-w-0 min-h-screen pb-28 md:pb-10 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full ${activeTab === "cinnabot" ? "pt-2 sm:pt-3" : "pt-3 sm:pt-4"}`}
+        className={`relative flex-1 min-w-0 min-h-screen pb-28 md:pb-10 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full ${activeTab === "cinnabot" ? "pt-2 sm:pt-3" : "pt-3 sm:pt-4"}`}
       >
         {activeTab !== "cinnabot" && (
+          <EncabezadoAuto
+            auto={encabezadoAuto}
+            avisos={
+              <>
+                {activeSurpriseMessage && <span className="animate-bounce text-[13px]">💌</span>}
+                {pomodoroIsRunning && <span className="material-symbols-outlined text-[15px] text-[color:var(--accent)]">timer</span>}
+              </>
+            }
+          >
           <header data-portal-topbar className="mb-5 liquid-glass px-4 sm:px-5 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div
@@ -171,6 +190,7 @@ const MainContent = () => {
               <ThemeToggle />
             </div>
           </header>
+          </EncabezadoAuto>
         )}
         <ErrorBoundary resetKey={activeTab}>
           <Suspense fallback={<TabSkeleton />}>

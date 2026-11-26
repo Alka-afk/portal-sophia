@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { usePortalAjustes } from "../lib/portalAjustes";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "../context/AppContext";
 import { PomodoroMini } from "./PomodoroMini";
@@ -10,7 +11,7 @@ interface NavItem {
   short: string;
   icon: string;
 }
-const GROUPS: { title: string; items: NavItem[] }[] = [
+export const GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Estudio",
     items: [
@@ -33,12 +34,13 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   },
   { title: "Yo", items: [{ id: "perfil", label: "Mi Perfil", short: "Perfil", icon: "person" }] },
 ];
-const ALL = GROUPS.flatMap((g) => g.items);
+export const NAV_ITEMS = GROUPS.flatMap((g) => g.items);
 const spring = { type: "spring", stiffness: 520, damping: 38 } as const;
 
 /** Menú lateral plegable (laptop y tablet) → dock inferior (móvil). */
 export const Sidebar: React.FC = () => {
   const { activeTab, setActiveTab, profile, user, loginWithGoogle, logout, pomodoroIsRunning, pomodoroTimeLeft, pomodoroDuration, getRandomInspiration } = useApp();
+  const { ocultas } = usePortalAjustes();
   // ¿Pantalla grande con mouse? → empieza abierto ("anclado") y se encoge a los 10 s sin tocarlo.
   const hoverCapable = () =>
     typeof window !== "undefined" && window.matchMedia("(min-width: 1280px) and (hover: hover) and (pointer: fine)").matches;
@@ -176,7 +178,9 @@ export const Sidebar: React.FC = () => {
         </div>
 
         <nav className="no-scrollbar flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-3.5 pb-2">
-          {GROUPS.map((g, gi) => (
+          {GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !ocultas.includes(i.id)) }))
+            .filter((g) => g.items.length)
+            .map((g, gi) => (
             <div key={g.title}>
               <div className="relative h-6">
                 <motion.p
@@ -198,7 +202,7 @@ export const Sidebar: React.FC = () => {
               <div className="space-y-1">
                 {g.items.map((item) => {
                   const active = activeTab === item.id;
-                  const index = ALL.findIndex((i) => i.id === item.id) + 1;
+                  const index = NAV_ITEMS.findIndex((i) => i.id === item.id) + 1;
                   return (
                     <button
                       key={item.id}
@@ -313,7 +317,7 @@ export const Sidebar: React.FC = () => {
   /* ============ DOCK INFERIOR (móvil) ============ */
   const dock = (
     <nav data-portal-dock className="liquid-glass md:hidden fixed inset-x-2.5 bottom-2.5 z-50 flex items-center justify-around !rounded-[28px] px-1.5 pb-1.5 pt-1.5 safe-bottom" aria-label="Navegación principal">
-      {ALL.map((item) => {
+      {NAV_ITEMS.filter((i) => !ocultas.includes(i.id)).map((item) => {
         const active = activeTab === item.id;
         return (
           <button

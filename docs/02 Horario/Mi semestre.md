@@ -15,8 +15,19 @@ estado: prueba
   - **Exámenes que vienen**: cada examen con lo que necesita para aprobar y el material que preparó Cinnabot.
 - Usa la paleta de la página (cielo → rosa, vidrio, tarjetas `materia-card`) y 9 colores suaves para las materias: Cielo, Rosa, Lila, Menta, Durazno, Limón, Coral, Agua e Índigo. Funciona en modo oscuro y en tablet.
 
+## En vivo (hora de Colombia)
+Arriba de todo, una tarjeta con lo mismo que tenía el horario original:
+- **reloj de Colombia (UTC−5)**, con segundos y la fecha, y «tu hora» si el portal se abre desde otro país (Chile);
+- **en clase ahora**: materia, lugar, barra de avance, a qué hora termina, cuánto queda y qué viene después;
+- si no hay clase: **la próxima** (hoy, mañana o el día que toque) y en cuánto empieza, o «¡Clases de hoy terminadas!» o «Hoy no tienes clases»;
+- las clases de hoy como fichas, con las que ya pasaron tachadas.
+
+Todo el semestre usa la hora de Colombia: el día de hoy, la línea de «ahora» y los exámenes que tocan, aunque se abra desde Chile.
+
 ## Horario
-- Grilla semanal proporcional (cada hora mide lo mismo), con la línea de «ahora» y el día de hoy marcado.
+- Lunes a **sábado** siempre; domingo con un interruptor (o solo, si hay clases ese día).
+- Diseño: días como píldoras (hoy con degradado cielo→rosa), franjas de hora alternadas, bloques redondeados con degradado de su color, ícono, detalle, horario, 📍 lugar y tipo. «Ahora» va con borde rosa y se ven más tenues las clases que ya pasaron hoy. Los días sin clases dicen «Día libre 🌸», la línea de «ahora» lleva la hora y arriba se ve cuántas clases y horas hay en la semana.
+- Las clases que se cruzan el mismo día van **lado a lado** (`carriles()`), no encima.
 - **Arrastrar** un bloque cambia su día y su hora (cada 15 min).
 - **Tiradores** arriba y abajo para estirarlo o acortarlo.
 - **Tocar un espacio vacío** agrega una clase ahí. **Tocar un bloque** lo edita: materia (o una nueva), detalle (Teoría, Práctica…), lugar, día, horas, tipo, color propio o el de la materia, **«No hay esta semana»**, duplicar y quitar.
@@ -81,6 +92,7 @@ Ambos entran en los [[Respaldos]] (grupo 🗓️). La variable `PORTAL_SEMESTRE=
 ## Cómo llegó a ser así
 - Idea del 26-11-2026: rehacer horario y calculadora juntos, sincronizados, con un horario fácil de editar y exámenes que Cinnabot ayuda a preparar.
 - [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|PR #44]]: primera versión (prueba, junto a lo viejo).
+- [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|PR #45]]: tarjeta en vivo con la hora de Colombia, sábado fijo, diseño nuevo de la grilla y clases que se cruzan lado a lado.
 
 ## Código
 - `src/shared/semestre.ts`: modelo, cálculos, calendario, importar y vista para Discord.
