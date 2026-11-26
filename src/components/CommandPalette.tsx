@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { usePortalAjustes } from "../lib/portalAjustes";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "../context/AppContext";
 import { useTheme } from "../lib/theme";
@@ -10,6 +11,7 @@ interface Item {
   hint?: string;
   icon: string;
   keywords?: string;
+  tab?: string; // pestaña a la que lleva (para esconderla si está oculta)
   run: () => void;
 }
 
@@ -34,20 +36,21 @@ export const CommandPalette: React.FC<{ open: boolean; onClose: () => void }> = 
   }, [open]);
 
   const go = (tab: string) => () => app.setActiveTab(tab);
+  const { ocultas } = usePortalAjustes();
 
   const items = useMemo<Item[]>(() => {
     const base: Item[] = [
-      { id: "n-hub", group: "Ir a", label: "Hub Central", icon: "grid_view", run: go("hub"), keywords: "inicio panel resumen" },
-      { id: "n-horario", group: "Ir a", label: "Horario Escolar", icon: "calendar_month", run: go("horario"), keywords: "clases calendario semana" },
-      { id: "n-calc", group: "Ir a", label: "Calculadora de Notas", icon: "calculate", run: go("calculadora"), keywords: "promedio notas calificaciones semestre" },
-      { id: "n-bot", group: "Ir a", label: "Asistente Cinnabot", icon: "smart_toy", run: go("cinnabot"), keywords: "ia chat tutor flashcards quiz" },
-      { id: "n-apps", group: "Ir a", label: "Apps de estudio", icon: "apps", run: go("apps"), keywords: "paginas clase preguntas atlas parcial lector inmunologia" },
-      { id: "n-bib", group: "Ir a", label: "Biblioteca Material", icon: "book_5", run: go("biblioteca"), keywords: "pubmed libros pdf drive" },
-      { id: "n-apu", group: "Ir a", label: "Apuntes Médicos", icon: "edit_note", run: go("apuntes"), keywords: "notas resumenes" },
-      { id: "n-cua", group: "Ir a", label: "Cuadernos", icon: "draw", run: go("cuadernos"), keywords: "apuntes escribir dibujar lapiz goodnotes tablero materias" },
-      { id: "n-sem", group: "Ir a", label: "Mi semestre", icon: "event_note", run: go("semestre"), keywords: "horario notas calendario examen prueba ramo materia promedio semestre" },
-      { id: "n-preg", group: "Ir a", label: "Preguntas", icon: "quiz", run: go("preguntas"), keywords: "banco preguntas quiz examen practicar alternativas test" },
-      { id: "n-per", group: "Ir a", label: "Mi Perfil", icon: "person", run: go("perfil"), keywords: "perfil ajustes" },
+      { id: "n-hub", group: "Ir a", label: "Hub Central", icon: "grid_view", run: go("hub"), tab: "hub", keywords: "inicio panel resumen" },
+      { id: "n-horario", group: "Ir a", label: "Horario Escolar", icon: "calendar_month", run: go("horario"), tab: "horario", keywords: "clases calendario semana" },
+      { id: "n-calc", group: "Ir a", label: "Calculadora de Notas", icon: "calculate", run: go("calculadora"), tab: "calculadora", keywords: "promedio notas calificaciones semestre" },
+      { id: "n-bot", group: "Ir a", label: "Asistente Cinnabot", icon: "smart_toy", run: go("cinnabot"), tab: "cinnabot", keywords: "ia chat tutor flashcards quiz" },
+      { id: "n-apps", group: "Ir a", label: "Apps de estudio", icon: "apps", run: go("apps"), tab: "apps", keywords: "paginas clase preguntas atlas parcial lector inmunologia" },
+      { id: "n-bib", group: "Ir a", label: "Biblioteca Material", icon: "book_5", run: go("biblioteca"), tab: "biblioteca", keywords: "pubmed libros pdf drive" },
+      { id: "n-apu", group: "Ir a", label: "Apuntes Médicos", icon: "edit_note", run: go("apuntes"), tab: "apuntes", keywords: "notas resumenes" },
+      { id: "n-cua", group: "Ir a", label: "Cuadernos", icon: "draw", run: go("cuadernos"), tab: "cuadernos", keywords: "apuntes escribir dibujar lapiz goodnotes tablero materias" },
+      { id: "n-sem", group: "Ir a", label: "Mi semestre", icon: "event_note", run: go("semestre"), tab: "semestre", keywords: "horario notas calendario examen prueba ramo materia promedio semestre" },
+      { id: "n-preg", group: "Ir a", label: "Preguntas", icon: "quiz", run: go("preguntas"), tab: "preguntas", keywords: "banco preguntas quiz examen practicar alternativas test" },
+      { id: "n-per", group: "Ir a", label: "Mi Perfil", icon: "person", run: go("perfil"), tab: "perfil", keywords: "perfil ajustes" },
       {
         id: "a-pomo",
         group: "Acciones",
@@ -91,9 +94,9 @@ export const CommandPalette: React.FC<{ open: boolean; onClose: () => void }> = 
     (app.studySessions || []).forEach((s: any) =>
       dynamic.push({ id: "ses-" + s.id, group: "Sesiones de Cinnabot", label: s.topic, icon: "chat", run: () => { app.setActiveSessionId(s.id); app.setActiveTab("cinnabot"); } })
     );
-    return [...base, ...dynamic];
+    return [...base, ...dynamic].filter((i) => !i.tab || !ocultas.includes(i.tab));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app.pomodoroIsRunning, app.isTasksConnected, app.user, app.notes, app.googleTasks, app.schedule, app.subjects, app.studySessions, resolved]);
+  }, [app.pomodoroIsRunning, app.isTasksConnected, app.user, app.notes, app.googleTasks, app.schedule, app.subjects, app.studySessions, resolved, ocultas]);
 
   const results = useMemo(() => {
     const q = norm(query.trim());

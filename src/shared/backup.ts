@@ -163,7 +163,7 @@ export async function takeSnapshot(extraSpaces: string[] = []): Promise<Snapshot
       );
   }
   // preguntas (el índice dice qué bancos existen, si la nube no deja listar) y lo que Cinnabot aprendió de Sophia
-  for (const id of ["sophia-preguntas-indice-v1", "sophia-preguntas-resultados-v1", "sophia-cinnabot-memoria-v1", "sophia-cinnabot-conversaciones-v1", "sophia-semestre-v1", "sophia-semestre-estudio-v1"])
+  for (const id of ["sophia-preguntas-indice-v1", "sophia-preguntas-resultados-v1", "sophia-cinnabot-memoria-v1", "sophia-cinnabot-conversaciones-v1", "sophia-semestre-v1", "sophia-semestre-estudio-v1", "sophia-portal-ajustes-v1"])
     if (!docs[`horario/spaces/${id}`]) {
       const f = await getDoc("horario", "spaces", id).catch(() => null);
       if (f && Object.keys(f).length) docs[`horario/spaces/${id}`] = f;

@@ -35,6 +35,7 @@ portal-sophia/
 │     ├─ biblioteca.ts · bibliotecaHttp.ts · library.ts · search.ts · backup.ts · cfBrowser.ts
 │     ├─ discord.ts · discordApi.ts · discordLibrary.ts · sophiaData.ts · memoriaSophia.ts
 │     ├─ semestre.ts · semestreEstudio.ts   ← Mi semestre
+│     (src/lib/portalAjustes.ts: botones ocultos y encabezado automático)
 │     ├─ cuadernos.ts · cuadernosBuscar.ts · esquema.ts · defaultEvals.ts
 │     └─ voz.ts · vozClase.ts · vozPrompts.ts · vozDocumento.ts · docPrompt.ts · docsCerebro.ts · docsPrompts.ts
 ├─ clase3d/                       ← Cinnabot 3D (Vite + Three.js + Electron)

@@ -96,6 +96,16 @@ assert.deepEqual(choques(s, { id: "n", dia: 1, inicio: "11:00", fin: "12:00" }).
 assert.deepEqual(choques(s, { id: "n", dia: 2, inicio: "09:00", fin: "12:00" }), []);
 ok("horario: «no hay esta semana», choques entre clases y el lunes de cada semana");
 
+const { carriles } = await import("../src/shared/semestre.ts");
+const cr = carriles([
+  { id: "a", dia: 4, ini: 780, fin: 930 },
+  { id: "b", dia: 4, ini: 840, fin: 960 },
+  { id: "c", dia: 4, ini: 960, fin: 1020 }, // empieza cuando terminan: no se cruza
+  { id: "d", dia: 1, ini: 540, fin: 660 },
+]);
+assert.deepEqual([cr.get("a"), cr.get("b"), cr.get("c"), cr.get("d")], [{ carril: 0, de: 2 }, { carril: 1, de: 2 }, { carril: 0, de: 1 }, { carril: 0, de: 1 }]);
+ok("las clases que se cruzan el mismo día van lado a lado en la grilla");
+
 // 4. calendario
 assert.ok(tocaEn(s.recordatorios[0], "2026-12-01"));
 assert.ok(!tocaEn(s.recordatorios[0], "2026-11-25"));

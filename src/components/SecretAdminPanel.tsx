@@ -28,6 +28,7 @@ async function sha256Hex(text: string) {
 const AppPublisher = React.lazy(() => import("./AppPublisher"));
 const BackupPanel = React.lazy(() => import("./BackupPanel"));
 const ErroresPanel = React.lazy(() => import("./ErroresPanel"));
+const MenuPanel = React.lazy(() => import("./MenuPanel"));
 
 export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
   const { openSurpriseMessage } = useApp(),
@@ -195,6 +196,14 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
                     className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1 ${d === "errores" ? "bg-[color:var(--b-white)] text-[color:var(--t-rose-500)] shadow-xs" : "text-[color:var(--t-slate-500)] hover:text-[color:var(--t-slate-700)]"}`}
                   >
                     <span>🐞 Errores</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => p("menu")}
+                    data-admin-menu
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1 ${d === "menu" ? "bg-[color:var(--b-white)] text-[color:var(--t-x9333ea)] shadow-xs" : "text-[color:var(--t-slate-500)] hover:text-[color:var(--t-slate-700)]"}`}
+                  >
+                    <span>🧭 Menú</span>
                   </button>
                 </div>
               </div>
@@ -450,6 +459,11 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
               {d === "respaldos" && (
                 <React.Suspense fallback={<p className="text-sm font-semibold text-[color:var(--t-slate-500)]">Cargando…</p>}>
                   <BackupPanel />
+                </React.Suspense>
+              )}
+              {d === "menu" && (
+                <React.Suspense fallback={<p className="text-sm font-semibold text-[color:var(--t-slate-500)]">Cargando…</p>}>
+                  <MenuPanel />
                 </React.Suspense>
               )}
               {d === "errores" && (

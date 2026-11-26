@@ -253,6 +253,40 @@ export function choques(sem: Semestre, c: Pick<Clase, "id" | "dia" | "inicio" | 
   return sem.clases.filter((o) => o.id !== c.id && o.dia === c.dia && aMin(o.inicio) < aMin(c.fin) && aMin(c.inicio) < aMin(o.fin));
 }
 
+/** Clases que se cruzan el mismo día van lado a lado: carril y cuántos carriles tiene su grupo. */
+export function carriles(clases: { id: string; dia: number; ini: number; fin: number }[]): Map<string, { carril: number; de: number }> {
+  const out = new Map<string, { carril: number; de: number }>();
+  const porDia = new Map<number, typeof clases>();
+  for (const c of clases) porDia.set(c.dia, [...(porDia.get(c.dia) || []), c]);
+  for (const lista of porDia.values()) {
+    const orden = [...lista].sort((a, b) => a.ini - b.ini || b.fin - a.fin);
+    let grupo: typeof clases = [];
+    let finGrupo = -1;
+    const cerrar = () => {
+      const fines: number[] = [];
+      const asig: [string, number][] = [];
+      for (const c of grupo) {
+        let k = fines.findIndex((f) => f <= c.ini);
+        if (k < 0) k = fines.push(c.fin) - 1;
+        else fines[k] = c.fin;
+        asig.push([c.id, k]);
+      }
+      for (const [id, k] of asig) out.set(id, { carril: k, de: fines.length });
+    };
+    for (const c of orden) {
+      if (grupo.length && c.ini >= finGrupo) {
+        cerrar();
+        grupo = [];
+        finGrupo = -1;
+      }
+      grupo.push(c);
+      finGrupo = Math.max(finGrupo, c.fin);
+    }
+    if (grupo.length) cerrar();
+  }
+  return out;
+}
+
 /* ------------------------------ calendario ------------------------------ */
 export interface Evento {
   tipo: "examen" | "recordatorio";

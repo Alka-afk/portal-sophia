@@ -21,11 +21,15 @@ const Calendario = React.lazy(() => import("./Calendario"));
 const ease = [0.22, 1, 0.36, 1] as const;
 type Vista = "horario" | "notas" | "calendario";
 
-const fechaLocal = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-const minutosAhora = () => new Date().getHours() * 60 + new Date().getMinutes();
+/** Todo el semestre va en hora de Colombia (donde estudia Sophia), aunque el portal se abra desde Chile. */
+export const ZONA = "America/Bogota";
+export function horaColombia(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
+  const fecha = `${p.year}-${p.month}-${p.day}`;
+  return { fecha, min: Number(p.hour) * 60 + Number(p.minute), seg: Number(p.second), dia: new Date(fecha + "T12:00:00Z").getUTCDay() };
+}
+const fechaLocal = () => horaColombia().fecha;
+const minutosAhora = () => horaColombia().min;
 const f2 = (x: number) => x.toFixed(2).replace(".", ",");
 const fechaCorta = (s: string) => new Date(s + "T12:00:00Z").toLocaleDateString("es-CL", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -210,11 +214,6 @@ export function MiSemestre() {
   const pct = Math.round((pasados / total) * 100);
   const prom = promedioGeneral(sem);
   const examenes = proximosExamenes(sem, hoy, 60);
-  const lunesHoy = lunesDe(hoy);
-  const diaHoy = new Date(hoy + "T12:00:00Z").getUTCDay();
-  const clasesHoy = sem.clases.filter((c) => c.dia === diaHoy && hayClase(c, lunesHoy)).sort((a, b) => aMin(a.inicio) - aMin(b.inicio));
-  const ahora = clasesHoy.find((c) => aMin(c.inicio) <= ahoraMin && ahoraMin < aMin(c.fin));
-  const siguiente = clasesHoy.find((c) => aMin(c.inicio) > ahoraMin);
   const vacio = !sem.materias.length && !sem.clases.length;
 
   return (
@@ -271,6 +270,7 @@ export function MiSemestre() {
       ) : (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-4">
+            <EnVivo sem={sem} />
             {/* pestañas */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex rounded-full bg-white/60 p-1 shadow-sm dark:bg-white/10" role="tablist">
@@ -302,35 +302,6 @@ export function MiSemestre() {
 
           {/* ---------- costado: hoy y exámenes ---------- */}
           <aside className="space-y-4">
-            <div className="materia-card space-y-2 p-4" data-hoy>
-              <h3 className="text-[11px] font-black uppercase tracking-wider opacity-55">Hoy · {DIAS[diaHoy]}</h3>
-              {ahora ? (
-                <ClaseAhora sem={sem} c={ahora} ahoraMin={ahoraMin} />
-              ) : siguiente ? (
-                <p className="text-[13.5px] font-bold">
-                  Próxima: <b>{nombreClase(sem, siguiente)}</b> a las {siguiente.inicio}
-                  {siguiente.lugar ? ` · ${siguiente.lugar}` : ""}
-                </p>
-              ) : (
-                <p className="text-[13.5px] font-bold opacity-70">{clasesHoy.length ? "Clases de hoy terminadas 🎉" : "Sin clases hoy 🌸"}</p>
-              )}
-              {clasesHoy.length > 0 && (
-                <ul className="space-y-1 pt-1">
-                  {clasesHoy.map((c) => {
-                    const col = COLORES[c.color || sem.materias.find((m) => m.id === c.materiaId)?.color || "cielo"];
-                    const paso = aMin(c.fin) <= ahoraMin;
-                    return (
-                      <li key={c.id} className={`flex items-center gap-2 text-[12.5px] font-bold ${paso ? "opacity-45" : ""}`}>
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: col.borde }} />
-                        <span className="tabular-nums opacity-65">{c.inicio}</span>
-                        <span className="truncate">{nombreClase(sem, c)}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-
             <div className="materia-card space-y-3 p-4" data-examenes>
               <div className="flex items-center gap-2">
                 <h3 className="flex-1 text-[11px] font-black uppercase tracking-wider opacity-55">Exámenes que vienen</h3>
@@ -435,21 +406,117 @@ const sumar = (s: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-function ClaseAhora({ sem, c, ahoraMin }: { sem: Semestre; c: Clase; ahoraMin: number }) {
-  const i = aMin(c.inicio),
-    f = aMin(c.fin);
-  const p = Math.round(((ahoraMin - i) / (f - i)) * 100);
-  const col = COLORES[c.color || sem.materias.find((m) => m.id === c.materiaId)?.color || "cielo"];
+const duracion = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`);
+/** Lo que pasa ahora (hora de Colombia): reloj, clase en curso con su barra, la que viene y el día de hoy. */
+function EnVivo({ sem }: { sem: Semestre }) {
+  const [t, setT] = React.useState(() => horaColombia());
+  React.useEffect(() => {
+    const i = window.setInterval(() => setT(horaColombia()), 1000);
+    return () => clearInterval(i);
+  }, []);
+  const ahoraMin = t.min;
+  const deDia = (fecha: string) => {
+    const d = new Date(fecha + "T12:00:00Z").getUTCDay();
+    return sem.clases.filter((c) => c.dia === d && hayClase(c, lunesDe(fecha))).sort((a, b) => aMin(a.inicio) - aMin(b.inicio));
+  };
+  const hoy = deDia(t.fecha);
+  const ahora = hoy.find((c) => aMin(c.inicio) <= ahoraMin && ahoraMin < aMin(c.fin));
+  let siguiente: { c: Clase; fecha: string } | null = null;
+  const prox = hoy.find((c) => aMin(c.inicio) > ahoraMin);
+  if (prox) siguiente = { c: prox, fecha: t.fecha };
+  else
+    for (let i = 1; i <= 14 && !siguiente; i++) {
+      const f = sumar(t.fecha, i);
+      const l = deDia(f);
+      if (l.length) siguiente = { c: l[0], fecha: f };
+    }
+  const reloj = new Intl.DateTimeFormat("es-CO", { timeZone: ZONA, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }).format(new Date());
+  const fechaTxt = new Intl.DateTimeFormat("es-CO", { timeZone: ZONA, weekday: "long", day: "numeric", month: "long" }).format(new Date());
+  const miZona = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const otraHora = miZona !== ZONA && miZona !== "America/Bogota" ? new Intl.DateTimeFormat("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()) : "";
+  const colorDeClase = (c: Clase) => COLORES[c.color || sem.materias.find((m) => m.id === c.materiaId)?.color || "cielo"];
+  const icono = (c: Clase) => sem.materias.find((m) => m.id === c.materiaId)?.icono || "📚";
+  const cuando = (s2: { c: Clase; fecha: string }) => {
+    if (s2.fecha === t.fecha) return `en ${duracion(aMin(s2.c.inicio) - ahoraMin)}`;
+    if (s2.fecha === sumar(t.fecha, 1)) return `mañana a las ${s2.c.inicio}`;
+    return `el ${DIAS[new Date(s2.fecha + "T12:00:00Z").getUTCDay()].toLowerCase()} a las ${s2.c.inicio}`;
+  };
+
   return (
-    <div className="space-y-1.5 rounded-2xl p-3" style={{ background: col.bg, color: col.texto }}>
-      <p className="text-[11px] font-black uppercase tracking-wider opacity-70">En clase ahora</p>
-      <p className="text-[14px] font-extrabold">{nombreClase(sem, c)}</p>
-      <div className="h-1.5 overflow-hidden rounded-full bg-white/60">
-        <div className="h-full rounded-full" style={{ width: `${p}%`, background: col.texto }} />
+    <div className="materia-card grid gap-4 p-4 sm:p-5 lg:grid-cols-[auto_1fr_auto] lg:items-center" data-en-vivo>
+      {/* reloj */}
+      <div className="flex items-center gap-3 lg:border-r lg:border-slate-200/70 lg:pr-5 dark:lg:border-white/10">
+        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-sky-100 to-pink-100 text-2xl shadow-sm dark:from-sky-500/20 dark:to-pink-500/20">🇨🇴</div>
+        <div>
+          <p className="text-[10px] font-black uppercase tracking-[.16em] text-pink-500">Colombia (UTC−5)</p>
+          <p className="font-display text-[26px] font-bold leading-none tabular-nums" data-reloj>
+            {reloj}
+          </p>
+          <p className="text-[11.5px] font-bold opacity-60 first-letter:uppercase">
+            {fechaTxt}
+            {otraHora && <span className="normal-case"> · tu hora {otraHora}</span>}
+          </p>
+        </div>
       </div>
-      <p className="text-[11px] font-bold opacity-80">
-        Termina a las {c.fin} · quedan {f - ahoraMin} min{c.lugar ? ` · ${c.lugar}` : ""}
-      </p>
+
+      {/* estado */}
+      <div className="min-w-0">
+        {ahora ? (
+          (() => {
+            const i = aMin(ahora.inicio),
+              f = aMin(ahora.fin);
+            const p = Math.min(100, Math.max(0, ((ahoraMin + t.seg / 60 - i) / (f - i)) * 100));
+            const col = colorDeClase(ahora);
+            return (
+              <div className="space-y-1.5" data-en-clase>
+                <p className="flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-[.14em] text-emerald-600 dark:text-emerald-300">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> En clase ahora
+                </p>
+                <p className="truncate text-[16px] font-extrabold">
+                  {icono(ahora)} {nombreClase(sem, ahora)}
+                  {ahora.lugar && <span className="text-[12.5px] font-bold opacity-60"> · 📍 {ahora.lugar}</span>}
+                </p>
+                <div className="h-2.5 overflow-hidden rounded-full bg-slate-200/70 dark:bg-white/10">
+                  <div className="h-full rounded-full transition-[width] duration-1000" style={{ width: `${p}%`, background: `linear-gradient(90deg, ${col.borde}, ${col.texto})` }} />
+                </div>
+                <p className="text-[12px] font-bold opacity-70">
+                  Termina a las {ahora.fin} · quedan {duracion(f - ahoraMin)}
+                  {siguiente && siguiente.c.id !== ahora.id && <> · después: {nombreClase(sem, siguiente.c)} {cuando(siguiente)}</>}
+                </p>
+              </div>
+            );
+          })()
+        ) : siguiente ? (
+          <div className="space-y-1" data-siguiente>
+            <p className="text-[10.5px] font-black uppercase tracking-[.14em] text-sky-600 dark:text-sky-300">{hoy.length && siguiente.fecha === t.fecha ? "Próxima clase" : hoy.length ? "¡Clases de hoy terminadas! 🌸" : "Hoy no tienes clases 🌸"}</p>
+            <p className="truncate text-[16px] font-extrabold">
+              {icono(siguiente.c)} {nombreClase(sem, siguiente.c)}
+            </p>
+            <p className="text-[12px] font-bold opacity-70">
+              {cuando(siguiente)} · {siguiente.c.inicio}–{siguiente.c.fin}
+              {siguiente.c.lugar ? ` · 📍 ${siguiente.c.lugar}` : ""}
+            </p>
+          </div>
+        ) : (
+          <p className="text-[14px] font-bold opacity-70">Todavía no hay clases en el horario 🌸</p>
+        )}
+      </div>
+
+      {/* hoy */}
+      {hoy.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 lg:max-w-[260px] lg:justify-end" aria-label="Clases de hoy">
+          {hoy.map((c) => {
+            const col = colorDeClase(c);
+            const paso = aMin(c.fin) <= ahoraMin;
+            const es = c.id === ahora?.id;
+            return (
+              <span key={c.id} title={`${nombreClase(sem, c)} · ${c.inicio}–${c.fin}`} style={{ background: col.bg, color: col.texto }} className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${paso ? "opacity-45 line-through" : ""} ${es ? "ring-2 ring-pink-400" : ""}`}>
+                {paso ? "✓" : icono(c)} <span className="tabular-nums">{c.inicio}</span>
+              </span>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

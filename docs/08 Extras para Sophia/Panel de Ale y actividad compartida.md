@@ -16,12 +16,13 @@ tags: [portal-sophia, extras]
   - Se puede marcar como leída o no leída.
 
 
-### Las cinco pestañas de hoy
+### Las seis pestañas de hoy
 - 📡 **Actividad** (abre por defecto).
 - 💌 **Cartas**: [[Cartas de Ale]].
 - 🧩 **Apps**: publicar, editar, ocultar y eliminar apps ([[Publicar y conectar apps]]).
 - 🛟 **Respaldos**: ver, crear y restaurar ([[Respaldos]]).
 - 🐞 **Errores**: lo que falló en la página, el servidor, Discord, la voz del PC, Cinnabot 3D y los respaldos ([[Registro de errores]]).
+- 🧭 **Menú**: qué botones del menú se ven y si el encabezado se esconde solo ([[Diseño, menú y atajos]]). Vale para todos los dispositivos.
 
 El PIN se cambió después de la v2.0. Atajos: Ctrl+Shift+S, Ctrl+Alt+M o doble clic en la nube ☁️.
 
@@ -42,3 +43,4 @@ El PIN se cambió después de la v2.0. Atajos: Ctrl+Shift+S, Ctrl+Alt+M o doble 
 
 ## Otros PR que la tocaron
 - [[PR 05 - Respaldos de la nube 🛟 (cada 3 días + restaurar desde el panel de admin)|#5 Respaldos de la nube 🛟 (cada 3 días + restaurar desde el panel de admin)]]
+- [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|#45 Encabezado que se esconde, horario más lindo y botones del menú]]
