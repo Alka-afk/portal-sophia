@@ -14,6 +14,7 @@ import { COLORES, DIAS, aMin, cargarSemestre, diasEntre, estadoMateria, guardarS
 import { DIAS_ANTES, cargarEstudio, examenesPorPreparar, type Estudio, type EstudioExamen } from "../../shared/semestreEstudio";
 import { Icon, Modal } from "../cuaderno/Dialogos";
 import HorarioSemana from "./HorarioSemana";
+import Estadisticas from "./Estadisticas";
 import { EditorClase, botonPrincipal, botonSuave, campo, etiqueta, resolverMateria, type Borrador } from "./Piezas";
 
 const Notas = React.lazy(() => import("./Notas"));
@@ -268,9 +269,8 @@ export function MiSemestre() {
           </div>
         </div>
       ) : (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-4">
-            <EnVivo sem={sem} />
             {/* pestañas */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex rounded-full bg-white/60 p-1 shadow-sm dark:bg-white/10" role="tablist">
@@ -302,6 +302,7 @@ export function MiSemestre() {
 
           {/* ---------- costado: hoy y exámenes ---------- */}
           <aside className="space-y-4">
+            <EnVivo sem={sem} />
             <div className="materia-card space-y-3 p-4" data-examenes>
               <div className="flex items-center gap-2">
                 <h3 className="flex-1 text-[11px] font-black uppercase tracking-wider opacity-55">Exámenes que vienen</h3>
@@ -367,6 +368,7 @@ export function MiSemestre() {
                 );
               })}
             </div>
+            <Estadisticas sem={sem} hoy={hoy} cambiar={cambiar} />
           </aside>
         </div>
       )}
@@ -443,9 +445,9 @@ function EnVivo({ sem }: { sem: Semestre }) {
   };
 
   return (
-    <div className="materia-card grid gap-4 p-4 sm:p-5 lg:grid-cols-[auto_1fr_auto] lg:items-center" data-en-vivo>
+    <div className="materia-card grid gap-3.5 p-4 sm:grid-cols-[auto_1fr] sm:items-center xl:grid-cols-1" data-en-vivo>
       {/* reloj */}
-      <div className="flex items-center gap-3 lg:border-r lg:border-slate-200/70 lg:pr-5 dark:lg:border-white/10">
+      <div className="flex items-center gap-3 sm:border-r sm:border-slate-200/70 sm:pr-4 xl:border-r-0 xl:border-b xl:pb-3.5 xl:pr-0 dark:border-white/10">
         <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-sky-100 to-pink-100 text-2xl shadow-sm dark:from-sky-500/20 dark:to-pink-500/20">🇨🇴</div>
         <div>
           <p className="text-[10px] font-black uppercase tracking-[.16em] text-pink-500">Colombia (UTC−5)</p>
@@ -504,7 +506,7 @@ function EnVivo({ sem }: { sem: Semestre }) {
 
       {/* hoy */}
       {hoy.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 lg:max-w-[260px] lg:justify-end" aria-label="Clases de hoy">
+        <div className="flex flex-wrap gap-1.5 sm:col-span-2 xl:col-span-1" aria-label="Clases de hoy">
           {hoy.map((c) => {
             const col = colorDeClase(c);
             const paso = aMin(c.fin) <= ahoraMin;
