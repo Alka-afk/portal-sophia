@@ -4,6 +4,7 @@ import http from "node:http";
 import { documentoTask } from "../src/shared/vozDocumento.ts";
 import { armarPedidoDoc, limpiarGuion } from "../src/shared/docPrompt.ts";
 process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
+process.env.PORTAL_SEMESTRE ??= "off"; // ni leen «Mi semestre» real
 
 const ok = (m: string) => console.log("  ✓", m);
 const pedidos: any[] = [];

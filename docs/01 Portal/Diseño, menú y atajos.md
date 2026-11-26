@@ -66,7 +66,7 @@ tags: [portal-sophia, portal]
 - El color se maneja con 229 tokens claro/oscuro generados (`theme-tokens.css`, que no se edita a mano).
 
 ### Atajos Alt + número
-Alt+1 a Alt+9: Hub, Horario, Calculadora, Cinnabot, Apps, Biblioteca, Apuntes, Cuadernos, Preguntas. Desde el PR #41, Mi Perfil ya no tiene atajo.
+Alt+1 a Alt+9: Hub, Horario, Calculadora, Cinnabot, Apps, Biblioteca, Apuntes, Cuadernos, Preguntas. Desde el PR #41, Mi Perfil ya no tiene atajo. [[Mi semestre]] (PR #44) está en el menú, en «Estudio», y en la paleta (Ctrl+K), pero no tiene atajo Alt, para no mover los de siempre.
 
 ## Cómo llegó a ser así
 - **v2**: rediseño Cinnamoroll + liquid glass, cielo animado, modo oscuro completo, barra lateral / riel / dock adaptables, paleta y atajos. Ver [[Registro detallado v2 (CAMBIOS)]].

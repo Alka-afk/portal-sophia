@@ -2,6 +2,10 @@
 tags: [portal-sophia, rama, notas]
 ---
 ↑ [[00 Inicio|Inicio]]
+
+> [!tip] Versión nueva
+> [[Mi semestre]] junta este calculadora con el resto (horario, notas y calendario) y le suma edición arrastrando, exámenes con % y material de Cinnabot. Mientras se prueba, esto sigue igual; si se marca «oficial», Cinnabot y Discord leen la versión nueva.
+
 # 🧮 Calculadora y notas
 
 ### 🧮 Calculadora de Notas (`CalculadoraNotas.tsx` + `EvaluacionRow.tsx`)
@@ -35,6 +39,7 @@ tags: [portal-sophia, rama, notas]
 - **v2**: `semestre.html` rediseñado (lógica y Firebase intactos) con tema sincronizado.
 - La calculadora pasó a ser fuente de Cinnabot (sección 6e de [[Registro detallado v2 (CAMBIOS)]]).
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|PR #13]]: `/notas` y las preguntas de notas en Discord.
+- [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|PR #44]]: nace [[Mi semestre]], que reúne horario y notas (esto queda igual mientras se prueba).
 
 ## Código
 `CalculadoraNotas.tsx`, `EvaluacionRow.tsx` (ambos `@ts-nocheck`), `src/lib/promedioFirebase.ts`, `src/shared/defaultEvals.ts`, `public/semestre.html`, `SemestreHtmlView.tsx`, `src/shared/sophiaData.ts`.

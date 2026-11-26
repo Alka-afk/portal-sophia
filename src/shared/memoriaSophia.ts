@@ -222,6 +222,7 @@ export interface DatosContexto {
   docs: { nombre: string; materia: string; temas?: string[]; creado: string }[];
   recordatorios: Reminder[];
   hoy: string;
+  preparados?: string[]; // exámenes para los que Cinnabot armó material hoy
 }
 
 /** Arma el bloque de texto (sin IA, ≤ 1.500 caracteres). Se exporta para probarlo. */
@@ -313,6 +314,7 @@ export function textoResumenDiario(d: DatosContexto): string {
   if (docs.length) l.push(`📄 Subiste ${docs.slice(0, 3).map((x) => `«${x.nombre.slice(0, 50)}»`).join(", ")}${docs.length > 3 ? ` y ${docs.length - 3} más` : ""}.`);
   const pruebas = pruebasProximas(d.recordatorios, hoy, 7);
   if (pruebas.length) l.push(`📅 Se viene: ${pruebas.map((p) => `${p.texto} (${p.faltan === 0 ? "hoy" : p.faltan === 1 ? "mañana" : `en ${p.faltan} días`})`).join("; ")}.`);
+  if (d.preparados?.length) l.push(`📚 Te dejé preguntas nuevas para ${d.preparados.join(", ")} en Preguntas.`);
   if (!l.length) return "";
   if (d.resultados) {
     const flojo = estadoPorTema(d.resultados).find((t) => t.respondidas >= 3 && t.dominio < 0.6);
@@ -325,6 +327,22 @@ export function textoResumenDiario(d: DatosContexto): string {
 export async function tareaNocturna(): Promise<{ memoria: boolean; resumen: boolean }> {
   let memoria = false;
   if (memoriaActiva()) memoria = (await consolidarMemoria().catch(() => ({ hecho: false }))).hecho;
+  // «Mi semestre»: material para el examen más cercano de la semana (uno por noche; el resto, al abrir la página)
+  const preparados: string[] = [];
+  try {
+    const { prepararPendientes } = await import("./semestreEstudio");
+    const { cargarSemestre } = await import("./semestre");
+    const hechos = await prepararPendientes(localNow().date, 1);
+    if (hechos.some((h) => h.ok)) {
+      const { sem } = await cargarSemestre();
+      for (const h of hechos.filter((x) => x.ok)) {
+        const e = sem.evaluaciones.find((x) => x.id === h.evalId);
+        if (e) preparados.push(`${e.titulo} de ${sem.materias.find((m) => m.id === e.materiaId)?.nombre || ""}`);
+      }
+    }
+  } catch (e: any) {
+    console.warn("Preparar exámenes:", e?.message || e);
+  }
   const canal = getEnv("DISCORD_CANAL_RESUMEN");
   const token = getEnv("DISCORD_BOT_TOKEN");
   if (!canal || !token) return { memoria, resumen: false };
@@ -334,7 +352,7 @@ export async function tareaNocturna(): Promise<{ memoria: boolean; resumen: bool
     listDocs().catch(() => []),
     loadSpace().catch(() => null),
   ]);
-  const texto = textoResumenDiario({ resultados, memoria: null, conversaciones, docs: docs.filter((x) => !x.desde), recordatorios: space?.reminders || [], hoy: localNow().date });
+  const texto = textoResumenDiario({ resultados, memoria: null, conversaciones, docs: docs.filter((x) => !x.desde), recordatorios: space?.reminders || [], hoy: localNow().date, preparados });
   if (!texto) return { memoria, resumen: false };
   const base = (getEnv("DISCORD_API_BASE") || "https://discord.com/api/v10").replace(/\/+$/, "");
   const r = await fetch(`${base}/channels/${canal}/messages`, {

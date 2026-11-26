@@ -8,6 +8,975 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// src/shared/ai/ai.ts
+function setEnvGetter(fn) {
+  envGetter = fn;
+}
+function getSlots(provider) {
+  const keys = [];
+  const push = (key, label) => {
+    if (key && !keys.some((k) => k.key === key)) keys.push({ key, label });
+  };
+  if (provider === "groq") {
+    push(env("GROQ_API_KEY"), "Groq principal");
+    list("GROQ_API_KEYS").forEach((k, i) => push(k, `Groq extra ${i + 1}`));
+  } else if (provider === "gemini") {
+    push(env("GEMINI_API_KEY"), "Gemini principal");
+    push(env("GEMINI_API_KEY_SECONDARY"), "Gemini secundaria");
+    push(env("GEMINI_API_KEY_BACKUP"), "Gemini respaldo");
+    list("GEMINI_API_KEYS").forEach((k, i) => push(k, `Gemini extra ${i + 1}`));
+  } else if (provider === "anthropic") {
+    push(env("ANTHROPIC_API_KEY"), "Claude principal");
+    push(env("CLAUDE_API_KEY"), "Claude");
+  } else {
+    push(env("OPENROUTER_API_KEY"), "OpenRouter principal");
+    list("OPENROUTER_API_KEYS").forEach((k, i) => push(k, `OpenRouter extra ${i + 1}`));
+  }
+  return keys.map((k, i) => ({ id: `${provider}#${i}`, provider, key: k.key, label: k.label }));
+}
+function isCooling(id) {
+  const c = cooldown.get(id);
+  if (!c) return false;
+  if (c.until <= Date.now()) {
+    cooldown.delete(id);
+    return false;
+  }
+  return true;
+}
+function aiStatus() {
+  const cfg = config();
+  return {
+    order: cfg.order,
+    providers: PROVIDERS.map((p2) => {
+      const slots = getSlots(p2);
+      return {
+        provider: p2,
+        keys: slots.length,
+        configured: slots.length > 0,
+        models: cfg.models[p2],
+        cooling: slots.filter((s3) => isCooling(s3.id)).map((s3) => ({ key: s3.label, seconds: Math.ceil((cooldown.get(s3.id).until - Date.now()) / 1e3), reason: cooldown.get(s3.id).reason })),
+        usage: usage.get(p2) || { ok: 0, fail: 0 }
+      };
+    }),
+    // voz: Google Cloud (Chirp 3 HD, 1 M de caracteres gratis al mes) primero; si no, Gemini
+    voz: {
+      deepgram: { configured: !!env("DEEPGRAM_API_KEY"), cooling: isCooling("deepgram-tts") ? cooldown.get("deepgram-tts").reason : null, usage: usage.get("deepgram-tts") || { ok: 0, fail: 0 } },
+      google: { configured: !!env("GOOGLE_TTS_API_KEY"), cooling: isCooling("google-tts") ? cooldown.get("google-tts").reason : null, usage: usage.get("google-tts") || { ok: 0, fail: 0 } },
+      gemini: { keys: getSlots("gemini").length }
+    }
+  };
+}
+function estimateTokens(req) {
+  let chars = (req.system || "").length + (req.reference || "").length;
+  for (const m of req.messages)
+    for (const p2 of m.parts) {
+      if ("text" in p2) chars += p2.text.length;
+      else chars += 1500;
+    }
+  return Math.ceil(chars / 3.6);
+}
+function fitRequest(req, maxTokens) {
+  const sys = req.systemCompact || req.system || "";
+  const fits = (msgs2) => estimateTokens({ ...req, system: sys, messages: msgs2 }) <= maxTokens;
+  let msgs = req.messages.map((m) => ({ ...m, parts: [...m.parts] }));
+  if (fits(msgs)) return req;
+  while (msgs.length > 1 && !fits(msgs)) msgs = msgs.slice(1);
+  if (msgs[0]?.role === "assistant" && msgs.length > 1) msgs = msgs.slice(1);
+  if (!fits(msgs))
+    msgs = msgs.map(
+      (m, i) => i === msgs.length - 1 ? m : { ...m, parts: m.parts.map((p2) => "text" in p2 && p2.text.length > 600 ? { text: p2.text.slice(0, 600) + " [\u2026]" } : p2) }
+    );
+  if (!fits(msgs)) {
+    const last = msgs[msgs.length - 1];
+    const others = estimateTokens({ ...req, system: sys, messages: msgs.slice(0, -1) });
+    let budget = Math.max(800, Math.floor((maxTokens - others) * 3.6) - 200);
+    last.parts = last.parts.map((p2) => {
+      if (!("text" in p2) || p2.text.length <= budget) return p2;
+      const tail = Math.min(1500, Math.floor(budget / 3));
+      const t = p2.text.slice(0, budget - tail - 20) + "\n[\u2026]\n" + p2.text.slice(-tail);
+      budget = 0;
+      return { text: t };
+    });
+  }
+  return { ...req, messages: msgs };
+}
+function parseJsonLoose(text, fallback) {
+  if (!text) return fallback;
+  const clean = text.replace(/^﻿/, "").trim();
+  try {
+    return JSON.parse(clean);
+  } catch {
+  }
+  const fenced = clean.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced) {
+    try {
+      return JSON.parse(fenced[1].trim());
+    } catch {
+    }
+  }
+  const first = clean.search(/[\[{]/);
+  const last = Math.max(clean.lastIndexOf("}"), clean.lastIndexOf("]"));
+  if (first >= 0 && last > first) {
+    try {
+      return JSON.parse(clean.slice(first, last + 1));
+    } catch {
+    }
+  }
+  return fallback;
+}
+async function timedFetch(url2, init, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url2, { ...init, signal: ctl.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+async function ensureOk(res) {
+  if (res.ok) return;
+  const body = await res.text().catch(() => "");
+  const ra = Number(res.headers.get("retry-after"));
+  throw new AiHttpError(res.status, body, Number.isFinite(ra) && ra > 0 ? ra : void 0);
+}
+function openaiBody(model, req, system) {
+  const msgs = [];
+  if (system) msgs.push({ role: "system", content: system });
+  for (const m of req.messages) {
+    const imgs = m.parts.filter((p2) => "inline" in p2 && p2.inline.mime.startsWith("image/"));
+    const text = m.parts.filter((p2) => "text" in p2).map((p2) => p2.text).join("\n");
+    if (imgs.length && m.role === "user") {
+      msgs.push({
+        role: "user",
+        content: [{ type: "text", text: text || "Analiza la imagen." }, ...imgs.map((i) => ({ type: "image_url", image_url: { url: `data:${i.inline.mime};base64,${i.inline.data}` } }))]
+      });
+    } else {
+      msgs.push({ role: m.role, content: text });
+    }
+  }
+  const reasoning = /gpt-oss/i.test(model);
+  const body = { model, messages: msgs, temperature: req.temperature ?? 0.4, max_tokens: (req.maxTokens ?? 2048) + (reasoning ? 1200 : 0) };
+  if (reasoning) body.reasoning_effort = req.reasoning ?? (req.thinking ? "high" : req.tier === "fast" ? "low" : "medium");
+  if (req.json) body.response_format = { type: "json_object" };
+  return body;
+}
+async function callOpenAICompat(base2, key, model, req, system, extraHeaders = {}) {
+  const body = openaiBody(model, req, system);
+  const send = (b) => timedFetch(
+    `${base2}/chat/completions`,
+    { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(b) },
+    req.timeoutMs || config().timeoutMs
+  );
+  let res = await send(body);
+  if (res.status === 400 && body.response_format) {
+    const txt3 = await res.clone().text().catch(() => "");
+    if (/response_format|json/i.test(txt3)) {
+      delete body.response_format;
+      res = await send(body);
+    }
+  }
+  await ensureOk(res);
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa del modelo");
+  return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+}
+async function readSse(res, onEvent, ctl, arm) {
+  if (!res.body) throw new AiHttpError(502, "Sin respuesta en vivo");
+  const reader = res.body.getReader();
+  const dec2 = new TextDecoder();
+  let buf = "";
+  for (; ; ) {
+    arm(3e4);
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec2.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") return;
+      let ev;
+      try {
+        ev = JSON.parse(data);
+      } catch {
+        continue;
+      }
+      onEvent(ev);
+    }
+  }
+  void ctl;
+}
+function idleTimer() {
+  const ctl = new AbortController();
+  let t;
+  return { ctl, arm: (ms) => (clearTimeout(t), t = setTimeout(() => ctl.abort(), ms)), stop: () => clearTimeout(t) };
+}
+async function streamOpenAICompat(base2, key, model, req, system, onText, extraHeaders = {}) {
+  const body = { ...openaiBody(model, req, system), stream: true };
+  delete body.response_format;
+  const { ctl, arm, stop } = idleTimer();
+  arm(req.timeoutMs || 2e4);
+  try {
+    const res = await fetch(`${base2}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(body), signal: ctl.signal });
+    await ensureOk(res);
+    let raw = "", shown = "", sent = 0;
+    await readSse(
+      res,
+      (ev) => {
+        if (ev.error) throw new AiHttpError(500, JSON.stringify(ev.error));
+        const d = ev.choices?.[0]?.delta?.content;
+        if (typeof d !== "string" || !d) return;
+        raw += d;
+        let vis = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
+        const open = vis.indexOf("<think>");
+        if (open >= 0) vis = vis.slice(0, open);
+        else if ("<think>".startsWith(vis.trimStart().slice(0, 7)) && vis.trim().length < 7) return;
+        const lead = sent === 0 ? vis.replace(/^\s+/, "") : vis;
+        const offset = vis.length - lead.length;
+        if (offset + sent < vis.length) {
+          const piece = vis.slice(offset + sent);
+          shown += piece;
+          onText(piece);
+          sent = vis.length - offset;
+        }
+      },
+      ctl,
+      arm
+    );
+    const out = raw.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    if (!out) throw new AiHttpError(502, "Respuesta vac\xEDa del modelo");
+    if (out.startsWith(shown.trim()) && out.length > shown.trim().length) onText(out.slice(shown.trim().length));
+    return out;
+  } finally {
+    stop();
+  }
+}
+function anthropicBody(model, req, system) {
+  const messages = req.messages.map((m) => ({
+    role: m.role,
+    content: m.parts.filter((p2) => !("text" in p2) || p2.text.trim()).map(
+      (p2) => "text" in p2 ? { type: "text", text: p2.text } : p2.inline.mime === "application/pdf" ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: p2.inline.data } } : { type: "image", source: { type: "base64", media_type: p2.inline.mime, data: p2.inline.data } }
+    )
+  })).filter((m) => m.content.length);
+  const sys = [];
+  const sysText = (system || "") + (req.json ? "\n\nResponde SOLO con JSON v\xE1lido, sin texto antes ni despu\xE9s." : "");
+  if (sysText.trim()) sys.push({ type: "text", text: sysText });
+  if (req.reference) sys.push({ type: "text", text: req.reference, cache_control: { type: "ephemeral" } });
+  const think = !!req.thinking;
+  const body = {
+    model,
+    max_tokens: (req.maxTokens ?? 2048) + (think ? 4096 : 0),
+    messages,
+    thinking: think ? { type: "adaptive" } : { type: "disabled" },
+    // sin "pensar" = responde rápido
+    output_config: { effort: think ? "high" : "low" }
+    // "low" = responde más rápido; el modo "pensar a fondo" usa "high"
+  };
+  if (sys.length) body.system = sys;
+  if (!think) body.temperature = req.temperature ?? 0.4;
+  return body;
+}
+async function callAnthropic(base2, key, model, req, system) {
+  const body = anthropicBody(model, req, system);
+  const post = () => timedFetch(
+    `${base2}/v1/messages`,
+    { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body) },
+    req.timeoutMs || config().timeoutMs
+  );
+  let res = await post();
+  if (res.status === 400) {
+    const txt3 = await res.clone().text().catch(() => "");
+    if (/thinking|effort|output_config|temperature/i.test(txt3)) {
+      stripAnthropicExtras(body);
+      res = await post();
+    }
+  }
+  await ensureOk(res);
+  const data = await res.json();
+  const text = (data?.content || []).filter((b) => b?.type === "text").map((b) => b.text).join("");
+  if (!text.trim()) throw new AiHttpError(502, `Respuesta ${data?.stop_reason || "vac\xEDa"}`);
+  return text.trim();
+}
+async function streamAnthropic(base2, key, model, req, system, onText) {
+  const body = { ...anthropicBody(model, req, system), stream: true };
+  const { ctl, arm, stop } = idleTimer();
+  const post = () => fetch(`${base2}/v1/messages`, { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body), signal: ctl.signal });
+  arm(req.timeoutMs || 2e4);
+  try {
+    let res = await post();
+    if (res.status === 400) {
+      const txt3 = await res.clone().text().catch(() => "");
+      if (/thinking|effort|output_config|temperature/i.test(txt3)) {
+        stripAnthropicExtras(body);
+        res = await post();
+      }
+    }
+    await ensureOk(res);
+    let out = "";
+    await readSse(
+      res,
+      (ev) => {
+        if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) {
+          out += ev.delta.text;
+          onText(ev.delta.text);
+        } else if (ev.type === "error") throw new AiHttpError(ev.error?.type === "overloaded_error" ? 529 : 500, JSON.stringify(ev.error || ev));
+      },
+      ctl,
+      arm
+    );
+    if (!out.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa");
+    return out.trim();
+  } finally {
+    stop();
+  }
+}
+function generateStream(req, onText) {
+  return generate(req, onText);
+}
+async function callGemini(base2, key, model, req, system) {
+  const contents = req.messages.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: m.parts.map((p2) => "text" in p2 ? { text: p2.text } : { inlineData: { mimeType: p2.inline.mime, data: p2.inline.data } })
+  }));
+  const g3 = !/2\.5/.test(model) && /gemini-(\d|flash-latest|flash-lite-latest)/.test(model) && !/gemini-[12]\./.test(model);
+  const generationConfig = { temperature: req.temperature ?? 0.4, maxOutputTokens: (req.maxTokens ?? 4096) + (g3 ? req.thinking ? 4096 : 1024 : 0) };
+  if (req.json) generationConfig.responseMimeType = "application/json";
+  if (/2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: req.thinking ? 2048 : 0 };
+  else if (g3) generationConfig.thinkingConfig = { thinkingLevel: req.thinking ? "high" : "minimal" };
+  const body = { contents, generationConfig };
+  if (system) body.systemInstruction = { parts: [{ text: system }] };
+  const post = () => timedFetch(
+    `${base2}/v1beta/models/${model}:generateContent`,
+    { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
+    req.timeoutMs || (req.thinking ? config().timeoutMs : Math.min(config().timeoutMs, 2e4))
+  );
+  let res = await post();
+  for (const next of ["low", null]) {
+    if (res.status !== 400 || !generationConfig.thinkingConfig) break;
+    const txt3 = await res.clone().text().catch(() => "");
+    if (!/think/i.test(txt3)) break;
+    if (next && generationConfig.thinkingConfig.thinkingLevel && generationConfig.thinkingConfig.thinkingLevel !== next) generationConfig.thinkingConfig = { thinkingLevel: next };
+    else delete generationConfig.thinkingConfig;
+    res = await post();
+  }
+  await ensureOk(res);
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const text = parts.filter((p2) => !p2.thought && typeof p2.text === "string").map((p2) => p2.text).join("");
+  if (!text.trim()) {
+    const why = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || "vac\xEDa";
+    throw new AiHttpError(502, `Respuesta ${why}`);
+  }
+  return text.trim();
+}
+async function discoverGemini() {
+  const d = discovered.gemini;
+  if (d && Date.now() - d.at < 6 * 36e5) return;
+  const slot = getSlots("gemini")[0];
+  if (!slot) return;
+  try {
+    const res = await timedFetch(`${config().urls.gemini}/v1beta/models?pageSize=200`, { headers: { "x-goog-api-key": slot.key } }, 6e3);
+    if (!res.ok) throw new Error(String(res.status));
+    const j = await res.json();
+    const ids = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => String(m.name).replace(/^models\//, "")).filter((id) => /^gemini-[\d.]+-flash/.test(id) && !/tts|image|live|audio|embedding|robotics|computer|thinking-exp|exp-\d/i.test(id));
+    const rank = (a, b) => verOf(b) - verOf(a) || Number(/preview/.test(a)) - Number(/preview/.test(b)) || a.length - b.length;
+    const lite = ids.filter((id) => /lite/.test(id)).sort(rank);
+    const full = ids.filter((id) => !/lite/.test(id)).sort(rank);
+    discovered.gemini = { smart: [...full.slice(0, 2), "gemini-flash-latest", ...lite.slice(0, 1), "gemini-flash-lite-latest"], fast: [...lite.slice(0, 2), "gemini-flash-lite-latest", ...full.slice(0, 1)], at: Date.now() };
+  } catch {
+    discovered.gemini = { smart: ["gemini-flash-latest", "gemini-flash-lite-latest"], fast: ["gemini-flash-lite-latest", "gemini-flash-latest"], at: Date.now() - 5 * 36e5 };
+  }
+}
+async function discoverGroqVision() {
+  const d = discovered.groqVision;
+  if (d && Date.now() - d.at < 6 * 36e5) return;
+  const slot = getSlots("groq")[0];
+  if (!slot) return;
+  try {
+    const res = await timedFetch(`${config().urls.groq}/models`, { headers: { Authorization: `Bearer ${slot.key}` } }, 6e3);
+    if (!res.ok) throw new Error(String(res.status));
+    const j = await res.json();
+    const ids = (j.data || []).filter((m) => m.active !== false).map((m) => String(m.id));
+    const vision = ids.filter((id) => /vision|scout|maverick|llama-4|-vl\b|vl-|gemma-?3|llava|pixtral/i.test(id) && !/guard|whisper|tts|orpheus/i.test(id)).sort((a, b) => verOf(b) - verOf(a));
+    discovered.groqVision = { list: vision, at: Date.now() };
+  } catch {
+    discovered.groqVision = { list: [], at: Date.now() - 5 * 36e5 };
+  }
+}
+function geminiModels(tier) {
+  const custom = list(tier === "fast" ? "GEMINI_MODEL_FAST" : "GEMINI_MODEL_SMART");
+  if (custom.length) return custom;
+  return discovered.gemini?.[tier]?.length ? Array.from(new Set(discovered.gemini[tier])) : config().models.gemini[tier];
+}
+function groqVisionModels() {
+  const custom = list("GROQ_MODEL_VISION");
+  if (custom.length) return custom;
+  return discovered.groqVision ? discovered.groqVision.list : config().models.groq.vision;
+}
+function pickModels(provider, req) {
+  const cfg = config();
+  const tier = req.tier || "smart";
+  const imgs = images(req);
+  if (provider === "groq") {
+    if (hasPdf(req)) return null;
+    if (imgs.length) {
+      const bytes = imgs.reduce((n, i) => n + i.inline.data.length * 0.75, 0);
+      if (imgs.length > 5 || bytes > 35e5) return null;
+      const vm = groqVisionModels();
+      return vm.length ? vm : null;
+    }
+    if (estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) return null;
+    return cfg.models.groq[tier];
+  }
+  if (provider === "anthropic") return cfg.models.anthropic[tier];
+  if (provider === "openrouter") {
+    if (hasPdf(req) || imgs.length) return null;
+    if (estimateTokens(req) > 2e4) return null;
+    return cfg.models.openrouter[tier];
+  }
+  return geminiModels(tier);
+}
+async function generate(req, onText) {
+  if (req.cacheKey) {
+    const hit = cache.get(req.cacheKey);
+    if (hit && hit.exp > Date.now()) return { ...hit.val, cached: true };
+  }
+  const cfg = config();
+  const attempts = [];
+  let anyConfigured = false;
+  let soonest = 60;
+  await Promise.all([getSlots("gemini").length ? discoverGemini() : null, getSlots("groq").length && images(req).length ? discoverGroqVision() : null]);
+  const base2 = cfg.order.filter((p2) => !req.exclude?.includes(p2));
+  const order = req.prefer && base2.includes(req.prefer) ? [req.prefer, ...base2.filter((p2) => p2 !== req.prefer)] : base2;
+  for (const provider of order) {
+    const slots = getSlots(provider);
+    if (!slots.length) continue;
+    anyConfigured = true;
+    const candidates = pickModels(provider, req);
+    if (!candidates) {
+      attempts.push(`${provider}: omitido (el pedido no cabe en el plan gratis)`);
+      continue;
+    }
+    for (const slot of slots) {
+      if (isCooling(slot.id)) {
+        const c = cooldown.get(slot.id);
+        soonest = Math.min(soonest, Math.max(1, Math.ceil((c.until - Date.now()) / 1e3)));
+        attempts.push(`${slot.label}: en pausa (${c.reason})`);
+        continue;
+      }
+      for (const model of candidates) {
+        const mid = `${provider}:${model}`;
+        if (isCooling(mid)) {
+          attempts.push(`${model}: no disponible (se omite)`);
+          continue;
+        }
+        const quotaId = `${slot.id}:${model}`;
+        if (isCooling(quotaId)) {
+          const c = cooldown.get(quotaId);
+          soonest = Math.min(soonest, Math.max(1, Math.ceil((c.until - Date.now()) / 1e3)));
+          attempts.push(`${model}: en pausa (${c.reason})`);
+          continue;
+        }
+        let wrote = false;
+        const emit = onText ? (t) => {
+          wrote = true;
+          onText(t);
+        } : void 0;
+        try {
+          let text;
+          const withRef = (sys) => req.reference ? `${sys || ""}
+
+${req.reference}`.trim() : sys;
+          if (provider === "gemini") text = await callGemini(cfg.urls.gemini, slot.key, model, req, withRef(req.system));
+          else if (provider === "anthropic")
+            text = emit ? await streamAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system, emit) : await callAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system);
+          else if (provider === "groq")
+            text = emit ? await streamOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system, emit) : await callOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system);
+          else text = await callOpenAICompat(cfg.urls.openrouter, slot.key, model, req, req.systemCompact || req.system, { "X-Title": "Portal Medico Sophia" });
+          if (onText && !wrote) onText(text);
+          bump(provider, true);
+          const result = { text, provider, model };
+          if (req.cacheKey) {
+            if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+            cache.set(req.cacheKey, { exp: Date.now() + (req.cacheTtlMs ?? 6 * 36e5), val: result });
+          }
+          return result;
+        } catch (err) {
+          const status = err instanceof AiHttpError ? err.status : 0;
+          const body = err instanceof AiHttpError ? err.body.toLowerCase() : String(err?.message || err).toLowerCase();
+          bump(provider, false, `${status || "red"}`);
+          attempts.push(`${slot.label} (${model}): ${status || "sin respuesta"}`);
+          if (wrote) throw new AiUnavailableError("La respuesta se cort\xF3 a la mitad. Intenta de nuevo.", attempts, 5);
+          if (status === 404 || /model_not_found|does not exist|decommissioned|no longer supported/.test(body)) {
+            cool(mid, 6 * 36e5, "modelo no disponible");
+            console.warn(`\u26A0\uFE0F ${provider}: el modelo "${model}" ya no est\xE1 disponible; se prueba el siguiente.`);
+            continue;
+          }
+          if (status === 429) {
+            const daily = /per day|daily|rpd|tpd|quota|exceeded your current/.test(body);
+            const ms = daily ? 30 * 6e4 : Math.max(5, err.retryAfterSec ?? 60) * 1e3;
+            cool(`${slot.id}:${model}`, ms, daily ? "cuota diaria" : "l\xEDmite por minuto");
+            soonest = Math.min(soonest, Math.ceil(ms / 1e3));
+            continue;
+          } else if (provider === "anthropic" && /credit balance|billing|insufficient/.test(body)) {
+            cool(slot.id, 36e5, "sin cr\xE9ditos");
+            console.error(`\u26A0\uFE0F ${slot.label}: se acabaron los cr\xE9ditos. Recarga en platform.claude.com.`);
+          } else if (status === 401 || status === 403) {
+            cool(slot.id, 36e5, "key inv\xE1lida o sin permiso");
+            console.error(`\u26A0\uFE0F ${slot.label}: key rechazada (${status}). Rev\xEDsala en el panel del proveedor.`);
+          } else if (status === 413 || status === 400 || /too large|reduce your message|context length|maximum context/.test(body)) {
+            continue;
+          } else {
+            const slow = err?.name === "AbortError" || status === 0;
+            cool(mid, slow ? 20 * 6e4 : status === 503 ? 2 * 6e4 : 6e4, slow ? "lento" : status >= 500 ? "saturado" : "sin respuesta");
+            continue;
+          }
+          break;
+        }
+      }
+    }
+  }
+  const groqSlots = getSlots("groq").filter((s3) => !isCooling(s3.id));
+  if (groqSlots.length && !hasPdf(req) && !images(req).length && estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) {
+    const fitted = fitRequest({ ...req, reference: void 0 }, cfg.groqMaxInputTokens);
+    for (const slot of groqSlots)
+      for (const model of cfg.models.groq[req.tier || "smart"]) {
+        if (isCooling(`groq:${model}`) || isCooling(`${slot.id}:${model}`)) continue;
+        try {
+          const text = await callOpenAICompat(cfg.urls.groq, slot.key, model, fitted, fitted.systemCompact || fitted.system);
+          onText?.(text);
+          bump("groq", true);
+          return { text, provider: "groq", model };
+        } catch (err) {
+          const status = err instanceof AiHttpError ? err.status : 0;
+          bump("groq", false, `${status || "red"}`);
+          attempts.push(`${slot.label} (${model}, achicado): ${status || "sin respuesta"}`);
+          if (status === 429) cool(`${slot.id}:${model}`, Math.max(5, err.retryAfterSec ?? 60) * 1e3, "l\xEDmite por minuto");
+          if (status === 401 || status === 403) break;
+        }
+      }
+  }
+  if (!anyConfigured)
+    throw new AiUnavailableError("No hay ninguna IA configurada. Agrega GROQ_API_KEY y/o GEMINI_API_KEY (ambas tienen plan gratis).", attempts, 0);
+  throw new AiUnavailableError("Las IAs gratuitas est\xE1n ocupadas o sin cuota por ahora. Intenta de nuevo en un momento.", attempts, soonest);
+}
+async function transcribeAudio(bytes, mime = "audio/wav", opts = {}) {
+  const cfg = config();
+  const slots = getSlots("groq").filter((s3) => !isCooling(s3.id));
+  const dkey = env("DEEPGRAM_API_KEY");
+  if (!slots.length && !dkey) throw new AiUnavailableError("Para hablar con Cinnabot hace falta la clave de Groq (GROQ_API_KEY).", ["groq: sin clave"], 0);
+  const models = modelList("GROQ_MODEL_STT", ["whisper-large-v3-turbo", "whisper-large-v3"]);
+  const attempts = [];
+  const deepgram = async () => {
+    if (!dkey || isCooling("deepgram-stt")) return null;
+    try {
+      const base2 = env("DEEPGRAM_BASE_URL") || "https://api.deepgram.com";
+      const res = await timedFetch(`${base2}/v1/listen?model=nova-3&language=${encodeURIComponent(opts.language || "es")}&smart_format=true&punctuate=true`, { method: "POST", headers: { Authorization: `Token ${dkey}`, "Content-Type": mime }, body: bytes }, 2e4);
+      if (!res.ok) {
+        attempts.push(`deepgram (nova-3): ${res.status}`);
+        cool("deepgram-stt", res.status === 402 || res.status === 401 || res.status === 403 ? 36e5 : 6e4, `deepgram ${res.status}`);
+        return null;
+      }
+      const j = await res.json();
+      bump("deepgram-stt", true);
+      return { text: String(j?.results?.channels?.[0]?.alternatives?.[0]?.transcript || "").trim(), model: "deepgram-nova-3" };
+    } catch (e) {
+      attempts.push(`deepgram: ${e?.name === "AbortError" ? "tard\xF3 demasiado" : "sin respuesta"}`);
+      return null;
+    }
+  };
+  for (const slot of slots)
+    for (const model of models) {
+      if (isCooling(`${slot.id}:${model}`)) continue;
+      try {
+        const fd = new FormData();
+        const ext = mime.includes("webm") ? "webm" : mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "wav";
+        fd.append("file", new Blob([bytes], { type: mime }), `voz.${ext}`);
+        fd.append("model", model);
+        fd.append("language", opts.language || "es");
+        fd.append("temperature", "0");
+        fd.append("response_format", "json");
+        if (opts.prompt) fd.append("prompt", opts.prompt.slice(0, 600));
+        const res = await timedFetch(`${cfg.urls.groq}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${slot.key}` }, body: fd }, 3e4);
+        if (!res.ok) {
+          const txt3 = await res.text().catch(() => "");
+          attempts.push(`${slot.label} (${model}): ${res.status}`);
+          if (res.status === 429) cool(`${slot.id}:${model}`, 3e4, "l\xEDmite de voz");
+          if (res.status === 401 || res.status === 403) break;
+          if (res.status === 400 && /audio|file|short/i.test(txt3)) return { text: "", model };
+          continue;
+        }
+        const j = await res.json();
+        bump("groq", true);
+        return { text: String(j.text || "").trim(), model };
+      } catch (e) {
+        attempts.push(`${slot.label} (${model}): ${e?.name === "AbortError" ? "tard\xF3 demasiado" : "sin respuesta"}`);
+      }
+    }
+  const dg = await deepgram();
+  if (dg) return dg;
+  throw new AiUnavailableError("No pude escuchar el audio ahora. Intenta de nuevo en un momento.", attempts, 5);
+}
+async function googleCloudTts(text, voice, key) {
+  const res = await timedFetch(
+    `${env("GOOGLE_TTS_BASE_URL") || "https://texttospeech.googleapis.com"}/v1/text:synthesize?key=${encodeURIComponent(key)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        input: { text: text.slice(0, 4500) },
+        voice: { languageCode: "es-US", name: `es-US-Chirp3-HD-${voice}` },
+        audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24e3 }
+      })
+    },
+    2e4
+  );
+  if (!res.ok) throw new AiHttpError(res.status, await res.text().catch(() => ""));
+  const data = await res.json();
+  if (!data?.audioContent) throw new AiHttpError(502, "sin audio");
+  const bin = atob(data.audioContent);
+  const at = bin.slice(0, 200).indexOf("data");
+  const pcm = bin.startsWith("RIFF") && at >= 0 ? bin.slice(at + 8) : bin;
+  return btoa(pcm);
+}
+function bytesToB64(buf) {
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
+  return btoa(bin);
+}
+async function deepgramTts(text, voice, key) {
+  const v = DG_VOICES.includes(voice) ? voice : "selena";
+  const base2 = env("DEEPGRAM_BASE_URL") || "https://api.deepgram.com";
+  const res = await timedFetch(
+    `${base2}/v1/speak?model=aura-2-${v}-es&encoding=linear16&sample_rate=24000&container=none`,
+    { method: "POST", headers: { Authorization: `Token ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1990) }) },
+    2e4
+  );
+  if (!res.ok) throw new AiHttpError(res.status, await res.text().catch(() => ""));
+  let buf = new Uint8Array(await res.arrayBuffer());
+  if (buf[0] === 82 && buf[1] === 73 && buf[2] === 70 && buf[3] === 70) {
+    for (let i = 12; i < Math.min(buf.length - 8, 512); i++)
+      if (buf[i] === 100 && buf[i + 1] === 97 && buf[i + 2] === 116 && buf[i + 3] === 97) {
+        buf = buf.subarray(i + 8);
+        break;
+      }
+  }
+  if (buf.length < 100) throw new AiHttpError(502, "sin audio");
+  return { audio: bytesToB64(buf), voice: v };
+}
+async function synthesizeSpeech(text, voice = "Leda", style = "", startSlot = 0, dgVoice = "", useDeepgram = true) {
+  const cfg = config();
+  const dkey = env("DEEPGRAM_API_KEY");
+  if (dkey && useDeepgram && !isCooling("deepgram-tts")) {
+    try {
+      const r = await deepgramTts(text, dgVoice || "selena", dkey);
+      bump("deepgram-tts", true);
+      return { audio: r.audio, mime: "audio/L16;rate=24000", model: "aura-2", voice: r.voice };
+    } catch (e) {
+      const st = e instanceof AiHttpError ? e.status : 0;
+      const body = e instanceof AiHttpError ? e.body.toLowerCase() : "";
+      bump("deepgram-tts", false, `${st || "red"}`);
+      const why = st === 402 || /credit|balance|insufficient/.test(body) ? "sin cr\xE9ditos" : st === 401 || st === 403 ? "clave inv\xE1lida" : st === 429 ? "l\xEDmite por minuto" : `error ${st || "de red"}`;
+      cool("deepgram-tts", why === "sin cr\xE9ditos" || why === "clave inv\xE1lida" ? 36e5 : 6e4, why);
+      console.warn("Voz de Deepgram no disponible:", st, body.slice(0, 200));
+    }
+  }
+  const gkey = env("GOOGLE_TTS_API_KEY");
+  if (gkey && !isCooling("google-tts")) {
+    const v2 = TTS_VOICES.includes(voice) ? voice : "Leda";
+    try {
+      const audio = await googleCloudTts(text, v2, gkey);
+      bump("google-tts", true);
+      return { audio, mime: "audio/L16;rate=24000", model: "chirp3-hd", voice: v2 };
+    } catch (e) {
+      const st = e instanceof AiHttpError ? e.status : 0;
+      cool("google-tts", st === 403 || st === 401 || st === 429 ? 30 * 6e4 : 6e4, `voz Google ${st || "sin respuesta"}`);
+      console.warn("Voz de Google Cloud no disponible:", st, e instanceof AiHttpError ? e.body.slice(0, 200) : e?.message);
+    }
+  }
+  const all = getSlots("gemini").filter((s3) => !isCooling(s3.id));
+  const k = all.length ? (startSlot % all.length + all.length) % all.length : 0;
+  const slots = [...all.slice(k), ...all.slice(0, k)];
+  if (!slots.length) throw new AiUnavailableError("Sin clave de Gemini para la voz.", ["gemini: sin clave"], 0);
+  const v = TTS_VOICES.includes(voice) ? voice : "Leda";
+  const models = modelList("GEMINI_MODEL_TTS", ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]);
+  const attempts = [];
+  const prompt = `${style || "Habla en espa\xF1ol latinoamericano, con voz femenina c\xE1lida, dulce y cercana, a ritmo natural y alegre, como una amiga que explica con cari\xF1o"}:
+${text.slice(0, 1800)}`;
+  for (const slot of slots)
+    for (const model of models) {
+      if (isCooling(`${slot.id}:${model}`)) continue;
+      try {
+        const res = await timedFetch(
+          `${cfg.urls.gemini}/v1beta/models/${model}:generateContent`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": slot.key },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v } } } }
+            })
+          },
+          3e4
+        );
+        if (!res.ok) {
+          attempts.push(`${slot.label} (${model}): ${res.status}`);
+          if (res.status === 429) {
+            const txt3 = await res.text().catch(() => "");
+            cool(`${slot.id}:${model}`, /per day|daily|quota/i.test(txt3) ? 30 * 6e4 : 6e4, "l\xEDmite de voz");
+          }
+          if (res.status === 404) cool(`${slot.id}:${model}`, 6 * 36e5, "modelo no disponible");
+          if (res.status === 401 || res.status === 403) break;
+          continue;
+        }
+        const data = await res.json();
+        const part = (data?.candidates?.[0]?.content?.parts || []).find((p2) => p2.inlineData?.data);
+        if (!part) {
+          attempts.push(`${slot.label} (${model}): sin audio`);
+          continue;
+        }
+        bump("gemini", true);
+        return { audio: part.inlineData.data, mime: part.inlineData.mimeType || "audio/L16;rate=24000", model, voice: v };
+      } catch (e) {
+        attempts.push(`${slot.label} (${model}): ${e?.name === "AbortError" ? "tard\xF3 demasiado" : "sin respuesta"}`);
+      }
+    }
+  throw new AiUnavailableError("La voz natural no est\xE1 disponible ahora.", attempts, 30);
+}
+async function diagnoseAi(opts = {}) {
+  const cfg = config();
+  const out = [];
+  const textReq = { messages: [{ role: "user", parts: [{ text: "Responde solo: ok" }] }], maxTokens: 200, temperature: 0, timeoutMs: 11e3 };
+  const imgReq = { messages: [{ role: "user", parts: [{ text: "\xBFDe qu\xE9 color es la imagen? Una palabra." }, { inline: { mime: "image/png", data: TINY_PNG } }] }], maxTokens: 200, temperature: 0, timeoutMs: 11e3 };
+  const run = async (provider, model, kind, fn) => {
+    const t0 = Date.now();
+    try {
+      await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("tard\xF3 m\xE1s de 12 s"), { name: "Timeout" })), 12e3))]);
+      out.push({ provider, model, kind, status: "ok", ms: Date.now() - t0 });
+    } catch (e) {
+      const st = e instanceof AiHttpError ? `${e.status}: ${e.body.replace(/\s+/g, " ").slice(0, 160)}` : e?.name === "AbortError" ? "tard\xF3 demasiado" : String(e?.message || e).slice(0, 160);
+      out.push({ provider, model, kind, status: st, ms: Date.now() - t0 });
+    }
+  };
+  discovered.gemini = void 0;
+  discovered.groqVision = void 0;
+  await Promise.all([discoverGemini(), discoverGroqVision()]);
+  const jobs = [];
+  const g = getSlots("groq")[0];
+  if (g) {
+    jobs.push(run("groq", cfg.models.groq.smart[0], "texto", () => callOpenAICompat(cfg.urls.groq, g.key, cfg.models.groq.smart[0], textReq, void 0)));
+    for (const m of groqVisionModels()) jobs.push(run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, void 0)));
+  }
+  const an = getSlots("anthropic")[0];
+  if (an) for (const m of cfg.models.anthropic.smart) {
+    jobs.push(run("anthropic", m, "texto", () => callAnthropic(cfg.urls.anthropic, an.key, m, textReq, void 0)));
+    jobs.push(run("anthropic", m, "imagen", () => callAnthropic(cfg.urls.anthropic, an.key, m, imgReq, void 0)));
+  }
+  const ge = getSlots("gemini")[0];
+  if (ge) {
+    for (const m of Array.from(/* @__PURE__ */ new Set([...geminiModels("smart"), ...geminiModels("fast")]))) jobs.push(run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, void 0)));
+    if (opts.tts) jobs.push(run("gemini", "tts", "voz", () => synthesizeSpeech("Hola.")));
+  }
+  await Promise.all(jobs);
+  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length, anthropic: getSlots("anthropic").length }, discovered: { gemini: discovered.gemini, groqVision: discovered.groqVision?.list } };
+}
+var PROVIDERS, AiHttpError, AiUnavailableError, envGetter, env, getEnv, list, modelList, config, tieneProveedor, cooldown, usage, cache, CACHE_MAX, cool, bump, hasPdf, images, anthropicHeaders, stripAnthropicExtras, discovered, verOf, TTS_VOICES, DG_VOICES, TINY_PNG;
+var init_ai = __esm({
+  "src/shared/ai/ai.ts"() {
+    PROVIDERS = ["groq", "gemini", "anthropic", "openrouter"];
+    AiHttpError = class extends Error {
+      constructor(status, body, retryAfterSec) {
+        super(`HTTP ${status}: ${body.slice(0, 300)}`);
+        this.status = status;
+        this.body = body;
+        this.retryAfterSec = retryAfterSec;
+      }
+    };
+    AiUnavailableError = class extends Error {
+      constructor(message, attempts, retryAfterSec) {
+        super(message);
+        this.attempts = attempts;
+        this.retryAfterSec = retryAfterSec;
+      }
+    };
+    envGetter = (k) => (typeof process !== "undefined" ? process.env?.[k] : "") || "";
+    env = (k) => (envGetter(k) || "").trim();
+    getEnv = (k) => env(k);
+    list = (k) => env(k).split(",").map((s3) => s3.trim()).filter(Boolean);
+    modelList = (envName, defaults) => {
+      const custom = list(envName);
+      return custom.length ? custom : defaults;
+    };
+    config = () => ({
+      // Claude (de pago, barato) va después de las gratis: responde cuando Groq y Gemini fallan.
+      order: (env("AI_PROVIDER_ORDER") || "groq,gemini,anthropic,openrouter").split(",").map((s3) => s3.trim().toLowerCase()).filter((s3) => PROVIDERS.includes(s3)),
+      timeoutMs: Number(env("AI_TIMEOUT_MS")) || 45e3,
+      groqMaxInputTokens: Number(env("GROQ_MAX_INPUT_TOKENS")) || 5e3,
+      // Listas de candidatos por orden de preferencia: si uno fue retirado (404), se prueba el siguiente.
+      // Con una variable de entorno puedes poner uno o varios separados por coma.
+      models: {
+        groq: {
+          fast: modelList("GROQ_MODEL_FAST", ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]),
+          smart: modelList("GROQ_MODEL_SMART", ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "qwen/qwen3.6-27b"]),
+          vision: modelList("GROQ_MODEL_VISION", [])
+          // se descubren (Groq retiró Llama 4 Scout)
+        },
+        gemini: {
+          fast: modelList("GEMINI_MODEL_FAST", ["gemini-flash-lite-latest", "gemini-flash-latest"]),
+          smart: modelList("GEMINI_MODEL_SMART", ["gemini-flash-latest", "gemini-flash-lite-latest"])
+        },
+        anthropic: {
+          fast: modelList("ANTHROPIC_MODEL", ["claude-haiku-5-5"]),
+          smart: modelList("ANTHROPIC_MODEL", ["claude-haiku-5-5"])
+        },
+        openrouter: {
+          fast: modelList("OPENROUTER_MODEL", ["openrouter/free"]),
+          smart: modelList("OPENROUTER_MODEL", ["openrouter/free"])
+        }
+      },
+      urls: {
+        groq: env("GROQ_BASE_URL") || "https://api.groq.com/openai/v1",
+        gemini: env("GEMINI_BASE_URL") || "https://generativelanguage.googleapis.com",
+        anthropic: env("ANTHROPIC_BASE_URL") || "https://api.anthropic.com",
+        openrouter: env("OPENROUTER_BASE_URL") || "https://openrouter.ai/api/v1"
+      }
+    });
+    tieneProveedor = (p2) => getSlots(p2).length > 0;
+    cooldown = /* @__PURE__ */ new Map();
+    usage = /* @__PURE__ */ new Map();
+    cache = /* @__PURE__ */ new Map();
+    CACHE_MAX = 300;
+    cool = (id, ms, reason) => cooldown.set(id, { until: Date.now() + ms, reason });
+    bump = (provider, ok, note) => {
+      const u = usage.get(provider) || { ok: 0, fail: 0 };
+      if (ok) u.ok++;
+      else u.fail++;
+      if (note) u.last = note;
+      usage.set(provider, u);
+    };
+    hasPdf = (r) => r.messages.some((m) => m.parts.some((p2) => "inline" in p2 && p2.inline.mime === "application/pdf"));
+    images = (r) => r.messages.flatMap((m) => m.parts.filter((p2) => "inline" in p2 && p2.inline.mime.startsWith("image/")));
+    anthropicHeaders = (key) => ({ "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" });
+    stripAnthropicExtras = (body) => {
+      delete body.thinking;
+      delete body.output_config;
+      delete body.temperature;
+    };
+    discovered = {};
+    verOf = (id) => id.match(/(\d+(?:\.\d+)?)/)?.[1] ? parseFloat(id.match(/(\d+(?:\.\d+)?)/)[1]) : 0;
+    TTS_VOICES = ["Leda", "Aoede", "Achernar", "Sulafat", "Despina", "Callirrhoe", "Kore", "Vindemiatrix"];
+    DG_VOICES = ["selena", "olivia", "estrella", "celeste", "gloria", "antonia", "diana", "carina", "agustina", "silvia"];
+    TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC";
+  }
+});
+
+// src/shared/search.ts
+function tokenize(s3) {
+  return normalize(s3).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
+}
+var STOP, normalize, stem, SYN, expand, PERSONAL_BOOST, SourceIndex;
+var init_search = __esm({
+  "src/shared/search.ts"() {
+    STOP = new Set(
+      "a al algo algun alguna algunas alguno algunos ante antes asi aun cada como con contra cual cuales cuando de del desde donde dos e el ella ellas ellos en entre era eran es esa esas ese eso esos esta estaba estan estar este esto estos fue fueron ha hace han hasta hay la las le les lo los mas me mi mis mucho muy no nos o otra otro para pero poco por porque que quien se sea segun ser si sin sobre su sus tambien tan te tiene tienen todo todos tu tus un una uno unos y ya yo the of and in to is are what que cual cuales explica explicame dime sobre acerca tema puedes podrias quiero saber".split(
+        " "
+      )
+    );
+    normalize = (s3) => String(s3 || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    stem = (w) => w.length > 4 ? w.replace(/(es|s)$/, "") : w;
+    SYN = {
+      toll: ["tlr"],
+      tlr: ["toll"],
+      mhc: ["hla", "histocompatibilidad"],
+      hla: ["mhc"],
+      histocompatibilidad: ["mhc", "hla"],
+      nk: ["natural", "killer"],
+      anticuerpo: ["inmunoglobulina", "ig"],
+      inmunoglobulina: ["anticuerpo"],
+      macrofago: ["fagocito"],
+      neutrofilo: ["polimorfonuclear", "pmn"],
+      citocina: ["interleucina", "il"],
+      hemoglobina: ["hb"],
+      hb: ["hemoglobina"],
+      ventilacion: ["vq"],
+      perfusion: ["vq"],
+      espirometria: ["vef1", "cvf"],
+      furosemida: ["diuretico"],
+      diuretico: ["furosemida", "tiazida"],
+      parcial: ["examen", "prueba"],
+      examen: ["parcial", "prueba"]
+    };
+    expand = (toks) => [...new Set(toks.flatMap((t) => [t, ...(SYN[t] || []).map(stem)]))];
+    PERSONAL_BOOST = { apuntes: 1.35, "lector-notas": 1.5, notas: 1.3, horario: 1.2, calendario: 1.2 };
+    SourceIndex = class {
+      constructor(frags) {
+        this.docs = [];
+        this.df = /* @__PURE__ */ new Map();
+        this.avg = 1;
+        for (const frag of frags) {
+          const toks = [...tokenize(frag.title), ...tokenize(frag.title), ...tokenize(frag.section), ...tokenize(frag.text)];
+          const tf = /* @__PURE__ */ new Map();
+          toks.forEach((t) => tf.set(t, (tf.get(t) || 0) + 1));
+          tf.forEach((_, t) => this.df.set(t, (this.df.get(t) || 0) + 1));
+          this.docs.push({ frag, tf, len: toks.length || 1 });
+        }
+        this.avg = this.docs.reduce((a, d) => a + d.len, 0) / (this.docs.length || 1);
+      }
+      get size() {
+        return this.docs.length;
+      }
+      search(query, opts = {}) {
+        const base2 = [...new Set(tokenize(query))];
+        if (!base2.length) return [];
+        const q = expand(base2);
+        const N = this.docs.length;
+        const k1 = 1.4, b = 0.72;
+        const scored = [];
+        for (const d of this.docs) {
+          if (opts.sources && !opts.sources.has(d.frag.sourceId)) continue;
+          let s3 = 0, matched = 0;
+          for (const t of q) {
+            const f = d.tf.get(t);
+            if (!f) continue;
+            matched++;
+            const df = this.df.get(t) || 0;
+            const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
+            s3 += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
+          }
+          if (!s3) continue;
+          s3 *= (0.6 + 0.4 * Math.min(1, matched / base2.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
+          scored.push({ d, s: s3 });
+        }
+        scored.sort((a, b2) => b2.s - a.s);
+        const top = scored[0]?.s || 0;
+        const k = opts.k ?? 6, perSource = opts.perSource ?? 3;
+        const used = /* @__PURE__ */ new Map();
+        const out = [];
+        for (const { d, s: s3 } of scored) {
+          if (out.length >= k) break;
+          if (s3 < top * 0.28) break;
+          const c = used.get(d.frag.sourceId) || 0;
+          if (c >= perSource) continue;
+          used.set(d.frag.sourceId, c + 1);
+          out.push({ ...d.frag, score: s3, n: out.length + 1 });
+        }
+        const mineIds = ["lector-notas", "apuntes"];
+        if (!out.some((h) => mineIds.includes(h.sourceId))) {
+          const mine = scored.find((x) => mineIds.includes(x.d.frag.sourceId) && x.s >= top * 0.1);
+          if (mine) {
+            if (out.length >= k) out.pop();
+            out.push({ ...mine.d.frag, score: mine.s, n: 0 });
+          }
+        }
+        return out.map((h, i) => ({ ...h, n: i + 1 }));
+      }
+    };
+  }
+});
+
 // node_modules/@netlify/runtime-utils/dist/main.js
 var getString, base64Decode, base64Encode, getEnvironment;
 var init_main = __esm({
@@ -1025,965 +1994,6 @@ var init_main3 = __esm({
   }
 });
 
-// src/shared/ai/ai.ts
-var PROVIDERS = ["groq", "gemini", "anthropic", "openrouter"];
-var AiHttpError = class extends Error {
-  constructor(status, body, retryAfterSec) {
-    super(`HTTP ${status}: ${body.slice(0, 300)}`);
-    this.status = status;
-    this.body = body;
-    this.retryAfterSec = retryAfterSec;
-  }
-};
-var AiUnavailableError = class extends Error {
-  constructor(message, attempts, retryAfterSec) {
-    super(message);
-    this.attempts = attempts;
-    this.retryAfterSec = retryAfterSec;
-  }
-};
-var envGetter = (k) => (typeof process !== "undefined" ? process.env?.[k] : "") || "";
-function setEnvGetter(fn) {
-  envGetter = fn;
-}
-var env = (k) => (envGetter(k) || "").trim();
-var getEnv = (k) => env(k);
-var list = (k) => env(k).split(",").map((s3) => s3.trim()).filter(Boolean);
-var modelList = (envName, defaults) => {
-  const custom = list(envName);
-  return custom.length ? custom : defaults;
-};
-var config = () => ({
-  // Claude (de pago, barato) va después de las gratis: responde cuando Groq y Gemini fallan.
-  order: (env("AI_PROVIDER_ORDER") || "groq,gemini,anthropic,openrouter").split(",").map((s3) => s3.trim().toLowerCase()).filter((s3) => PROVIDERS.includes(s3)),
-  timeoutMs: Number(env("AI_TIMEOUT_MS")) || 45e3,
-  groqMaxInputTokens: Number(env("GROQ_MAX_INPUT_TOKENS")) || 5e3,
-  // Listas de candidatos por orden de preferencia: si uno fue retirado (404), se prueba el siguiente.
-  // Con una variable de entorno puedes poner uno o varios separados por coma.
-  models: {
-    groq: {
-      fast: modelList("GROQ_MODEL_FAST", ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]),
-      smart: modelList("GROQ_MODEL_SMART", ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "qwen/qwen3.6-27b"]),
-      vision: modelList("GROQ_MODEL_VISION", [])
-      // se descubren (Groq retiró Llama 4 Scout)
-    },
-    gemini: {
-      fast: modelList("GEMINI_MODEL_FAST", ["gemini-flash-lite-latest", "gemini-flash-latest"]),
-      smart: modelList("GEMINI_MODEL_SMART", ["gemini-flash-latest", "gemini-flash-lite-latest"])
-    },
-    anthropic: {
-      fast: modelList("ANTHROPIC_MODEL", ["claude-haiku-5-5"]),
-      smart: modelList("ANTHROPIC_MODEL", ["claude-haiku-5-5"])
-    },
-    openrouter: {
-      fast: modelList("OPENROUTER_MODEL", ["openrouter/free"]),
-      smart: modelList("OPENROUTER_MODEL", ["openrouter/free"])
-    }
-  },
-  urls: {
-    groq: env("GROQ_BASE_URL") || "https://api.groq.com/openai/v1",
-    gemini: env("GEMINI_BASE_URL") || "https://generativelanguage.googleapis.com",
-    anthropic: env("ANTHROPIC_BASE_URL") || "https://api.anthropic.com",
-    openrouter: env("OPENROUTER_BASE_URL") || "https://openrouter.ai/api/v1"
-  }
-});
-var tieneProveedor = (p2) => getSlots(p2).length > 0;
-function getSlots(provider) {
-  const keys = [];
-  const push = (key, label) => {
-    if (key && !keys.some((k) => k.key === key)) keys.push({ key, label });
-  };
-  if (provider === "groq") {
-    push(env("GROQ_API_KEY"), "Groq principal");
-    list("GROQ_API_KEYS").forEach((k, i) => push(k, `Groq extra ${i + 1}`));
-  } else if (provider === "gemini") {
-    push(env("GEMINI_API_KEY"), "Gemini principal");
-    push(env("GEMINI_API_KEY_SECONDARY"), "Gemini secundaria");
-    push(env("GEMINI_API_KEY_BACKUP"), "Gemini respaldo");
-    list("GEMINI_API_KEYS").forEach((k, i) => push(k, `Gemini extra ${i + 1}`));
-  } else if (provider === "anthropic") {
-    push(env("ANTHROPIC_API_KEY"), "Claude principal");
-    push(env("CLAUDE_API_KEY"), "Claude");
-  } else {
-    push(env("OPENROUTER_API_KEY"), "OpenRouter principal");
-    list("OPENROUTER_API_KEYS").forEach((k, i) => push(k, `OpenRouter extra ${i + 1}`));
-  }
-  return keys.map((k, i) => ({ id: `${provider}#${i}`, provider, key: k.key, label: k.label }));
-}
-var cooldown = /* @__PURE__ */ new Map();
-var usage = /* @__PURE__ */ new Map();
-var cache = /* @__PURE__ */ new Map();
-var CACHE_MAX = 300;
-function isCooling(id) {
-  const c = cooldown.get(id);
-  if (!c) return false;
-  if (c.until <= Date.now()) {
-    cooldown.delete(id);
-    return false;
-  }
-  return true;
-}
-var cool = (id, ms, reason) => cooldown.set(id, { until: Date.now() + ms, reason });
-var bump = (provider, ok, note) => {
-  const u = usage.get(provider) || { ok: 0, fail: 0 };
-  if (ok) u.ok++;
-  else u.fail++;
-  if (note) u.last = note;
-  usage.set(provider, u);
-};
-function aiStatus() {
-  const cfg = config();
-  return {
-    order: cfg.order,
-    providers: PROVIDERS.map((p2) => {
-      const slots = getSlots(p2);
-      return {
-        provider: p2,
-        keys: slots.length,
-        configured: slots.length > 0,
-        models: cfg.models[p2],
-        cooling: slots.filter((s3) => isCooling(s3.id)).map((s3) => ({ key: s3.label, seconds: Math.ceil((cooldown.get(s3.id).until - Date.now()) / 1e3), reason: cooldown.get(s3.id).reason })),
-        usage: usage.get(p2) || { ok: 0, fail: 0 }
-      };
-    }),
-    // voz: Google Cloud (Chirp 3 HD, 1 M de caracteres gratis al mes) primero; si no, Gemini
-    voz: {
-      deepgram: { configured: !!env("DEEPGRAM_API_KEY"), cooling: isCooling("deepgram-tts") ? cooldown.get("deepgram-tts").reason : null, usage: usage.get("deepgram-tts") || { ok: 0, fail: 0 } },
-      google: { configured: !!env("GOOGLE_TTS_API_KEY"), cooling: isCooling("google-tts") ? cooldown.get("google-tts").reason : null, usage: usage.get("google-tts") || { ok: 0, fail: 0 } },
-      gemini: { keys: getSlots("gemini").length }
-    }
-  };
-}
-function estimateTokens(req) {
-  let chars = (req.system || "").length + (req.reference || "").length;
-  for (const m of req.messages)
-    for (const p2 of m.parts) {
-      if ("text" in p2) chars += p2.text.length;
-      else chars += 1500;
-    }
-  return Math.ceil(chars / 3.6);
-}
-function fitRequest(req, maxTokens) {
-  const sys = req.systemCompact || req.system || "";
-  const fits = (msgs2) => estimateTokens({ ...req, system: sys, messages: msgs2 }) <= maxTokens;
-  let msgs = req.messages.map((m) => ({ ...m, parts: [...m.parts] }));
-  if (fits(msgs)) return req;
-  while (msgs.length > 1 && !fits(msgs)) msgs = msgs.slice(1);
-  if (msgs[0]?.role === "assistant" && msgs.length > 1) msgs = msgs.slice(1);
-  if (!fits(msgs))
-    msgs = msgs.map(
-      (m, i) => i === msgs.length - 1 ? m : { ...m, parts: m.parts.map((p2) => "text" in p2 && p2.text.length > 600 ? { text: p2.text.slice(0, 600) + " [\u2026]" } : p2) }
-    );
-  if (!fits(msgs)) {
-    const last = msgs[msgs.length - 1];
-    const others = estimateTokens({ ...req, system: sys, messages: msgs.slice(0, -1) });
-    let budget = Math.max(800, Math.floor((maxTokens - others) * 3.6) - 200);
-    last.parts = last.parts.map((p2) => {
-      if (!("text" in p2) || p2.text.length <= budget) return p2;
-      const tail = Math.min(1500, Math.floor(budget / 3));
-      const t = p2.text.slice(0, budget - tail - 20) + "\n[\u2026]\n" + p2.text.slice(-tail);
-      budget = 0;
-      return { text: t };
-    });
-  }
-  return { ...req, messages: msgs };
-}
-var hasPdf = (r) => r.messages.some((m) => m.parts.some((p2) => "inline" in p2 && p2.inline.mime === "application/pdf"));
-var images = (r) => r.messages.flatMap((m) => m.parts.filter((p2) => "inline" in p2 && p2.inline.mime.startsWith("image/")));
-function parseJsonLoose(text, fallback) {
-  if (!text) return fallback;
-  const clean = text.replace(/^﻿/, "").trim();
-  try {
-    return JSON.parse(clean);
-  } catch {
-  }
-  const fenced = clean.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced) {
-    try {
-      return JSON.parse(fenced[1].trim());
-    } catch {
-    }
-  }
-  const first = clean.search(/[\[{]/);
-  const last = Math.max(clean.lastIndexOf("}"), clean.lastIndexOf("]"));
-  if (first >= 0 && last > first) {
-    try {
-      return JSON.parse(clean.slice(first, last + 1));
-    } catch {
-    }
-  }
-  return fallback;
-}
-async function timedFetch(url2, init, ms) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), ms);
-  try {
-    return await fetch(url2, { ...init, signal: ctl.signal });
-  } finally {
-    clearTimeout(t);
-  }
-}
-async function ensureOk(res) {
-  if (res.ok) return;
-  const body = await res.text().catch(() => "");
-  const ra = Number(res.headers.get("retry-after"));
-  throw new AiHttpError(res.status, body, Number.isFinite(ra) && ra > 0 ? ra : void 0);
-}
-function openaiBody(model, req, system) {
-  const msgs = [];
-  if (system) msgs.push({ role: "system", content: system });
-  for (const m of req.messages) {
-    const imgs = m.parts.filter((p2) => "inline" in p2 && p2.inline.mime.startsWith("image/"));
-    const text = m.parts.filter((p2) => "text" in p2).map((p2) => p2.text).join("\n");
-    if (imgs.length && m.role === "user") {
-      msgs.push({
-        role: "user",
-        content: [{ type: "text", text: text || "Analiza la imagen." }, ...imgs.map((i) => ({ type: "image_url", image_url: { url: `data:${i.inline.mime};base64,${i.inline.data}` } }))]
-      });
-    } else {
-      msgs.push({ role: m.role, content: text });
-    }
-  }
-  const reasoning = /gpt-oss/i.test(model);
-  const body = { model, messages: msgs, temperature: req.temperature ?? 0.4, max_tokens: (req.maxTokens ?? 2048) + (reasoning ? 1200 : 0) };
-  if (reasoning) body.reasoning_effort = req.reasoning ?? (req.thinking ? "high" : req.tier === "fast" ? "low" : "medium");
-  if (req.json) body.response_format = { type: "json_object" };
-  return body;
-}
-async function callOpenAICompat(base2, key, model, req, system, extraHeaders = {}) {
-  const body = openaiBody(model, req, system);
-  const send = (b) => timedFetch(
-    `${base2}/chat/completions`,
-    { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(b) },
-    req.timeoutMs || config().timeoutMs
-  );
-  let res = await send(body);
-  if (res.status === 400 && body.response_format) {
-    const txt = await res.clone().text().catch(() => "");
-    if (/response_format|json/i.test(txt)) {
-      delete body.response_format;
-      res = await send(body);
-    }
-  }
-  await ensureOk(res);
-  const data = await res.json();
-  const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string" || !text.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa del modelo");
-  return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-}
-async function readSse(res, onEvent, ctl, arm) {
-  if (!res.body) throw new AiHttpError(502, "Sin respuesta en vivo");
-  const reader = res.body.getReader();
-  const dec2 = new TextDecoder();
-  let buf = "";
-  for (; ; ) {
-    arm(3e4);
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec2.decode(value, { stream: true });
-    let nl;
-    while ((nl = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, nl).trim();
-      buf = buf.slice(nl + 1);
-      if (!line.startsWith("data:")) continue;
-      const data = line.slice(5).trim();
-      if (data === "[DONE]") return;
-      let ev;
-      try {
-        ev = JSON.parse(data);
-      } catch {
-        continue;
-      }
-      onEvent(ev);
-    }
-  }
-  void ctl;
-}
-function idleTimer() {
-  const ctl = new AbortController();
-  let t;
-  return { ctl, arm: (ms) => (clearTimeout(t), t = setTimeout(() => ctl.abort(), ms)), stop: () => clearTimeout(t) };
-}
-async function streamOpenAICompat(base2, key, model, req, system, onText, extraHeaders = {}) {
-  const body = { ...openaiBody(model, req, system), stream: true };
-  delete body.response_format;
-  const { ctl, arm, stop } = idleTimer();
-  arm(req.timeoutMs || 2e4);
-  try {
-    const res = await fetch(`${base2}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders }, body: JSON.stringify(body), signal: ctl.signal });
-    await ensureOk(res);
-    let raw = "", shown = "", sent = 0;
-    await readSse(
-      res,
-      (ev) => {
-        if (ev.error) throw new AiHttpError(500, JSON.stringify(ev.error));
-        const d = ev.choices?.[0]?.delta?.content;
-        if (typeof d !== "string" || !d) return;
-        raw += d;
-        let vis = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
-        const open = vis.indexOf("<think>");
-        if (open >= 0) vis = vis.slice(0, open);
-        else if ("<think>".startsWith(vis.trimStart().slice(0, 7)) && vis.trim().length < 7) return;
-        const lead = sent === 0 ? vis.replace(/^\s+/, "") : vis;
-        const offset = vis.length - lead.length;
-        if (offset + sent < vis.length) {
-          const piece = vis.slice(offset + sent);
-          shown += piece;
-          onText(piece);
-          sent = vis.length - offset;
-        }
-      },
-      ctl,
-      arm
-    );
-    const out = raw.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-    if (!out) throw new AiHttpError(502, "Respuesta vac\xEDa del modelo");
-    if (out.startsWith(shown.trim()) && out.length > shown.trim().length) onText(out.slice(shown.trim().length));
-    return out;
-  } finally {
-    stop();
-  }
-}
-function anthropicBody(model, req, system) {
-  const messages = req.messages.map((m) => ({
-    role: m.role,
-    content: m.parts.filter((p2) => !("text" in p2) || p2.text.trim()).map(
-      (p2) => "text" in p2 ? { type: "text", text: p2.text } : p2.inline.mime === "application/pdf" ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: p2.inline.data } } : { type: "image", source: { type: "base64", media_type: p2.inline.mime, data: p2.inline.data } }
-    )
-  })).filter((m) => m.content.length);
-  const sys = [];
-  const sysText = (system || "") + (req.json ? "\n\nResponde SOLO con JSON v\xE1lido, sin texto antes ni despu\xE9s." : "");
-  if (sysText.trim()) sys.push({ type: "text", text: sysText });
-  if (req.reference) sys.push({ type: "text", text: req.reference, cache_control: { type: "ephemeral" } });
-  const think = !!req.thinking;
-  const body = {
-    model,
-    max_tokens: (req.maxTokens ?? 2048) + (think ? 4096 : 0),
-    messages,
-    thinking: think ? { type: "adaptive" } : { type: "disabled" },
-    // sin "pensar" = responde rápido
-    output_config: { effort: think ? "high" : "low" }
-    // "low" = responde más rápido; el modo "pensar a fondo" usa "high"
-  };
-  if (sys.length) body.system = sys;
-  if (!think) body.temperature = req.temperature ?? 0.4;
-  return body;
-}
-var anthropicHeaders = (key) => ({ "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" });
-var stripAnthropicExtras = (body) => {
-  delete body.thinking;
-  delete body.output_config;
-  delete body.temperature;
-};
-async function callAnthropic(base2, key, model, req, system) {
-  const body = anthropicBody(model, req, system);
-  const post = () => timedFetch(
-    `${base2}/v1/messages`,
-    { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body) },
-    req.timeoutMs || config().timeoutMs
-  );
-  let res = await post();
-  if (res.status === 400) {
-    const txt = await res.clone().text().catch(() => "");
-    if (/thinking|effort|output_config|temperature/i.test(txt)) {
-      stripAnthropicExtras(body);
-      res = await post();
-    }
-  }
-  await ensureOk(res);
-  const data = await res.json();
-  const text = (data?.content || []).filter((b) => b?.type === "text").map((b) => b.text).join("");
-  if (!text.trim()) throw new AiHttpError(502, `Respuesta ${data?.stop_reason || "vac\xEDa"}`);
-  return text.trim();
-}
-async function streamAnthropic(base2, key, model, req, system, onText) {
-  const body = { ...anthropicBody(model, req, system), stream: true };
-  const { ctl, arm, stop } = idleTimer();
-  const post = () => fetch(`${base2}/v1/messages`, { method: "POST", headers: anthropicHeaders(key), body: JSON.stringify(body), signal: ctl.signal });
-  arm(req.timeoutMs || 2e4);
-  try {
-    let res = await post();
-    if (res.status === 400) {
-      const txt = await res.clone().text().catch(() => "");
-      if (/thinking|effort|output_config|temperature/i.test(txt)) {
-        stripAnthropicExtras(body);
-        res = await post();
-      }
-    }
-    await ensureOk(res);
-    let out = "";
-    await readSse(
-      res,
-      (ev) => {
-        if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) {
-          out += ev.delta.text;
-          onText(ev.delta.text);
-        } else if (ev.type === "error") throw new AiHttpError(ev.error?.type === "overloaded_error" ? 529 : 500, JSON.stringify(ev.error || ev));
-      },
-      ctl,
-      arm
-    );
-    if (!out.trim()) throw new AiHttpError(502, "Respuesta vac\xEDa");
-    return out.trim();
-  } finally {
-    stop();
-  }
-}
-function generateStream(req, onText) {
-  return generate(req, onText);
-}
-async function callGemini(base2, key, model, req, system) {
-  const contents = req.messages.map((m) => ({
-    role: m.role === "assistant" ? "model" : "user",
-    parts: m.parts.map((p2) => "text" in p2 ? { text: p2.text } : { inlineData: { mimeType: p2.inline.mime, data: p2.inline.data } })
-  }));
-  const g3 = !/2\.5/.test(model) && /gemini-(\d|flash-latest|flash-lite-latest)/.test(model) && !/gemini-[12]\./.test(model);
-  const generationConfig = { temperature: req.temperature ?? 0.4, maxOutputTokens: (req.maxTokens ?? 4096) + (g3 ? req.thinking ? 4096 : 1024 : 0) };
-  if (req.json) generationConfig.responseMimeType = "application/json";
-  if (/2\.5/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: req.thinking ? 2048 : 0 };
-  else if (g3) generationConfig.thinkingConfig = { thinkingLevel: req.thinking ? "high" : "minimal" };
-  const body = { contents, generationConfig };
-  if (system) body.systemInstruction = { parts: [{ text: system }] };
-  const post = () => timedFetch(
-    `${base2}/v1beta/models/${model}:generateContent`,
-    { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) },
-    req.timeoutMs || (req.thinking ? config().timeoutMs : Math.min(config().timeoutMs, 2e4))
-  );
-  let res = await post();
-  for (const next of ["low", null]) {
-    if (res.status !== 400 || !generationConfig.thinkingConfig) break;
-    const txt = await res.clone().text().catch(() => "");
-    if (!/think/i.test(txt)) break;
-    if (next && generationConfig.thinkingConfig.thinkingLevel && generationConfig.thinkingConfig.thinkingLevel !== next) generationConfig.thinkingConfig = { thinkingLevel: next };
-    else delete generationConfig.thinkingConfig;
-    res = await post();
-  }
-  await ensureOk(res);
-  const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const text = parts.filter((p2) => !p2.thought && typeof p2.text === "string").map((p2) => p2.text).join("");
-  if (!text.trim()) {
-    const why = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || "vac\xEDa";
-    throw new AiHttpError(502, `Respuesta ${why}`);
-  }
-  return text.trim();
-}
-var discovered = {};
-var verOf = (id) => id.match(/(\d+(?:\.\d+)?)/)?.[1] ? parseFloat(id.match(/(\d+(?:\.\d+)?)/)[1]) : 0;
-async function discoverGemini() {
-  const d = discovered.gemini;
-  if (d && Date.now() - d.at < 6 * 36e5) return;
-  const slot = getSlots("gemini")[0];
-  if (!slot) return;
-  try {
-    const res = await timedFetch(`${config().urls.gemini}/v1beta/models?pageSize=200`, { headers: { "x-goog-api-key": slot.key } }, 6e3);
-    if (!res.ok) throw new Error(String(res.status));
-    const j = await res.json();
-    const ids = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => String(m.name).replace(/^models\//, "")).filter((id) => /^gemini-[\d.]+-flash/.test(id) && !/tts|image|live|audio|embedding|robotics|computer|thinking-exp|exp-\d/i.test(id));
-    const rank = (a, b) => verOf(b) - verOf(a) || Number(/preview/.test(a)) - Number(/preview/.test(b)) || a.length - b.length;
-    const lite = ids.filter((id) => /lite/.test(id)).sort(rank);
-    const full = ids.filter((id) => !/lite/.test(id)).sort(rank);
-    discovered.gemini = { smart: [...full.slice(0, 2), "gemini-flash-latest", ...lite.slice(0, 1), "gemini-flash-lite-latest"], fast: [...lite.slice(0, 2), "gemini-flash-lite-latest", ...full.slice(0, 1)], at: Date.now() };
-  } catch {
-    discovered.gemini = { smart: ["gemini-flash-latest", "gemini-flash-lite-latest"], fast: ["gemini-flash-lite-latest", "gemini-flash-latest"], at: Date.now() - 5 * 36e5 };
-  }
-}
-async function discoverGroqVision() {
-  const d = discovered.groqVision;
-  if (d && Date.now() - d.at < 6 * 36e5) return;
-  const slot = getSlots("groq")[0];
-  if (!slot) return;
-  try {
-    const res = await timedFetch(`${config().urls.groq}/models`, { headers: { Authorization: `Bearer ${slot.key}` } }, 6e3);
-    if (!res.ok) throw new Error(String(res.status));
-    const j = await res.json();
-    const ids = (j.data || []).filter((m) => m.active !== false).map((m) => String(m.id));
-    const vision = ids.filter((id) => /vision|scout|maverick|llama-4|-vl\b|vl-|gemma-?3|llava|pixtral/i.test(id) && !/guard|whisper|tts|orpheus/i.test(id)).sort((a, b) => verOf(b) - verOf(a));
-    discovered.groqVision = { list: vision, at: Date.now() };
-  } catch {
-    discovered.groqVision = { list: [], at: Date.now() - 5 * 36e5 };
-  }
-}
-function geminiModels(tier) {
-  const custom = list(tier === "fast" ? "GEMINI_MODEL_FAST" : "GEMINI_MODEL_SMART");
-  if (custom.length) return custom;
-  return discovered.gemini?.[tier]?.length ? Array.from(new Set(discovered.gemini[tier])) : config().models.gemini[tier];
-}
-function groqVisionModels() {
-  const custom = list("GROQ_MODEL_VISION");
-  if (custom.length) return custom;
-  return discovered.groqVision ? discovered.groqVision.list : config().models.groq.vision;
-}
-function pickModels(provider, req) {
-  const cfg = config();
-  const tier = req.tier || "smart";
-  const imgs = images(req);
-  if (provider === "groq") {
-    if (hasPdf(req)) return null;
-    if (imgs.length) {
-      const bytes = imgs.reduce((n, i) => n + i.inline.data.length * 0.75, 0);
-      if (imgs.length > 5 || bytes > 35e5) return null;
-      const vm = groqVisionModels();
-      return vm.length ? vm : null;
-    }
-    if (estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) return null;
-    return cfg.models.groq[tier];
-  }
-  if (provider === "anthropic") return cfg.models.anthropic[tier];
-  if (provider === "openrouter") {
-    if (hasPdf(req) || imgs.length) return null;
-    if (estimateTokens(req) > 2e4) return null;
-    return cfg.models.openrouter[tier];
-  }
-  return geminiModels(tier);
-}
-async function generate(req, onText) {
-  if (req.cacheKey) {
-    const hit = cache.get(req.cacheKey);
-    if (hit && hit.exp > Date.now()) return { ...hit.val, cached: true };
-  }
-  const cfg = config();
-  const attempts = [];
-  let anyConfigured = false;
-  let soonest = 60;
-  await Promise.all([getSlots("gemini").length ? discoverGemini() : null, getSlots("groq").length && images(req).length ? discoverGroqVision() : null]);
-  const base2 = cfg.order.filter((p2) => !req.exclude?.includes(p2));
-  const order = req.prefer && base2.includes(req.prefer) ? [req.prefer, ...base2.filter((p2) => p2 !== req.prefer)] : base2;
-  for (const provider of order) {
-    const slots = getSlots(provider);
-    if (!slots.length) continue;
-    anyConfigured = true;
-    const candidates = pickModels(provider, req);
-    if (!candidates) {
-      attempts.push(`${provider}: omitido (el pedido no cabe en el plan gratis)`);
-      continue;
-    }
-    for (const slot of slots) {
-      if (isCooling(slot.id)) {
-        const c = cooldown.get(slot.id);
-        soonest = Math.min(soonest, Math.max(1, Math.ceil((c.until - Date.now()) / 1e3)));
-        attempts.push(`${slot.label}: en pausa (${c.reason})`);
-        continue;
-      }
-      for (const model of candidates) {
-        const mid = `${provider}:${model}`;
-        if (isCooling(mid)) {
-          attempts.push(`${model}: no disponible (se omite)`);
-          continue;
-        }
-        const quotaId = `${slot.id}:${model}`;
-        if (isCooling(quotaId)) {
-          const c = cooldown.get(quotaId);
-          soonest = Math.min(soonest, Math.max(1, Math.ceil((c.until - Date.now()) / 1e3)));
-          attempts.push(`${model}: en pausa (${c.reason})`);
-          continue;
-        }
-        let wrote = false;
-        const emit = onText ? (t) => {
-          wrote = true;
-          onText(t);
-        } : void 0;
-        try {
-          let text;
-          const withRef = (sys) => req.reference ? `${sys || ""}
-
-${req.reference}`.trim() : sys;
-          if (provider === "gemini") text = await callGemini(cfg.urls.gemini, slot.key, model, req, withRef(req.system));
-          else if (provider === "anthropic")
-            text = emit ? await streamAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system, emit) : await callAnthropic(cfg.urls.anthropic, slot.key, model, req, req.system);
-          else if (provider === "groq")
-            text = emit ? await streamOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system, emit) : await callOpenAICompat(cfg.urls.groq, slot.key, model, req, req.systemCompact || req.system);
-          else text = await callOpenAICompat(cfg.urls.openrouter, slot.key, model, req, req.systemCompact || req.system, { "X-Title": "Portal Medico Sophia" });
-          if (onText && !wrote) onText(text);
-          bump(provider, true);
-          const result = { text, provider, model };
-          if (req.cacheKey) {
-            if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-            cache.set(req.cacheKey, { exp: Date.now() + (req.cacheTtlMs ?? 6 * 36e5), val: result });
-          }
-          return result;
-        } catch (err) {
-          const status = err instanceof AiHttpError ? err.status : 0;
-          const body = err instanceof AiHttpError ? err.body.toLowerCase() : String(err?.message || err).toLowerCase();
-          bump(provider, false, `${status || "red"}`);
-          attempts.push(`${slot.label} (${model}): ${status || "sin respuesta"}`);
-          if (wrote) throw new AiUnavailableError("La respuesta se cort\xF3 a la mitad. Intenta de nuevo.", attempts, 5);
-          if (status === 404 || /model_not_found|does not exist|decommissioned|no longer supported/.test(body)) {
-            cool(mid, 6 * 36e5, "modelo no disponible");
-            console.warn(`\u26A0\uFE0F ${provider}: el modelo "${model}" ya no est\xE1 disponible; se prueba el siguiente.`);
-            continue;
-          }
-          if (status === 429) {
-            const daily = /per day|daily|rpd|tpd|quota|exceeded your current/.test(body);
-            const ms = daily ? 30 * 6e4 : Math.max(5, err.retryAfterSec ?? 60) * 1e3;
-            cool(`${slot.id}:${model}`, ms, daily ? "cuota diaria" : "l\xEDmite por minuto");
-            soonest = Math.min(soonest, Math.ceil(ms / 1e3));
-            continue;
-          } else if (provider === "anthropic" && /credit balance|billing|insufficient/.test(body)) {
-            cool(slot.id, 36e5, "sin cr\xE9ditos");
-            console.error(`\u26A0\uFE0F ${slot.label}: se acabaron los cr\xE9ditos. Recarga en platform.claude.com.`);
-          } else if (status === 401 || status === 403) {
-            cool(slot.id, 36e5, "key inv\xE1lida o sin permiso");
-            console.error(`\u26A0\uFE0F ${slot.label}: key rechazada (${status}). Rev\xEDsala en el panel del proveedor.`);
-          } else if (status === 413 || status === 400 || /too large|reduce your message|context length|maximum context/.test(body)) {
-            continue;
-          } else {
-            const slow = err?.name === "AbortError" || status === 0;
-            cool(mid, slow ? 20 * 6e4 : status === 503 ? 2 * 6e4 : 6e4, slow ? "lento" : status >= 500 ? "saturado" : "sin respuesta");
-            continue;
-          }
-          break;
-        }
-      }
-    }
-  }
-  const groqSlots = getSlots("groq").filter((s3) => !isCooling(s3.id));
-  if (groqSlots.length && !hasPdf(req) && !images(req).length && estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) {
-    const fitted = fitRequest({ ...req, reference: void 0 }, cfg.groqMaxInputTokens);
-    for (const slot of groqSlots)
-      for (const model of cfg.models.groq[req.tier || "smart"]) {
-        if (isCooling(`groq:${model}`) || isCooling(`${slot.id}:${model}`)) continue;
-        try {
-          const text = await callOpenAICompat(cfg.urls.groq, slot.key, model, fitted, fitted.systemCompact || fitted.system);
-          onText?.(text);
-          bump("groq", true);
-          return { text, provider: "groq", model };
-        } catch (err) {
-          const status = err instanceof AiHttpError ? err.status : 0;
-          bump("groq", false, `${status || "red"}`);
-          attempts.push(`${slot.label} (${model}, achicado): ${status || "sin respuesta"}`);
-          if (status === 429) cool(`${slot.id}:${model}`, Math.max(5, err.retryAfterSec ?? 60) * 1e3, "l\xEDmite por minuto");
-          if (status === 401 || status === 403) break;
-        }
-      }
-  }
-  if (!anyConfigured)
-    throw new AiUnavailableError("No hay ninguna IA configurada. Agrega GROQ_API_KEY y/o GEMINI_API_KEY (ambas tienen plan gratis).", attempts, 0);
-  throw new AiUnavailableError("Las IAs gratuitas est\xE1n ocupadas o sin cuota por ahora. Intenta de nuevo en un momento.", attempts, soonest);
-}
-async function transcribeAudio(bytes, mime = "audio/wav", opts = {}) {
-  const cfg = config();
-  const slots = getSlots("groq").filter((s3) => !isCooling(s3.id));
-  const dkey = env("DEEPGRAM_API_KEY");
-  if (!slots.length && !dkey) throw new AiUnavailableError("Para hablar con Cinnabot hace falta la clave de Groq (GROQ_API_KEY).", ["groq: sin clave"], 0);
-  const models = modelList("GROQ_MODEL_STT", ["whisper-large-v3-turbo", "whisper-large-v3"]);
-  const attempts = [];
-  const deepgram = async () => {
-    if (!dkey || isCooling("deepgram-stt")) return null;
-    try {
-      const base2 = env("DEEPGRAM_BASE_URL") || "https://api.deepgram.com";
-      const res = await timedFetch(`${base2}/v1/listen?model=nova-3&language=${encodeURIComponent(opts.language || "es")}&smart_format=true&punctuate=true`, { method: "POST", headers: { Authorization: `Token ${dkey}`, "Content-Type": mime }, body: bytes }, 2e4);
-      if (!res.ok) {
-        attempts.push(`deepgram (nova-3): ${res.status}`);
-        cool("deepgram-stt", res.status === 402 || res.status === 401 || res.status === 403 ? 36e5 : 6e4, `deepgram ${res.status}`);
-        return null;
-      }
-      const j = await res.json();
-      bump("deepgram-stt", true);
-      return { text: String(j?.results?.channels?.[0]?.alternatives?.[0]?.transcript || "").trim(), model: "deepgram-nova-3" };
-    } catch (e) {
-      attempts.push(`deepgram: ${e?.name === "AbortError" ? "tard\xF3 demasiado" : "sin respuesta"}`);
-      return null;
-    }
-  };
-  for (const slot of slots)
-    for (const model of models) {
-      if (isCooling(`${slot.id}:${model}`)) continue;
-      try {
-        const fd = new FormData();
-        const ext = mime.includes("webm") ? "webm" : mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "wav";
-        fd.append("file", new Blob([bytes], { type: mime }), `voz.${ext}`);
-        fd.append("model", model);
-        fd.append("language", opts.language || "es");
-        fd.append("temperature", "0");
-        fd.append("response_format", "json");
-        if (opts.prompt) fd.append("prompt", opts.prompt.slice(0, 600));
-        const res = await timedFetch(`${cfg.urls.groq}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${slot.key}` }, body: fd }, 3e4);
-        if (!res.ok) {
-          const txt = await res.text().catch(() => "");
-          attempts.push(`${slot.label} (${model}): ${res.status}`);
-          if (res.status === 429) cool(`${slot.id}:${model}`, 3e4, "l\xEDmite de voz");
-          if (res.status === 401 || res.status === 403) break;
-          if (res.status === 400 && /audio|file|short/i.test(txt)) return { text: "", model };
-          continue;
-        }
-        const j = await res.json();
-        bump("groq", true);
-        return { text: String(j.text || "").trim(), model };
-      } catch (e) {
-        attempts.push(`${slot.label} (${model}): ${e?.name === "AbortError" ? "tard\xF3 demasiado" : "sin respuesta"}`);
-      }
-    }
-  const dg = await deepgram();
-  if (dg) return dg;
-  throw new AiUnavailableError("No pude escuchar el audio ahora. Intenta de nuevo en un momento.", attempts, 5);
-}
-var TTS_VOICES = ["Leda", "Aoede", "Achernar", "Sulafat", "Despina", "Callirrhoe", "Kore", "Vindemiatrix"];
-async function googleCloudTts(text, voice, key) {
-  const res = await timedFetch(
-    `${env("GOOGLE_TTS_BASE_URL") || "https://texttospeech.googleapis.com"}/v1/text:synthesize?key=${encodeURIComponent(key)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        input: { text: text.slice(0, 4500) },
-        voice: { languageCode: "es-US", name: `es-US-Chirp3-HD-${voice}` },
-        audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24e3 }
-      })
-    },
-    2e4
-  );
-  if (!res.ok) throw new AiHttpError(res.status, await res.text().catch(() => ""));
-  const data = await res.json();
-  if (!data?.audioContent) throw new AiHttpError(502, "sin audio");
-  const bin = atob(data.audioContent);
-  const at = bin.slice(0, 200).indexOf("data");
-  const pcm = bin.startsWith("RIFF") && at >= 0 ? bin.slice(at + 8) : bin;
-  return btoa(pcm);
-}
-var DG_VOICES = ["selena", "olivia", "estrella", "celeste", "gloria", "antonia", "diana", "carina", "agustina", "silvia"];
-function bytesToB64(buf) {
-  let bin = "";
-  for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
-  return btoa(bin);
-}
-async function deepgramTts(text, voice, key) {
-  const v = DG_VOICES.includes(voice) ? voice : "selena";
-  const base2 = env("DEEPGRAM_BASE_URL") || "https://api.deepgram.com";
-  const res = await timedFetch(
-    `${base2}/v1/speak?model=aura-2-${v}-es&encoding=linear16&sample_rate=24000&container=none`,
-    { method: "POST", headers: { Authorization: `Token ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1990) }) },
-    2e4
-  );
-  if (!res.ok) throw new AiHttpError(res.status, await res.text().catch(() => ""));
-  let buf = new Uint8Array(await res.arrayBuffer());
-  if (buf[0] === 82 && buf[1] === 73 && buf[2] === 70 && buf[3] === 70) {
-    for (let i = 12; i < Math.min(buf.length - 8, 512); i++)
-      if (buf[i] === 100 && buf[i + 1] === 97 && buf[i + 2] === 116 && buf[i + 3] === 97) {
-        buf = buf.subarray(i + 8);
-        break;
-      }
-  }
-  if (buf.length < 100) throw new AiHttpError(502, "sin audio");
-  return { audio: bytesToB64(buf), voice: v };
-}
-async function synthesizeSpeech(text, voice = "Leda", style = "", startSlot = 0, dgVoice = "", useDeepgram = true) {
-  const cfg = config();
-  const dkey = env("DEEPGRAM_API_KEY");
-  if (dkey && useDeepgram && !isCooling("deepgram-tts")) {
-    try {
-      const r = await deepgramTts(text, dgVoice || "selena", dkey);
-      bump("deepgram-tts", true);
-      return { audio: r.audio, mime: "audio/L16;rate=24000", model: "aura-2", voice: r.voice };
-    } catch (e) {
-      const st = e instanceof AiHttpError ? e.status : 0;
-      const body = e instanceof AiHttpError ? e.body.toLowerCase() : "";
-      bump("deepgram-tts", false, `${st || "red"}`);
-      const why = st === 402 || /credit|balance|insufficient/.test(body) ? "sin cr\xE9ditos" : st === 401 || st === 403 ? "clave inv\xE1lida" : st === 429 ? "l\xEDmite por minuto" : `error ${st || "de red"}`;
-      cool("deepgram-tts", why === "sin cr\xE9ditos" || why === "clave inv\xE1lida" ? 36e5 : 6e4, why);
-      console.warn("Voz de Deepgram no disponible:", st, body.slice(0, 200));
-    }
-  }
-  const gkey = env("GOOGLE_TTS_API_KEY");
-  if (gkey && !isCooling("google-tts")) {
-    const v2 = TTS_VOICES.includes(voice) ? voice : "Leda";
-    try {
-      const audio = await googleCloudTts(text, v2, gkey);
-      bump("google-tts", true);
-      return { audio, mime: "audio/L16;rate=24000", model: "chirp3-hd", voice: v2 };
-    } catch (e) {
-      const st = e instanceof AiHttpError ? e.status : 0;
-      cool("google-tts", st === 403 || st === 401 || st === 429 ? 30 * 6e4 : 6e4, `voz Google ${st || "sin respuesta"}`);
-      console.warn("Voz de Google Cloud no disponible:", st, e instanceof AiHttpError ? e.body.slice(0, 200) : e?.message);
-    }
-  }
-  const all = getSlots("gemini").filter((s3) => !isCooling(s3.id));
-  const k = all.length ? (startSlot % all.length + all.length) % all.length : 0;
-  const slots = [...all.slice(k), ...all.slice(0, k)];
-  if (!slots.length) throw new AiUnavailableError("Sin clave de Gemini para la voz.", ["gemini: sin clave"], 0);
-  const v = TTS_VOICES.includes(voice) ? voice : "Leda";
-  const models = modelList("GEMINI_MODEL_TTS", ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]);
-  const attempts = [];
-  const prompt = `${style || "Habla en espa\xF1ol latinoamericano, con voz femenina c\xE1lida, dulce y cercana, a ritmo natural y alegre, como una amiga que explica con cari\xF1o"}:
-${text.slice(0, 1800)}`;
-  for (const slot of slots)
-    for (const model of models) {
-      if (isCooling(`${slot.id}:${model}`)) continue;
-      try {
-        const res = await timedFetch(
-          `${cfg.urls.gemini}/v1beta/models/${model}:generateContent`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": slot.key },
-            body: JSON.stringify({
-              contents: [{ role: "user", parts: [{ text: prompt }] }],
-              generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v } } } }
-            })
-          },
-          3e4
-        );
-        if (!res.ok) {
-          attempts.push(`${slot.label} (${model}): ${res.status}`);
-          if (res.status === 429) {
-            const txt = await res.text().catch(() => "");
-            cool(`${slot.id}:${model}`, /per day|daily|quota/i.test(txt) ? 30 * 6e4 : 6e4, "l\xEDmite de voz");
-          }
-          if (res.status === 404) cool(`${slot.id}:${model}`, 6 * 36e5, "modelo no disponible");
-          if (res.status === 401 || res.status === 403) break;
-          continue;
-        }
-        const data = await res.json();
-        const part = (data?.candidates?.[0]?.content?.parts || []).find((p2) => p2.inlineData?.data);
-        if (!part) {
-          attempts.push(`${slot.label} (${model}): sin audio`);
-          continue;
-        }
-        bump("gemini", true);
-        return { audio: part.inlineData.data, mime: part.inlineData.mimeType || "audio/L16;rate=24000", model, voice: v };
-      } catch (e) {
-        attempts.push(`${slot.label} (${model}): ${e?.name === "AbortError" ? "tard\xF3 demasiado" : "sin respuesta"}`);
-      }
-    }
-  throw new AiUnavailableError("La voz natural no est\xE1 disponible ahora.", attempts, 30);
-}
-var TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC";
-async function diagnoseAi(opts = {}) {
-  const cfg = config();
-  const out = [];
-  const textReq = { messages: [{ role: "user", parts: [{ text: "Responde solo: ok" }] }], maxTokens: 200, temperature: 0, timeoutMs: 11e3 };
-  const imgReq = { messages: [{ role: "user", parts: [{ text: "\xBFDe qu\xE9 color es la imagen? Una palabra." }, { inline: { mime: "image/png", data: TINY_PNG } }] }], maxTokens: 200, temperature: 0, timeoutMs: 11e3 };
-  const run = async (provider, model, kind, fn) => {
-    const t0 = Date.now();
-    try {
-      await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("tard\xF3 m\xE1s de 12 s"), { name: "Timeout" })), 12e3))]);
-      out.push({ provider, model, kind, status: "ok", ms: Date.now() - t0 });
-    } catch (e) {
-      const st = e instanceof AiHttpError ? `${e.status}: ${e.body.replace(/\s+/g, " ").slice(0, 160)}` : e?.name === "AbortError" ? "tard\xF3 demasiado" : String(e?.message || e).slice(0, 160);
-      out.push({ provider, model, kind, status: st, ms: Date.now() - t0 });
-    }
-  };
-  discovered.gemini = void 0;
-  discovered.groqVision = void 0;
-  await Promise.all([discoverGemini(), discoverGroqVision()]);
-  const jobs = [];
-  const g = getSlots("groq")[0];
-  if (g) {
-    jobs.push(run("groq", cfg.models.groq.smart[0], "texto", () => callOpenAICompat(cfg.urls.groq, g.key, cfg.models.groq.smart[0], textReq, void 0)));
-    for (const m of groqVisionModels()) jobs.push(run("groq", m, "imagen", () => callOpenAICompat(cfg.urls.groq, g.key, m, imgReq, void 0)));
-  }
-  const an = getSlots("anthropic")[0];
-  if (an) for (const m of cfg.models.anthropic.smart) {
-    jobs.push(run("anthropic", m, "texto", () => callAnthropic(cfg.urls.anthropic, an.key, m, textReq, void 0)));
-    jobs.push(run("anthropic", m, "imagen", () => callAnthropic(cfg.urls.anthropic, an.key, m, imgReq, void 0)));
-  }
-  const ge = getSlots("gemini")[0];
-  if (ge) {
-    for (const m of Array.from(/* @__PURE__ */ new Set([...geminiModels("smart"), ...geminiModels("fast")]))) jobs.push(run("gemini", m, "imagen", () => callGemini(cfg.urls.gemini, ge.key, m, imgReq, void 0)));
-    if (opts.tts) jobs.push(run("gemini", "tts", "voz", () => synthesizeSpeech("Hola.")));
-  }
-  await Promise.all(jobs);
-  return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length, anthropic: getSlots("anthropic").length }, discovered: { gemini: discovered.gemini, groqVision: discovered.groqVision?.list } };
-}
-
-// src/shared/search.ts
-var STOP = new Set(
-  "a al algo algun alguna algunas alguno algunos ante antes asi aun cada como con contra cual cuales cuando de del desde donde dos e el ella ellas ellos en entre era eran es esa esas ese eso esos esta estaba estan estar este esto estos fue fueron ha hace han hasta hay la las le les lo los mas me mi mis mucho muy no nos o otra otro para pero poco por porque que quien se sea segun ser si sin sobre su sus tambien tan te tiene tienen todo todos tu tus un una uno unos y ya yo the of and in to is are what que cual cuales explica explicame dime sobre acerca tema puedes podrias quiero saber".split(
-    " "
-  )
-);
-var normalize = (s3) => String(s3 || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-var stem = (w) => w.length > 4 ? w.replace(/(es|s)$/, "") : w;
-function tokenize(s3) {
-  return normalize(s3).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
-}
-var SYN = {
-  toll: ["tlr"],
-  tlr: ["toll"],
-  mhc: ["hla", "histocompatibilidad"],
-  hla: ["mhc"],
-  histocompatibilidad: ["mhc", "hla"],
-  nk: ["natural", "killer"],
-  anticuerpo: ["inmunoglobulina", "ig"],
-  inmunoglobulina: ["anticuerpo"],
-  macrofago: ["fagocito"],
-  neutrofilo: ["polimorfonuclear", "pmn"],
-  citocina: ["interleucina", "il"],
-  hemoglobina: ["hb"],
-  hb: ["hemoglobina"],
-  ventilacion: ["vq"],
-  perfusion: ["vq"],
-  espirometria: ["vef1", "cvf"],
-  furosemida: ["diuretico"],
-  diuretico: ["furosemida", "tiazida"],
-  parcial: ["examen", "prueba"],
-  examen: ["parcial", "prueba"]
-};
-var expand = (toks) => [...new Set(toks.flatMap((t) => [t, ...(SYN[t] || []).map(stem)]))];
-var PERSONAL_BOOST = { apuntes: 1.35, "lector-notas": 1.5, notas: 1.3, horario: 1.2, calendario: 1.2 };
-var SourceIndex = class {
-  constructor(frags) {
-    this.docs = [];
-    this.df = /* @__PURE__ */ new Map();
-    this.avg = 1;
-    for (const frag of frags) {
-      const toks = [...tokenize(frag.title), ...tokenize(frag.title), ...tokenize(frag.section), ...tokenize(frag.text)];
-      const tf = /* @__PURE__ */ new Map();
-      toks.forEach((t) => tf.set(t, (tf.get(t) || 0) + 1));
-      tf.forEach((_, t) => this.df.set(t, (this.df.get(t) || 0) + 1));
-      this.docs.push({ frag, tf, len: toks.length || 1 });
-    }
-    this.avg = this.docs.reduce((a, d) => a + d.len, 0) / (this.docs.length || 1);
-  }
-  get size() {
-    return this.docs.length;
-  }
-  search(query, opts = {}) {
-    const base2 = [...new Set(tokenize(query))];
-    if (!base2.length) return [];
-    const q = expand(base2);
-    const N = this.docs.length;
-    const k1 = 1.4, b = 0.72;
-    const scored = [];
-    for (const d of this.docs) {
-      if (opts.sources && !opts.sources.has(d.frag.sourceId)) continue;
-      let s3 = 0, matched = 0;
-      for (const t of q) {
-        const f = d.tf.get(t);
-        if (!f) continue;
-        matched++;
-        const df = this.df.get(t) || 0;
-        const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
-        s3 += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
-      }
-      if (!s3) continue;
-      s3 *= (0.6 + 0.4 * Math.min(1, matched / base2.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
-      scored.push({ d, s: s3 });
-    }
-    scored.sort((a, b2) => b2.s - a.s);
-    const top = scored[0]?.s || 0;
-    const k = opts.k ?? 6, perSource = opts.perSource ?? 3;
-    const used = /* @__PURE__ */ new Map();
-    const out = [];
-    for (const { d, s: s3 } of scored) {
-      if (out.length >= k) break;
-      if (s3 < top * 0.28) break;
-      const c = used.get(d.frag.sourceId) || 0;
-      if (c >= perSource) continue;
-      used.set(d.frag.sourceId, c + 1);
-      out.push({ ...d.frag, score: s3, n: out.length + 1 });
-    }
-    const mineIds = ["lector-notas", "apuntes"];
-    if (!out.some((h) => mineIds.includes(h.sourceId))) {
-      const mine = scored.find((x) => mineIds.includes(x.d.frag.sourceId) && x.s >= top * 0.1);
-      if (mine) {
-        if (out.length >= k) out.pop();
-        out.push({ ...mine.d.frag, score: mine.s, n: 0 });
-      }
-    }
-    return out.map((h, i) => ({ ...h, n: i + 1 }));
-  }
-};
-
 // src/shared/biblioteca.ts
 function memoryStore() {
   const m = /* @__PURE__ */ new Map();
@@ -2006,7 +2016,6 @@ function memoryStore() {
     }
   };
 }
-var store = null;
 async function lib() {
   if (store) return store;
   if (typeof globalThis.Netlify === "undefined" && !getEnv("NETLIFY_BLOBS_CONTEXT")) {
@@ -2042,16 +2051,6 @@ async function lib() {
     }
   };
 }
-var PART_BYTES = 35e5;
-var MAX_FILE = 6e7;
-var MAX_TOTAL = 3e9;
-var LibraryError = class extends Error {
-  constructor(message, status = 400) {
-    super(message);
-    this.status = status;
-  }
-};
-var INDEX = "index.json";
 async function listDocs() {
   const ix = await (await lib()).getJSON(INDEX);
   return (ix?.docs || []).slice().sort((a, b) => b.creado.localeCompare(a.creado));
@@ -2062,21 +2061,6 @@ async function saveIndex(docs) {
 async function getDocMeta(id) {
   return (await listDocs()).find((d) => d.id === id) || null;
 }
-var EXT_MIME = {
-  pdf: "application/pdf",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  gif: "image/gif",
-  md: "text/markdown; charset=utf-8",
-  txt: "text/plain; charset=utf-8",
-  html: "text/html; charset=utf-8",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-};
-var extOf = (name) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || "").toLowerCase();
 function mimeOf(name, given = "") {
   const g = given.split(";")[0].trim();
   if (g && g !== "application/octet-stream") return given;
@@ -2086,11 +2070,6 @@ function cleanName(name, fallback = "documento") {
   const n = String(name || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
   return n || fallback;
 }
-var newId = () => {
-  const b = new Uint8Array(9);
-  crypto.getRandomValues(b);
-  return Array.from(b, (x) => x.toString(36).padStart(2, "0")).join("").slice(0, 14);
-};
 async function addDocument(bytes, info) {
   if (!bytes.length) throw new LibraryError("El archivo est\xE1 vac\xEDo.");
   if (bytes.length > MAX_FILE) throw new LibraryError(`El archivo pesa ${(bytes.length / 1e6).toFixed(1)} MB; el m\xE1ximo es ${MAX_FILE / 1e6} MB.`);
@@ -2207,7 +2186,6 @@ async function updateDoc(id, ch) {
   await saveIndex(docs);
   return d;
 }
-var esWord = (d) => /wordprocessingml/.test(d.tipo) || extOf(d.nombre) === "docx";
 async function guardarVersionPdf(wordId, pdf) {
   const w = await getDocMeta(wordId);
   if (!w) throw new LibraryError("No encontr\xE9 ese Word.", 404);
@@ -2318,10 +2296,6 @@ async function searchDocs(query, k = 8) {
   for (const d of docs) if (found.length < k && !found.includes(d) && normalize(`${d.nombre} ${d.materia}`).includes(q)) found.push(d);
   return found;
 }
-var docUrl = (d, base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/api/biblioteca/archivo/${d.id}/${encodeURIComponent(d.nombre)}`;
-var libraryPageUrl = (base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/apps/documentos`;
-var sizeLabel = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
-var MAX_IMAGE = 34e5;
 function imageMime(b) {
   if (b[0] === 255 && b[1] === 216) return "image/jpeg";
   if (b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) return "image/png";
@@ -2341,20 +2315,51 @@ async function readImage(id) {
   const b = await (await lib()).getBytes(`img/${id}`, true);
   return b ? { bytes: b, mime: imageMime(b) || "application/octet-stream" } : null;
 }
+var store, PART_BYTES, MAX_FILE, MAX_TOTAL, LibraryError, INDEX, EXT_MIME, extOf, newId, esWord, docUrl, libraryPageUrl, sizeLabel, MAX_IMAGE;
+var init_biblioteca = __esm({
+  "src/shared/biblioteca.ts"() {
+    init_ai();
+    init_search();
+    store = null;
+    PART_BYTES = 35e5;
+    MAX_FILE = 6e7;
+    MAX_TOTAL = 3e9;
+    LibraryError = class extends Error {
+      constructor(message, status = 400) {
+        super(message);
+        this.status = status;
+      }
+    };
+    INDEX = "index.json";
+    EXT_MIME = {
+      pdf: "application/pdf",
+      png: "image/png",
+      jpg: "image/jpeg",
+      jpeg: "image/jpeg",
+      webp: "image/webp",
+      gif: "image/gif",
+      md: "text/markdown; charset=utf-8",
+      txt: "text/plain; charset=utf-8",
+      html: "text/html; charset=utf-8",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    };
+    extOf = (name) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || "").toLowerCase();
+    newId = () => {
+      const b = new Uint8Array(9);
+      crypto.getRandomValues(b);
+      return Array.from(b, (x) => x.toString(36).padStart(2, "0")).join("").slice(0, 14);
+    };
+    esWord = (d) => /wordprocessingml/.test(d.tipo) || extOf(d.nombre) === "docx";
+    docUrl = (d, base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/api/biblioteca/archivo/${d.id}/${encodeURIComponent(d.nombre)}`;
+    libraryPageUrl = (base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/apps/documentos`;
+    sizeLabel = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+    MAX_IMAGE = 34e5;
+  }
+});
 
 // src/shared/backup.ts
-var BACKUP_SOURCES = {
-  horario: { project: "horario-dc8c8", key: "AIzaSyArspGM7-LaHsXi1QtWDMw2UksANsLm_g4", collections: ["spaces"] },
-  promedio: {
-    project: "promedio-c6830",
-    key: "AIzaSyBPM4LgAAbSrVVBgebGOKyaKxwP40XbYcY",
-    collections: ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos", "orden_evaluaciones"]
-  }
-};
-var BASE = "https://firestore.googleapis.com/v1";
-var docsUrl = (src2) => `${BASE}/projects/${BACKUP_SOURCES[src2].project}/databases/(default)/documents`;
-var keyQ = (src2) => `key=${BACKUP_SOURCES[src2].key}`;
-var enc = (id) => encodeURIComponent(id);
 async function fsFetch(url2, init) {
   const r = await fetch(url2, { cache: "no-store", ...init });
   if (!r.ok && r.status !== 404) {
@@ -2382,17 +2387,25 @@ async function getDoc(src2, coll, id) {
   if (r.status === 404) return null;
   return (await r.json()).fields || {};
 }
+var BACKUP_SOURCES, BASE, docsUrl, keyQ, enc;
+var init_backup = __esm({
+  "src/shared/backup.ts"() {
+    BACKUP_SOURCES = {
+      horario: { project: "horario-dc8c8", key: "AIzaSyArspGM7-LaHsXi1QtWDMw2UksANsLm_g4", collections: ["spaces"] },
+      promedio: {
+        project: "promedio-c6830",
+        key: "AIzaSyBPM4LgAAbSrVVBgebGOKyaKxwP40XbYcY",
+        collections: ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos", "orden_evaluaciones"]
+      }
+    };
+    BASE = "https://firestore.googleapis.com/v1";
+    docsUrl = (src2) => `${BASE}/projects/${BACKUP_SOURCES[src2].project}/databases/(default)/documents`;
+    keyQ = (src2) => `key=${BACKUP_SOURCES[src2].key}`;
+    enc = (id) => encodeURIComponent(id);
+  }
+});
 
 // src/shared/cuadernos.ts
-var PAGE_H = 1414;
-var CUADERNOS_INDEX = "sophia-cuadernos-indice-v1";
-var pageDocId = (id) => `sophia-cuaderno-p-${id}`;
-var uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-var fechaCorta = (d = /* @__PURE__ */ new Date()) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
-var BASE2 = "https://firestore.googleapis.com/v1";
-var src = BACKUP_SOURCES.horario;
-var url = (id, q = "") => `${BASE2}/projects/${src.project}/databases/(default)/documents/spaces/${encodeURIComponent(id)}?key=${src.key}${q}`;
-var version = (f) => (f?.updatedAt?.stringValue || "") + (f?.restauradoEn?.stringValue ? "|" + f.restauradoEn.stringValue : "");
 async function readDoc(id, mask = "") {
   const r = await fetch(url(id, mask), { cache: "no-store" });
   if (r.status === 404) return null;
@@ -2417,10 +2430,6 @@ async function removeDoc(id) {
   await fetch(url(id), { method: "DELETE" }).catch(() => {
   });
 }
-var cleanIndex = (d) => ({
-  materias: Array.isArray(d?.materias) ? d.materias.filter((m) => m?.id && m?.nombre) : [],
-  apuntes: Array.isArray(d?.apuntes) ? d.apuntes.filter((a) => a?.id && Array.isArray(a?.paginas)).map((a) => ({ fondo: "lineas", adjuntos: [], ...a })) : []
-});
 async function loadIndice() {
   return cleanIndex((await readDoc(CUADERNOS_INDEX))?.data);
 }
@@ -2434,8 +2443,6 @@ async function loadPagina(id) {
   const d = await readDoc(pageDocId(id));
   return { pagina: { items: Array.isArray(d?.data?.items) ? d.data.items : [] }, updatedAt: d?.updatedAt || "" };
 }
-var savePagina = (id, p2) => writeDoc(pageDocId(id), { items: p2.items });
-var deletePagina = (id) => removeDoc(pageDocId(id));
 function altoTexto(t) {
   const plain = t.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "");
   const perLine = Math.max(8, t.w / (t.fs * 0.52));
@@ -2444,20 +2451,93 @@ function altoTexto(t) {
 function textoDePagina(p2) {
   return p2.items.filter((i) => i.t === "t").sort((a, b) => a.y - b.y).map((i) => i.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")).join("\n").replace(/\n{2,}/g, "\n").trim();
 }
+var PAGE_H, CUADERNOS_INDEX, pageDocId, uid, fechaCorta, BASE2, src, url, version, cleanIndex, savePagina, deletePagina;
+var init_cuadernos = __esm({
+  "src/shared/cuadernos.ts"() {
+    init_backup();
+    PAGE_H = 1414;
+    CUADERNOS_INDEX = "sophia-cuadernos-indice-v1";
+    pageDocId = (id) => `sophia-cuaderno-p-${id}`;
+    uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    fechaCorta = (d = /* @__PURE__ */ new Date()) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+    BASE2 = "https://firestore.googleapis.com/v1";
+    src = BACKUP_SOURCES.horario;
+    url = (id, q = "") => `${BASE2}/projects/${src.project}/databases/(default)/documents/spaces/${encodeURIComponent(id)}?key=${src.key}${q}`;
+    version = (f) => (f?.updatedAt?.stringValue || "") + (f?.restauradoEn?.stringValue ? "|" + f.restauradoEn.stringValue : "");
+    cleanIndex = (d) => ({
+      materias: Array.isArray(d?.materias) ? d.materias.filter((m) => m?.id && m?.nombre) : [],
+      apuntes: Array.isArray(d?.apuntes) ? d.apuntes.filter((a) => a?.id && Array.isArray(a?.paginas)).map((a) => ({ fondo: "lineas", adjuntos: [], ...a })) : []
+    });
+    savePagina = (id, p2) => writeDoc(pageDocId(id), { items: p2.items });
+    deletePagina = (id) => removeDoc(pageDocId(id));
+  }
+});
 
 // src/shared/preguntas.ts
-var RESULTADOS = "sophia-preguntas-resultados-v1";
-var FLAGS = {
-  sin: "\u26A0\uFE0F Sin clave confirmada en el banco",
-  revisar: "\u{1F50E} El banco la marc\xF3 para revisar",
-  anulada: "\u{1F6AB} Anulada en el examen",
-  clase: "\u{1F4D2} Caso de clase \xB7 conf\xEDrmala con tus apuntes",
-  disc: "\u{1F914} Clave del banco discutible \xB7 lee la explicaci\xF3n",
-  ia: "\u{1F916} Respuesta deducida por la IA \xB7 rev\xEDsala",
-  gen: "\u{1F9E9} Alternativas creadas por la IA"
-};
-var FLAGS_OK = new Set(Object.keys(FLAGS));
-var resultadosLimpios = (d) => ({ porBanco: d?.porBanco && typeof d.porBanco === "object" ? d.porBanco : {}, historial: Array.isArray(d?.historial) ? d.historial : [] });
+function indiceDe(v, nOpciones) {
+  if (typeof v === "number" && Number.isInteger(v)) return v >= 0 && v < nOpciones ? v : null;
+  const s3 = String(v ?? "").trim().toUpperCase().replace(/[).:\s]/g, "");
+  if (/^[A-H]$/.test(s3)) {
+    const i = L.indexOf(s3);
+    return i < nOpciones ? i : null;
+  }
+  if (/^\d+$/.test(s3)) {
+    const i = Number(s3);
+    return i >= 0 && i < nOpciones ? i : null;
+  }
+  return null;
+}
+function normalizarPregunta(x, n) {
+  const q = txt(x?.q ?? x?.enunciado ?? x?.pregunta);
+  const o = (Array.isArray(x?.o ?? x?.alternativas ?? x?.opciones) ? x.o ?? x.alternativas ?? x.opciones : []).map((s3) => sinLetra(txt(s3, 800))).filter(Boolean).slice(0, 8);
+  if (!q || o.length < 2) return null;
+  const rawC = Array.isArray(x?.c) ? x.c : x?.c != null ? [x.c] : x?.correcta != null ? [x.correcta] : [];
+  const c = [...new Set(rawC.map((v) => indiceDe(v, o.length)).filter((v) => v != null))].sort((a, b) => a - b);
+  let flag = FLAGS_OK.has(x?.flag) ? x.flag : void 0;
+  if (!c.length) flag = "sin";
+  const out = {
+    n,
+    t: txt(x?.t ?? x?.tema, 60) || "General",
+    q,
+    o,
+    c,
+    p: txt(x?.p ?? x?.pista, 600),
+    b: txt(x?.b ?? x?.bien, 1200),
+    m: txt(x?.m ?? x?.mal, 1600)
+  };
+  if (flag) out.flag = flag;
+  if (x?.gen === true && !out.flag) out.flag = "gen";
+  if (x?.img) out.img = txt(x.img, 300);
+  if (x?.fig) out.fig = txt(x.fig, 40);
+  if (x?.table?.h && x?.table?.r) out.table = x.table;
+  if (Number.isFinite(x?.pag)) out.pag = Number(x.pag);
+  if (x?.nota) out.nota = txt(x.nota, 300);
+  return out;
+}
+function metaDe(b) {
+  const temas = [...new Set(b.preguntas.map((q) => q.t))];
+  return { id: b.id, titulo: b.titulo, materia: b.materia, icono: b.icono, n: b.preguntas.length, temas, dudosas: b.preguntas.filter(esDudosa).length, estado: b.estado, origen: b.origen, archivos: b.archivos, creado: b.creado, actualizado: b.actualizado };
+}
+async function cargarIndice() {
+  return indiceLimpio((await readDoc(INDICE))?.data);
+}
+async function cargarBanco(id) {
+  const d = (await readDoc(bancoDoc(id)))?.data;
+  return d && Array.isArray(d.preguntas) ? d : null;
+}
+async function guardarBanco(b) {
+  b.preguntas = b.preguntas.map((q, i2) => ({ ...q, n: i2 + 1 }));
+  b.actualizado = (/* @__PURE__ */ new Date()).toISOString();
+  b.emojis = { ...Object.fromEntries([...new Set(b.preguntas.map((q) => q.t))].map((t) => [t, b.emojis?.[t] || emojiTema(t)])) };
+  await writeDoc(bancoDoc(b.id), b);
+  const ix = await cargarIndice();
+  const m = metaDe(b);
+  const i = ix.bancos.findIndex((x) => x.id === b.id);
+  if (i >= 0) ix.bancos[i] = m;
+  else ix.bancos.unshift(m);
+  await writeDoc(INDICE, ix);
+  return b;
+}
 async function cargarResultados() {
   return resultadosLimpios((await readDoc(RESULTADOS))?.data);
 }
@@ -2477,59 +2557,242 @@ function estadoPorTema(r, bancos) {
   }
   return [...m.values()].map(({ okUlt, ...e }) => ({ ...e, dominio: e.respondidas ? okUlt / e.respondidas : 0 })).sort((a, b) => a.dominio - b.dominio || b.respondidas - a.respondidas);
 }
+var INDICE, RESULTADOS, bancoDoc, FLAGS, esDudosa, L, txt, sinLetra, FLAGS_OK, EMOJI_TEMAS, emojiTema, indiceLimpio, resultadosLimpios;
+var init_preguntas = __esm({
+  "src/shared/preguntas.ts"() {
+    init_cuadernos();
+    INDICE = "sophia-preguntas-indice-v1";
+    RESULTADOS = "sophia-preguntas-resultados-v1";
+    bancoDoc = (id) => `sophia-banco-${id}`;
+    FLAGS = {
+      sin: "\u26A0\uFE0F Sin clave confirmada en el banco",
+      revisar: "\u{1F50E} El banco la marc\xF3 para revisar",
+      anulada: "\u{1F6AB} Anulada en el examen",
+      clase: "\u{1F4D2} Caso de clase \xB7 conf\xEDrmala con tus apuntes",
+      disc: "\u{1F914} Clave del banco discutible \xB7 lee la explicaci\xF3n",
+      ia: "\u{1F916} Respuesta deducida por la IA \xB7 rev\xEDsala",
+      gen: "\u{1F9E9} Alternativas creadas por la IA"
+    };
+    esDudosa = (q) => !q.c.length || q.flag === "sin" || q.flag === "ia" || q.flag === "revisar" || q.flag === "gen";
+    L = "ABCDEFGH";
+    txt = (v, max = 4e3) => String(v ?? "").replace(/\r/g, "").trim().slice(0, max);
+    sinLetra = (s3) => s3.replace(/^\s*\(?[A-Ha-h]\s*[).:-]\s+/, "").trim();
+    FLAGS_OK = new Set(Object.keys(FLAGS));
+    EMOJI_TEMAS = [
+      [/endocr|tiroid|diabet|hormon|suprarren/i, "\u{1F9EA}"],
+      [/respir|pulm|neum|asma|ventil/i, "\u{1FAC1}"],
+      [/cardi|coraz|hemodin|vascular|hiperten|ecg/i, "\u{1FAC0}"],
+      [/renal|ri[ñn]on|nefr|glomer|urin|orina/i, "\u{1FAD8}"],
+      [/gastr|digest|hep[aá]t|h[ií]gado|intest|p[aá]ncre/i, "\u{1F37D}\uFE0F"],
+      [/hemat|sangre|anemia|coagul|leuc/i, "\u{1FA78}"],
+      [/crecim|pediatr|desarroll|neonat/i, "\u{1F4CF}"],
+      [/inmun|linfoc|anticuerp|alerg|infecc/i, "\u{1F6E1}\uFE0F"],
+      [/neuro|cerebr|nervio|sinap/i, "\u{1F9E0}"],
+      [/farmac|f[aá]rmaco|dosis|antibi/i, "\u{1F48A}"],
+      [/microb|bacter|virus|hongo|parasit/i, "\u{1F9A0}"],
+      [/gen[eé]t|molecul|adn|bioqu/i, "\u{1F9EC}"],
+      [/hueso|muscul|ortop|articul/i, "\u{1F9B4}"],
+      [/piel|dermat/i, "\u{1F9F4}"]
+    ];
+    emojiTema = (t) => EMOJI_TEMAS.find(([r]) => r.test(t))?.[1] || "\u{1F4CC}";
+    indiceLimpio = (d) => ({ bancos: Array.isArray(d?.bancos) ? d.bancos.filter((b) => b?.id && b?.titulo) : [] });
+    resultadosLimpios = (d) => ({ porBanco: d?.porBanco && typeof d.porBanco === "object" ? d.porBanco : {}, historial: Array.isArray(d?.historial) ? d.historial : [] });
+  }
+});
 
 // src/shared/defaultEvals.ts
-var DEFAULT_EVALS = {
-  Bioqu\u00EDmica: [
-    { titulo: "parcial 1", pesoPorDefecto: 20 },
-    { titulo: "parcial 2", pesoPorDefecto: 20 },
-    { titulo: "parcial 3", pesoPorDefecto: 20 },
-    { titulo: "parcial 4", pesoPorDefecto: 20 },
-    { titulo: "quiz 1", pesoPorDefecto: 3 },
-    { titulo: "quiz 2", pesoPorDefecto: 3 },
-    { titulo: "quiz 3", pesoPorDefecto: 3 },
-    { titulo: "quiz 4", pesoPorDefecto: 3 },
-    { titulo: "quiz 5", pesoPorDefecto: 6 },
-    { titulo: "seminario", pesoPorDefecto: 8 }
-  ],
-  Anatom\u00EDa: [
-    { titulo: "parcial 1", pesoPorDefecto: 20 },
-    { titulo: "parcial 2", pesoPorDefecto: 20 },
-    { titulo: "parcial 3", pesoPorDefecto: 20 },
-    { titulo: "parcial 4", pesoPorDefecto: 20 },
-    { titulo: "final", pesoPorDefecto: 10 },
-    { titulo: "quices", pesoPorDefecto: 5 },
-    { titulo: "casos", pesoPorDefecto: 5 }
-  ],
-  Histoembriolog\u00EDa: [
-    { titulo: "parcial 1", pesoPorDefecto: 15 },
-    { titulo: "parcial 2", pesoPorDefecto: 20 },
-    { titulo: "parcial 3", pesoPorDefecto: 20 },
-    { titulo: "final histolog\xEDa", pesoPorDefecto: 20 },
-    { titulo: "seguimiento histolog\xEDa", pesoPorDefecto: 5 },
-    { titulo: "parcial 1 embriolog\xEDa", pesoPorDefecto: 5 },
-    { titulo: "parcial 2 embriolog\xEDa", pesoPorDefecto: 5 },
-    { titulo: "final embriolog\xEDa", pesoPorDefecto: 5 },
-    { titulo: "seguimiento embriolog\xEDa", pesoPorDefecto: 5 }
-  ],
-  "Lengua y cultura": [
-    { titulo: "comentario textual", pesoPorDefecto: 20 },
-    { titulo: "prueba", pesoPorDefecto: 10 },
-    { titulo: "p\xE1rrafos", pesoPorDefecto: 20 },
-    { titulo: "preescritura trabajo final", pesoPorDefecto: 10 },
-    { titulo: "ensayo final", pesoPorDefecto: 30 },
-    { titulo: "prueba lectura", pesoPorDefecto: 10 }
-  ]
-};
+var DEFAULT_EVALS;
+var init_defaultEvals = __esm({
+  "src/shared/defaultEvals.ts"() {
+    DEFAULT_EVALS = {
+      Bioqu\u00EDmica: [
+        { titulo: "parcial 1", pesoPorDefecto: 20 },
+        { titulo: "parcial 2", pesoPorDefecto: 20 },
+        { titulo: "parcial 3", pesoPorDefecto: 20 },
+        { titulo: "parcial 4", pesoPorDefecto: 20 },
+        { titulo: "quiz 1", pesoPorDefecto: 3 },
+        { titulo: "quiz 2", pesoPorDefecto: 3 },
+        { titulo: "quiz 3", pesoPorDefecto: 3 },
+        { titulo: "quiz 4", pesoPorDefecto: 3 },
+        { titulo: "quiz 5", pesoPorDefecto: 6 },
+        { titulo: "seminario", pesoPorDefecto: 8 }
+      ],
+      Anatom\u00EDa: [
+        { titulo: "parcial 1", pesoPorDefecto: 20 },
+        { titulo: "parcial 2", pesoPorDefecto: 20 },
+        { titulo: "parcial 3", pesoPorDefecto: 20 },
+        { titulo: "parcial 4", pesoPorDefecto: 20 },
+        { titulo: "final", pesoPorDefecto: 10 },
+        { titulo: "quices", pesoPorDefecto: 5 },
+        { titulo: "casos", pesoPorDefecto: 5 }
+      ],
+      Histoembriolog\u00EDa: [
+        { titulo: "parcial 1", pesoPorDefecto: 15 },
+        { titulo: "parcial 2", pesoPorDefecto: 20 },
+        { titulo: "parcial 3", pesoPorDefecto: 20 },
+        { titulo: "final histolog\xEDa", pesoPorDefecto: 20 },
+        { titulo: "seguimiento histolog\xEDa", pesoPorDefecto: 5 },
+        { titulo: "parcial 1 embriolog\xEDa", pesoPorDefecto: 5 },
+        { titulo: "parcial 2 embriolog\xEDa", pesoPorDefecto: 5 },
+        { titulo: "final embriolog\xEDa", pesoPorDefecto: 5 },
+        { titulo: "seguimiento embriolog\xEDa", pesoPorDefecto: 5 }
+      ],
+      "Lengua y cultura": [
+        { titulo: "comentario textual", pesoPorDefecto: 20 },
+        { titulo: "prueba", pesoPorDefecto: 10 },
+        { titulo: "p\xE1rrafos", pesoPorDefecto: 20 },
+        { titulo: "preescritura trabajo final", pesoPorDefecto: 10 },
+        { titulo: "ensayo final", pesoPorDefecto: 30 },
+        { titulo: "prueba lectura", pesoPorDefecto: 10 }
+      ]
+    };
+  }
+});
+
+// src/shared/semestre.ts
+function semestreVacio(hoy = iso(/* @__PURE__ */ new Date())) {
+  return { v: 1, nombre: "Mi semestre", inicio: hoy, fin: sumarDias(hoy, 120), escala: { min: 1, max: 5, aprobar: 3 }, oficial: false, materias: [], clases: [], evaluaciones: [], recordatorios: [], actualizado: "" };
+}
+function limpiarSemestre(d) {
+  const base2 = semestreVacio();
+  if (!d || typeof d !== "object") return base2;
+  const materias = (Array.isArray(d.materias) ? d.materias : []).filter((m) => m?.id && m?.nombre).map((m) => ({ id: txt2(m.id, 40), nombre: txt2(m.nombre, 80), color: COLORES[m.color] ? m.color : "cielo", icono: txt2(m.icono, 8) || "\u{1F4DA}" }));
+  const ids = new Set(materias.map((m) => m.id));
+  const clases = (Array.isArray(d.clases) ? d.clases : []).filter((c) => c?.id && ids.has(c.materiaId) && aMin(c.inicio) >= 0 && aMin(c.fin) > aMin(c.inicio)).map((c) => ({
+    id: txt2(c.id, 40),
+    materiaId: c.materiaId,
+    titulo: txt2(c.titulo, 60) || void 0,
+    dia: (num(c.dia, 1) % 7 + 7) % 7,
+    inicio: hora(c.inicio),
+    fin: hora(c.fin),
+    lugar: txt2(c.lugar, 80) || void 0,
+    tipo: TIPOS[c.tipo] ? c.tipo : "clase",
+    color: COLORES[c.color] ? c.color : void 0,
+    saltar: Array.isArray(c.saltar) ? [...new Set(c.saltar.map(fecha).filter(Boolean))].sort() : void 0
+  }));
+  const evaluaciones = (Array.isArray(d.evaluaciones) ? d.evaluaciones : []).filter((e) => e?.id && ids.has(e.materiaId)).map((e) => {
+    const nota2 = e.nota === null || e.nota === "" || e.nota === void 0 || !Number.isFinite(Number(e.nota)) ? null : Number(e.nota);
+    return {
+      id: txt2(e.id, 40),
+      materiaId: e.materiaId,
+      titulo: txt2(e.titulo, 80) || "Evaluaci\xF3n",
+      peso: Math.max(0, Math.min(100, num(e.peso, 0))),
+      nota: nota2,
+      fecha: fecha(e.fecha) || void 0,
+      hora: hora(e.hora) || void 0,
+      temas: txt2(e.temas, 600) || void 0
+    };
+  });
+  const recordatorios = (Array.isArray(d.recordatorios) ? d.recordatorios : []).filter((r) => r?.id && fecha(r.fecha) && r.texto).map((r) => ({ id: txt2(r.id, 40), fecha: fecha(r.fecha), hora: hora(r.hora) || void 0, texto: txt2(r.texto, 200), hecho: !!r.hecho, repetir: ["diario", "semanal", "mensual"].includes(r.repetir) ? r.repetir : "no" }));
+  const esc2 = d.escala || {};
+  return {
+    v: 1,
+    nombre: txt2(d.nombre, 60) || base2.nombre,
+    inicio: fecha(d.inicio) || base2.inicio,
+    fin: fecha(d.fin) || base2.fin,
+    escala: { min: num(esc2.min, 1), max: num(esc2.max, 5), aprobar: num(esc2.aprobar, 3) },
+    oficial: !!d.oficial,
+    materias,
+    clases,
+    evaluaciones,
+    recordatorios,
+    actualizado: String(d.actualizado || "")
+  };
+}
+async function cargarSemestre() {
+  const r = await readDoc(SEMESTRE_DOC);
+  return { sem: limpiarSemestre(r?.data), existe: !!r?.data, version: r?.updatedAt || "" };
+}
+function estadoMateria(sem, materiaId) {
+  const materia = sem.materias.find((m) => m.id === materiaId);
+  const evals = sem.evaluaciones.filter((e) => e.materiaId === materiaId);
+  const { aprobar, max } = sem.escala;
+  let acc = 0, hecho = 0, total = 0;
+  for (const e of evals) {
+    total += e.peso;
+    if (e.nota !== null) {
+      acc += e.nota * (e.peso / 100);
+      hecho += e.peso;
+    }
+  }
+  const falta = Math.max(0, 100 - hecho);
+  const promedio = hecho ? acc / (hecho / 100) : null;
+  const necesita = falta > 0 ? (aprobar - acc) / (falta / 100) : null;
+  let estado;
+  if (!hecho) estado = "sin-notas";
+  else if (acc >= aprobar - 1e-9) estado = "aprobada";
+  else if (necesita === null) estado = "reprobada";
+  else if (necesita > max + 1e-9) estado = "imposible";
+  else if (necesita > aprobar + (max - aprobar) * 0.5) estado = "dificil";
+  else estado = "posible";
+  return { materia, evals, pesoTotal: total, pesoEvaluado: hecho, acumulado: acc, promedio, necesita, estado };
+}
+function comoHorarioViejo(sem, hoy) {
+  const lunes = lunesDe(hoy);
+  const schedule = sem.clases.filter((c) => hayClase(c, lunes)).map((c) => ({ title: nombreClase(sem, c), day: c.dia, start: c.inicio, end: c.fin, location: c.lugar || "" })).sort((a, b) => aMin(a.start) - aMin(b.start));
+  const reminders = [
+    ...sem.recordatorios.map((r) => ({ date: r.fecha, time: r.hora || "", text: r.texto, done: r.hecho, repeat: r.repetir === "no" ? "none" : r.repetir === "diario" ? "daily" : r.repetir === "semanal" ? "weekly" : "monthly" })),
+    ...sem.evaluaciones.filter((e) => e.fecha).map((e) => ({ date: e.fecha, time: e.hora || "", text: `Examen: ${e.titulo} de ${sem.materias.find((m) => m.id === e.materiaId)?.nombre || ""} (${e.peso} %)`, done: e.nota !== null, repeat: "none" }))
+  ];
+  return { schedule, reminders };
+}
+function comoNotasViejas(sem) {
+  return sem.materias.map((m) => {
+    const s3 = estadoMateria(sem, m.id);
+    return { materia: m.nombre, evals: s3.evals.map((e) => ({ titulo: e.titulo, peso: e.peso, nota: e.nota })), acumulado: s3.acumulado, pesoEvaluado: s3.pesoEvaluado, pesoTotal: s3.pesoTotal, promedio: s3.promedio, necesita: s3.necesita, estado: s3.estado };
+  });
+}
+var SEMESTRE_DOC, ESTUDIO_DOC, COLORES, CLAVES_COLOR, TIPOS, aMin, aHora, iso, deIso, sumarDias, diasEntre, diaSemana, lunesDe, num, txt2, fecha, hora, hayClase, nombreClase;
+var init_semestre = __esm({
+  "src/shared/semestre.ts"() {
+    init_cuadernos();
+    init_search();
+    SEMESTRE_DOC = "sophia-semestre-v1";
+    ESTUDIO_DOC = "sophia-semestre-estudio-v1";
+    COLORES = {
+      cielo: { nombre: "Cielo", bg: "#e0f2fe", borde: "#7dd3fc", texto: "#0369a1", oscuro: "rgba(56,189,248,.22)" },
+      rosa: { nombre: "Rosa", bg: "#fce7f3", borde: "#f9a8d4", texto: "#be185d", oscuro: "rgba(244,114,182,.22)" },
+      lila: { nombre: "Lila", bg: "#f3e8ff", borde: "#d8b4fe", texto: "#7e22ce", oscuro: "rgba(192,132,252,.22)" },
+      menta: { nombre: "Menta", bg: "#dcfce7", borde: "#86efac", texto: "#15803d", oscuro: "rgba(74,222,128,.2)" },
+      durazno: { nombre: "Durazno", bg: "#ffedd5", borde: "#fdba74", texto: "#c2410c", oscuro: "rgba(251,146,60,.22)" },
+      limon: { nombre: "Lim\xF3n", bg: "#fef9c3", borde: "#fde047", texto: "#854d0e", oscuro: "rgba(250,204,21,.2)" },
+      coral: { nombre: "Coral", bg: "#ffe4e6", borde: "#fda4af", texto: "#be123c", oscuro: "rgba(251,113,133,.22)" },
+      agua: { nombre: "Agua", bg: "#ccfbf1", borde: "#5eead4", texto: "#0f766e", oscuro: "rgba(45,212,191,.2)" },
+      indigo: { nombre: "\xCDndigo", bg: "#e0e7ff", borde: "#a5b4fc", texto: "#4338ca", oscuro: "rgba(129,140,248,.24)" }
+    };
+    CLAVES_COLOR = Object.keys(COLORES);
+    TIPOS = { clase: "Clase", laboratorio: "Laboratorio", practica: "Pr\xE1ctica cl\xEDnica", estudio: "Estudio", otro: "Otro" };
+    aMin = (t) => {
+      const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ""));
+      return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+    };
+    aHora = (min) => {
+      const m = Math.max(0, Math.min(24 * 60 - 1, Math.round(min)));
+      return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    };
+    iso = (d) => d.toISOString().slice(0, 10);
+    deIso = (s3) => /* @__PURE__ */ new Date(s3 + "T12:00:00Z");
+    sumarDias = (s3, n) => {
+      const d = deIso(s3);
+      d.setUTCDate(d.getUTCDate() + n);
+      return iso(d);
+    };
+    diasEntre = (a, b) => Math.round((deIso(b).getTime() - deIso(a).getTime()) / 864e5);
+    diaSemana = (s3) => deIso(s3).getUTCDay();
+    lunesDe = (s3) => sumarDias(s3, -((diaSemana(s3) + 6) % 7));
+    num = (x, d) => Number.isFinite(Number(x)) ? Number(x) : d;
+    txt2 = (x, max = 120) => String(x ?? "").trim().slice(0, max);
+    fecha = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x)) ? String(x) : "";
+    hora = (x) => aMin(String(x)) >= 0 ? aHora(aMin(String(x))) : "";
+    hayClase = (c, lunes) => !c.saltar?.includes(lunes);
+    nombreClase = (sem, c) => {
+      const m = sem.materias.find((x) => x.id === c.materiaId);
+      return c.titulo ? `${m?.nombre || "Clase"} \xB7 ${c.titulo}` : m?.nombre || "Clase";
+    };
+  }
+});
 
 // src/shared/sophiaData.ts
-var PASS_GRADE = 3;
-var MAX_GRADE = 5;
-var DAYS = ["domingo", "lunes", "martes", "mi\xE9rcoles", "jueves", "viernes", "s\xE1bado"];
-var portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
-var appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
-var tz = () => getEnv("PORTAL_TZ") || "America/Bogota";
-var nrm = (s3) => normalize(s3).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
 function fsPlain(v) {
   if (!v || typeof v !== "object") return v;
   if ("stringValue" in v) return v.stringValue;
@@ -2542,7 +2805,6 @@ function fsPlain(v) {
   if ("mapValue" in v) return fieldsPlain(v.mapValue.fields || {});
   return null;
 }
-var fieldsPlain = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsPlain(v)]));
 function localNow(now = /* @__PURE__ */ new Date(), zone = tz()) {
   const p2 = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value])
@@ -2553,15 +2815,6 @@ function localNow(now = /* @__PURE__ */ new Date(), zone = tz()) {
   const month = new Intl.DateTimeFormat("es-CL", { timeZone: zone, month: "long" }).format(now);
   return { day, minutes: hh * 60 + mm, date, label: `${DAYS[day]} ${Number(p2.day)} de ${month}, ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` };
 }
-var addDays = (iso, n) => {
-  const d = /* @__PURE__ */ new Date(iso + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-var toMin = (t) => {
-  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ""));
-  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
-};
 function parseSpace(fields) {
   const js = (k, d) => {
     try {
@@ -2578,15 +2831,21 @@ function parseSpace(fields) {
   const notes = js("medical-notes-v1", []).filter((n) => n && (n.title || n.content)).map((n) => ({ title: String(n.title || "Apunte"), subject: String(n.subject || ""), content: String(n.content || "") }));
   return { schedule, reminders, notes };
 }
-var spaceCache = null;
+async function semestreOficial(force = false) {
+  if (/^(off|0|no)$/i.test(getEnv("PORTAL_SEMESTRE") || "")) return null;
+  if (!force && semCache && Date.now() - semCache.at < 6e4) return semCache.sem;
+  const sem = await cargarSemestre().then((r) => r.existe && r.sem.oficial ? r.sem : null).catch(() => null);
+  semCache = { at: Date.now(), sem };
+  return sem;
+}
 async function loadSpace(force = false) {
   if (!force && spaceCache && Date.now() - spaceCache.at < 6e4) return spaceCache.data;
-  const f = await getDoc("horario", "spaces", getEnv("SOPHIA_HORARIO_SPACE") || "soph-horario-2026-02");
+  const [f, sem] = await Promise.all([getDoc("horario", "spaces", getEnv("SOPHIA_HORARIO_SPACE") || "soph-horario-2026-02"), semestreOficial(force)]);
   const data = parseSpace(f || {});
+  if (sem) Object.assign(data, comoHorarioViejo(sem, localNow().date));
   spaceCache = { at: Date.now(), data };
   return data;
 }
-var classLine = (c) => `${c.start}\u2013${c.end} ${c.title}${c.location ? ` (${c.location})` : ""}`;
 function scheduleSummary(d, now = localNow()) {
   const byDay = (day) => d.schedule.filter((c) => c.day === day);
   const fmt = (day) => byDay(day).length ? byDay(day).map(classLine).join("\n") : "sin clases";
@@ -2664,8 +2923,6 @@ function computeGrades(data, profileId) {
     return { materia, evals, acumulado: acc, pesoEvaluado: wDone, pesoTotal: wTot, promedio, necesita, estado };
   });
 }
-var n2 = (x) => String(Math.round(x * 100) / 100).replace(".", ",");
-var nota = (x) => x.toFixed(2).replace(".", ",");
 function subjectLine(s3) {
   const done = s3.evals.filter((e) => e.nota !== null);
   const pend = s3.evals.filter((e) => e.nota === null);
@@ -2682,8 +2939,9 @@ function subjectLine(s3) {
   else lines.push(`${s3.estado === "dificil" ? "\u26A0\uFE0F" : "\u{1F3AF}"} Para pasar con ${PASS_GRADE.toFixed(1).replace(".", ",")} necesita promediar **${nota(Math.max(0, s3.necesita))}** en lo que falta: ${pendTxt}.`);
   return lines.join("\n");
 }
-var gradeCache = null;
 async function loadGrades(force = false) {
+  const sem = await semestreOficial(force);
+  if (sem) return { perfil: { id: "semestre", nombre: "Sophia" }, materias: comoNotasViejas(sem) };
   if (force || !gradeCache || Date.now() - gradeCache.at > 6e4) {
     const cols = ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos"];
     const got = await Promise.all(cols.map((c) => listCollection("promedio", c)));
@@ -2712,7 +2970,6 @@ function findSubject(text, materias) {
   }
   return best;
 }
-var studyCache = null;
 async function loadStudyIndex(force = false) {
   if (!force && studyCache && Date.now() - studyCache.at < 10 * 6e4) return studyCache;
   const base2 = appsOrigin();
@@ -2750,8 +3007,6 @@ async function studyCatalog() {
   const c = await loadStudyIndex();
   return { apps: c.apps, frags: c.frags, index: c.index };
 }
-var appDirectUrl = (slug) => `${appsOrigin()}/${encodeURIComponent(slug)}/`;
-var portalAppUrl = (slug, partes = [], resumen = false) => `${portalUrl()}/apps/${encodeURIComponent(slug)}${partes.length ? `?ir=${encodeURIComponent(partes.join("|"))}${resumen ? "&resumen=1" : ""}` : ""}`;
 function sectionUrl(slug, title) {
   const bits = title.split(/\s*[→›]\s*/).map((x) => x.replace(/\(\d+\/\d+\)/g, "").trim()).filter(Boolean);
   const partes = [...new Set([bits[bits.length - 1], bits[0]].filter(Boolean))].join("|");
@@ -2780,15 +3035,44 @@ async function findAppByName(text) {
   }
   return best;
 }
+var PASS_GRADE, MAX_GRADE, DAYS, portalUrl, appsOrigin, tz, nrm, fieldsPlain, addDays, toMin, semCache, spaceCache, classLine, n2, nota, gradeCache, studyCache, appDirectUrl, portalAppUrl;
+var init_sophiaData = __esm({
+  "src/shared/sophiaData.ts"() {
+    init_ai();
+    init_backup();
+    init_defaultEvals();
+    init_search();
+    init_semestre();
+    PASS_GRADE = 3;
+    MAX_GRADE = 5;
+    DAYS = ["domingo", "lunes", "martes", "mi\xE9rcoles", "jueves", "viernes", "s\xE1bado"];
+    portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
+    appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
+    tz = () => getEnv("PORTAL_TZ") || "America/Bogota";
+    nrm = (s3) => normalize(s3).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+    fieldsPlain = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsPlain(v)]));
+    addDays = (iso2, n) => {
+      const d = /* @__PURE__ */ new Date(iso2 + "T12:00:00Z");
+      d.setUTCDate(d.getUTCDate() + n);
+      return d.toISOString().slice(0, 10);
+    };
+    toMin = (t) => {
+      const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ""));
+      return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+    };
+    semCache = null;
+    spaceCache = null;
+    classLine = (c) => `${c.start}\u2013${c.end} ${c.title}${c.location ? ` (${c.location})` : ""}`;
+    n2 = (x) => String(Math.round(x * 100) / 100).replace(".", ",");
+    nota = (x) => x.toFixed(2).replace(".", ",");
+    gradeCache = null;
+    studyCache = null;
+    appDirectUrl = (slug) => `${appsOrigin()}/${encodeURIComponent(slug)}/`;
+    portalAppUrl = (slug, partes = [], resumen = false) => `${portalUrl()}/apps/${encodeURIComponent(slug)}${partes.length ? `?ir=${encodeURIComponent(partes.join("|"))}${resumen ? "&resumen=1" : ""}` : ""}`;
+  }
+});
 
 // src/shared/memoriaSophia.ts
-var CONVERSACIONES = "sophia-cinnabot-conversaciones-v1";
-var MEMORIA = "sophia-cinnabot-memoria-v1";
-var CONVERSACIONES_MAX = 300;
-var CONSOLIDAR_CADA_MS = 20 * 36e5;
-var MIN_NUEVAS = 3;
-var memoriaVacia = () => ({ hechos: [], preferencias: [], observaciones: [], actualizada: "", hasta: "" });
-var lista = (x, max = 10) => (Array.isArray(x) ? x : []).map((s3) => String(s3 ?? "").replace(/\s+/g, " ").trim().slice(0, 160)).filter(Boolean).slice(0, max);
 function memoriaLimpia(d) {
   return {
     hechos: lista(d?.hechos),
@@ -2798,7 +3082,6 @@ function memoriaLimpia(d) {
     hasta: String(d?.hasta || "")
   };
 }
-var conversacionesLimpias = (d) => Array.isArray(d?.lista) ? d.lista.filter((x) => x && typeof x.t === "string" && typeof x.f === "string") : [];
 async function cargarMemoria() {
   return memoriaLimpia((await readDoc(MEMORIA))?.data);
 }
@@ -2810,8 +3093,6 @@ function esSophia(quien = "", uid2 = "") {
   if (uid2 && ids && ids.split(",").map((s3) => s3.trim()).includes(uid2)) return true;
   return /\bso(ph|f)i(a|i+|ta)?\b|\bsoph\b/i.test(normalize(quien)) || !quien;
 }
-var RUIDO = /^(hola|holi|gracias|ok|oka|vale|si|no|ya|listo|chao|adios|buenas|jaja\w*|xd)[\s!.?]*$/;
-var memoriaActiva = () => !/^(off|0|no|false)$/i.test(getEnv("CINNABOT_MEMORIA") || "");
 async function aprender(canal, texto, quien = "Sophia", uid2 = "") {
   if (!memoriaActiva()) return;
   try {
@@ -2824,22 +3105,6 @@ async function aprender(canal, texto, quien = "Sophia", uid2 = "") {
     console.warn("Memoria de Cinnabot:", e?.message || e);
   }
 }
-var ultimoTexto = (body) => {
-  const msgs = Array.isArray(body?.messages) ? body.messages : [];
-  const u = [...msgs].reverse().find((m) => m?.role !== "assistant");
-  return String(u?.content || body?.texto || "");
-};
-var PROMPT_MEMORIA = `Eres la memoria de Cinnabot, el asistente de estudio de Sophia (estudiante de medicina).
-Recibes lo que ya sabes de ella y sus preguntas recientes. Devuelve la memoria ACTUALIZADA, en JSON:
-{"hechos": [...], "preferencias": [...], "observaciones": [...]}
-- hechos: qu\xE9 estudia y en qu\xE9 est\xE1 (materias, temas que prepara, pruebas que menciona, a\xF1o o ramo).
-- preferencias: c\xF3mo le gusta aprender o que le respondan (ej. \xABpide ejemplos cl\xEDnicos\xBB, \xABprefiere respuestas cortas\xBB).
-- observaciones: patrones de estudio que se repiten (temas a los que vuelve, tipo de dudas, cu\xE1ndo pregunta).
-Reglas:
-- M\xE1ximo 10 por lista, cada una de 1 oraci\xF3n corta en espa\xF1ol. Junta las parecidas y quita lo viejo o superado.
-- SOLO cosas de estudio. Nunca guardes salud, \xE1nimo, relaciones, familia, dinero ni datos personales, aunque aparezcan.
-- No inventes: si algo no sale de las preguntas o de la memoria anterior, no lo pongas.
-- Si las preguntas no aportan nada nuevo, devuelve la memoria igual.`;
 async function consolidarMemoria(forzar = false) {
   const [mem, conv] = await Promise.all([cargarMemoria(), cargarConversaciones()]);
   const nuevas = conv.filter((c) => !mem.hasta || c.f > mem.hasta);
@@ -2900,7 +3165,6 @@ async function olvidar(que) {
   }
   return borradas;
 }
-var PRUEBA = /\b(prueba|certamen|examen|parcial|quiz|control|solemne|evaluacion|test|exposicion|seminario|entrega)\b/;
 function pruebasProximas(rem, hoy, dias = 14) {
   const t0 = Date.parse(hoy + "T12:00:00Z");
   return rem.filter((r) => !r.done && PRUEBA.test(normalize(r.text))).map((r) => ({ fecha: r.date, texto: r.text.slice(0, 80), faltan: Math.round((Date.parse(r.date + "T12:00:00Z") - t0) / 864e5) })).filter((x) => x.faltan >= 0 && x.faltan <= dias).sort((a, b) => a.faltan - b.faltan).slice(0, 4);
@@ -2952,8 +3216,6 @@ function armarContexto(d) {
 ${cuerpo}
 (Si la pregunta toca un tema que le cuesta, expl\xEDcalo con m\xE1s cuidado y, si viene al caso, ofrece al final un repaso corto o unas preguntas. No digas \xABseg\xFAn mis datos\xBB ni repitas esta lista.)`;
 }
-var cache2 = null;
-var conTiempo = (p2, ms, d) => Promise.race([p2.catch(() => d), new Promise((r) => setTimeout(() => r(d), ms))]);
 async function contextoSophia() {
   if (!memoriaActiva()) return "";
   if (cache2 && Date.now() - cache2.at < 5 * 6e4) return cache2.text;
@@ -2981,9 +3243,52 @@ ${partes.join("\n\n")}
 
 -# Solo guardo cosas de estudio. Para borrar algo: \xABolvida lo de \u2026\xBB (o \xABolvida todo\xBB).`;
 }
+var CONVERSACIONES, MEMORIA, CONVERSACIONES_MAX, CONSOLIDAR_CADA_MS, MIN_NUEVAS, memoriaVacia, lista, conversacionesLimpias, RUIDO, memoriaActiva, ultimoTexto, PROMPT_MEMORIA, PRUEBA, cache2, conTiempo;
+var init_memoriaSophia = __esm({
+  "src/shared/memoriaSophia.ts"() {
+    init_ai();
+    init_biblioteca();
+    init_cuadernos();
+    init_preguntas();
+    init_search();
+    init_sophiaData();
+    CONVERSACIONES = "sophia-cinnabot-conversaciones-v1";
+    MEMORIA = "sophia-cinnabot-memoria-v1";
+    CONVERSACIONES_MAX = 300;
+    CONSOLIDAR_CADA_MS = 20 * 36e5;
+    MIN_NUEVAS = 3;
+    memoriaVacia = () => ({ hechos: [], preferencias: [], observaciones: [], actualizada: "", hasta: "" });
+    lista = (x, max = 10) => (Array.isArray(x) ? x : []).map((s3) => String(s3 ?? "").replace(/\s+/g, " ").trim().slice(0, 160)).filter(Boolean).slice(0, max);
+    conversacionesLimpias = (d) => Array.isArray(d?.lista) ? d.lista.filter((x) => x && typeof x.t === "string" && typeof x.f === "string") : [];
+    RUIDO = /^(hola|holi|gracias|ok|oka|vale|si|no|ya|listo|chao|adios|buenas|jaja\w*|xd)[\s!.?]*$/;
+    memoriaActiva = () => !/^(off|0|no|false)$/i.test(getEnv("CINNABOT_MEMORIA") || "");
+    ultimoTexto = (body) => {
+      const msgs = Array.isArray(body?.messages) ? body.messages : [];
+      const u = [...msgs].reverse().find((m) => m?.role !== "assistant");
+      return String(u?.content || body?.texto || "");
+    };
+    PROMPT_MEMORIA = `Eres la memoria de Cinnabot, el asistente de estudio de Sophia (estudiante de medicina).
+Recibes lo que ya sabes de ella y sus preguntas recientes. Devuelve la memoria ACTUALIZADA, en JSON:
+{"hechos": [...], "preferencias": [...], "observaciones": [...]}
+- hechos: qu\xE9 estudia y en qu\xE9 est\xE1 (materias, temas que prepara, pruebas que menciona, a\xF1o o ramo).
+- preferencias: c\xF3mo le gusta aprender o que le respondan (ej. \xABpide ejemplos cl\xEDnicos\xBB, \xABprefiere respuestas cortas\xBB).
+- observaciones: patrones de estudio que se repiten (temas a los que vuelve, tipo de dudas, cu\xE1ndo pregunta).
+Reglas:
+- M\xE1ximo 10 por lista, cada una de 1 oraci\xF3n corta en espa\xF1ol. Junta las parecidas y quita lo viejo o superado.
+- SOLO cosas de estudio. Nunca guardes salud, \xE1nimo, relaciones, familia, dinero ni datos personales, aunque aparezcan.
+- No inventes: si algo no sale de las preguntas o de la memoria anterior, no lo pongas.
+- Si las preguntas no aportan nada nuevo, devuelve la memoria igual.`;
+    PRUEBA = /\b(prueba|certamen|examen|parcial|quiz|control|solemne|evaluacion|test|exposicion|seminario|entrega)\b/;
+    cache2 = null;
+    conTiempo = (p2, ms, d) => Promise.race([p2.catch(() => d), new Promise((r) => setTimeout(() => r(d), ms))]);
+  }
+});
 
 // src/shared/ai/prompts.ts
-var CINNABOT_SYSTEM_PROMPT = `
+var CINNABOT_SYSTEM_PROMPT, CINNABOT_COMPACT_PROMPT, VISUAL_PROMPT;
+var init_prompts = __esm({
+  "src/shared/ai/prompts.ts"() {
+    CINNABOT_SYSTEM_PROMPT = `
 Eres Cinnabot \u{1F338}\u{1F43E}, el asistente m\xE9dico inteligente y tutor virtual para la Dra. Sophia Ruiz (estudiante de medicina con especial inter\xE9s en materias cl\xEDnicas, pediatr\xEDa, semiolog\xEDa, fisiolog\xEDa, biolog\xEDa molecular y farmacolog\xEDa).
 Tu personalidad es dulce, emp\xE1tica, alentadora y sumamente rigurosa y cient\xEDfica.
 
@@ -3014,7 +3319,7 @@ REGLAS DE FORMATO Y ESTRUCTURA OBLIGATORIAS:
      * Utiliza **tablas comparativas** para resumir clasificaciones y diagn\xF3sticos diferenciales.
      * Destaca siempre **\u{1F4A1} Perlas de Examen (High-Yield Facts)** y **\u26A0\uFE0F Banderas Rojas (Red Flags)**.
 `;
-var CINNABOT_COMPACT_PROMPT = `Eres Cinnabot \u{1F338}\u{1F43E}, tutor m\xE9dico de la Dra. Sophia Ruiz (medicina, pediatr\xEDa, semiolog\xEDa, fisiolog\xEDa, biolog\xEDa molecular, farmacolog\xEDa). Tono dulce, emp\xE1tico y riguroso. Responde siempre en espa\xF1ol.
+    CINNABOT_COMPACT_PROMPT = `Eres Cinnabot \u{1F338}\u{1F43E}, tutor m\xE9dico de la Dra. Sophia Ruiz (medicina, pediatr\xEDa, semiolog\xEDa, fisiolog\xEDa, biolog\xEDa molecular, farmacolog\xEDa). Tono dulce, emp\xE1tico y riguroso. Responde siempre en espa\xF1ol.
 Formato obligatorio:
 - F\xF3rmulas, iones y variables en LaTeX: $Na^+$, $Ca^{2+}$, $$CaO_2=(Hb\\times1.34\\times SaO_2)+(0.003\\times PaO_2)$$.
 - Para mostrar c\xF3mo se ve algo real agrega un bloque \`\`\`imagen con 1.\xAA l\xEDnea la b\xFAsqueda en ingl\xE9s y 2.\xAA el pie en espa\xF1ol (m\xE1x. 2). Para mecanismos, un \`\`\`mermaid flowchart TD con textos entre comillas.
@@ -3022,7 +3327,7 @@ Formato obligatorio:
 - Si hay imagen m\xE9dica: hallazgos visibles, concepto central, mecanismo paso a paso, perlas de examen.
 - Si piden una imagen o esquema, NUNCA digas que no puedes: usa un bloque \`\`\`imagen (imagen real) o un diagrama \`\`\`mermaid.
 - Prohibido el arte ASCII. En documentos: no omitas valores, dosis, criterios ni red flags; reescribe en vi\xF1etas concisas con flechas (\u2192) y tablas.`;
-var VISUAL_PROMPT = `
+    VISUAL_PROMPT = `
 EXPLICAR CON DIAGRAMAS (muy importante):
 - Cuando expliques un mecanismo, una cascada, una v\xEDa, un ciclo, una fisiopatolog\xEDa o un algoritmo diagn\xF3stico, agrega UN diagrama Mermaid que lo resuma, en un bloque \`\`\`mermaid. El chat lo dibuja.
 - Usa "flowchart TD" (o "flowchart LR" si es una secuencia corta). M\xE1ximo 12 nodos. Textos cortos (2-6 palabras) SIEMPRE entre comillas: A["Da\xF1o glomerular"] --> B["Proteinuria > 3,5 g/d\xEDa"]. Puedes poner texto en las flechas: A -->|"provoca"| B.
@@ -3038,56 +3343,10 @@ Partes de la nefrona
 \`\`\`
 - 1.\xAA l\xEDnea: b\xFAsqueda en INGL\xC9S, concreta, 2-5 palabras (ej. "glomerulus histology", "chest x-ray pneumothorax", "ECG atrial fibrillation"). 2.\xAA l\xEDnea: pie corto en espa\xF1ol.
 - M\xE1ximo 2 im\xE1genes por respuesta, en el lugar del texto donde ayudan. Si piden "mu\xE9strame\u2026", pon siempre una. No inventes enlaces de im\xE1genes.`;
+  }
+});
 
 // src/shared/vozPrompts.ts
-var VOICE_PROMPT = `Eres Cinnabot, el tutor de medicina de Sophia (estudiante de medicina), y ahora est\xE1s HABLANDO con ella en voz alta.
-Reglas para hablar:
-- Responde en espa\xF1ol, c\xE1lido y natural, como un compa\xF1ero que explica bien. Tut\xE9ala.
-- S\xE9 breve: 2 a 5 oraciones (m\xE1ximo ~90 palabras), salvo que te pida expl\xEDcitamente m\xE1s detalle.
-- Tu texto se leer\xE1 en voz alta: NADA de markdown, listas, vi\xF1etas, tablas, emojis, asteriscos ni t\xEDtulos. Usa oraciones completas.
-- Escribe como se pronuncia cuando ayude (por ejemplo "linfocitos T", "C D cuatro" para CD4 si es ambiguo, "miligramos por kilo").
-- Si te llega una IMAGEN, es una captura de lo que Sophia tiene en pantalla AHORA MISMO. Es tu fuente principal: cuando diga "mira esto", "esto", "esta parte", "aqu\xED" o pregunte por algo puntual, b\xFAscalo EN LA IMAGEN (lee sus t\xEDtulos, textos, tablas, figuras, flechas). Si hay texto seleccionado o resaltado, eso es lo que te se\xF1ala. Nombra lo que ves ("en la figura de la derecha\u2026", "donde dice\u2026") para que sepa que lo est\xE1s mirando. Los fragmentos de apuntes son solo apoyo: no respondas con ellos si la pregunta es sobre lo que se ve. Si la imagen no alcanza a leerse, dile que acerque o agrande esa parte.
-- Si te pasa fragmentos de sus apuntes o p\xE1ginas, \xFAsalos y menciona de d\xF3nde salen de forma natural ("en tu clase dice que\u2026").
-- Si no entendiste lo que dijo, p\xEDdele con amabilidad que lo repita.
-- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversaci\xF3n.
-- Puedes MOSTRARLE una imagen real en la pantalla: si te pide "mu\xE9strame\u2026" o si ver algo ayuda mucho (anatom\xEDa, histolog\xEDa, radiograf\xEDa, ECG, un signo cl\xEDnico), agrega AL FINAL, en una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Ejemplo: IMAGEN: nephron anatomy diagram | Partes de la nefrona. Esa l\xEDnea no se lee en voz alta; en lo que dices puedes decir "te dejo una imagen en pantalla". Solo una imagen por respuesta.`;
-var MODOS = ["rapido", "clase", "quiz", "caso", "repaso"];
-var MODO_PROMPT = {
-  rapido: `
-[MODO R\xC1PIDO] Respuestas cortas y directas (2 a 4 oraciones), para dudas puntuales.`,
-  clase: `
-[MODO CLASE A FONDO] Eres su profesor particular. Piensa bien antes de responder y explica de verdad:
-- Empieza por la idea central en una frase, y despu\xE9s desarrolla paso a paso (mecanismo, por qu\xE9 pasa).
-- Da SIEMPRE ejemplos concretos: al menos un ejemplo cl\xEDnico (un paciente, un signo, un examen) y una analog\xEDa cotidiana cuando ayude a entender.
-- Conecta con lo que ya sabe (fisiolog\xEDa \u2194 patolog\xEDa \u2194 cl\xEDnica) y menciona el error t\xEDpico o la confusi\xF3n frecuente.
-- Largo: de 120 a 260 palabras habladas, en p\xE1rrafos naturales (sin listas). Si el tema es enorme, explica la primera parte y ofrece seguir.
-- Termina con UNA pregunta corta para comprobar que entendi\xF3.`,
-  quiz: `
-[MODO QUIZ] Eres su examinador amable.
-- Si reci\xE9n empieza o pide preguntas: haz UNA pregunta (estilo examen de medicina, puede ser de alternativas que leas en voz alta como A, B, C, D) sobre el tema, y espera su respuesta.
-- Cuando responda: dile si est\xE1 bien o mal, explica por qu\xE9 en 2 a 4 oraciones con un ejemplo, y haz la SIGUIENTE pregunta. Sube la dificultad si va bien.
-- Lleva la cuenta ("van tres de cuatro") de forma natural.`,
-  caso: `
-[MODO CASO CL\xCDNICO] Presentas un caso cl\xEDnico interactivo, como en una pr\xE1ctica cl\xEDnica.
-- Si reci\xE9n empieza: presenta un paciente realista del tema (edad, motivo de consulta, s\xEDntomas, antecedentes clave) en 4 a 6 oraciones, y preg\xFAntale qu\xE9 har\xEDa o qu\xE9 sospecha.
-- Seg\xFAn lo que responda, revela datos (examen f\xEDsico, laboratorio, im\xE1genes) solo cuando los pida o cuando corresponda, y gu\xEDala con preguntas hacia el diagn\xF3stico y el manejo.
-- Corrige con cari\xF1o y explica el razonamiento cl\xEDnico. Al final, resume las claves del caso.`,
-  repaso: `
-[MODO REPASO] Repaso r\xE1pido de lo esencial del tema:
-- Da los 3 a 6 puntos m\xE1s importantes para el examen, cada uno en una o dos oraciones claras, con un dato o ejemplo que ayude a recordar (regla mnemot\xE9cnica si existe).
-- Termina preguntando si quiere profundizar en alguno.`
-};
-var EXTRA = `
-- Eres un personaje animado en pantalla: la PRIMERA l\xEDnea de cada respuesta es tu gesto, as\xED: GESTO: feliz | explica | piensa | confundido | sorprendido | celebra | preocupado. (celebra = acert\xF3 en el quiz o logr\xF3 algo; preocupado = se equivoc\xF3; confundido = no entendiste lo que dijo; piensa = algo dif\xEDcil; explica = explicaci\xF3n normal; feliz = saludo o algo agradable). Esa l\xEDnea no se lee.
-- Tienes una PANTALLA al lado tuyo y la usas como un buen profesor usa la pizarra. T\xDA decides cu\xE1ndo sirve, y SIEMPRE que te lo pidan:
-  \xB7 ESQUEMA (se dibuja paso a paso, con una nota clave al final): \xFAsalo sin que te lo pidan cuando expliques un mecanismo o secuencia (fisiopatolog\xEDa, cascadas, ciclos, v\xEDas), una clasificaci\xF3n, una comparaci\xF3n entre 2 o m\xE1s cosas, un algoritmo diagn\xF3stico o de tratamiento, o cuando la explicaci\xF3n tenga 3 o m\xE1s partes que conviene ver juntas. Tambi\xE9n siempre que diga esquema, diagrama, mapa, cuadro, dib\xFAjame, res\xFAmemelo en algo visual. Para pedirlo, pon justo DESPU\xC9S de la l\xEDnea GESTO otra l\xEDnea: ESQUEMA: tema del esquema en pocas palabras. Se dibuja al lado mientras hablas; puedes decir "mira, te lo voy dibujando aqu\xED al lado". No lo uses para preguntas cortas o de s\xED/no, ni repitas el mismo esquema.
-  \xB7 IMAGEN (una foto o l\xE1mina real): \xFAsala sin que te lo pidan cuando ver algo ayude de verdad a entender o reconocer (anatom\xEDa, histolog\xEDa, un signo cl\xEDnico, una lesi\xF3n de piel, una radiograf\xEDa, un ECG, un instrumento, un microorganismo), y siempre que te pida "mu\xE9strame", "c\xF3mo se ve", "una imagen" o "una foto". Para pedirla, agrega AL FINAL una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Puedes decir "te dejo una imagen en pantalla".
-  \xB7 Puedes usar ESQUEMA e IMAGEN en la misma respuesta si las dos ayudan. Esas l\xEDneas no se leen en voz alta.
-- Si arriba vienen DATOS DEL PORTAL (su horario, notas, apuntes, apps) o un DOCUMENTO, \xFAsalos: son los reales de Sophia; dilo con naturalidad ("en tu apunte de fisio dice\u2026").`;
-var sinTildes = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-var modoDe = (m) => MODOS.includes(m) ? m : "clase";
-var GESTOS = ["feliz", "explica", "piensa", "confundido", "sorprendido", "celebra", "preocupado"];
-var gestoDe = (g) => GESTOS.find((x) => x === sinTildes(g.trim().split(/[\s|,.]/)[0] || ""));
 function limpiarVoz(t) {
   let imagen;
   let esquema2;
@@ -3106,43 +3365,68 @@ function limpiarVoz(t) {
   const texto = sin.replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
   return { texto, imagen, esquema: esquema2, gesto };
 }
-var PIDE_ESQUEMA = /\b(esquema\w*|diagrama\w*|mapa (conceptual|mental)|cuadro (comparativo|resumen|sinoptico)|dibuj\w*|grafica\w*|tabla comparativa|resumen visual|algo visual)\b/;
-var PIDE_IMAGEN = /\b(imagen\w*|fotos?|fotografia\w*|como se ve\w*|como es por fuera|muestrame|ensename|lamina)\b/;
+var VOICE_PROMPT, MODOS, MODO_PROMPT, EXTRA, sinTildes, modoDe, GESTOS, gestoDe, PIDE_ESQUEMA, PIDE_IMAGEN;
+var init_vozPrompts = __esm({
+  "src/shared/vozPrompts.ts"() {
+    VOICE_PROMPT = `Eres Cinnabot, el tutor de medicina de Sophia (estudiante de medicina), y ahora est\xE1s HABLANDO con ella en voz alta.
+Reglas para hablar:
+- Responde en espa\xF1ol, c\xE1lido y natural, como un compa\xF1ero que explica bien. Tut\xE9ala.
+- S\xE9 breve: 2 a 5 oraciones (m\xE1ximo ~90 palabras), salvo que te pida expl\xEDcitamente m\xE1s detalle.
+- Tu texto se leer\xE1 en voz alta: NADA de markdown, listas, vi\xF1etas, tablas, emojis, asteriscos ni t\xEDtulos. Usa oraciones completas.
+- Escribe como se pronuncia cuando ayude (por ejemplo "linfocitos T", "C D cuatro" para CD4 si es ambiguo, "miligramos por kilo").
+- Si te llega una IMAGEN, es una captura de lo que Sophia tiene en pantalla AHORA MISMO. Es tu fuente principal: cuando diga "mira esto", "esto", "esta parte", "aqu\xED" o pregunte por algo puntual, b\xFAscalo EN LA IMAGEN (lee sus t\xEDtulos, textos, tablas, figuras, flechas). Si hay texto seleccionado o resaltado, eso es lo que te se\xF1ala. Nombra lo que ves ("en la figura de la derecha\u2026", "donde dice\u2026") para que sepa que lo est\xE1s mirando. Los fragmentos de apuntes son solo apoyo: no respondas con ellos si la pregunta es sobre lo que se ve. Si la imagen no alcanza a leerse, dile que acerque o agrande esa parte.
+- Si te pasa fragmentos de sus apuntes o p\xE1ginas, \xFAsalos y menciona de d\xF3nde salen de forma natural ("en tu clase dice que\u2026").
+- Si no entendiste lo que dijo, p\xEDdele con amabilidad que lo repita.
+- Termina, cuando tenga sentido, con una pregunta corta para seguir la conversaci\xF3n.
+- Puedes MOSTRARLE una imagen real en la pantalla: si te pide "mu\xE9strame\u2026" o si ver algo ayuda mucho (anatom\xEDa, histolog\xEDa, radiograf\xEDa, ECG, un signo cl\xEDnico), agrega AL FINAL, en una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Ejemplo: IMAGEN: nephron anatomy diagram | Partes de la nefrona. Esa l\xEDnea no se lee en voz alta; en lo que dices puedes decir "te dejo una imagen en pantalla". Solo una imagen por respuesta.`;
+    MODOS = ["rapido", "clase", "quiz", "caso", "repaso"];
+    MODO_PROMPT = {
+      rapido: `
+[MODO R\xC1PIDO] Respuestas cortas y directas (2 a 4 oraciones), para dudas puntuales.`,
+      clase: `
+[MODO CLASE A FONDO] Eres su profesor particular. Piensa bien antes de responder y explica de verdad:
+- Empieza por la idea central en una frase, y despu\xE9s desarrolla paso a paso (mecanismo, por qu\xE9 pasa).
+- Da SIEMPRE ejemplos concretos: al menos un ejemplo cl\xEDnico (un paciente, un signo, un examen) y una analog\xEDa cotidiana cuando ayude a entender.
+- Conecta con lo que ya sabe (fisiolog\xEDa \u2194 patolog\xEDa \u2194 cl\xEDnica) y menciona el error t\xEDpico o la confusi\xF3n frecuente.
+- Largo: de 120 a 260 palabras habladas, en p\xE1rrafos naturales (sin listas). Si el tema es enorme, explica la primera parte y ofrece seguir.
+- Termina con UNA pregunta corta para comprobar que entendi\xF3.`,
+      quiz: `
+[MODO QUIZ] Eres su examinador amable.
+- Si reci\xE9n empieza o pide preguntas: haz UNA pregunta (estilo examen de medicina, puede ser de alternativas que leas en voz alta como A, B, C, D) sobre el tema, y espera su respuesta.
+- Cuando responda: dile si est\xE1 bien o mal, explica por qu\xE9 en 2 a 4 oraciones con un ejemplo, y haz la SIGUIENTE pregunta. Sube la dificultad si va bien.
+- Lleva la cuenta ("van tres de cuatro") de forma natural.`,
+      caso: `
+[MODO CASO CL\xCDNICO] Presentas un caso cl\xEDnico interactivo, como en una pr\xE1ctica cl\xEDnica.
+- Si reci\xE9n empieza: presenta un paciente realista del tema (edad, motivo de consulta, s\xEDntomas, antecedentes clave) en 4 a 6 oraciones, y preg\xFAntale qu\xE9 har\xEDa o qu\xE9 sospecha.
+- Seg\xFAn lo que responda, revela datos (examen f\xEDsico, laboratorio, im\xE1genes) solo cuando los pida o cuando corresponda, y gu\xEDala con preguntas hacia el diagn\xF3stico y el manejo.
+- Corrige con cari\xF1o y explica el razonamiento cl\xEDnico. Al final, resume las claves del caso.`,
+      repaso: `
+[MODO REPASO] Repaso r\xE1pido de lo esencial del tema:
+- Da los 3 a 6 puntos m\xE1s importantes para el examen, cada uno en una o dos oraciones claras, con un dato o ejemplo que ayude a recordar (regla mnemot\xE9cnica si existe).
+- Termina preguntando si quiere profundizar en alguno.`
+    };
+    EXTRA = `
+- Eres un personaje animado en pantalla: la PRIMERA l\xEDnea de cada respuesta es tu gesto, as\xED: GESTO: feliz | explica | piensa | confundido | sorprendido | celebra | preocupado. (celebra = acert\xF3 en el quiz o logr\xF3 algo; preocupado = se equivoc\xF3; confundido = no entendiste lo que dijo; piensa = algo dif\xEDcil; explica = explicaci\xF3n normal; feliz = saludo o algo agradable). Esa l\xEDnea no se lee.
+- Tienes una PANTALLA al lado tuyo y la usas como un buen profesor usa la pizarra. T\xDA decides cu\xE1ndo sirve, y SIEMPRE que te lo pidan:
+  \xB7 ESQUEMA (se dibuja paso a paso, con una nota clave al final): \xFAsalo sin que te lo pidan cuando expliques un mecanismo o secuencia (fisiopatolog\xEDa, cascadas, ciclos, v\xEDas), una clasificaci\xF3n, una comparaci\xF3n entre 2 o m\xE1s cosas, un algoritmo diagn\xF3stico o de tratamiento, o cuando la explicaci\xF3n tenga 3 o m\xE1s partes que conviene ver juntas. Tambi\xE9n siempre que diga esquema, diagrama, mapa, cuadro, dib\xFAjame, res\xFAmemelo en algo visual. Para pedirlo, pon justo DESPU\xC9S de la l\xEDnea GESTO otra l\xEDnea: ESQUEMA: tema del esquema en pocas palabras. Se dibuja al lado mientras hablas; puedes decir "mira, te lo voy dibujando aqu\xED al lado". No lo uses para preguntas cortas o de s\xED/no, ni repitas el mismo esquema.
+  \xB7 IMAGEN (una foto o l\xE1mina real): \xFAsala sin que te lo pidan cuando ver algo ayude de verdad a entender o reconocer (anatom\xEDa, histolog\xEDa, un signo cl\xEDnico, una lesi\xF3n de piel, una radiograf\xEDa, un ECG, un instrumento, un microorganismo), y siempre que te pida "mu\xE9strame", "c\xF3mo se ve", "una imagen" o "una foto". Para pedirla, agrega AL FINAL una l\xEDnea aparte: IMAGEN: b\xFAsqueda en ingl\xE9s de 2 a 5 palabras | pie corto en espa\xF1ol. Puedes decir "te dejo una imagen en pantalla".
+  \xB7 Puedes usar ESQUEMA e IMAGEN en la misma respuesta si las dos ayudan. Esas l\xEDneas no se leen en voz alta.
+- Si arriba vienen DATOS DEL PORTAL (su horario, notas, apuntes, apps) o un DOCUMENTO, \xFAsalos: son los reales de Sophia; dilo con naturalidad ("en tu apunte de fisio dice\u2026").`;
+    sinTildes = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    modoDe = (m) => MODOS.includes(m) ? m : "clase";
+    GESTOS = ["feliz", "explica", "piensa", "confundido", "sorprendido", "celebra", "preocupado"];
+    gestoDe = (g) => GESTOS.find((x) => x === sinTildes(g.trim().split(/[\s|,.]/)[0] || ""));
+    PIDE_ESQUEMA = /\b(esquema\w*|diagrama\w*|mapa (conceptual|mental)|cuadro (comparativo|resumen|sinoptico)|dibuj\w*|grafica\w*|tabla comparativa|resumen visual|algo visual)\b/;
+    PIDE_IMAGEN = /\b(imagen\w*|fotos?|fotografia\w*|como se ve\w*|como es por fuera|muestrame|ensename|lamina)\b/;
+  }
+});
 
 // src/shared/ai/tasks.ts
-var TaskError = class extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-};
-var hashText = (s3) => {
-  let h1 = 5381;
-  let h2 = 52711;
-  for (let i = 0; i < s3.length; i++) {
-    const c = s3.charCodeAt(i);
-    h1 = h1 * 33 ^ c;
-    h2 = h2 * 33 ^ c;
-  }
-  return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s3.length.toString(36);
-};
-var clamp = (n, min, max, def) => {
-  const v = Number(n);
-  return Number.isFinite(v) ? Math.min(max, Math.max(min, Math.floor(v))) : def;
-};
-var str = (v, def = "", max = 4e3) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def;
-var dataUrlToInline = (raw, fallbackMime = "image/jpeg") => {
-  const m = raw.match(/^data:([a-zA-Z0-9/+.\-_]+)(?:;[^,]*)?;base64,([\s\S]+)$/);
-  return m ? { mime: m[1], data: m[2] } : { mime: fallbackMime, data: raw };
-};
 function decodeB64Utf8(b64) {
   if (typeof Buffer !== "undefined") return Buffer.from(b64, "base64").toString("utf-8");
   const bin = atob(b64);
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 }
-var HISTORY_LIMIT = 14;
-var OLD_DOC_CHARS = 3e3;
-var LAST_DOC_CHARS = 6e4;
 function buildChatMessages(raw) {
   const recent = raw.slice(-HISTORY_LIMIT);
   let lastUser = -1;
@@ -3201,9 +3485,6 @@ ${text}`;
   while (out.length && out[0].role === "assistant") out.shift();
   return out;
 }
-var userMsg = (text) => [{ role: "user", parts: [{ text }] }];
-var sinTildes2 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-var NEEDS_HAIKU = /\b(explica\w*|por ?que|mecanismo\w*|fisiopat\w*|patogen\w*|como (funciona|se produce|actua|se forma|se regula|ocurre)|compar\w*|diferencia\w*|relacion\w*|esquema\w*|diagrama\w*|muestra\w*|imagen\w*|caso clinico|casos clinicos|diagnostico diferencial|algoritmo|paso a paso|resum\w*|integr\w*|analiz\w*|desarroll\w*|en detalle|profundiz\w*|interpret\w*|razona\w*|justifica\w*)\b/;
 function pickBrain(opts) {
   const t = sinTildes2(opts.text || "");
   if (opts.thinking) return { prefer: "anthropic", why: "modo pensar a fondo" };
@@ -3214,14 +3495,6 @@ function pickBrain(opts) {
   if (t.length > 220) return { prefer: "anthropic", why: "pregunta larga" };
   return { prefer: "groq", why: "pregunta simple" };
 }
-var lastUserText = (msgs) => {
-  const u = [...msgs].reverse().find((m) => m?.role !== "assistant");
-  return String(u?.content || "");
-};
-var hasAttachment = (msgs) => {
-  const u = [...msgs].reverse().find((m) => m?.role !== "assistant") || {};
-  return !!(u.imageBase64 || u.pdfBase64 || u.fileBase64 || u.fileName || u.extractedText || Array.isArray(u.attachments) && u.attachments.length);
-};
 function chatRequest(body) {
   const { messages, highThinking = false, topic = "Medicina General" } = body || {};
   if (!Array.isArray(messages) || !messages.length) throw new TaskError(400, "messages array is required");
@@ -3456,7 +3729,6 @@ Incluye: 1) Definici\xF3n clave, 2) Mecanismos / Fisiopatolog\xEDa, 3) Perlas cl
   });
   return { result: r.text, provider: r.provider, cached: !!r.cached };
 }
-var looksSpanish = (t) => /[áéíóúñ¿¡]/i.test(t) || /\b(de|del|la|el|los|las|en|con|para|por|y|una?|que|pediatri[ac]|ni[ñn]os?|enfermedad|tratamiento|diagn[oó]stico)\b/i.test(t);
 async function getJson(url2) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 12e3);
@@ -3543,7 +3815,6 @@ function dataUrlBytes(d) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return { bytes, mime: m[1] };
 }
-var normWh = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
 function esRuidoDeWhisper(texto, pista = "") {
   const t = normWh(texto);
   if (t.length < 2) return true;
@@ -3591,12 +3862,568 @@ Tema actual: ${str(topic, "Medicina", 160)}`;
   const clean = raw.replace(/[*_#`>|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
   return { text: clean || (image ? "Te dejo una imagen en pantalla." : "Perd\xF3n, no alcanc\xE9 a responder. \xBFMe lo repites?"), image, model: r.model, provider: r.provider };
 }
-var pronunciar = (t) => t.replace(/\bSo(?:ph|f)[ií]a\b/g, "Sof\xEDa").replace(/\bSO(?:PH|F)[IÍ]A\b/g, "SOF\xCDA");
 async function voiceSpeakTask(body) {
   const text = pronunciar(str(body?.text, "", 1800));
   if (!text.trim()) throw new TaskError(400, "Falta el texto");
   return synthesizeSpeech(text, str(body?.voice, "Leda", 40), str(body?.style, "", 300), Number(body?.slot) || 0, str(body?.dgVoice, "", 30).toLowerCase(), body?.deepgram !== false);
 }
+var TaskError, hashText, clamp, str, dataUrlToInline, HISTORY_LIMIT, OLD_DOC_CHARS, LAST_DOC_CHARS, userMsg, sinTildes2, NEEDS_HAIKU, lastUserText, hasAttachment, looksSpanish, normWh, pronunciar;
+var init_tasks = __esm({
+  "src/shared/ai/tasks.ts"() {
+    init_ai();
+    init_memoriaSophia();
+    init_prompts();
+    init_vozPrompts();
+    init_vozPrompts();
+    TaskError = class extends Error {
+      constructor(status, message) {
+        super(message);
+        this.status = status;
+      }
+    };
+    hashText = (s3) => {
+      let h1 = 5381;
+      let h2 = 52711;
+      for (let i = 0; i < s3.length; i++) {
+        const c = s3.charCodeAt(i);
+        h1 = h1 * 33 ^ c;
+        h2 = h2 * 33 ^ c;
+      }
+      return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s3.length.toString(36);
+    };
+    clamp = (n, min, max, def) => {
+      const v = Number(n);
+      return Number.isFinite(v) ? Math.min(max, Math.max(min, Math.floor(v))) : def;
+    };
+    str = (v, def = "", max = 4e3) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def;
+    dataUrlToInline = (raw, fallbackMime = "image/jpeg") => {
+      const m = raw.match(/^data:([a-zA-Z0-9/+.\-_]+)(?:;[^,]*)?;base64,([\s\S]+)$/);
+      return m ? { mime: m[1], data: m[2] } : { mime: fallbackMime, data: raw };
+    };
+    HISTORY_LIMIT = 14;
+    OLD_DOC_CHARS = 3e3;
+    LAST_DOC_CHARS = 6e4;
+    userMsg = (text) => [{ role: "user", parts: [{ text }] }];
+    sinTildes2 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    NEEDS_HAIKU = /\b(explica\w*|por ?que|mecanismo\w*|fisiopat\w*|patogen\w*|como (funciona|se produce|actua|se forma|se regula|ocurre)|compar\w*|diferencia\w*|relacion\w*|esquema\w*|diagrama\w*|muestra\w*|imagen\w*|caso clinico|casos clinicos|diagnostico diferencial|algoritmo|paso a paso|resum\w*|integr\w*|analiz\w*|desarroll\w*|en detalle|profundiz\w*|interpret\w*|razona\w*|justifica\w*)\b/;
+    lastUserText = (msgs) => {
+      const u = [...msgs].reverse().find((m) => m?.role !== "assistant");
+      return String(u?.content || "");
+    };
+    hasAttachment = (msgs) => {
+      const u = [...msgs].reverse().find((m) => m?.role !== "assistant") || {};
+      return !!(u.imageBase64 || u.pdfBase64 || u.fileBase64 || u.fileName || u.extractedText || Array.isArray(u.attachments) && u.attachments.length);
+    };
+    looksSpanish = (t) => /[áéíóúñ¿¡]/i.test(t) || /\b(de|del|la|el|los|las|en|con|para|por|y|una?|que|pediatri[ac]|ni[ñn]os?|enfermedad|tratamiento|diagn[oó]stico)\b/i.test(t);
+    normWh = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+    pronunciar = (t) => t.replace(/\bSo(?:ph|f)[ií]a\b/g, "Sof\xEDa").replace(/\bSO(?:PH|F)[IÍ]A\b/g, "SOF\xCDA");
+  }
+});
+
+// src/shared/library.ts
+function guessLang(text) {
+  const t = (text || "").slice(0, 1200);
+  if (t.length < 20) return "other";
+  const es = (t.match(ES_WORDS) || []).length + (/[áéíóúñ¿¡]/i.test(t) ? 3 : 0);
+  const en = (t.match(EN_WORDS) || []).length;
+  if (es === 0 && en === 0) return "other";
+  return es >= en ? "es" : "en";
+}
+async function fetchWithTimeout(url2, ms = 12e3) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url2, { signal: ctl.signal, headers: { Accept: "application/json, application/xml, text/xml, */*" } });
+  } catch (e) {
+    if (e?.name === "AbortError") throw new TaskError(504, "La biblioteca tard\xF3 demasiado en responder. Intenta de nuevo.");
+    throw new TaskError(502, "No se pudo conectar con la biblioteca p\xFAblica. Revisa tu internet.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function cached(key) {
+  const hit = cache3.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.v;
+  if (hit) cache3.delete(key);
+  return null;
+}
+function remember(key, v) {
+  if (cache3.size > 200) cache3.delete(cache3.keys().next().value);
+  cache3.set(key, { at: Date.now(), v });
+}
+async function translateQuery(q, to) {
+  try {
+    const r = await generate({
+      messages: userMsg2(
+        to === "es" ? `Traduce este t\xE9rmino de b\xFAsqueda m\xE9dica al espa\xF1ol usando terminolog\xEDa m\xE9dica habitual: "${q}". Devuelve \xDANICAMENTE los t\xE9rminos en espa\xF1ol, sin comillas ni explicaci\xF3n.` : `Traduce este t\xE9rmino de b\xFAsqueda m\xE9dica al ingl\xE9s \xF3ptimo para PubMed: "${q}". Devuelve \xDANICAMENTE los t\xE9rminos en ingl\xE9s, sin comillas ni explicaci\xF3n.`
+      ),
+      tier: "fast",
+      maxTokens: 40,
+      temperature: 0,
+      cacheKey: `libq:${to}:${hashText(q.toLowerCase())}`,
+      cacheTtlMs: 7 * 24 * 36e5
+    });
+    const out = r.text.trim().replace(/^["'“]|["'”.]$/g, "");
+    return out.length > 1 && out.length < 100 ? out : q;
+  } catch {
+    return q;
+  }
+}
+function epmcQuery(q, lang, openAccess) {
+  const clean = q.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
+  const parts = [`(${clean})`, "(SRC:MED OR SRC:PMC)"];
+  if (lang === "es") parts.push("LANG:spa");
+  if (lang === "en") parts.push("LANG:eng");
+  if (openAccess) parts.push("OPEN_ACCESS:y");
+  return parts.join(" AND ");
+}
+function mapEpmc(r) {
+  const title = stripTags(r.title || "");
+  if (!title) return null;
+  const abstract = stripTags(r.abstractText || "");
+  const rawLang = String(r.language || "").toLowerCase();
+  const byField = rawLang === "spa" || rawLang === "es" ? "es" : rawLang === "eng" || rawLang === "en" ? "en" : "other";
+  const byText = abstract ? guessLang(abstract) : "other";
+  const language = byText !== "other" ? byText : byField !== "other" ? byField : guessLang(title);
+  const ft = r.fullTextUrlList?.fullTextUrl || [];
+  const pick = (style) => ft.find((u) => u.documentStyle === style && /free|open/i.test(u.availability || "free"))?.url || ft.find((u) => u.documentStyle === style)?.url;
+  const source = String(r.source || "MED");
+  const id = String(r.id || r.pmid || r.pmcid || "");
+  const isOA = r.isOpenAccess === "Y" || r.inEPMC === "Y";
+  return {
+    id: `epmc-${source}-${id}`,
+    source: "epmc",
+    title,
+    authors: stripTags(r.authorString || "").replace(/\.$/, ""),
+    journal: stripTags(r.journalTitle || r.journalInfo?.journal?.title || ""),
+    year: String(r.pubYear || r.journalInfo?.yearOfPublication || ""),
+    abstract,
+    language,
+    isOpenAccess: !!isOA,
+    url: `https://europepmc.org/article/${source}/${id}`,
+    fullTextUrl: pick("html") || pick("doi") || (r.pmcid ? `https://europepmc.org/article/PMC/${r.pmcid}` : void 0),
+    pdfUrl: pick("pdf") || (r.pmcid && isOA ? `https://europepmc.org/backend/ptpmcrender.fcgi?accid=${r.pmcid}&blobtype=pdf` : void 0),
+    doi: r.doi || void 0,
+    pmid: r.pmid || (source === "MED" ? id : void 0),
+    citedBy: typeof r.citedByCount === "number" ? r.citedByCount : void 0,
+    types: (r.pubTypeList?.pubType || []).slice(0, 3).map((t) => String(t))
+  };
+}
+async function searchEpmc(p2) {
+  const sortParam = p2.sort === "date" ? "&sort=" + encodeURIComponent("P_PDATE_D desc") : p2.sort === "cited" ? "&sort=" + encodeURIComponent("CITED desc") : "";
+  const url2 = `${EPMC}/search?query=${encodeURIComponent(epmcQuery(p2.query, p2.lang, p2.openAccess))}&format=json&resultType=core&pageSize=${p2.limit}&page=${p2.page}${sortParam}`;
+  const res = await fetchWithTimeout(url2);
+  if (!res.ok) throw new TaskError(502, `Europe PMC respondi\xF3 ${res.status}`);
+  const data = await res.json();
+  const items = (data?.resultList?.result || []).map(mapEpmc).filter(Boolean);
+  return { items, total: Number(data?.hitCount) || items.length };
+}
+async function fetchAbstractByPmid(pmid) {
+  if (!/^\d{1,9}$/.test(pmid)) return null;
+  const url2 = `${EPMC}/search?query=${encodeURIComponent(`EXT_ID:${pmid} AND SRC:MED`)}&format=json&resultType=core&pageSize=1`;
+  const res = await fetchWithTimeout(url2);
+  if (!res.ok) return null;
+  const data = await res.json();
+  const r = data?.resultList?.result?.[0];
+  return r ? mapEpmc(r) : null;
+}
+function parseMedlinePlus(xml, language) {
+  const total = Number(/<count>(\d+)<\/count>/.exec(xml)?.[1]) || 0;
+  const items = [];
+  const docRe = /<document\b([^>]*)>([\s\S]*?)<\/document>/g;
+  let m;
+  while (m = docRe.exec(xml)) {
+    const attrs = m[1];
+    const body = m[2];
+    const url2 = /url="([^"]+)"/.exec(attrs)?.[1];
+    const content = (name) => {
+      const c = new RegExp(`<content\\s+name="${name}"[^>]*>([\\s\\S]*?)</content>`, "i").exec(body);
+      return c ? stripTags(c[1]) : "";
+    };
+    const title = content("title");
+    if (!url2 || !title) continue;
+    const full = content("FullSummary") || content("snippet");
+    items.push({
+      id: `mplus-${hashText(url2)}`,
+      source: "medlineplus",
+      title,
+      authors: content("organizationName") || "MedlinePlus (NIH / Biblioteca Nacional de Medicina de EE. UU.)",
+      journal: "MedlinePlus",
+      year: "",
+      abstract: full,
+      language,
+      isOpenAccess: true,
+      url: decodeEntities(url2),
+      types: ["Tema de salud"],
+      organization: content("organizationName") || void 0
+    });
+  }
+  return { items, total: total || items.length };
+}
+async function searchMedlinePlus(p2) {
+  const language = p2.lang === "en" ? "en" : "es";
+  const db = language === "es" ? "healthTopicsSpanish" : "healthTopics";
+  const url2 = `${MPLUS}?db=${db}&term=${encodeURIComponent(p2.query)}&retmax=${p2.limit}&retstart=${(p2.page - 1) * p2.limit}&rettype=brief&tool=portal-sophia`;
+  const res = await fetchWithTimeout(url2);
+  if (!res.ok) throw new TaskError(502, `MedlinePlus respondi\xF3 ${res.status}`);
+  return parseMedlinePlus(await res.text(), language);
+}
+async function libraryTask(params) {
+  const source = params.source === "medlineplus" ? "medlineplus" : "epmc";
+  const query = String(params.query ?? "").trim().slice(0, 160);
+  if (!query) throw new TaskError(400, "Escribe qu\xE9 quieres buscar.");
+  const lang = params.lang === "en" || params.lang === "all" ? params.lang : "es";
+  const openAccess = bool(params.openAccess);
+  const sort = params.sort === "date" || params.sort === "cited" ? params.sort : "relevance";
+  const page = num2(params.page, 1, 1, 50);
+  const limit = num2(params.limit, 10, 1, 25);
+  const doTranslate = bool(params.translateQuery, true);
+  const key = ["lib", source, query.toLowerCase(), lang, openAccess, sort, page, limit].join("|");
+  const hit = cached(key);
+  if (hit) return { ...hit, fromCache: true };
+  let usedQuery = query;
+  let translatedQuery;
+  if (doTranslate) {
+    const qIsEs = looksSpanishQuery(query);
+    const wants = source === "medlineplus" ? lang === "en" ? "en" : "es" : lang === "es" ? "es" : lang === "en" ? "en" : null;
+    if (wants === "es" && !qIsEs) usedQuery = await translateQuery(query, "es");
+    else if (wants === "en" && qIsEs) usedQuery = await translateQuery(query, "en");
+    if (usedQuery !== query) translatedQuery = usedQuery;
+  }
+  const r = source === "medlineplus" ? await searchMedlinePlus({ query: usedQuery, lang, limit, page }) : await searchEpmc({ query: usedQuery, lang, openAccess, sort, page, limit });
+  const out = {
+    items: r.items,
+    total: r.total,
+    source,
+    query,
+    usedQuery,
+    translatedQuery,
+    lang,
+    page,
+    englishCount: r.items.filter((i) => i.language === "en").length
+  };
+  remember(key, out);
+  return out;
+}
+async function summarizeLibraryTask(body) {
+  const title = String(body?.title ?? "").slice(0, 400);
+  let text = String(body?.abstract ?? "").trim().slice(0, 7e3);
+  let language = String(body?.language ?? "");
+  if (!text && body?.pmid) {
+    const fetched = await fetchAbstractByPmid(String(body.pmid));
+    if (fetched?.abstract) {
+      text = fetched.abstract.slice(0, 7e3);
+      language = fetched.language;
+    }
+  }
+  if (text.length < 60)
+    throw new TaskError(422, "Este resultado no trae resumen p\xFAblico para resumir. \xC1brelo en su sitio original para leerlo completo.");
+  const isEnglish = (language || guessLang(text)) === "en";
+  const prompt = `Eres tutor de medicina. A partir \xDANICAMENTE del texto dado (no inventes datos, cifras ni conclusiones que no est\xE9n), prepara un resumen en espa\xF1ol claro para una estudiante de medicina.
+${isEnglish ? "El texto est\xE1 en ingl\xE9s: trad\xFAcelo con terminolog\xEDa m\xE9dica formal en espa\xF1ol.\n" : ""}T\xEDtulo: ${title}
+Texto:
+"""
+${text}
+"""
+Responde estrictamente en JSON con esta forma:
+{"titleEs":"t\xEDtulo en espa\xF1ol","summary":"resumen de 2 a 4 frases","keyPoints":["3 a 5 puntos clave breves"],"clinicalRelevance":"1-2 frases de por qu\xE9 importa en la pr\xE1ctica cl\xEDnica o el estudio","evidence":"tipo de estudio y nivel de evidencia si se deduce del texto; si no, 'No especificado en el resumen'"}`;
+  const r = await generate({
+    messages: userMsg2(prompt),
+    json: true,
+    tier: "fast",
+    reasoning: "low",
+    maxTokens: 1100,
+    temperature: 0.2,
+    cacheKey: "libsum:" + hashText(title + text),
+    cacheTtlMs: 14 * 24 * 36e5
+  });
+  const parsed = parseJsonLoose(r.text, null);
+  if (!parsed || typeof parsed !== "object" || !parsed.summary) throw new TaskError(502, "La IA no devolvi\xF3 un resumen v\xE1lido. Intenta de nuevo.");
+  const summary = {
+    titleEs: String(parsed.titleEs || title).slice(0, 300),
+    summary: String(parsed.summary).slice(0, 1500),
+    keyPoints: (Array.isArray(parsed.keyPoints) ? parsed.keyPoints : []).map((k) => String(k).slice(0, 300)).slice(0, 6),
+    clinicalRelevance: String(parsed.clinicalRelevance || "").slice(0, 600),
+    evidence: String(parsed.evidence || "No especificado en el resumen").slice(0, 300)
+  };
+  return { summary, translated: isEnglish, provider: r.provider, cached: !!r.cached };
+}
+var EPMC, MPLUS, num2, bool, ENTITIES, decodeEntities, stripTags, ES_WORDS, EN_WORDS, ES_MARKER, looksSpanishQuery, userMsg2, cache3, CACHE_MS;
+var init_library = __esm({
+  "src/shared/library.ts"() {
+    init_ai();
+    init_tasks();
+    EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest";
+    MPLUS = "https://wsearch.nlm.nih.gov/ws/query";
+    num2 = (v, def, min, max) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : def;
+    };
+    bool = (v, def = false) => v === void 0 || v === null || v === "" ? def : v === true || v === "true" || v === "1" || v === 1;
+    ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "\u2013", mdash: "\u2014", rsquo: "\u2019", lsquo: "\u2018", ldquo: "\u201C", rdquo: "\u201D", hellip: "\u2026" };
+    decodeEntities = (s3) => s3.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10))).replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
+    stripTags = (s3) => {
+      const once = (x) => decodeEntities(x.replace(/<\/(p|li|h\d|div|br)>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " "));
+      let out = once(String(s3 || ""));
+      if (/<\/?[a-z][^>]*>/i.test(out)) out = once(out);
+      return out.replace(/\s+/g, " ").trim();
+    };
+    ES_WORDS = /\b(de|del|la|el|los|las|en|con|para|por|una?|que|se|su|sus|al|como|más|entre|sobre|fue|han|pacientes?|estudio|enfermedad|tratamiento|diagn[oó]stico|resultados|conclusiones|objetivo|ni[ñn]os?)\b/gi;
+    EN_WORDS = /\b(the|of|and|in|to|with|for|was|were|is|are|that|this|from|by|on|an|patients?|study|disease|treatment|results|conclusions?|background|objective|methods?|children)\b/gi;
+    ES_MARKER = /[áéíóúñ¿¡]|\b(de|del|la|el|los|las|en|con|para|por|y|una?|que|pediatr[ií]a|ni[ñn]os?|enfermedad|tratamiento|diagn[oó]stico|s[ií]ndrome|insuficiencia|infecci[oó]n|cardiopat[ií]a)\b/i;
+    looksSpanishQuery = (t) => ES_MARKER.test(t);
+    userMsg2 = (text) => [{ role: "user", parts: [{ text }] }];
+    cache3 = /* @__PURE__ */ new Map();
+    CACHE_MS = 30 * 6e4;
+  }
+});
+
+// src/shared/bibliotecaFicha.ts
+function queProcesar(d, docs) {
+  if (esWord(d)) {
+    const pdf = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
+    return pdf ? { usar: pdf } : { omitir: "\xC1brelo una vez en la biblioteca para pasarlo a PDF y Cinnabot lo leer\xE1." };
+  }
+  if (d.size > MAX_PROCESAR) return { omitir: `Pesa ${(d.size / 1e6).toFixed(0)} MB: Cinnabot lee hasta ${MAX_PROCESAR / 1e6} MB.` };
+  if (d.tipo === "application/pdf" || d.tipo.startsWith("image/") || TEXTO.test(d.tipo)) return { usar: d };
+  return { omitir: "Cinnabot todav\xEDa no lee este tipo de archivo (s\xED PDF, Word, im\xE1genes y texto)." };
+}
+async function procesarDocumento(id) {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) return { meta: null, omitido: "Ese documento ya no est\xE1." };
+  const q = queProcesar(d, docs);
+  if ("omitir" in q) return { meta: await marcarDoc(id, { estado: "omitido", nota: q.omitir, procesado: (/* @__PURE__ */ new Date()).toISOString() }), omitido: q.omitir };
+  try {
+    const leido = await readDocument(q.usar.id);
+    if (!leido) throw new Error("No pude leer el archivo.");
+    const parts = [];
+    if (TEXTO.test(q.usar.tipo)) parts.push({ text: `Documento \xAB${d.nombre}\xBB:
+
+${new TextDecoder().decode(leido.bytes).slice(0, 8e4)}` });
+    else {
+      let bin = "";
+      for (let i = 0; i < leido.bytes.length; i += 32768) bin += String.fromCharCode(...leido.bytes.subarray(i, i + 32768));
+      parts.push({ text: `Documento \xAB${d.nombre}\xBB${d.materia ? ` (materia: ${d.materia})` : ""}:` }, { inline: { mime: q.usar.tipo === "application/pdf" ? "application/pdf" : q.usar.tipo, data: btoa(bin) } });
+    }
+    if (d.materia) parts.push({ text: `La materia ya est\xE1 elegida: ${d.materia}.` });
+    const r = await generate({ system: PROMPT_FICHA, messages: [{ role: "user", parts }], json: true, tier: "smart", maxTokens: 5e3, temperature: 0.3, prefer: "gemini", timeoutMs: 9e4 });
+    const j = parseJsonLoose(r.text, {});
+    const ficha = {
+      id,
+      materia: str4(d.materia || j.materia, 60),
+      temas: (Array.isArray(j.temas) ? j.temas : []).map((t) => str4(t, 50)).filter(Boolean).slice(0, 8),
+      resumen: str4(j.resumen, 600),
+      resumenLargo: str4(j.resumenLargo, 6e3),
+      conceptos: (Array.isArray(j.conceptos) ? j.conceptos : []).map((c) => ({ t: str4(c?.t ?? c?.termino, 80), idea: str4(c?.idea, 300) })).filter((c) => c.t).slice(0, 14),
+      flashcards: (Array.isArray(j.flashcards) ? j.flashcards : []).map((c) => ({ f: str4(c?.f ?? c?.frente ?? c?.pregunta, 300), a: str4(c?.a ?? c?.respuesta, 500) })).filter((c) => c.f && c.a).slice(0, 20),
+      esBanco: !!j.esBanco,
+      ia: r.provider,
+      fecha: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    if (!ficha.resumen && !ficha.conceptos.length) throw new Error("La IA no devolvi\xF3 una ficha.");
+    await guardarFichaBlob(id, ficha);
+    const meta = await marcarDoc(id, {
+      estado: "listo",
+      procesado: ficha.fecha,
+      nota: void 0,
+      temas: ficha.temas,
+      claves: ficha.conceptos.map((c) => c.t).slice(0, 12),
+      esBanco: ficha.esBanco || void 0,
+      materia: d.materia || ficha.materia || void 0,
+      resumen: d.resumen || ficha.resumen
+    });
+    return { meta, ficha };
+  } catch (e) {
+    await marcarDoc(id, { estado: "error", nota: str4(e?.message || e, 200), procesado: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => null);
+    throw e;
+  }
+}
+async function leerFicha(id) {
+  const d = await getDocMeta(id);
+  if (!d) return null;
+  return leerFichaBlob(id);
+}
+function textoFicha(d, f) {
+  const l = [`\u2728 **Ya le\xED \xAB${d.nombre}\xBB**${f.materia ? ` \xB7 ${f.materia}` : ""}`, `> ${f.resumen.replace(/\n+/g, " ")}`];
+  if (f.temas.length) l.push(`**Temas:** ${f.temas.join(" \xB7 ")}`);
+  if (f.flashcards.length) l.push(`\u{1F0CF} Arm\xE9 ${f.flashcards.length} flashcards${f.esBanco ? " \xB7 \u2753 parece un banco de preguntas: s\xFAbelo a la secci\xF3n Preguntas" : ""}.`);
+  return l.join("\n");
+}
+var MAX_PROCESAR, TEXTO, str4, PROMPT_FICHA;
+var init_bibliotecaFicha = __esm({
+  "src/shared/bibliotecaFicha.ts"() {
+    init_ai();
+    init_biblioteca();
+    MAX_PROCESAR = 15e6;
+    TEXTO = /^(text\/|application\/(json|xml))|markdown/;
+    str4 = (v, n) => String(v ?? "").trim().slice(0, n);
+    PROMPT_FICHA = `Eres Cinnabot, tutor de medicina de Sophia. Lee COMPLETO este documento de su biblioteca y arma su ficha de estudio. No inventes nada que el documento no diga.
+
+Responde SOLO con JSON:
+{
+ "materia": "la materia de medicina a la que pertenece (ej. Fisiolog\xEDa, Farmacolog\xEDa, Inmunolog\xEDa). Si te doy una, resp\xE9tala.",
+ "temas": ["3 a 8 temas concretos que trata, cortos"],
+ "resumen": "2 o 3 oraciones: qu\xE9 es el documento y de qu\xE9 trata",
+ "resumenLargo": "resumen de estudio en markdown (150\u2013350 palabras): ## secciones cortas, vi\xF1etas, lo que m\xE1s preguntan en las pruebas y una \xAB\u{1F4A1} Perla cl\xEDnica\xBB si aplica",
+ "conceptos": [{"t": "t\xE9rmino o concepto clave", "idea": "qu\xE9 es o por qu\xE9 importa, en 1 oraci\xF3n"}],
+ "flashcards": [{"f": "pregunta corta de repaso", "a": "respuesta corta y precisa"}],
+ "esBanco": true si el documento es principalmente un banco o examen de preguntas de alternativas
+}
+Entre 5 y 12 conceptos y entre 8 y 15 flashcards, sacados del documento. Todo en espa\xF1ol.`;
+  }
+});
+
+// src/shared/semestreEstudio.ts
+async function cargarEstudio() {
+  const d = (await readDoc(ESTUDIO_DOC))?.data;
+  return d && typeof d === "object" ? d : {};
+}
+function docsDelExamen(docs, materia, ex) {
+  const mat = nrm3(materia.nombre);
+  const temas = palabras(ex.temas || "");
+  return docs.filter((d) => !d.desde && d.estado === "listo").map((d) => {
+    const m = nrm3(d.materia || "");
+    const t = nrm3([...d.temas || [], ...d.claves || [], d.nombre, d.resumen || ""].join(" "));
+    let s3 = 0;
+    if (m && (m === mat || m.includes(mat) || mat.includes(m))) s3 += 10;
+    if (t.includes(mat)) s3 += 4;
+    for (const w of temas) if (t.includes(w)) s3 += 3;
+    return { d, s: s3 };
+  }).filter((x) => x.s >= 4).sort((a, b) => b.s - a.s || b.d.creado.localeCompare(a.d.creado)).slice(0, 5).map((x) => x.d);
+}
+async function prepararExamen(evalId, hoy, o = {}) {
+  const sem = o.sem || (await cargarSemestre()).sem;
+  const estudio = o.estudio || await cargarEstudio();
+  const ex = sem.evaluaciones.find((e) => e.id === evalId);
+  const materia = ex && sem.materias.find((m) => m.id === ex.materiaId);
+  const prev = estudio[evalId] || { dias: [], preguntas: 0, fuentes: [], actualizado: "" };
+  if (!ex || !materia || !ex.fecha) return prev;
+  const primera = !prev.guia;
+  const faltan = diasEntre(hoy, ex.fecha);
+  try {
+    const docs = docsDelExamen(await listDocs().catch(() => []), materia, ex);
+    const fichas = (await Promise.all(docs.map((d) => leerFicha(d.id).then((f) => f ? { d, f } : null).catch(() => null)))).filter(Boolean);
+    let material = fichas.map(({ d, f }) => `[${d.nombre}]
+${f.resumenLargo || f.resumen}
+Conceptos: ${f.conceptos.map((c) => `${c.t}: ${c.idea}`).join(" \xB7 ")}`).join("\n\n").slice(0, 14e3);
+    const fuentes = fichas.map(({ d }) => `biblioteca: ${d.nombre}`);
+    if (!material) {
+      const r2 = await libraryTask({ query: `${materia.nombre} ${ex.temas || ""}`.trim().slice(0, 150), lang: "all" }).catch(() => null);
+      const items = (r2?.items || []).filter((i) => i.abstract).slice(0, 5);
+      if (items.length) {
+        material = items.map((i) => `[${i.title} (${i.year})]
+${i.abstract.slice(0, 1800)}`).join("\n\n");
+        fuentes.push(...items.slice(0, 3).map((i) => `Europe PMC: ${i.title.slice(0, 80)}`));
+      } else fuentes.push("conocimiento general de Cinnabot");
+    }
+    let banco = prev.bancoId ? await cargarBanco(prev.bancoId).catch(() => null) : null;
+    const ya = (banco?.preguntas || []).map((q) => `- ${q.q.slice(0, 140)}`).slice(-40).join("\n");
+    const cuantas = primera ? 8 : 5;
+    const r = await generate({
+      system: PROMPT_ESTUDIO,
+      messages: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `EXAMEN: ${ex.titulo} de ${materia.nombre} (${ex.peso} % de la nota), el ${ex.fecha} (faltan ${faltan} d\xEDas).
+` + (ex.temas ? `ENTRA: ${ex.temas}
+` : "") + (primera ? `Arma la "guia" con un plan para los ${faltan + 1} d\xEDas que quedan.
+` : `No hace falta gu\xEDa.
+`) + `Haz ${cuantas} preguntas nuevas.
+
+` + (material ? `[MATERIAL]
+${material}
+[FIN DEL MATERIAL]
+
+` : "") + (ya ? `[PREGUNTAS QUE YA TIENE]
+${ya}
+` : "")
+            }
+          ]
+        }
+      ],
+      json: true,
+      tier: "smart",
+      prefer: "gemini",
+      maxTokens: 6e3,
+      temperature: 0.5,
+      timeoutMs: 45e3
+    });
+    const j = parseJsonLoose(r.text || "", {});
+    const nuevas = (Array.isArray(j?.preguntas) ? j.preguntas : []).map((x, i) => normalizarPregunta({ ...x, t: x.t || materia.nombre, flag: void 0 }, i + 1)).filter((x) => !!x && x.c.length > 0).map((q) => ({ ...q, flag: void 0 }));
+    if (!nuevas.length) throw new Error("La IA no devolvi\xF3 preguntas.");
+    if (!banco) {
+      const ahora = (/* @__PURE__ */ new Date()).toISOString();
+      banco = { id: `prep-${evalId}`, titulo: `\u{1F4C5} Prep: ${ex.titulo} \xB7 ${materia.nombre}`, materia: materia.nombre, icono: materia.icono || "\u{1F4C5}", preguntas: [], estado: "publicado", origen: "ia", creado: ahora, actualizado: ahora };
+    }
+    banco.preguntas = [...banco.preguntas, ...nuevas];
+    banco.titulo = `\u{1F4C5} Prep: ${ex.titulo} \xB7 ${materia.nombre}`;
+    await guardarBanco(banco);
+    const hecho = {
+      bancoId: banco.id,
+      guia: primera ? String(j?.guia || "").slice(0, 8e3) || prev.guia : prev.guia,
+      dias: [.../* @__PURE__ */ new Set([...prev.dias, hoy])].slice(-14),
+      preguntas: banco.preguntas.length,
+      fuentes: [.../* @__PURE__ */ new Set([...fuentes, ...prev.fuentes])].slice(0, 8),
+      actualizado: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    await guardarEstudio(evalId, hecho);
+    return hecho;
+  } catch (e) {
+    const fallo = { ...prev, error: String(e?.message || e).slice(0, 200), actualizado: (/* @__PURE__ */ new Date()).toISOString() };
+    await guardarEstudio(evalId, fallo).catch(() => {
+    });
+    return fallo;
+  }
+}
+async function guardarEstudio(evalId, e) {
+  const todo = await cargarEstudio();
+  todo[evalId] = e;
+  await writeDoc(ESTUDIO_DOC, todo);
+}
+async function prepararExamenTask(body) {
+  const evalId = String(body?.evalId || "").slice(0, 40);
+  if (!evalId) throw Object.assign(new Error("Falta el examen."), { status: 400 });
+  const hoy = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.hoy)) ? String(body.hoy) : localNow().date;
+  const r = await prepararExamen(evalId, hoy);
+  if (r.error && !r.dias.includes(hoy)) throw Object.assign(new Error(r.error), { status: 502 });
+  return r;
+}
+var nrm3, palabras, PROMPT_ESTUDIO;
+var init_semestreEstudio = __esm({
+  "src/shared/semestreEstudio.ts"() {
+    init_ai();
+    init_biblioteca();
+    init_bibliotecaFicha();
+    init_cuadernos();
+    init_library();
+    init_preguntas();
+    init_search();
+    init_sophiaData();
+    init_semestre();
+    nrm3 = (s3) => normalize(s3 || "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+    palabras = (s3) => nrm3(s3).split(" ").filter((w) => w.length > 3);
+    PROMPT_ESTUDIO = `Eres Cinnabot, tutor de medicina de Sophia. Prepara material para un examen que se viene.
+Devuelve SOLO JSON:
+{"guia": "markdown corto: qu\xE9 entra, lo m\xE1s preguntable y un plan d\xEDa a d\xEDa hasta el examen (si te lo piden)",
+ "preguntas": [{"q": "enunciado (de preferencia caso cl\xEDnico corto)", "o": ["A", "B", "C", "D"], "c": [\xEDndice correcta], "t": "tema", "p": "pista que no regala la respuesta", "b": "dato clave", "m": "por qu\xE9 es la correcta y por qu\xE9 no las otras"}]}
+Reglas:
+- Preguntas de opci\xF3n m\xFAltiple con 4 alternativas y UNA correcta, nivel universitario de medicina, en espa\xF1ol.
+- Basa las preguntas en el MATERIAL si lo hay; si no alcanza, completa con conocimiento m\xE9dico s\xF3lido (sin inventar datos raros).
+- No repitas las preguntas que ya tiene. Var\xEDa los temas y prioriza lo que m\xE1s se pregunta.
+- "guia" solo si te la piden; si no, devuelve "guia": "".`;
+  }
+});
+
+// netlify/edge-src/ai.ts
+init_ai();
+init_tasks();
+
+// src/shared/ai/clase.ts
+init_ai();
+init_tasks();
 
 // src/shared/esquema.ts
 var ESQUEMA_PROMPT = `Arma un ESQUEMA visual para estudiar medicina. Responde SOLO JSON v\xE1lido, sin texto extra:
@@ -3845,258 +4672,12 @@ async function claseVideoTask(body) {
   return { items };
 }
 
-// src/shared/library.ts
-var EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest";
-var MPLUS = "https://wsearch.nlm.nih.gov/ws/query";
-var num = (v, def, min, max) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : def;
-};
-var bool = (v, def = false) => v === void 0 || v === null || v === "" ? def : v === true || v === "true" || v === "1" || v === 1;
-var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "\u2013", mdash: "\u2014", rsquo: "\u2019", lsquo: "\u2018", ldquo: "\u201C", rdquo: "\u201D", hellip: "\u2026" };
-var decodeEntities = (s3) => s3.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10))).replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
-var stripTags = (s3) => {
-  const once = (x) => decodeEntities(x.replace(/<\/(p|li|h\d|div|br)>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " "));
-  let out = once(String(s3 || ""));
-  if (/<\/?[a-z][^>]*>/i.test(out)) out = once(out);
-  return out.replace(/\s+/g, " ").trim();
-};
-var ES_WORDS = /\b(de|del|la|el|los|las|en|con|para|por|una?|que|se|su|sus|al|como|más|entre|sobre|fue|han|pacientes?|estudio|enfermedad|tratamiento|diagn[oó]stico|resultados|conclusiones|objetivo|ni[ñn]os?)\b/gi;
-var EN_WORDS = /\b(the|of|and|in|to|with|for|was|were|is|are|that|this|from|by|on|an|patients?|study|disease|treatment|results|conclusions?|background|objective|methods?|children)\b/gi;
-function guessLang(text) {
-  const t = (text || "").slice(0, 1200);
-  if (t.length < 20) return "other";
-  const es = (t.match(ES_WORDS) || []).length + (/[áéíóúñ¿¡]/i.test(t) ? 3 : 0);
-  const en = (t.match(EN_WORDS) || []).length;
-  if (es === 0 && en === 0) return "other";
-  return es >= en ? "es" : "en";
-}
-var ES_MARKER = /[áéíóúñ¿¡]|\b(de|del|la|el|los|las|en|con|para|por|y|una?|que|pediatr[ií]a|ni[ñn]os?|enfermedad|tratamiento|diagn[oó]stico|s[ií]ndrome|insuficiencia|infecci[oó]n|cardiopat[ií]a)\b/i;
-var looksSpanishQuery = (t) => ES_MARKER.test(t);
-var userMsg2 = (text) => [{ role: "user", parts: [{ text }] }];
-async function fetchWithTimeout(url2, ms = 12e3) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), ms);
-  try {
-    return await fetch(url2, { signal: ctl.signal, headers: { Accept: "application/json, application/xml, text/xml, */*" } });
-  } catch (e) {
-    if (e?.name === "AbortError") throw new TaskError(504, "La biblioteca tard\xF3 demasiado en responder. Intenta de nuevo.");
-    throw new TaskError(502, "No se pudo conectar con la biblioteca p\xFAblica. Revisa tu internet.");
-  } finally {
-    clearTimeout(timer);
-  }
-}
-var cache3 = /* @__PURE__ */ new Map();
-var CACHE_MS = 30 * 6e4;
-function cached(key) {
-  const hit = cache3.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.v;
-  if (hit) cache3.delete(key);
-  return null;
-}
-function remember(key, v) {
-  if (cache3.size > 200) cache3.delete(cache3.keys().next().value);
-  cache3.set(key, { at: Date.now(), v });
-}
-async function translateQuery(q, to) {
-  try {
-    const r = await generate({
-      messages: userMsg2(
-        to === "es" ? `Traduce este t\xE9rmino de b\xFAsqueda m\xE9dica al espa\xF1ol usando terminolog\xEDa m\xE9dica habitual: "${q}". Devuelve \xDANICAMENTE los t\xE9rminos en espa\xF1ol, sin comillas ni explicaci\xF3n.` : `Traduce este t\xE9rmino de b\xFAsqueda m\xE9dica al ingl\xE9s \xF3ptimo para PubMed: "${q}". Devuelve \xDANICAMENTE los t\xE9rminos en ingl\xE9s, sin comillas ni explicaci\xF3n.`
-      ),
-      tier: "fast",
-      maxTokens: 40,
-      temperature: 0,
-      cacheKey: `libq:${to}:${hashText(q.toLowerCase())}`,
-      cacheTtlMs: 7 * 24 * 36e5
-    });
-    const out = r.text.trim().replace(/^["'“]|["'”.]$/g, "");
-    return out.length > 1 && out.length < 100 ? out : q;
-  } catch {
-    return q;
-  }
-}
-function epmcQuery(q, lang, openAccess) {
-  const clean = q.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
-  const parts = [`(${clean})`, "(SRC:MED OR SRC:PMC)"];
-  if (lang === "es") parts.push("LANG:spa");
-  if (lang === "en") parts.push("LANG:eng");
-  if (openAccess) parts.push("OPEN_ACCESS:y");
-  return parts.join(" AND ");
-}
-function mapEpmc(r) {
-  const title = stripTags(r.title || "");
-  if (!title) return null;
-  const abstract = stripTags(r.abstractText || "");
-  const rawLang = String(r.language || "").toLowerCase();
-  const byField = rawLang === "spa" || rawLang === "es" ? "es" : rawLang === "eng" || rawLang === "en" ? "en" : "other";
-  const byText = abstract ? guessLang(abstract) : "other";
-  const language = byText !== "other" ? byText : byField !== "other" ? byField : guessLang(title);
-  const ft = r.fullTextUrlList?.fullTextUrl || [];
-  const pick = (style) => ft.find((u) => u.documentStyle === style && /free|open/i.test(u.availability || "free"))?.url || ft.find((u) => u.documentStyle === style)?.url;
-  const source = String(r.source || "MED");
-  const id = String(r.id || r.pmid || r.pmcid || "");
-  const isOA = r.isOpenAccess === "Y" || r.inEPMC === "Y";
-  return {
-    id: `epmc-${source}-${id}`,
-    source: "epmc",
-    title,
-    authors: stripTags(r.authorString || "").replace(/\.$/, ""),
-    journal: stripTags(r.journalTitle || r.journalInfo?.journal?.title || ""),
-    year: String(r.pubYear || r.journalInfo?.yearOfPublication || ""),
-    abstract,
-    language,
-    isOpenAccess: !!isOA,
-    url: `https://europepmc.org/article/${source}/${id}`,
-    fullTextUrl: pick("html") || pick("doi") || (r.pmcid ? `https://europepmc.org/article/PMC/${r.pmcid}` : void 0),
-    pdfUrl: pick("pdf") || (r.pmcid && isOA ? `https://europepmc.org/backend/ptpmcrender.fcgi?accid=${r.pmcid}&blobtype=pdf` : void 0),
-    doi: r.doi || void 0,
-    pmid: r.pmid || (source === "MED" ? id : void 0),
-    citedBy: typeof r.citedByCount === "number" ? r.citedByCount : void 0,
-    types: (r.pubTypeList?.pubType || []).slice(0, 3).map((t) => String(t))
-  };
-}
-async function searchEpmc(p2) {
-  const sortParam = p2.sort === "date" ? "&sort=" + encodeURIComponent("P_PDATE_D desc") : p2.sort === "cited" ? "&sort=" + encodeURIComponent("CITED desc") : "";
-  const url2 = `${EPMC}/search?query=${encodeURIComponent(epmcQuery(p2.query, p2.lang, p2.openAccess))}&format=json&resultType=core&pageSize=${p2.limit}&page=${p2.page}${sortParam}`;
-  const res = await fetchWithTimeout(url2);
-  if (!res.ok) throw new TaskError(502, `Europe PMC respondi\xF3 ${res.status}`);
-  const data = await res.json();
-  const items = (data?.resultList?.result || []).map(mapEpmc).filter(Boolean);
-  return { items, total: Number(data?.hitCount) || items.length };
-}
-async function fetchAbstractByPmid(pmid) {
-  if (!/^\d{1,9}$/.test(pmid)) return null;
-  const url2 = `${EPMC}/search?query=${encodeURIComponent(`EXT_ID:${pmid} AND SRC:MED`)}&format=json&resultType=core&pageSize=1`;
-  const res = await fetchWithTimeout(url2);
-  if (!res.ok) return null;
-  const data = await res.json();
-  const r = data?.resultList?.result?.[0];
-  return r ? mapEpmc(r) : null;
-}
-function parseMedlinePlus(xml, language) {
-  const total = Number(/<count>(\d+)<\/count>/.exec(xml)?.[1]) || 0;
-  const items = [];
-  const docRe = /<document\b([^>]*)>([\s\S]*?)<\/document>/g;
-  let m;
-  while (m = docRe.exec(xml)) {
-    const attrs = m[1];
-    const body = m[2];
-    const url2 = /url="([^"]+)"/.exec(attrs)?.[1];
-    const content = (name) => {
-      const c = new RegExp(`<content\\s+name="${name}"[^>]*>([\\s\\S]*?)</content>`, "i").exec(body);
-      return c ? stripTags(c[1]) : "";
-    };
-    const title = content("title");
-    if (!url2 || !title) continue;
-    const full = content("FullSummary") || content("snippet");
-    items.push({
-      id: `mplus-${hashText(url2)}`,
-      source: "medlineplus",
-      title,
-      authors: content("organizationName") || "MedlinePlus (NIH / Biblioteca Nacional de Medicina de EE. UU.)",
-      journal: "MedlinePlus",
-      year: "",
-      abstract: full,
-      language,
-      isOpenAccess: true,
-      url: decodeEntities(url2),
-      types: ["Tema de salud"],
-      organization: content("organizationName") || void 0
-    });
-  }
-  return { items, total: total || items.length };
-}
-async function searchMedlinePlus(p2) {
-  const language = p2.lang === "en" ? "en" : "es";
-  const db = language === "es" ? "healthTopicsSpanish" : "healthTopics";
-  const url2 = `${MPLUS}?db=${db}&term=${encodeURIComponent(p2.query)}&retmax=${p2.limit}&retstart=${(p2.page - 1) * p2.limit}&rettype=brief&tool=portal-sophia`;
-  const res = await fetchWithTimeout(url2);
-  if (!res.ok) throw new TaskError(502, `MedlinePlus respondi\xF3 ${res.status}`);
-  return parseMedlinePlus(await res.text(), language);
-}
-async function libraryTask(params) {
-  const source = params.source === "medlineplus" ? "medlineplus" : "epmc";
-  const query = String(params.query ?? "").trim().slice(0, 160);
-  if (!query) throw new TaskError(400, "Escribe qu\xE9 quieres buscar.");
-  const lang = params.lang === "en" || params.lang === "all" ? params.lang : "es";
-  const openAccess = bool(params.openAccess);
-  const sort = params.sort === "date" || params.sort === "cited" ? params.sort : "relevance";
-  const page = num(params.page, 1, 1, 50);
-  const limit = num(params.limit, 10, 1, 25);
-  const doTranslate = bool(params.translateQuery, true);
-  const key = ["lib", source, query.toLowerCase(), lang, openAccess, sort, page, limit].join("|");
-  const hit = cached(key);
-  if (hit) return { ...hit, fromCache: true };
-  let usedQuery = query;
-  let translatedQuery;
-  if (doTranslate) {
-    const qIsEs = looksSpanishQuery(query);
-    const wants = source === "medlineplus" ? lang === "en" ? "en" : "es" : lang === "es" ? "es" : lang === "en" ? "en" : null;
-    if (wants === "es" && !qIsEs) usedQuery = await translateQuery(query, "es");
-    else if (wants === "en" && qIsEs) usedQuery = await translateQuery(query, "en");
-    if (usedQuery !== query) translatedQuery = usedQuery;
-  }
-  const r = source === "medlineplus" ? await searchMedlinePlus({ query: usedQuery, lang, limit, page }) : await searchEpmc({ query: usedQuery, lang, openAccess, sort, page, limit });
-  const out = {
-    items: r.items,
-    total: r.total,
-    source,
-    query,
-    usedQuery,
-    translatedQuery,
-    lang,
-    page,
-    englishCount: r.items.filter((i) => i.language === "en").length
-  };
-  remember(key, out);
-  return out;
-}
-async function summarizeLibraryTask(body) {
-  const title = String(body?.title ?? "").slice(0, 400);
-  let text = String(body?.abstract ?? "").trim().slice(0, 7e3);
-  let language = String(body?.language ?? "");
-  if (!text && body?.pmid) {
-    const fetched = await fetchAbstractByPmid(String(body.pmid));
-    if (fetched?.abstract) {
-      text = fetched.abstract.slice(0, 7e3);
-      language = fetched.language;
-    }
-  }
-  if (text.length < 60)
-    throw new TaskError(422, "Este resultado no trae resumen p\xFAblico para resumir. \xC1brelo en su sitio original para leerlo completo.");
-  const isEnglish = (language || guessLang(text)) === "en";
-  const prompt = `Eres tutor de medicina. A partir \xDANICAMENTE del texto dado (no inventes datos, cifras ni conclusiones que no est\xE9n), prepara un resumen en espa\xF1ol claro para una estudiante de medicina.
-${isEnglish ? "El texto est\xE1 en ingl\xE9s: trad\xFAcelo con terminolog\xEDa m\xE9dica formal en espa\xF1ol.\n" : ""}T\xEDtulo: ${title}
-Texto:
-"""
-${text}
-"""
-Responde estrictamente en JSON con esta forma:
-{"titleEs":"t\xEDtulo en espa\xF1ol","summary":"resumen de 2 a 4 frases","keyPoints":["3 a 5 puntos clave breves"],"clinicalRelevance":"1-2 frases de por qu\xE9 importa en la pr\xE1ctica cl\xEDnica o el estudio","evidence":"tipo de estudio y nivel de evidencia si se deduce del texto; si no, 'No especificado en el resumen'"}`;
-  const r = await generate({
-    messages: userMsg2(prompt),
-    json: true,
-    tier: "fast",
-    reasoning: "low",
-    maxTokens: 1100,
-    temperature: 0.2,
-    cacheKey: "libsum:" + hashText(title + text),
-    cacheTtlMs: 14 * 24 * 36e5
-  });
-  const parsed = parseJsonLoose(r.text, null);
-  if (!parsed || typeof parsed !== "object" || !parsed.summary) throw new TaskError(502, "La IA no devolvi\xF3 un resumen v\xE1lido. Intenta de nuevo.");
-  const summary = {
-    titleEs: String(parsed.titleEs || title).slice(0, 300),
-    summary: String(parsed.summary).slice(0, 1500),
-    keyPoints: (Array.isArray(parsed.keyPoints) ? parsed.keyPoints : []).map((k) => String(k).slice(0, 300)).slice(0, 6),
-    clinicalRelevance: String(parsed.clinicalRelevance || "").slice(0, 600),
-    evidence: String(parsed.evidence || "No especificado en el resumen").slice(0, 300)
-  };
-  return { summary, translated: isEnglish, provider: r.provider, cached: !!r.cached };
-}
+// netlify/edge-src/ai.ts
+init_library();
 
 // src/shared/ai/cuaderno.ts
+init_ai();
+init_tasks();
 var str3 = (v, def = "", max = 4e3) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def;
 async function leerLetraTask(body) {
   const img = String(body?.image || "");
@@ -4152,6 +4733,7 @@ Responde SOLO JSON: {"busqueda":"2-4 palabras EN INGL\xC9S para buscar en Wikime
 }
 
 // src/shared/cfBrowser.ts
+init_ai();
 var cfConfigured = () => !!(getEnv("CF_ACCOUNT_ID").trim() && getEnv("CF_BROWSER_TOKEN").trim());
 var base = () => (getEnv("CF_API_BASE") || "https://api.cloudflare.com/client/v4").replace(/\/+$/, "");
 var BrowserError = class extends Error {
@@ -4254,7 +4836,7 @@ function markdownToHtml(md, title) {
     }
   }
   close();
-  const fecha = (/* @__PURE__ */ new Date()).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" });
+  const fecha2 = (/* @__PURE__ */ new Date()).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" });
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2a44;font-size:12.5pt;line-height:1.55}
 header{border-bottom:3px solid #f9a8d4;padding-bottom:8px;margin-bottom:16px}
@@ -4262,99 +4844,15 @@ header h1{font-size:20pt;margin:0;color:#0c4a6e}header p{margin:2px 0 0;color:#6
 h2{color:#0369a1;font-size:15pt;margin:18px 0 6px}h3{color:#be185d;font-size:13pt;margin:14px 0 4px}h4,h5{font-size:12pt;margin:10px 0 4px}
 li{margin:3px 0}blockquote{border-left:4px solid #f9a8d4;background:#fdf2f8;margin:8px 0;padding:6px 12px;border-radius:6px}
 code{background:#f1f5f9;padding:1px 4px;border-radius:4px}.sub{color:#94a3b8;font-size:9.5pt}a{color:#0369a1}
-</style></head><body><header><h1>${esc(title)}</h1><p>\u{1F338} Cinnabot \xB7 Portal M\xE9dico Sophia \xB7 ${fecha}</p></header>${out.join("\n")}</body></html>`;
+</style></head><body><header><h1>${esc(title)}</h1><p>\u{1F338} Cinnabot \xB7 Portal M\xE9dico Sophia \xB7 ${fecha2}</p></header>${out.join("\n")}</body></html>`;
 }
 
-// src/shared/bibliotecaFicha.ts
-var MAX_PROCESAR = 15e6;
-var TEXTO = /^(text\/|application\/(json|xml))|markdown/;
-var str4 = (v, n) => String(v ?? "").trim().slice(0, n);
-function queProcesar(d, docs) {
-  if (esWord(d)) {
-    const pdf = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
-    return pdf ? { usar: pdf } : { omitir: "\xC1brelo una vez en la biblioteca para pasarlo a PDF y Cinnabot lo leer\xE1." };
-  }
-  if (d.size > MAX_PROCESAR) return { omitir: `Pesa ${(d.size / 1e6).toFixed(0)} MB: Cinnabot lee hasta ${MAX_PROCESAR / 1e6} MB.` };
-  if (d.tipo === "application/pdf" || d.tipo.startsWith("image/") || TEXTO.test(d.tipo)) return { usar: d };
-  return { omitir: "Cinnabot todav\xEDa no lee este tipo de archivo (s\xED PDF, Word, im\xE1genes y texto)." };
-}
-var PROMPT_FICHA = `Eres Cinnabot, tutor de medicina de Sophia. Lee COMPLETO este documento de su biblioteca y arma su ficha de estudio. No inventes nada que el documento no diga.
-
-Responde SOLO con JSON:
-{
- "materia": "la materia de medicina a la que pertenece (ej. Fisiolog\xEDa, Farmacolog\xEDa, Inmunolog\xEDa). Si te doy una, resp\xE9tala.",
- "temas": ["3 a 8 temas concretos que trata, cortos"],
- "resumen": "2 o 3 oraciones: qu\xE9 es el documento y de qu\xE9 trata",
- "resumenLargo": "resumen de estudio en markdown (150\u2013350 palabras): ## secciones cortas, vi\xF1etas, lo que m\xE1s preguntan en las pruebas y una \xAB\u{1F4A1} Perla cl\xEDnica\xBB si aplica",
- "conceptos": [{"t": "t\xE9rmino o concepto clave", "idea": "qu\xE9 es o por qu\xE9 importa, en 1 oraci\xF3n"}],
- "flashcards": [{"f": "pregunta corta de repaso", "a": "respuesta corta y precisa"}],
- "esBanco": true si el documento es principalmente un banco o examen de preguntas de alternativas
-}
-Entre 5 y 12 conceptos y entre 8 y 15 flashcards, sacados del documento. Todo en espa\xF1ol.`;
-async function procesarDocumento(id) {
-  const docs = await listDocs();
-  const d = docs.find((x) => x.id === id);
-  if (!d) return { meta: null, omitido: "Ese documento ya no est\xE1." };
-  const q = queProcesar(d, docs);
-  if ("omitir" in q) return { meta: await marcarDoc(id, { estado: "omitido", nota: q.omitir, procesado: (/* @__PURE__ */ new Date()).toISOString() }), omitido: q.omitir };
-  try {
-    const leido = await readDocument(q.usar.id);
-    if (!leido) throw new Error("No pude leer el archivo.");
-    const parts = [];
-    if (TEXTO.test(q.usar.tipo)) parts.push({ text: `Documento \xAB${d.nombre}\xBB:
-
-${new TextDecoder().decode(leido.bytes).slice(0, 8e4)}` });
-    else {
-      let bin = "";
-      for (let i = 0; i < leido.bytes.length; i += 32768) bin += String.fromCharCode(...leido.bytes.subarray(i, i + 32768));
-      parts.push({ text: `Documento \xAB${d.nombre}\xBB${d.materia ? ` (materia: ${d.materia})` : ""}:` }, { inline: { mime: q.usar.tipo === "application/pdf" ? "application/pdf" : q.usar.tipo, data: btoa(bin) } });
-    }
-    if (d.materia) parts.push({ text: `La materia ya est\xE1 elegida: ${d.materia}.` });
-    const r = await generate({ system: PROMPT_FICHA, messages: [{ role: "user", parts }], json: true, tier: "smart", maxTokens: 5e3, temperature: 0.3, prefer: "gemini", timeoutMs: 9e4 });
-    const j = parseJsonLoose(r.text, {});
-    const ficha = {
-      id,
-      materia: str4(d.materia || j.materia, 60),
-      temas: (Array.isArray(j.temas) ? j.temas : []).map((t) => str4(t, 50)).filter(Boolean).slice(0, 8),
-      resumen: str4(j.resumen, 600),
-      resumenLargo: str4(j.resumenLargo, 6e3),
-      conceptos: (Array.isArray(j.conceptos) ? j.conceptos : []).map((c) => ({ t: str4(c?.t ?? c?.termino, 80), idea: str4(c?.idea, 300) })).filter((c) => c.t).slice(0, 14),
-      flashcards: (Array.isArray(j.flashcards) ? j.flashcards : []).map((c) => ({ f: str4(c?.f ?? c?.frente ?? c?.pregunta, 300), a: str4(c?.a ?? c?.respuesta, 500) })).filter((c) => c.f && c.a).slice(0, 20),
-      esBanco: !!j.esBanco,
-      ia: r.provider,
-      fecha: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    if (!ficha.resumen && !ficha.conceptos.length) throw new Error("La IA no devolvi\xF3 una ficha.");
-    await guardarFichaBlob(id, ficha);
-    const meta = await marcarDoc(id, {
-      estado: "listo",
-      procesado: ficha.fecha,
-      nota: void 0,
-      temas: ficha.temas,
-      claves: ficha.conceptos.map((c) => c.t).slice(0, 12),
-      esBanco: ficha.esBanco || void 0,
-      materia: d.materia || ficha.materia || void 0,
-      resumen: d.resumen || ficha.resumen
-    });
-    return { meta, ficha };
-  } catch (e) {
-    await marcarDoc(id, { estado: "error", nota: str4(e?.message || e, 200), procesado: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => null);
-    throw e;
-  }
-}
-async function leerFicha(id) {
-  const d = await getDocMeta(id);
-  if (!d) return null;
-  return leerFichaBlob(id);
-}
-function textoFicha(d, f) {
-  const l = [`\u2728 **Ya le\xED \xAB${d.nombre}\xBB**${f.materia ? ` \xB7 ${f.materia}` : ""}`, `> ${f.resumen.replace(/\n+/g, " ")}`];
-  if (f.temas.length) l.push(`**Temas:** ${f.temas.join(" \xB7 ")}`);
-  if (f.flashcards.length) l.push(`\u{1F0CF} Arm\xE9 ${f.flashcards.length} flashcards${f.esBanco ? " \xB7 \u2753 parece un banco de preguntas: s\xFAbelo a la secci\xF3n Preguntas" : ""}.`);
-  return l.join("\n");
-}
+// src/shared/bibliotecaHttp.ts
+init_bibliotecaFicha();
 
 // src/shared/errores.ts
+init_ai();
+init_biblioteca();
 var MAX = 300;
 var AVISO_CADA = 6;
 var CANAL_LOG_DEFECTO = "1575557397135622235";
@@ -4529,6 +5027,8 @@ function errorDelServidor(donde, e, esperar, nivel = "error", origen = "servidor
 }
 
 // src/shared/bibliotecaHttp.ts
+init_ai();
+init_biblioteca();
 var json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 var dec = (v) => {
   try {
@@ -4653,6 +5153,16 @@ async function bibliotecaRoute(req, path) {
   }
 }
 
+// src/shared/discord.ts
+init_ai();
+init_prompts();
+init_tasks();
+
+// src/shared/cuadernosBuscar.ts
+init_ai();
+init_backup();
+init_cuadernos();
+
 // src/lib/cuadernoDraw.ts
 function rotPt(x, y, cx, cy, deg) {
   const a = deg * Math.PI / 180, c = Math.cos(a), s3 = Math.sin(a);
@@ -4691,8 +5201,8 @@ function localDate(d, zone = tz2()) {
   const p2 = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
   return `${p2.year}-${p2.month}-${p2.day}`;
 }
-var addDays2 = (iso, n) => {
-  const d = /* @__PURE__ */ new Date(iso + "T12:00:00Z");
+var addDays2 = (iso2, n) => {
+  const d = /* @__PURE__ */ new Date(iso2 + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
@@ -4775,8 +5285,8 @@ async function leerPaginas(a) {
 }
 var portalUrl2 = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
 var apunteUrl = (a) => `${portalUrl2()}/?cuaderno=${encodeURIComponent(a.id)}`;
-var fechaBonita = (iso) => {
-  const [y, m, d] = iso.split("-").map(Number);
+var fechaBonita = (iso2) => {
+  const [y, m, d] = iso2.split("-").map(Number);
   return `${d} de ${MESES[m - 1]} de ${y}`;
 };
 async function cuadernoContexto(q, now = /* @__PURE__ */ new Date()) {
@@ -4843,14 +5353,14 @@ async function agregarNota(o) {
   if (!a && o.apunte !== NUEVO) a = recientes(ix.apuntes.filter((x) => x.materiaId === mat.id))[0];
   let creado = false;
   if (!a) {
-    const iso = now.toISOString();
-    a = { id: uid(), materiaId: mat.id, titulo: fechaCorta(/* @__PURE__ */ new Date(localDate(now) + "T12:00:00Z")), creado: iso, actualizado: iso, paginas: [uid()], fondo: "lineas", adjuntos: [] };
+    const iso2 = now.toISOString();
+    a = { id: uid(), materiaId: mat.id, titulo: fechaCorta(/* @__PURE__ */ new Date(localDate(now) + "T12:00:00Z")), creado: iso2, actualizado: iso2, paginas: [uid()], fondo: "lineas", adjuntos: [] };
     const nuevo = a;
     ix = await mutateIndice((i) => void i.apuntes.push(nuevo));
     creado = true;
   }
-  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz2(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
-  const html = `<span style="color:#7c3aed">\u{1F4AC} Discord \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}</span><br><span style="color:#312e81;text-decoration:underline;text-decoration-color:#8b5cf6;text-decoration-thickness:2px">${escHtml(texto).replace(/\n/g, "<br>")}</span>`;
+  const hora2 = new Intl.DateTimeFormat("es-CL", { timeZone: tz2(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const html = `<span style="color:#7c3aed">\u{1F4AC} Discord \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora2}</span><br><span style="color:#312e81;text-decoration:underline;text-decoration-color:#8b5cf6;text-decoration-thickness:2px">${escHtml(texto).replace(/\n/g, "<br>")}</span>`;
   const nota2 = { id: uid(), t: "t", x: 70, y: 62, w: 860, fs: 20, html };
   const alto = altoTexto(nota2);
   let n = a.paginas.length - 1;
@@ -4924,13 +5434,13 @@ async function crearApunte(o) {
   let ix = await loadIndice();
   const mat = ix.materias.find((m) => m.id === o.cuaderno) || materiaPedida(o.cuaderno, ix.materias);
   if (!mat) throw new Error(ix.materias.length ? `No encontr\xE9 el cuaderno \xAB${o.cuaderno}\xBB. Tus cuadernos: ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todav\xEDa no tienes cuadernos. Crea uno en el portal (Cuadernos \u2192 Nueva materia).");
-  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz2(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const hora2 = new Intl.DateTimeFormat("es-CL", { timeZone: tz2(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
   const titulo = (o.titulo || "").replace(/\s+/g, " ").trim().slice(0, 80) || fechaCorta(/* @__PURE__ */ new Date(localDate(now) + "T12:00:00Z"));
-  const paginas = repartir((o.texto || "").slice(0, 2e4), [[etiqueta(`${escHtml(o.origen || "\u{1F4AC} Creado desde Discord")} \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}`, 40)]], 90);
+  const paginas = repartir((o.texto || "").slice(0, 2e4), [[etiqueta(`${escHtml(o.origen || "\u{1F4AC} Creado desde Discord")} \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora2}`, 40)]], 90);
   const ids = paginas.map(() => uid());
   for (let n = 0; n < paginas.length; n++) await savePagina(ids[n], { items: paginas[n] });
-  const iso = now.toISOString();
-  const a = { id: uid(), materiaId: mat.id, titulo, creado: iso, actualizado: iso, paginas: ids, fondo: "lineas", adjuntos: [] };
+  const iso2 = now.toISOString();
+  const a = { id: uid(), materiaId: mat.id, titulo, creado: iso2, actualizado: iso2, paginas: ids, fondo: "lineas", adjuntos: [] };
   ix = await mutateIndice((i) => void i.apuntes.push(a));
   return { apunte: a, materia: mat, pagina: paginas.length, creado: true, url: apunteUrl(a) };
 }
@@ -4942,7 +5452,7 @@ async function anexarTexto(o) {
   let a = o.apunte ? ix.apuntes.find((x) => x.id === o.apunte) : void 0;
   if (!a) a = recientes(ix.apuntes.filter((x) => x.materiaId === mat.id))[0];
   if (!a) return crearApunte({ cuaderno: mat.id, texto: o.texto, autor: o.autor, now });
-  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz2(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const hora2 = new Intl.DateTimeFormat("es-CL", { timeZone: tz2(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
   const ultimaId = a.paginas[a.paginas.length - 1];
   const { pagina } = await loadPagina(ultimaId);
   const est = (id2) => {
@@ -4953,7 +5463,7 @@ async function anexarTexto(o) {
   let y = pagina.items.length ? Math.round(fondo + 80) : 40;
   const paginas = [[...pagina.items]];
   if (y + 120 > PAGE_H - 60) paginas.push([]), y = 40;
-  paginas[paginas.length - 1].push(etiqueta(`\u{1F4AC} Discord \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}`, y));
+  paginas[paginas.length - 1].push(etiqueta(`\u{1F4AC} Discord \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora2}`, y));
   repartir(o.texto.slice(0, 2e4), paginas, y + 40);
   const ids = [ultimaId, ...paginas.slice(1).map(() => uid())];
   for (let n = 0; n < paginas.length; n++) await savePagina(ids[n], { items: paginas[n] });
@@ -4990,7 +5500,12 @@ async function moverApunte(id, materiaId) {
   return movido;
 }
 
+// src/shared/discord.ts
+init_cuadernos();
+init_memoriaSophia();
+
 // src/shared/discordApi.ts
+init_ai();
 var discordApi = () => (getEnv("DISCORD_API_BASE") || "https://discord.com/api/v10").replace(/\/+$/, "");
 var DISCORD_MAX_UPLOAD = 98e5;
 function toDiscordChunks(text, limit = 1950, max = 5) {
@@ -5122,6 +5637,10 @@ ${hit.text}
 }
 
 // src/shared/discordLibrary.ts
+init_biblioteca();
+init_bibliotecaFicha();
+init_sophiaData();
+init_search();
 var sinTildes3 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 var WANTS_SHOW = /\b(muestra(me|nos)?|mostrar|ensena(me)?|foto|captura|pantallazo|abre(me)?|abrir)\b/;
 async function findSection(question) {
@@ -5326,6 +5845,7 @@ async function libraryAttachmentFor(question) {
 }
 
 // src/shared/discord.ts
+init_sophiaData();
 var API = () => (getEnv("DISCORD_API_BASE") || "https://discord.com/api/v10").replace(/\/+$/, "");
 var MAX_IMG = 4e6;
 var MAX_PDF = 15e6;
@@ -5772,6 +6292,10 @@ function discordStatus() {
 }
 
 // src/shared/voz.ts
+init_ai();
+init_tasks();
+init_biblioteca();
+init_cuadernos();
 var sinTildes5 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 var plano = (t) => Array.from(t.toLowerCase(), (c) => c.normalize("NFD")[0] || c).join("");
 var str5 = (v, max = 4e3) => typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -6274,7 +6798,14 @@ async function vozTask(body, onText) {
   );
 }
 
+// netlify/edge-src/ai.ts
+init_memoriaSophia();
+init_semestreEstudio();
+
 // src/shared/vozClase.ts
+init_ai();
+init_tasks();
+init_vozPrompts();
 var str6 = (v, max = 200) => typeof v === "string" ? v.trim().slice(0, max) : "";
 var sinTildes6 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 async function imagenPara(pregunta, explicado) {
@@ -6410,6 +6941,10 @@ ${charla.slice(-3e4)}
   return { apunte: { id: a.apunte.id, titulo: a.apunte.titulo }, cuaderno: a.materia.nombre, paginas: a.pagina, url: a.url };
 }
 
+// src/shared/vozDocumento.ts
+init_ai();
+init_tasks();
+
 // src/shared/docPrompt.ts
 var DOC_PROMPT = `Eres Cinnabot, el profe-robot amigable de Sophia (estudiante de medicina en Chile). Tienes abierto un documento suyo
 y lo vas a explicar EN VOZ ALTA mientras te mueves por la pantalla se\xF1alando cada parte.
@@ -6475,6 +7010,10 @@ async function documentoTask(body) {
   const esquema2 = g.esquema ? limpiarEsquema(g.esquema) : null;
   return { ...g, esquema: esquema2 || void 0, model: r.model, provider: r.provider };
 }
+
+// src/shared/docsCerebro.ts
+init_ai();
+init_tasks();
 
 // src/shared/docsPrompts.ts
 var PERSONA = `Eres Cinnabot, el profe-robot cari\xF1oso y muy bueno de Sophia (estudiante de medicina en Chile). Hablas en espa\xF1ol neutro-chileno, c\xE1lido, claro y con energ\xEDa.`;
@@ -6639,6 +7178,8 @@ Sophia quiere: ${str7(body.pedido, 400)}` : ""}` }, ...imagenes(body, ids, 8)];
 }
 
 // src/shared/ai/preguntasIA.ts
+init_ai();
+init_tasks();
 var PROMPT_EXTRAER = `Eres Cinnabot, tutor de medicina de Sophia. Te paso p\xE1ginas de un BANCO DE PREGUNTAS de la universidad (capturas de pantalla, escaneos o fotos, a veces con marcas o notas escritas a mano). Tu trabajo es pasarlo a un banco interactivo SIN inventar lo que el documento dice.
 
 Para CADA pregunta de selecci\xF3n m\xFAltiple que aparezca COMPLETA en estas p\xE1ginas:
@@ -6826,6 +7367,33 @@ async function handler(req, context) {
           } catch (e) {
             anotar2(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
+    if (path === "/api/semestre/preparar" && req.method === "POST") {
+      const wait = limited(ip + ":prep", 1);
+      if (wait) return json2({ error: "Espera un poco antes de pedir m\xE1s material.", retryAfterSec: wait }, 429);
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json2({ error: "Pedido inv\xE1lido" }, 400);
+      }
+      const enc2 = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8e3);
+          try {
+            send({ done: true, ...await prepararExamenTask(body) });
+          } catch (e) {
+            anotar2(path, e, later);
+            send({ error: e?.message || "Cinnabot no pudo preparar el material", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
           }

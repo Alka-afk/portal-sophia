@@ -1,0 +1,91 @@
+---
+tags: [portal-sophia, horario, notas, semestre]
+estado: prueba
+---
+↑ [[Horario, calendario y recordatorios]] · [[Calculadora y notas]]
+# 🗓️ Mi semestre (horario + notas + calendario)
+
+**Qué es:** una sección nueva que junta el horario, la calculadora de notas y el calendario en **un solo lugar y una sola fuente de datos**. Las materias son el hilo: cada clase del horario y cada evaluación de las notas cuelgan de una materia, con su color e ícono. Se armó como **prueba**: el [[Horario, calendario y recordatorios|horario]] y la [[Calculadora y notas|calculadora]] de antes siguen iguales hasta que se marque esta como oficial.
+
+## Cómo se ve
+- **Encabezado:** nombre del semestre, avance con los días que quedan, promedio general, el próximo examen y si ya se guardó.
+- **Pestañas:** Horario · Notas · Calendario.
+- **Costado:**
+  - **Hoy**: la clase en curso con su barra, la próxima clase y la lista del día.
+  - **Exámenes que vienen**: cada examen con lo que necesita para aprobar y el material que preparó Cinnabot.
+- Usa la paleta de la página (cielo → rosa, vidrio, tarjetas `materia-card`) y 9 colores suaves para las materias: Cielo, Rosa, Lila, Menta, Durazno, Limón, Coral, Agua e Índigo. Funciona en modo oscuro y en tablet.
+
+## Horario
+- Grilla semanal proporcional (cada hora mide lo mismo), con la línea de «ahora» y el día de hoy marcado.
+- **Arrastrar** un bloque cambia su día y su hora (cada 15 min).
+- **Tiradores** arriba y abajo para estirarlo o acortarlo.
+- **Tocar un espacio vacío** agrega una clase ahí. **Tocar un bloque** lo edita: materia (o una nueva), detalle (Teoría, Práctica…), lugar, día, horas, tipo, color propio o el de la materia, **«No hay esta semana»**, duplicar y quitar.
+- Las semanas sin clase se guardan por lunes (`saltar`), y el bloque se ve punteado esa semana. Se navega por semanas.
+- Avisa si una clase choca con otra. Sábado y domingo se muestran si hay clases o si se pide.
+- Los exámenes aparecen como etiqueta en el día que tocan.
+
+## Notas
+- Una tarjeta por materia con promedio, estado (vas bien, hay que apretar, no alcanza el 3,0, aprobada), % evaluado, lo que lleva y **lo que necesita** en lo que falta.
+- Evaluaciones editables (nombre, %, nota) con aviso si los % no suman 100. El ícono 📅 le pone fecha y la convierte en examen.
+- Color, ícono y nombre de la materia se editan aquí y se ven igual en el horario.
+- Escala configurable en Ajustes (por defecto, de 1,0 a 5,0, y se aprueba con 3,0).
+
+## Calendario y exámenes
+- Mes con los exámenes (del color de su materia) y los recordatorios. Al tocar un día se ve su lista.
+- **Agregar a este día** pregunta primero: **🔔 Recordatorio** o **📝 Examen o evaluación**.
+  - **Recordatorio**: texto, hora y si se repite (diario, semanal o mensual).
+  - **Examen**: ¿de qué materia? (una que ya existe o una nueva), ¿cuál evaluación? (una que ya está en las notas y no tiene fecha, o una nueva con su **%**), hora y **qué entra** (opcional, ayuda a Cinnabot). Queda en las notas con su fecha.
+
+## Cinnabot prepara cada examen
+Desde **7 días antes** de cada examen (sin nota todavía):
+- **Primer día**: una **guía** (qué entra, lo más preguntable y un plan día a día hasta el examen) y un banco **«📅 Prep: Parcial 2 · Farmacología»** en [[Sección Preguntas]], con 8 preguntas.
+- **Cada día siguiente**: 5 preguntas nuevas en el mismo banco, sin repetir.
+- **De dónde saca el material**:
+  1. Las fichas de la [[Biblioteca de documentos]] de esa materia (por materia y por los temas del examen).
+  2. Si no hay nada suyo, busca en la [[Biblioteca médica pública]] (Europe PMC).
+  3. Si tampoco hay nada, usa lo que sabe Cinnabot.
+
+  Abajo de cada examen se ve de dónde salió.
+- **Cuándo se arma**: al abrir «Mi semestre» (hasta 3 exámenes) y cada noche con `cinnabot-nocturno` (1, por el límite de tiempo de las funciones programadas). Como mucho una vez al día por examen.
+  - **«✨ Preparar ahora»** lo arma antes.
+  - **«＋ Más»** suma preguntas.
+  - **«▶ Practicar»** abre el banco.
+  - **«📋 Guía»** muestra la guía.
+- Si la IA falla, queda el motivo y se reintenta. Lo ya armado no se pierde.
+- El resumen de la noche en Discord avisa: «📚 Te dejé preguntas nuevas para …» ([[Cinnabot aprende de Sophia]]).
+
+## Traer lo de antes y hacerlo oficial
+- **«Traer mi horario y mis notas»** lee las clases y el calendario del espacio de la nube, y las notas del perfil de Sophia en la calculadora (proyecto `promedio`).
+  - Solo lee: no cambia nada de lo viejo.
+  - Respeta colores y tipos, saca el detalle del nombre («Fisiología Teoría» → materia Fisiología, detalle Teoría) y elige íconos por nombre.
+  - Se puede repetir sin duplicar.
+- **Ajustes → «Usar como mi horario y mis notas oficiales»**: desde ahí `/horario`, `/notas`, el chat, la voz, el 3D y el resumen de la noche leen «Mi semestre»:
+  - las clases de esa semana;
+  - los exámenes como recordatorios;
+  - las notas calculadas.
+
+  Sin marcarlo, siguen leyendo lo viejo.
+
+## Datos
+En Firestore (proyecto del horario, `spaces`):
+- `sophia-semestre-v1`: todo el semestre, con `materias`, `clases`, `evaluaciones` (con `fecha`, son exámenes), `recordatorios`, `escala` y `oficial`. Se guarda solo, 0,7 s después de cada cambio, y se vuelve a leer al volver a la pestaña.
+- `sophia-semestre-estudio-v1`: lo que preparó Cinnabot por examen (banco, guía, días, fuentes). Va aparte para que el servidor no pise lo que Sophia está editando.
+
+Ambos entran en los [[Respaldos]] (grupo 🗓️). La variable `PORTAL_SEMESTRE=off` hace que Discord y Cinnabot ignoren «Mi semestre» (las pruebas la usan).
+
+## Pendiente
+- Recordatorios con notificación aunque el portal esté cerrado: va con el APK ([[Hoja de ruta]], fase 4).
+- Exportar a .ics desde aquí.
+- Si se vuelve la sección principal, retirar el horario y la calculadora viejos (y `semestre.html` / `horario.html`).
+
+## Cómo llegó a ser así
+- Idea del 26-11-2026: rehacer horario y calculadora juntos, sincronizados, con un horario fácil de editar y exámenes que Cinnabot ayuda a preparar.
+- [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|PR #44]]: primera versión (prueba, junto a lo viejo).
+
+## Código
+- `src/shared/semestre.ts`: modelo, cálculos, calendario, importar y vista para Discord.
+- `src/shared/semestreEstudio.ts`: preparación de exámenes y ruta `/api/semestre/preparar`.
+- `src/components/semestre/`: `MiSemestre`, `HorarioSemana`, `Notas`, `Calendario`, `Piezas`.
+- `src/lib/semestreImportar.ts`.
+- `src/shared/sophiaData.ts` (`semestreOficial`).
+- Pruebas: `test/semestre.test.ts`.

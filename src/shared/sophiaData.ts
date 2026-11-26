@@ -9,6 +9,7 @@ import { getEnv } from "./ai/ai";
 import { getDoc, listCollection } from "./backup";
 import { DEFAULT_EVALS } from "./defaultEvals";
 import { SourceIndex, normalize, type Fragment, type Hit } from "./search";
+import { cargarSemestre, comoHorarioViejo, comoNotasViejas, type Semestre } from "./semestre";
 
 export const PASS_GRADE = 3.0;
 export const MAX_GRADE = 5.0;
@@ -104,11 +105,24 @@ export function parseSpace(fields: Record<string, any>): SpaceData {
   return { schedule, reminders, notes };
 }
 
+/** «Mi semestre», si Sophia lo marcó como oficial (entonces reemplaza al horario y la calculadora viejos). */
+let semCache: { at: number; sem: Semestre | null } | null = null;
+export async function semestreOficial(force = false): Promise<Semestre | null> {
+  if (/^(off|0|no)$/i.test(getEnv("PORTAL_SEMESTRE") || "")) return null;
+  if (!force && semCache && Date.now() - semCache.at < 60_000) return semCache.sem;
+  const sem = await cargarSemestre()
+    .then((r) => (r.existe && r.sem.oficial ? r.sem : null))
+    .catch(() => null);
+  semCache = { at: Date.now(), sem };
+  return sem;
+}
+
 let spaceCache: { at: number; data: SpaceData } | null = null;
 export async function loadSpace(force = false): Promise<SpaceData> {
   if (!force && spaceCache && Date.now() - spaceCache.at < 60_000) return spaceCache.data;
-  const f = await getDoc("horario", "spaces", getEnv("SOPHIA_HORARIO_SPACE") || "soph-horario-2026-02");
+  const [f, sem] = await Promise.all([getDoc("horario", "spaces", getEnv("SOPHIA_HORARIO_SPACE") || "soph-horario-2026-02"), semestreOficial(force)]);
   const data = parseSpace(f || {});
+  if (sem) Object.assign(data, comoHorarioViejo(sem, localNow().date));
   spaceCache = { at: Date.now(), data };
   return data;
 }
@@ -251,6 +265,8 @@ export function subjectLine(s: SubjectGrades): string {
 
 let gradeCache: { at: number; data: GradeData } | null = null;
 export async function loadGrades(force = false): Promise<{ perfil: any | null; materias: SubjectGrades[] }> {
+  const sem = await semestreOficial(force);
+  if (sem) return { perfil: { id: "semestre", nombre: "Sophia" }, materias: comoNotasViejas(sem) };
   if (force || !gradeCache || Date.now() - gradeCache.at > 60_000) {
     const cols = ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos"] as const;
     const got = await Promise.all(cols.map((c) => listCollection("promedio", c)));

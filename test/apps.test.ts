@@ -1,6 +1,7 @@
 /* Panel de apps: cortar el texto de una página en pedacitos para Cinnabot. */
 import assert from "node:assert/strict";
 process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
+process.env.PORTAL_SEMESTRE ??= "off"; // ni leen «Mi semestre» real
 const { chunkBlocks, slugify } = await import("../src/lib/appExtract");
 let n = 0;
 const ok = (m: string) => console.log(`  ✅ ${++n}. ${m}`);

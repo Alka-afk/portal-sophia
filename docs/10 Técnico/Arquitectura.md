@@ -28,7 +28,7 @@ tags: [portal-sophia, tecnico]
 | `src/shared/ai/` | Capa de IA: proveedores, failover, prompts, tareas, clases y cuadernos |
 | `server/app.ts` + `server.ts` | Servidor Express para el PC (`npm run dev`) |
 | `netlify/edge-src/ai.ts` | Fuente de la Edge Function (se empaqueta en `netlify/edge-functions/ai.js`) |
-| `netlify/functions/` | `api.ts` (la API como Function), `respaldo-auto.mts` (programada, cada 3 días) y `cinnabot-nocturno.mts` (programada, cada noche: memoria y resumen) |
+| `netlify/functions/` | `api.ts` (la API como Function), `respaldo-auto.mts` (programada, cada 3 días) y `cinnabot-nocturno.mts` (programada, cada noche: memoria, material de exámenes y resumen) |
 | `apps/` | [[Apps]], publicadas por Cloudflare Pages. Todo es público |
 | `public/` | `horario.html`, `semestre.html`, `visor/` (generado), `offline.html`, imágenes |
 | `clase3d/` | [[Cinnabot 3D]] |

@@ -34,7 +34,7 @@ El plan gratis de Netlify da 300 créditos al mes, y cada publicación cuesta un
 - **Voz**: `DEEPGRAM_API_KEY` (+ `DEEPGRAM_BASE_URL`) y `GOOGLE_TTS_API_KEY`.
 - **Clases**: `YOUTUBE_API_KEY`.
 - **Discord**: `DISCORD_PUBLIC_KEY` (obligatoria), `DISCORD_BOT_TOKEN`, `DISCORD_CANAL_LOG` (canal de errores, por defecto `#log-cinnabot`), `DISCORD_APP_ID`, `DISCORD_COMMANDS`, `DISCORD_RULES`, `DISCORD_MAX_UPLOAD`, `DISCORD_API_BASE`, `DISCORD_CANAL_RESUMEN` (resumen de la noche) y `DISCORD_SOPHIA_ID` (opcional).
-- **Datos de Sophia**: `PORTAL_TZ`, `SOPHIA_PERFIL`, `SOPHIA_HORARIO_SPACE`, `CINNABOT_MEMORIA` (`off` apaga la memoria de Cinnabot).
+- **Datos de Sophia**: `PORTAL_TZ`, `SOPHIA_PERFIL`, `SOPHIA_HORARIO_SPACE`, `CINNABOT_MEMORIA` (`off` apaga la memoria de Cinnabot), `PORTAL_SEMESTRE` (`off`: Discord y Cinnabot ignoran Mi semestre).
 - **Cloudflare**: `CF_ACCOUNT_ID`, `CF_BROWSER_TOKEN` (`CF_API_BASE`).
 - **Voz del PC**: `VOZ_CLAVE`.
 - **Panel de admin (servidor)**: `ADMIN_PIN_HASH`, la huella del PIN para ver los errores. Si no está, usa `VITE_ADMIN_PIN_HASH`.

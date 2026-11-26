@@ -81,3 +81,4 @@ Cinnabot también usa estos resultados al responder en el chat, Discord y la voz
 ## Cómo llegó a ser así
 Idea del 26-11-2026 → [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|PR #41]]
 → [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|PR #43]]: 🧠 Repaso inteligente, y Cinnabot usa los resultados al responder.
+→ [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|PR #44]]: los bancos «📅 Prep» que arma Cinnabot para cada examen, y «Practicar» desde Mi semestre abre el banco directo.

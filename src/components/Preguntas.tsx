@@ -89,6 +89,14 @@ export function Preguntas() {
       .catch((e) => toast.error(`No pude traer el documento: ${e.message}`))
       .finally(() => void t);
   }, []);
+  // «Practicar» desde Mi semestre (preguntas que Cinnabot armó para un examen)
+  React.useEffect(() => {
+    const id = sessionStorage.getItem("preguntas:abrir");
+    if (!id) return;
+    sessionStorage.removeItem("preguntas:abrir");
+    abrir(id, "jugar");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   React.useEffect(() => {
     fetch("/preguntas/importar/index.json")
       .then((r) => (r.ok ? r.json() : []))

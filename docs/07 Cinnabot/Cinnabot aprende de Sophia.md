@@ -45,7 +45,8 @@ En [[Sección Preguntas]] → «Cómo vas» → **🧠 Repaso inteligente**: jun
 ## Resumen de la noche (Discord)
 La función programada `cinnabot-nocturno` corre a las **21:13 de Colombia** (02:13 UTC):
 1. consolida la memoria (si hay preguntas nuevas);
-2. si existe `DISCORD_CANAL_RESUMEN`, manda **🌙 Resumen de hoy** a ese canal: cuántas preguntas respondió y con qué acierto, qué temas costaron, cuántas veces le preguntó a Cinnabot, qué subió, pruebas de la semana y qué repasar mañana. Sin IA. Si no hubo nada, no manda nada.
+2. prepara el material del examen más cercano de la semana ([[Mi semestre]]);
+3. si existe `DISCORD_CANAL_RESUMEN`, manda **🌙 Resumen de hoy** a ese canal: cuántas preguntas respondió y con qué acierto, qué temas costaron, cuántas veces le preguntó a Cinnabot, qué subió, pruebas de la semana y qué repasar mañana. Sin IA. Si no hubo nada, no manda nada.
 
 ## Transparencia y control
 - En Discord: **«qué sabes de mí»** muestra todo lo que sabe (memoria + lo que sale de preguntas, biblioteca y horario).
@@ -66,6 +67,7 @@ La función programada `cinnabot-nocturno` corre a las **21:13 de Colombia** (02
 - Idea del 26-11-2026 (fase 3 de la [[Hoja de ruta]]).
 - [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|PR #43]]: memoria, contexto, «qué sabes de mí» y «olvida», repaso inteligente y resumen de la noche.
 - Se apoya en [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|#41]] (resultados por tema) y [[PR 42 - Biblioteca automática Cinnabot lee cada documento y arma su ficha|#42]] (fichas con temas).
+- [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|PR #44]]: el resumen de la noche avisa del material que Cinnabot preparó para los exámenes ([[Mi semestre]]).
 
 ## Código
 `src/shared/memoriaSophia.ts` (todo lo de arriba), `src/shared/ai/tasks.ts` (`conMemoria`), `src/shared/discord.ts` (`portalContext`, «qué sabes de mí» y «olvida»), `src/shared/preguntas.ts` (`porRepasar`, `armarRepaso`), `src/components/Preguntas.tsx`, `src/components/preguntas/Jugar.tsx`, `netlify/functions/cinnabot-nocturno.mts`. Se anota en `netlify/edge-src/ai.ts` y `server/app.ts`. Pruebas: `test/memoriaSophia.test.ts`.

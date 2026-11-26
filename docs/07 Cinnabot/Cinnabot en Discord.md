@@ -47,6 +47,7 @@ Cada pregunta de Sophia (no la de Ale) queda anotada para que Cinnabot aprenda, 
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|#18]]: la zona horaria de Colombia.
 - [[PR 20 - Cuadernos girar fotos, portadas, Cinnabot en el apunte y apuntes desde Discord|#20]]: apuntes y `/apuntar`.
 → [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|PR #43]]: aprende de lo que pregunta Sophia, «qué sabes de mí», «olvida …» y resumen de la noche.
+→ [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|PR #44]]: `/horario`, `/notas` y las preguntas leen [[Mi semestre]] si está marcado como oficial.
 
 ## Canal #log-cinnabot
 El bot avisa ahí los errores nuevos del portal, del servidor, de Discord, de la voz y de los respaldos ([[Registro de errores]]). Necesita permiso para ver el canal y enviar mensajes.

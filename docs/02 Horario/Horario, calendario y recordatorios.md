@@ -2,6 +2,10 @@
 tags: [portal-sophia, rama, horario]
 ---
 ↑ [[00 Inicio|Inicio]]
+
+> [!tip] Versión nueva
+> [[Mi semestre]] junta este horario con el resto (horario, notas y calendario) y le suma edición arrastrando, exámenes con % y material de Cinnabot. Mientras se prueba, esto sigue igual; si se marca «oficial», Cinnabot y Discord leen la versión nueva.
+
 # 📅 Horario, calendario y recordatorios
 
 ### 📅 Horario Escolar (`HorarioEscolar.tsx`)
@@ -58,6 +62,7 @@ Usa la hora local; antes estaba fija en UTC−5 y las clases salían corridas 1�
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|PR #18]]:
   - El reloj, «Mi Calendario», el chip del semestre y «Restablecer» ya no se parten en dos líneas, y el encabezado ya no se aprieta en tablet vertical.
   - `/horario` usa la zona de Colombia por defecto (antes Chile).
+- [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|PR #44]]: nace [[Mi semestre]], que reúne horario y notas (esto queda igual mientras se prueba).
 
 ## Datos
 En el espacio `soph-horario-2026-02` del proyecto Firebase `horario-dc8c8`: campos `schedule-v1` y `notes-v1`. Ver [[Datos y nube]].

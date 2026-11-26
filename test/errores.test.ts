@@ -4,6 +4,7 @@ import http from "node:http";
 import { memoryStore } from "../src/shared/biblioteca.ts";
 import { AVISO_CADA, CANAL_LOG_DEFECTO, erroresRoute, errorDelServidor, huella, listarErrores, registrarError, setErroresStore, textoAviso } from "../src/shared/errores.ts";
 process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
+process.env.PORTAL_SEMESTRE ??= "off"; // ni leen «Mi semestre» real
 
 let n = 0;
 const ok = (m: string) => console.log(`  ✅ ${++n}. ${m}`);

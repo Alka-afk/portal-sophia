@@ -4,6 +4,7 @@ import http from "node:http";
 import { addDocument, deleteDoc, leerFichaBlob, listDocs, memoryStore, searchDocs, setLibraryStore } from "../src/shared/biblioteca.ts";
 import { pendientes, procesarDocumento, queProcesar, textoFicha, type Ficha } from "../src/shared/bibliotecaFicha.ts";
 process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
+process.env.PORTAL_SEMESTRE ??= "off"; // ni leen «Mi semestre» real
 
 let n = 0;
 const ok = (m: string) => console.log(`  ✅ ${++n}. ${m}`);

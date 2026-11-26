@@ -6,6 +6,7 @@ import { _setCuadernosBase } from "../src/shared/cuadernos.ts";
 import { guardarClaseTask, limpiarVoz, modoDe, vozClaseTask } from "../src/shared/vozClase.ts";
 import { htmlEsquema } from "../src/shared/esquema.ts";
 process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
+process.env.PORTAL_SEMESTRE ??= "off"; // ni leen «Mi semestre» real
 
 const ok = (m: string) => console.log("  ✓", m);
 // Firestore apagado: el contexto del portal falla rápido y se sigue sin él

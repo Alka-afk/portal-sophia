@@ -20,9 +20,10 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|#18 Clases más estables + arreglos de interfaz para tablet y PC]]
 - [[PR 36 - Cinnabot con documentos razona, varios archivos, clase preparada y versión web|#36 Cinnabot con documentos: razona, varios archivos, clase preparada y versión web]]
 
-### 📅 Horario y 🧮 notas ([[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
+### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|#18 Clases más estables + arreglos de interfaz para tablet y PC]]
+- [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|#44 Mi semestre: horario, notas y calendario juntos, con exámenes que Cinnabot prepara]]
 
 ### 📝 Apuntes ([[Cuadernos (tablero)]] · [[Apuntes por Discord y voz]])
 - [[PR 19 - Cuadernos apuntes por materia con tablero para escribir y dibujar|#19 Cuadernos: apuntes por materia con tablero para escribir y dibujar]]
@@ -48,6 +49,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 ### ❓ Preguntas ([[Sección Preguntas]])
 - [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|#41 Sección Preguntas: subir un banco, Cinnabot arma las preguntas, revisar y jugar]]
 - [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche]]
+- [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|#44 Mi semestre: horario, notas y calendario juntos, con exámenes que Cinnabot prepara]]
 
 ### 🧩 Apps ([[Publicar y conectar apps]])
 - [[PR 07 - Clases abrir tus apps en la sección pedida 📚|#7 Clases: abrir tus apps en la sección pedida 📚]]
@@ -180,6 +182,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 26 de noviembre (2)
+- [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|#44 Mi semestre: horario, notas y calendario juntos, con exámenes que Cinnabot prepara]] · abierto
 - [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche]] · abierto
 - [[PR 42 - Biblioteca automática Cinnabot lee cada documento y arma su ficha|#42 Biblioteca automática: Cinnabot lee cada documento y arma su ficha]] · abierto
 - [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|#41 Sección Preguntas: subir un banco, Cinnabot arma las preguntas, revisar y jugar]] · abierto

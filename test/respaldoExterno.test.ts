@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { Snapshot } from "../src/shared/backup.ts";
 import { leerFirestore, leerManifiesto, respaldarBiblioteca, respaldarFirestore, restaurarBiblioteca, sobrantes, textoResumen, type Biblioteca, type Bucket, type Resumen } from "../scripts/respaldo/externo.ts";
 process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
+process.env.PORTAL_SEMESTRE ??= "off"; // ni leen «Mi semestre» real
 
 let n = 0;
 const ok = (m: string) => console.log(`  ✅ ${++n}. ${m}`);
