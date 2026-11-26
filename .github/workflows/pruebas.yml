@@ -1,0 +1,31 @@
+name: Pruebas
+
+# Revisa tipos y corre las pruebas en cada PR y en cada push a main.
+# Las pruebas usan IAs simuladas: no necesitan claves ni gastan cuota.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+      - name: Revisar tipos
+        run: npm run lint
+      - name: Pruebas
+        run: npm test
+      - name: Compilar el sitio (lo mismo que Netlify)
+        run: npm run build:web

@@ -1,0 +1,36 @@
+---
+tags: [portal-sophia, tecnico]
+---
+↑ [[Técnico]]
+# Pruebas y CI
+
+`npm test` corre todas las pruebas con `tsx`. Usan IAs simuladas, así que no gastan cuota. `npm run lint` revisa los tipos.
+
+| Archivo | Qué prueba | Nota |
+|---|---|---|
+| `ai.test.ts` | Failover, modelos retirados, cuotas, caché, límite por IP, documentos grandes, Gemini elegido sin Deepgram | [[Cerebro de Cinnabot (IA)]] |
+| `library.test.ts` | Europe PMC, MedlinePlus, idioma, traducción, resumen, CORS | [[Biblioteca médica pública]] |
+| `fuentes.test.ts` | Buscador BM25 | [[Fuentes de Cinnabot]] |
+| `apps.test.ts` | Panel para publicar apps | [[Publicar y conectar apps]] |
+| `voice.test.ts` · `vozClase.test.ts` | Modo voz y modos de estudio | [[Modo voz en la página]] |
+| `vozDocumento.test.ts` · `docsCerebro.test.ts` | Explicar y razonar documentos | [[Cinnabot con documentos]] |
+| `clase.test.ts` · `claseApps.test.ts` | Clases y apps nombradas en una clase | [[Clases con Cinnabot]] |
+| `backup.test.ts` | Respaldos y restauración | [[Respaldos]] |
+| `discord.test.ts` | Comandos y firma | [[Cinnabot en Discord]] |
+| `sophiaData.test.ts` | Horario y notas por Firestore REST | [[Calculadora y notas]] |
+| `biblioteca.test.ts` | Biblioteca, Word → PDF, foto de esquemas | [[Biblioteca de documentos]] |
+| `cuadernos.test.ts` | Cuadernos, `/apuntar` y apuntes por voz | [[Cuadernos (tablero)]] |
+| `netlify-fn.test.ts` | La Function de Netlify | — |
+| `respaldoExterno.test.ts` | Respaldo externo: retención, alertas, copia incremental, recuperar | [[Respaldos]] |
+| `voz-pc/bot/prueba.test.mjs` | Nombre con errores de Whisper, órdenes, lector, audio | [[Voz en llamadas de Discord]] |
+
+Hay un simulador de Firestore en `test/mocks/firestoreShim.ts` y una configuración para capturas sin internet en `vite.mock.config.ts`. Muchos PR también se revisaron de punta a punta con Playwright y capturas en varios tamaños de pantalla.
+
+## CI (desde el PR #38)
+`.github/workflows/pruebas.yml` corre `lint`, `test` y `build:web` en cada PR y en cada push a `main`. Si algo falla, el PR queda en rojo.
+
+## Pendiente
+La prueba de voz llama a Google Cloud TTS de verdad (sale un 403 en la consola). Debería simularse.
+
+## Otros PR que la tocaron
+- [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]]
