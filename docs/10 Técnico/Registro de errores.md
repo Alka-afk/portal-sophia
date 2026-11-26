@@ -48,4 +48,4 @@ Ale se entera de lo que falla antes que Sophia. Se revisa en **dos lugares**:
 - Pruebas: `test/errores.test.ts`.
 
 ## Cómo llegó a ser así
-[[PR 40 - Registro de errores panel 🐞 Errores y avisos en #log-cinnabot|PR #40]]
+[[PR 40 - Registro de errores panel 🐞 Errores y avisos en log-cinnabot|PR #40]]
