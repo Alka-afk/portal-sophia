@@ -17,6 +17,7 @@ El **Portal Sophia** es la página de estudio de medicina que Ale le hizo a Soph
   - [[Diseño, menú y atajos]]
   - [[Página de inicio (Hub)]]
   - [[Perfil de Sophia y ajustes de IA]]
+- 🗓️ **[[Mi semestre]]**: horario, notas y calendario juntos (prueba nueva), con exámenes que Cinnabot prepara.
 - 📅 **[[Horario, calendario y recordatorios]]**
 - 🧮 **[[Calculadora y notas]]**
 - 📝 **[[Apuntes]]**

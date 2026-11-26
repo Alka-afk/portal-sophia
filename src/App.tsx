@@ -14,6 +14,7 @@ import { SkyDecor } from "./components/SkyDecor";
 // Cada pestaña se descarga solo cuando se usa (el portal abre mucho más rápido)
 const loaders = {
   hub: () => import("./components/HubCentral").then((m) => ({ default: m.HubCentral })),
+  semestre: () => import("./components/semestre/MiSemestre").then((m) => ({ default: m.MiSemestre })),
   horario: () => import("./components/HorarioEscolar").then((m) => ({ default: m.HorarioEscolar })),
   calculadora: () => import("./components/CalculadoraNotas").then((m) => ({ default: m.CalculadoraNotas })),
   cinnabot: () => import("./components/AsistenteCinnabot").then((m) => ({ default: m.AsistenteCinnabot })),

@@ -4,6 +4,7 @@ import http from "node:http";
 import { docsTask } from "../src/shared/docsCerebro.ts";
 import { limpiarPasos, pedidoPasos, referenciaDocs } from "../src/shared/docsPrompts.ts";
 process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
+process.env.PORTAL_SEMESTRE ??= "off"; // ni leen «Mi semestre» real
 
 const ok = (m: string) => console.log("  ✓", m);
 let respuesta: any = {};

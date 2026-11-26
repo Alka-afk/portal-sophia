@@ -19,6 +19,10 @@ estado: en curso
 - [x] [[Sección Preguntas]]: subir un banco → Cinnabot arma las preguntas → revisar → jugar con la plantilla, con resultados en la nube (PR #41).
 - [x] Tarea programada: resumen de la noche en Discord (PR #43). Falta un repaso semanal.
 
+## Horario y notas juntos
+- [x] [[Mi semestre]]: horario editable arrastrando, notas por materia, calendario con exámenes y material de Cinnabot desde una semana antes (PR #44, en prueba).
+- Cuando se use como oficial: retirar el horario y la calculadora viejos.
+
 ## Fase 3: Cinnabot conoce a Sophia
 - [x] [[Cinnabot aprende de Sophia]]: aprende de lo que le pregunta (Discord, chat, voz, 3D, PC), de los resultados de las preguntas, de la biblioteca y del horario, sin página de perfil. Lo usa en todos lados, con «qué sabes de mí» y «olvida …» (PR #43).
 - [x] Repaso de lo que falla: **🧠 Repaso inteligente** junta las falladas de todos los bancos (PR #43).

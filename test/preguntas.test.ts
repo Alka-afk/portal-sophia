@@ -5,6 +5,7 @@ import { _setCuadernosBase } from "../src/shared/cuadernos.ts";
 import { borrarBanco, cargarBanco, cargarIndice, cargarResultados, esDudosa, estadoPorTema, guardarBanco, guardarRespuestas, indiceDe, juntarLotes, normalizarPregunta, nuevoBanco, sinLetra, sumarRespuestas } from "../src/shared/preguntas.ts";
 import { extraerPreguntasTask } from "../src/shared/ai/preguntasIA.ts";
 process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
+process.env.PORTAL_SEMESTRE ??= "off"; // ni leen «Mi semestre» real
 
 let n = 0;
 const ok = (m: string) => console.log(`  ✅ ${++n}. ${m}`);

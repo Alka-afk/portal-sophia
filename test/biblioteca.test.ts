@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
+process.env.PORTAL_SEMESTRE ??= "off"; // ni leen «Mi semestre» real
 
 const hooks: { method: string; url: string; body: string; multipart: boolean }[] = [];
 const cf: { url: string; body: any }[] = [];

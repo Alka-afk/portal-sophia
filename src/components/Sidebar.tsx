@@ -15,6 +15,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     title: "Estudio",
     items: [
       { id: "hub", label: "Hub Central", short: "Hub", icon: "grid_view" },
+      { id: "semestre", label: "Mi semestre", short: "Semestre", icon: "event_note" },
       { id: "horario", label: "Horario Escolar", short: "Horario", icon: "calendar_month" },
       { id: "calculadora", label: "Calculadora de Notas", short: "Notas", icon: "calculate" },
     ],

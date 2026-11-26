@@ -3,6 +3,7 @@ import http from "node:http";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
+process.env.PORTAL_SEMESTRE ??= "off"; // ni leen «Mi semestre» real
 
 const hooks: { method: string; url: string; body: any; auth?: string }[] = [];
 let lastAi: any = null;
