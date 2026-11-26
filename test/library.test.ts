@@ -1,6 +1,7 @@
 /* Biblioteca médica pública: pruebas con Europe PMC / MedlinePlus / IA SIMULADOS (sin internet ni cuota real). */
 import http from "node:http";
 import assert from "node:assert/strict";
+process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
 
 const aiCalls: any[] = [];
 const mock = http.createServer((req, res) => {

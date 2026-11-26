@@ -62,10 +62,17 @@ Los dos bancos de Fisiopatología (40 y 75) se importan con un botón («📥 Ba
 
 Entran en los [[Respaldos]] (grupo «❓ Preguntas»), tanto los internos como el externo en R2.
 
+## 🧠 Repaso inteligente
+En «📈 Cómo vas» aparece **🧠 Repaso inteligente · N preguntas que fallaste** cuando hay algo para repasar:
+- junta las que falló la última vez y las que acierta menos de la mitad, de **todos los bancos** (máx. 30, las más falladas primero, sin anuladas);
+- se juega con la misma plantilla; no tiene botón «Revisar» porque no es un banco guardado;
+- cada respuesta se guarda en su **banco y número originales** (`banco.repaso` → `porRepasar`, `armarRepaso` en `preguntas.ts`).
+
+Cinnabot también usa estos resultados al responder en el chat, Discord y la voz: [[Cinnabot aprende de Sophia]].
+
 ## Pendiente e ideas
 - Modo examen con tiempo.
-- Repaso espaciado de las que falla, mezclando bancos.
-- Que Cinnabot use los resultados en el chat, en Discord y en la voz ([[Cinnabot aprende de Sophia]]).
+- Repaso **espaciado** (que cada pregunta vuelva a los días según cómo le fue). Ya existe el repaso de las falladas mezclando bancos (arriba).
 - Bancos muy largos (más de 300 preguntas) pueden acercarse al límite de ~950 KB por documento.
 
 ## Código
@@ -73,3 +80,4 @@ Entran en los [[Respaldos]] (grupo «❓ Preguntas»), tanto los internos como e
 
 ## Cómo llegó a ser así
 Idea del 26-11-2026 → [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|PR #41]]
+→ [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|PR #43]]: 🧠 Repaso inteligente, y Cinnabot usa los resultados al responder.

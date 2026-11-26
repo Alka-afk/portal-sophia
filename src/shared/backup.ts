@@ -162,8 +162,8 @@ export async function takeSnapshot(extraSpaces: string[] = []): Promise<Snapshot
         }),
       );
   }
-  // preguntas: el índice dice qué bancos existen (si la nube no deja listar)
-  for (const id of ["sophia-preguntas-indice-v1", "sophia-preguntas-resultados-v1"])
+  // preguntas (el índice dice qué bancos existen, si la nube no deja listar) y lo que Cinnabot aprendió de Sophia
+  for (const id of ["sophia-preguntas-indice-v1", "sophia-preguntas-resultados-v1", "sophia-cinnabot-memoria-v1", "sophia-cinnabot-conversaciones-v1"])
     if (!docs[`horario/spaces/${id}`]) {
       const f = await getDoc("horario", "spaces", id).catch(() => null);
       if (f && Object.keys(f).length) docs[`horario/spaces/${id}`] = f;
@@ -229,6 +229,11 @@ export function describe(s: Snapshot) {
       add("preguntas", "Preguntas: bancos y resultados", "❓", key, { preguntas: (parseArr(f, "data")?.preguntas || []).length });
     } else if (id === "sophia-preguntas-resultados-v1") {
       add("preguntas", "Preguntas: bancos y resultados", "❓", key, { respuestas: (parseArr(f, "data")?.historial || []).length });
+    } else if (id === "sophia-cinnabot-memoria-v1") {
+      const d = parseArr(f, "data") || {};
+      add("memoria", "Lo que Cinnabot aprendió de Sophia", "🧠", key, { recuerdos: (d.hechos || []).length + (d.preferencias || []).length + (d.observaciones || []).length });
+    } else if (id === "sophia-cinnabot-conversaciones-v1") {
+      add("memoria", "Lo que Cinnabot aprendió de Sophia", "🧠", key, { preguntas: (parseArr(f, "data")?.lista || []).length });
     } else if (id.startsWith("sophia-lector-")) {
       add("lector", "Lector: subrayados, notas y tablero", "📖", key, { elementos: Object.keys(f).filter((k) => k.startsWith("i_")).length });
     } else if (f["schedule-v1"] || f["notes-v1"] || f["medical-notes-v1"] || f["sessions-v1"]) {

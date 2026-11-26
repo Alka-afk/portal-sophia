@@ -22,6 +22,7 @@ import { pickBrain } from "./ai/tasks";
 import { agregarNota, apunteUrl, cuadernoContexto, opcionesApunte, opcionesCuaderno, type ApunteVisto } from "./cuadernosBuscar";
 import { cfConfigured, screenshotPage } from "./cfBrowser";
 import { loadIndice } from "./cuadernos";
+import { aprender, contextoSophia, olvidar, queSabes } from "./memoriaSophia";
 import { reply, toBase64, toDiscordChunks, webhook, fetchAttachment } from "./discordApi";
 import { WANTS_SHOW, fileCommand, findSection, libraryAttachmentFor, listCommand, saveCommand, saveFromMessage, showSection } from "./discordLibrary";
 export { toDiscordChunks };
@@ -138,6 +139,7 @@ export interface Pregunta {
   imagenes: Img[]; // imágenes y PDF
   pensar: boolean;
   quien: string;
+  uid?: string; // id de Discord de quien pregunta
   autorCitado?: string;
 }
 
@@ -159,12 +161,12 @@ export function readQuestion(it: any): Pregunta | null {
     const embeds = (m.embeds || []).map((e: any) => [e.title, e.description].filter(Boolean).join("\n")).filter(Boolean).join("\n");
     const texto = [m.content, embeds].filter(Boolean).join("\n").trim();
     if (!texto && !imgs.length) return null;
-    return { texto, imagenes: imgs, pensar: false, quien, autorCitado: m.author?.global_name || m.author?.username };
+    return { texto, imagenes: imgs, pensar: false, quien, uid: user.id, autorCitado: m.author?.global_name || m.author?.username };
   }
   const opt = (n: string) => (d.options || []).find((o: any) => o.name === n)?.value;
   const attId = opt("archivo") || opt("imagen");
   const att = attId ? d.resolved?.attachments?.[attId] : null;
-  return { texto: String(opt("pregunta") || "").trim(), imagenes: att ? imgsOf([att]) : [], pensar: !!opt("pensar"), quien };
+  return { texto: String(opt("pregunta") || "").trim(), imagenes: att ? imgsOf([att]) : [], pensar: !!opt("pensar"), quien, uid: user.id };
 }
 
 /* ---------------- la respuesta de la IA ---------------- */
@@ -200,6 +202,7 @@ export async function portalContext(question: string): Promise<PortalContext> {
   const horario = WANTS_HORARIO.test(q) && (!cuaderno || /\b(clases?|horarios?|toca|entro|salgo|recordatorios?)\b/.test(q));
   const notas = WANTS_NOTAS.test(q);
   const jobs: Promise<void>[] = [];
+  const sobreSophia = contextoSophia().catch(() => ""); // lo que Cinnabot sabe de ella (va siempre, es corto)
   if (horario)
     jobs.push(
       loadSpace()
@@ -263,6 +266,8 @@ export async function portalContext(question: string): Promise<PortalContext> {
         .catch(() => {}),
     );
   await Promise.all(jobs);
+  const yo = await sobreSophia;
+  if (yo) blocks.push(yo);
   return { text: blocks.join("\n\n"), links: links.slice(0, 4), apunte };
 }
 
@@ -303,10 +308,24 @@ async function imageParts(imgs: Img[]): Promise<AiPart[]> {
 
 
 /** Trabajo que sigue después de responder "pensando…": pregunta a la IA y edita el mensaje. */
+export const QUE_SABES = /^(que|q)\s+(sabes|recuerdas|conoces)\s+(de|sobre)\s+mi\b|^que\s+has\s+aprendido\s+de\s+mi\b/;
+export const OLVIDA = /^(olvida|olvidate|borra de tu memoria)\b/;
+
 export async function answerInteraction(it: any, p: Pregunta) {
   const appId = it.application_id;
   const token = it.token;
+  let aprendiendo: Promise<void> = Promise.resolve();
   try {
+    // «qué sabes de mí» / «olvida lo de …» → la memoria de Cinnabot (sin IA)
+    const qm = sinTildes(p.texto || "").trim();
+    if (p.texto && !p.autorCitado && !p.imagenes.length) {
+      if (QUE_SABES.test(qm)) return await webhook(appId, token, "PATCH", toDiscordChunks(await queSabes(), 1950)[0]);
+      if (OLVIDA.test(qm)) {
+        const b = await olvidar(p.texto);
+        return await webhook(appId, token, "PATCH", b.length ? `🧹 Listo, olvidé:\n${b.slice(0, 12).map((x) => `- ~~${x.slice(0, 150)}~~`).join("\n")}` : "No encontré nada de eso en lo que sé de ti 🌸 Prueba con «qué sabes de mí» para ver qué tengo.");
+      }
+    }
+    if (p.texto && !p.autorCitado) aprendiendo = aprender("discord", p.texto, p.quien, p.uid); // nunca falla; se espera al final
     // «muéstrame el resumen del documento 2 del lector comparado» → foto + texto de esa parte (sin IA)
     if (p.texto && !p.autorCitado && !p.imagenes.length && WANTS_SHOW.test(sinTildes(p.texto)) && !WANTS_CUADERNO.test(sinTildes(p.texto))) {
       const v = await findSection(p.texto).catch(() => null);
@@ -349,6 +368,7 @@ export async function answerInteraction(it: any, p: Pregunta) {
     await errorDelServidor(`/${it?.data?.name || "cinnabot"}`, e, undefined, e instanceof AiUnavailableError ? "aviso" : "error", "discord");
     await webhook(appId, token, "PATCH", "Uy, ahora mismo no pude pensar la respuesta 😿 (las IAs están ocupadas o sin cuota). Prueba de nuevo en un ratito.").catch(() => {});
   }
+  await aprendiendo;
 }
 
 /**

@@ -1885,6 +1885,1103 @@ async function diagnoseAi(opts = {}) {
   return { results: out, keys: { groq: getSlots("groq").length, gemini: getSlots("gemini").length, anthropic: getSlots("anthropic").length }, discovered: { gemini: discovered.gemini, groqVision: discovered.groqVision?.list } };
 }
 
+// src/shared/search.ts
+var STOP = new Set(
+  "a al algo algun alguna algunas alguno algunos ante antes asi aun cada como con contra cual cuales cuando de del desde donde dos e el ella ellas ellos en entre era eran es esa esas ese eso esos esta estaba estan estar este esto estos fue fueron ha hace han hasta hay la las le les lo los mas me mi mis mucho muy no nos o otra otro para pero poco por porque que quien se sea segun ser si sin sobre su sus tambien tan te tiene tienen todo todos tu tus un una uno unos y ya yo the of and in to is are what que cual cuales explica explicame dime sobre acerca tema puedes podrias quiero saber".split(
+    " "
+  )
+);
+var normalize = (s3) => String(s3 || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+var stem = (w) => w.length > 4 ? w.replace(/(es|s)$/, "") : w;
+function tokenize(s3) {
+  return normalize(s3).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
+}
+var SYN = {
+  toll: ["tlr"],
+  tlr: ["toll"],
+  mhc: ["hla", "histocompatibilidad"],
+  hla: ["mhc"],
+  histocompatibilidad: ["mhc", "hla"],
+  nk: ["natural", "killer"],
+  anticuerpo: ["inmunoglobulina", "ig"],
+  inmunoglobulina: ["anticuerpo"],
+  macrofago: ["fagocito"],
+  neutrofilo: ["polimorfonuclear", "pmn"],
+  citocina: ["interleucina", "il"],
+  hemoglobina: ["hb"],
+  hb: ["hemoglobina"],
+  ventilacion: ["vq"],
+  perfusion: ["vq"],
+  espirometria: ["vef1", "cvf"],
+  furosemida: ["diuretico"],
+  diuretico: ["furosemida", "tiazida"],
+  parcial: ["examen", "prueba"],
+  examen: ["parcial", "prueba"]
+};
+var expand = (toks) => [...new Set(toks.flatMap((t) => [t, ...(SYN[t] || []).map(stem)]))];
+var PERSONAL_BOOST = { apuntes: 1.35, "lector-notas": 1.5, notas: 1.3, horario: 1.2, calendario: 1.2 };
+var SourceIndex = class {
+  constructor(frags) {
+    this.docs = [];
+    this.df = /* @__PURE__ */ new Map();
+    this.avg = 1;
+    for (const frag of frags) {
+      const toks = [...tokenize(frag.title), ...tokenize(frag.title), ...tokenize(frag.section), ...tokenize(frag.text)];
+      const tf = /* @__PURE__ */ new Map();
+      toks.forEach((t) => tf.set(t, (tf.get(t) || 0) + 1));
+      tf.forEach((_, t) => this.df.set(t, (this.df.get(t) || 0) + 1));
+      this.docs.push({ frag, tf, len: toks.length || 1 });
+    }
+    this.avg = this.docs.reduce((a, d) => a + d.len, 0) / (this.docs.length || 1);
+  }
+  get size() {
+    return this.docs.length;
+  }
+  search(query, opts = {}) {
+    const base2 = [...new Set(tokenize(query))];
+    if (!base2.length) return [];
+    const q = expand(base2);
+    const N = this.docs.length;
+    const k1 = 1.4, b = 0.72;
+    const scored = [];
+    for (const d of this.docs) {
+      if (opts.sources && !opts.sources.has(d.frag.sourceId)) continue;
+      let s3 = 0, matched = 0;
+      for (const t of q) {
+        const f = d.tf.get(t);
+        if (!f) continue;
+        matched++;
+        const df = this.df.get(t) || 0;
+        const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
+        s3 += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
+      }
+      if (!s3) continue;
+      s3 *= (0.6 + 0.4 * Math.min(1, matched / base2.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
+      scored.push({ d, s: s3 });
+    }
+    scored.sort((a, b2) => b2.s - a.s);
+    const top = scored[0]?.s || 0;
+    const k = opts.k ?? 6, perSource = opts.perSource ?? 3;
+    const used = /* @__PURE__ */ new Map();
+    const out = [];
+    for (const { d, s: s3 } of scored) {
+      if (out.length >= k) break;
+      if (s3 < top * 0.28) break;
+      const c = used.get(d.frag.sourceId) || 0;
+      if (c >= perSource) continue;
+      used.set(d.frag.sourceId, c + 1);
+      out.push({ ...d.frag, score: s3, n: out.length + 1 });
+    }
+    const mineIds = ["lector-notas", "apuntes"];
+    if (!out.some((h) => mineIds.includes(h.sourceId))) {
+      const mine = scored.find((x) => mineIds.includes(x.d.frag.sourceId) && x.s >= top * 0.1);
+      if (mine) {
+        if (out.length >= k) out.pop();
+        out.push({ ...mine.d.frag, score: mine.s, n: 0 });
+      }
+    }
+    return out.map((h, i) => ({ ...h, n: i + 1 }));
+  }
+};
+
+// src/shared/biblioteca.ts
+function memoryStore() {
+  const m = /* @__PURE__ */ new Map();
+  return {
+    async getBytes(k) {
+      return m.get(k) ?? null;
+    },
+    async getJSON(k) {
+      const b = m.get(k);
+      return b ? JSON.parse(new TextDecoder().decode(b)) : null;
+    },
+    async setBytes(k, d) {
+      m.set(k, d);
+    },
+    async setJSON(k, d) {
+      m.set(k, new TextEncoder().encode(JSON.stringify(d)));
+    },
+    async delete(k) {
+      m.delete(k);
+    }
+  };
+}
+var store = null;
+async function lib() {
+  if (store) return store;
+  if (typeof globalThis.Netlify === "undefined" && !getEnv("NETLIFY_BLOBS_CONTEXT")) {
+    store = memoryStore();
+    return store;
+  }
+  const { getStore: getStore2 } = await Promise.resolve().then(() => (init_main3(), main_exports));
+  const fresh = () => getStore2({ name: "biblioteca", consistency: "strong" });
+  const retry = async (fn) => {
+    try {
+      return await fn(fresh());
+    } catch (e) {
+      if (!/token|expired|401|403/i.test(String(e?.message || e))) throw e;
+      return fn(fresh());
+    }
+  };
+  return {
+    async getBytes(k, fast) {
+      const b = await retry((s3) => s3.get(k, fast ? { type: "arrayBuffer", consistency: "eventual" } : { type: "arrayBuffer" }));
+      return b ? new Uint8Array(b) : null;
+    },
+    async getJSON(k) {
+      return await retry((s3) => s3.get(k, { type: "json" })) ?? null;
+    },
+    async setBytes(k, d) {
+      await retry((s3) => s3.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)));
+    },
+    async setJSON(k, d) {
+      await retry((s3) => s3.setJSON(k, d));
+    },
+    async delete(k) {
+      await retry((s3) => s3.delete(k));
+    }
+  };
+}
+var PART_BYTES = 35e5;
+var MAX_FILE = 6e7;
+var MAX_TOTAL = 3e9;
+var LibraryError = class extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+};
+var INDEX = "index.json";
+async function listDocs() {
+  const ix = await (await lib()).getJSON(INDEX);
+  return (ix?.docs || []).slice().sort((a, b) => b.creado.localeCompare(a.creado));
+}
+async function saveIndex(docs) {
+  await (await lib()).setJSON(INDEX, { docs, actualizado: (/* @__PURE__ */ new Date()).toISOString() });
+}
+async function getDocMeta(id) {
+  return (await listDocs()).find((d) => d.id === id) || null;
+}
+var EXT_MIME = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  md: "text/markdown; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  html: "text/html; charset=utf-8",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+};
+var extOf = (name) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || "").toLowerCase();
+function mimeOf(name, given = "") {
+  const g = given.split(";")[0].trim();
+  if (g && g !== "application/octet-stream") return given;
+  return EXT_MIME[extOf(name)] || "application/octet-stream";
+}
+function cleanName(name, fallback = "documento") {
+  const n = String(name || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  return n || fallback;
+}
+var newId = () => {
+  const b = new Uint8Array(9);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(36).padStart(2, "0")).join("").slice(0, 14);
+};
+async function addDocument(bytes, info) {
+  if (!bytes.length) throw new LibraryError("El archivo est\xE1 vac\xEDo.");
+  if (bytes.length > MAX_FILE) throw new LibraryError(`El archivo pesa ${(bytes.length / 1e6).toFixed(1)} MB; el m\xE1ximo es ${MAX_FILE / 1e6} MB.`);
+  const docs = await listDocs();
+  if (docs.reduce((a, d) => a + d.size, 0) + bytes.length > MAX_TOTAL) throw new LibraryError("La biblioteca est\xE1 llena (3 GB). Borra algo antes de guardar m\xE1s.", 507);
+  const s3 = await lib();
+  const id = newId();
+  const partes = Math.ceil(bytes.length / PART_BYTES);
+  for (let i = 0; i < partes; i++) await s3.setBytes(`f/${id}/${i}`, bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
+  const nombre = cleanName(info.nombre);
+  const meta = {
+    id,
+    nombre,
+    tipo: mimeOf(nombre, info.tipo),
+    size: bytes.length,
+    materia: cleanName(info.materia || "", "").slice(0, 60),
+    creado: (/* @__PURE__ */ new Date()).toISOString(),
+    origen: info.origen,
+    autor: info.autor?.slice(0, 60),
+    partes,
+    resumen: info.resumen?.slice(0, 600)
+  };
+  await saveIndex([meta, ...await listDocs()]);
+  return meta;
+}
+async function uploadPart(p2) {
+  if (!/^[a-z0-9]{8,32}$/.test(p2.id)) throw new LibraryError("Identificador de subida inv\xE1lido.");
+  if (!(p2.total >= 1 && p2.parte >= 0 && p2.parte < p2.total && p2.total <= Math.ceil(MAX_FILE / PART_BYTES))) throw new LibraryError("Parte inv\xE1lida.");
+  if (p2.size > MAX_FILE) throw new LibraryError(`El m\xE1ximo es ${MAX_FILE / 1e6} MB por archivo.`);
+  if (!p2.bytes.length || p2.bytes.length > PART_BYTES) throw new LibraryError("Parte vac\xEDa o demasiado grande.");
+  const s3 = await lib();
+  if (p2.parte === 0) {
+    const docs = await listDocs();
+    if (docs.some((d) => d.id === p2.id)) throw new LibraryError("Ese archivo ya existe.");
+    if (docs.reduce((a, d) => a + d.size, 0) + p2.size > MAX_TOTAL) throw new LibraryError("La biblioteca est\xE1 llena (3 GB). Borra algo antes de subir m\xE1s.", 507);
+  }
+  await s3.setBytes(`f/${p2.id}/${p2.parte}`, p2.bytes);
+  if (p2.parte < p2.total - 1) return null;
+  const nombre = cleanName(p2.nombre);
+  const meta = { id: p2.id, nombre, tipo: mimeOf(nombre, p2.tipo), size: p2.size, materia: cleanName(p2.materia || "", "").slice(0, 60), creado: (/* @__PURE__ */ new Date()).toISOString(), origen: "portal", partes: p2.total };
+  await saveIndex([meta, ...(await listDocs()).filter((d) => d.id !== p2.id)]);
+  return meta;
+}
+async function readDocument(id) {
+  const meta = await getDocMeta(id);
+  if (!meta) return null;
+  const s3 = await lib();
+  const out = new Uint8Array(meta.size);
+  let off = 0;
+  for (let i = 0; i < meta.partes; i++) {
+    const b = await s3.getBytes(`f/${id}/${i}`);
+    if (!b) throw new LibraryError("Falta una parte del archivo.", 500);
+    out.set(b.subarray(0, Math.max(0, meta.size - off)), off);
+    off += b.length;
+  }
+  return { meta, bytes: out };
+}
+async function streamDocument(id, range) {
+  const meta = await getDocMeta(id);
+  if (!meta) return null;
+  const s3 = await lib();
+  const start = range ? Math.max(0, range.start) : 0;
+  const end = range ? Math.min(meta.size - 1, range.end) : meta.size - 1;
+  const partSize = PART_BYTES;
+  let i = Math.floor(start / partSize);
+  const last = Math.min(meta.partes - 1, Math.floor(end / partSize));
+  const fetchPart = (n) => s3.getBytes(`f/${id}/${n}`, true);
+  let next = i <= last ? fetchPart(i) : null;
+  const stream = new ReadableStream({
+    async pull(ctrl) {
+      if (!next || i > last) return ctrl.close();
+      const b = await next;
+      const n = i++;
+      next = i <= last ? fetchPart(i) : null;
+      if (!b) return ctrl.error(new Error("Falta una parte del archivo."));
+      const off = n * partSize;
+      const from = Math.max(0, start - off);
+      const to = Math.min(b.length, end - off + 1);
+      ctrl.enqueue(from === 0 && to === b.length ? b : b.subarray(from, to));
+    }
+  });
+  return { meta, stream };
+}
+function parseRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec((header || "").trim());
+  if (!m || !m[1] && !m[2]) return null;
+  let start, end;
+  if (!m[1]) {
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  }
+  if (start >= size || start > end) return "invalid";
+  return { start, end };
+}
+async function updateDoc(id, ch) {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) throw new LibraryError("No encontr\xE9 ese archivo.", 404);
+  if (ch.nombre !== void 0) {
+    let n = cleanName(ch.nombre, d.nombre);
+    if (extOf(d.nombre) && !extOf(n)) n += "." + extOf(d.nombre);
+    d.nombre = n;
+  }
+  if (ch.materia !== void 0) d.materia = cleanName(ch.materia, "").slice(0, 60);
+  if (ch.resumen !== void 0) d.resumen = String(ch.resumen).slice(0, 600);
+  const v = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
+  if (v) {
+    if (ch.materia !== void 0) v.materia = d.materia;
+    if (ch.nombre !== void 0) v.nombre = d.nombre.replace(/\.[a-z0-9]{1,5}$/i, "") + ".pdf";
+  }
+  await saveIndex(docs);
+  return d;
+}
+var esWord = (d) => /wordprocessingml/.test(d.tipo) || extOf(d.nombre) === "docx";
+async function guardarVersionPdf(wordId, pdf) {
+  const w = await getDocMeta(wordId);
+  if (!w) throw new LibraryError("No encontr\xE9 ese Word.", 404);
+  if (!esWord(w)) throw new LibraryError("Solo se convierten archivos Word (.docx).");
+  const viejo = w.pdf;
+  const meta = await addDocument(pdf, { nombre: w.nombre.replace(/\.[a-z0-9]{1,5}$/i, "") + ".pdf", tipo: "application/pdf", materia: w.materia, origen: w.origen, autor: w.autor, resumen: w.resumen });
+  const docs = await listDocs();
+  const a = docs.find((x) => x.id === wordId);
+  const b = docs.find((x) => x.id === meta.id);
+  if (a && b) {
+    a.pdf = b.id;
+    b.desde = a.id;
+    await saveIndex(docs);
+  }
+  if (viejo && viejo !== meta.id) await deleteDoc(viejo).catch(() => {
+  });
+  return b || meta;
+}
+function plantillaWord(cuerpo, titulo) {
+  const esc2 = (s3) => s3.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc2(titulo)}</title><style>
+@page{size:A4;margin:20mm 18mm}
+body{font-family:Calibri,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;font-size:11.5pt;line-height:1.45}
+h1{font-size:19pt;color:#0c4a6e;margin:0 0 10px}h2{font-size:15pt;color:#0369a1;margin:16px 0 6px}h3{font-size:13pt;color:#be185d;margin:12px 0 4px}h4,h5,h6{font-size:12pt;margin:10px 0 4px}
+p{margin:0 0 7px}ul,ol{margin:4px 0 8px 22px;padding:0}li{margin:2px 0}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:10.5pt}td,th{border:1px solid #cbd5e1;padding:4px 6px;vertical-align:top}th{background:#f1f5f9}
+img{max-width:100%;height:auto}a{color:#0369a1}
+</style></head><body>${cuerpo}</body></html>`;
+}
+async function setPair(id, otro, rolDeEste = "traduccion") {
+  const docs = await listDocs();
+  const a = docs.find((x) => x.id === id);
+  if (!a) throw new LibraryError("No encontr\xE9 ese archivo.", 404);
+  const unpair = (d) => {
+    const p2 = d.par ? docs.find((x) => x.id === d.par) : null;
+    if (p2 && p2.par === d.id) {
+      delete p2.par;
+      delete p2.rol;
+    }
+    delete d.par;
+    delete d.rol;
+  };
+  if (!otro) {
+    unpair(a);
+    await saveIndex(docs);
+    return docs;
+  }
+  const b = docs.find((x) => x.id === otro);
+  if (!b) throw new LibraryError("No encontr\xE9 el otro archivo.", 404);
+  if (a.id === b.id) throw new LibraryError("Elige otro archivo para juntar.");
+  if (![a, b].every((d) => d.tipo.startsWith("application/pdf"))) throw new LibraryError("Solo se pueden juntar dos PDF.");
+  unpair(a);
+  unpair(b);
+  a.par = b.id;
+  b.par = a.id;
+  a.rol = rolDeEste;
+  b.rol = rolDeEste === "traduccion" ? "original" : "traduccion";
+  await saveIndex(docs);
+  return docs;
+}
+async function deleteDoc(id) {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) return false;
+  const p2 = d.par ? docs.find((x) => x.id === d.par) : null;
+  if (p2) {
+    delete p2.par;
+    delete p2.rol;
+  }
+  const v = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
+  const w = d.desde ? docs.find((x) => x.id === d.desde) : null;
+  if (w) delete w.pdf;
+  await saveIndex(docs.filter((x) => x.id !== id && x.id !== v?.id));
+  const s3 = await lib();
+  for (const x of [d, v].filter(Boolean)) {
+    for (let i = 0; i < x.partes; i++) await s3.delete(`f/${x.id}/${i}`).catch(() => {
+    });
+    await s3.delete(`ficha/${x.id}`).catch(() => {
+    });
+  }
+  return true;
+}
+async function leerFichaBlob(id) {
+  return (await lib()).getJSON(`ficha/${id}`);
+}
+async function guardarFichaBlob(id, ficha) {
+  await (await lib()).setJSON(`ficha/${id}`, ficha);
+}
+async function marcarDoc(id, ch) {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) return null;
+  for (const [k, v] of Object.entries(ch)) {
+    if (v === void 0) delete d[k];
+    else d[k] = v;
+  }
+  await saveIndex(docs);
+  return d;
+}
+async function searchDocs(query, k = 8) {
+  const docs = await listDocs();
+  const q = normalize(query).trim();
+  if (!q) return docs.slice(0, k);
+  const idx = new SourceIndex(docs.map((d) => ({ id: d.id, sourceId: "doc", section: d.materia, title: d.nombre.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), text: [d.resumen, (d.temas || []).join(", "), (d.claves || []).join(", ")].filter(Boolean).join(". "), link: { kind: "tab", tab: "apps" } })));
+  const hits2 = idx.search(query, { k, perSource: k });
+  const byId = new Map(docs.map((d) => [d.id, d]));
+  const found = hits2.map((h) => byId.get(h.id)).filter(Boolean);
+  for (const d of docs) if (found.length < k && !found.includes(d) && normalize(`${d.nombre} ${d.materia}`).includes(q)) found.push(d);
+  return found;
+}
+var docUrl = (d, base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/api/biblioteca/archivo/${d.id}/${encodeURIComponent(d.nombre)}`;
+var libraryPageUrl = (base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/apps/documentos`;
+var sizeLabel = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+var MAX_IMAGE = 34e5;
+function imageMime(b) {
+  if (b[0] === 255 && b[1] === 216) return "image/jpeg";
+  if (b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) return "image/png";
+  if (b[0] === 82 && b[1] === 73 && b[8] === 87 && b[9] === 69) return "image/webp";
+  if (b[0] === 71 && b[1] === 73 && b[2] === 70) return "image/gif";
+  return null;
+}
+async function saveImage(bytes) {
+  if (!bytes.length) throw new LibraryError("La imagen est\xE1 vac\xEDa.");
+  if (bytes.length > MAX_IMAGE) throw new LibraryError("La imagen es muy grande (m\xE1x. 3 MB).");
+  if (!imageMime(bytes)) throw new LibraryError("Solo se aceptan im\xE1genes JPG, PNG, WebP o GIF.");
+  const id = newId();
+  await (await lib()).setBytes(`img/${id}`, bytes);
+  return id;
+}
+async function readImage(id) {
+  const b = await (await lib()).getBytes(`img/${id}`, true);
+  return b ? { bytes: b, mime: imageMime(b) || "application/octet-stream" } : null;
+}
+
+// src/shared/backup.ts
+var BACKUP_SOURCES = {
+  horario: { project: "horario-dc8c8", key: "AIzaSyArspGM7-LaHsXi1QtWDMw2UksANsLm_g4", collections: ["spaces"] },
+  promedio: {
+    project: "promedio-c6830",
+    key: "AIzaSyBPM4LgAAbSrVVBgebGOKyaKxwP40XbYcY",
+    collections: ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos", "orden_evaluaciones"]
+  }
+};
+var BASE = "https://firestore.googleapis.com/v1";
+var docsUrl = (src2) => `${BASE}/projects/${BACKUP_SOURCES[src2].project}/databases/(default)/documents`;
+var keyQ = (src2) => `key=${BACKUP_SOURCES[src2].key}`;
+var enc = (id) => encodeURIComponent(id);
+async function fsFetch(url2, init) {
+  const r = await fetch(url2, { cache: "no-store", ...init });
+  if (!r.ok && r.status !== 404) {
+    const t = await r.text().catch(() => "");
+    throw Object.assign(new Error(`La nube respondi\xF3 ${r.status}${t ? ": " + t.slice(0, 160) : ""}`), { status: r.status });
+  }
+  return r;
+}
+async function listCollection(src2, coll) {
+  const out = {};
+  let token = "";
+  for (let page = 0; page < 50; page++) {
+    const r = await fetch(`${docsUrl(src2)}/${coll}?pageSize=300&${keyQ(src2)}${token ? `&pageToken=${enc(token)}` : ""}`, { cache: "no-store" });
+    if (r.status === 403 || r.status === 401) return null;
+    if (!r.ok) throw new Error(`No pude leer ${coll} (${r.status})`);
+    const d = await r.json();
+    for (const doc of d.documents || []) out[String(doc.name).split("/").pop()] = doc.fields || {};
+    token = d.nextPageToken || "";
+    if (!token) break;
+  }
+  return out;
+}
+async function getDoc(src2, coll, id) {
+  const r = await fsFetch(`${docsUrl(src2)}/${coll}/${enc(id)}?${keyQ(src2)}`);
+  if (r.status === 404) return null;
+  return (await r.json()).fields || {};
+}
+
+// src/shared/cuadernos.ts
+var PAGE_H = 1414;
+var CUADERNOS_INDEX = "sophia-cuadernos-indice-v1";
+var pageDocId = (id) => `sophia-cuaderno-p-${id}`;
+var uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+var fechaCorta = (d = /* @__PURE__ */ new Date()) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+var BASE2 = "https://firestore.googleapis.com/v1";
+var src = BACKUP_SOURCES.horario;
+var url = (id, q = "") => `${BASE2}/projects/${src.project}/databases/(default)/documents/spaces/${encodeURIComponent(id)}?key=${src.key}${q}`;
+var version = (f) => (f?.updatedAt?.stringValue || "") + (f?.restauradoEn?.stringValue ? "|" + f.restauradoEn.stringValue : "");
+async function readDoc(id, mask = "") {
+  const r = await fetch(url(id, mask), { cache: "no-store" });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`La nube respondi\xF3 ${r.status}`);
+  const f = (await r.json()).fields || {};
+  let data = null;
+  try {
+    data = f.data?.stringValue ? JSON.parse(f.data.stringValue) : null;
+  } catch {
+  }
+  return { data, updatedAt: version(f) };
+}
+async function writeDoc(id, data) {
+  const text = JSON.stringify(data);
+  if (text.length > 95e4) throw new Error(id.startsWith("sophia-cuaderno") ? "Esta p\xE1gina est\xE1 muy llena. Agrega una p\xE1gina nueva para seguir." : "Es demasiado grande para guardarlo en la nube (m\xE1x. ~950 KB).");
+  const updatedAt = (/* @__PURE__ */ new Date()).toISOString() + "-" + uid().slice(0, 4);
+  const r = await fetch(url(id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: { data: { stringValue: text }, updatedAt: { stringValue: updatedAt } } }) });
+  if (!r.ok) throw new Error(`La nube respondi\xF3 ${r.status}`);
+  return updatedAt;
+}
+async function removeDoc(id) {
+  await fetch(url(id), { method: "DELETE" }).catch(() => {
+  });
+}
+var cleanIndex = (d) => ({
+  materias: Array.isArray(d?.materias) ? d.materias.filter((m) => m?.id && m?.nombre) : [],
+  apuntes: Array.isArray(d?.apuntes) ? d.apuntes.filter((a) => a?.id && Array.isArray(a?.paginas)).map((a) => ({ fondo: "lineas", adjuntos: [], ...a })) : []
+});
+async function loadIndice() {
+  return cleanIndex((await readDoc(CUADERNOS_INDEX))?.data);
+}
+async function mutateIndice(fn) {
+  const ix = await loadIndice();
+  fn(ix);
+  await writeDoc(CUADERNOS_INDEX, ix);
+  return ix;
+}
+async function loadPagina(id) {
+  const d = await readDoc(pageDocId(id));
+  return { pagina: { items: Array.isArray(d?.data?.items) ? d.data.items : [] }, updatedAt: d?.updatedAt || "" };
+}
+var savePagina = (id, p2) => writeDoc(pageDocId(id), { items: p2.items });
+var deletePagina = (id) => removeDoc(pageDocId(id));
+function altoTexto(t) {
+  const plain = t.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "");
+  const perLine = Math.max(8, t.w / (t.fs * 0.52));
+  return plain.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0) * t.fs * 1.5;
+}
+function textoDePagina(p2) {
+  return p2.items.filter((i) => i.t === "t").sort((a, b) => a.y - b.y).map((i) => i.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")).join("\n").replace(/\n{2,}/g, "\n").trim();
+}
+
+// src/shared/preguntas.ts
+var RESULTADOS = "sophia-preguntas-resultados-v1";
+var FLAGS = {
+  sin: "\u26A0\uFE0F Sin clave confirmada en el banco",
+  revisar: "\u{1F50E} El banco la marc\xF3 para revisar",
+  anulada: "\u{1F6AB} Anulada en el examen",
+  clase: "\u{1F4D2} Caso de clase \xB7 conf\xEDrmala con tus apuntes",
+  disc: "\u{1F914} Clave del banco discutible \xB7 lee la explicaci\xF3n",
+  ia: "\u{1F916} Respuesta deducida por la IA \xB7 rev\xEDsala",
+  gen: "\u{1F9E9} Alternativas creadas por la IA"
+};
+var FLAGS_OK = new Set(Object.keys(FLAGS));
+var resultadosLimpios = (d) => ({ porBanco: d?.porBanco && typeof d.porBanco === "object" ? d.porBanco : {}, historial: Array.isArray(d?.historial) ? d.historial : [] });
+async function cargarResultados() {
+  return resultadosLimpios((await readDoc(RESULTADOS))?.data);
+}
+function estadoPorTema(r, bancos) {
+  const m = /* @__PURE__ */ new Map();
+  for (const [b, preg] of Object.entries(r.porBanco)) {
+    if (bancos && !bancos.includes(b)) continue;
+    for (const x of Object.values(preg)) {
+      const e = m.get(x.t) || { tema: x.t, respondidas: 0, intentos: 0, aciertos: 0, dominio: 0, ultima: "", okUlt: 0 };
+      e.respondidas++;
+      e.intentos += x.i;
+      e.aciertos += x.a;
+      e.okUlt += x.ok ? 1 : 0;
+      if (x.u > e.ultima) e.ultima = x.u;
+      m.set(x.t, e);
+    }
+  }
+  return [...m.values()].map(({ okUlt, ...e }) => ({ ...e, dominio: e.respondidas ? okUlt / e.respondidas : 0 })).sort((a, b) => a.dominio - b.dominio || b.respondidas - a.respondidas);
+}
+
+// src/shared/defaultEvals.ts
+var DEFAULT_EVALS = {
+  Bioqu\u00EDmica: [
+    { titulo: "parcial 1", pesoPorDefecto: 20 },
+    { titulo: "parcial 2", pesoPorDefecto: 20 },
+    { titulo: "parcial 3", pesoPorDefecto: 20 },
+    { titulo: "parcial 4", pesoPorDefecto: 20 },
+    { titulo: "quiz 1", pesoPorDefecto: 3 },
+    { titulo: "quiz 2", pesoPorDefecto: 3 },
+    { titulo: "quiz 3", pesoPorDefecto: 3 },
+    { titulo: "quiz 4", pesoPorDefecto: 3 },
+    { titulo: "quiz 5", pesoPorDefecto: 6 },
+    { titulo: "seminario", pesoPorDefecto: 8 }
+  ],
+  Anatom\u00EDa: [
+    { titulo: "parcial 1", pesoPorDefecto: 20 },
+    { titulo: "parcial 2", pesoPorDefecto: 20 },
+    { titulo: "parcial 3", pesoPorDefecto: 20 },
+    { titulo: "parcial 4", pesoPorDefecto: 20 },
+    { titulo: "final", pesoPorDefecto: 10 },
+    { titulo: "quices", pesoPorDefecto: 5 },
+    { titulo: "casos", pesoPorDefecto: 5 }
+  ],
+  Histoembriolog\u00EDa: [
+    { titulo: "parcial 1", pesoPorDefecto: 15 },
+    { titulo: "parcial 2", pesoPorDefecto: 20 },
+    { titulo: "parcial 3", pesoPorDefecto: 20 },
+    { titulo: "final histolog\xEDa", pesoPorDefecto: 20 },
+    { titulo: "seguimiento histolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "parcial 1 embriolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "parcial 2 embriolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "final embriolog\xEDa", pesoPorDefecto: 5 },
+    { titulo: "seguimiento embriolog\xEDa", pesoPorDefecto: 5 }
+  ],
+  "Lengua y cultura": [
+    { titulo: "comentario textual", pesoPorDefecto: 20 },
+    { titulo: "prueba", pesoPorDefecto: 10 },
+    { titulo: "p\xE1rrafos", pesoPorDefecto: 20 },
+    { titulo: "preescritura trabajo final", pesoPorDefecto: 10 },
+    { titulo: "ensayo final", pesoPorDefecto: 30 },
+    { titulo: "prueba lectura", pesoPorDefecto: 10 }
+  ]
+};
+
+// src/shared/sophiaData.ts
+var PASS_GRADE = 3;
+var MAX_GRADE = 5;
+var DAYS = ["domingo", "lunes", "martes", "mi\xE9rcoles", "jueves", "viernes", "s\xE1bado"];
+var portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
+var appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
+var tz = () => getEnv("PORTAL_TZ") || "America/Bogota";
+var nrm = (s3) => normalize(s3).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+function fsPlain(v) {
+  if (!v || typeof v !== "object") return v;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("nullValue" in v) return null;
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(fsPlain);
+  if ("mapValue" in v) return fieldsPlain(v.mapValue.fields || {});
+  return null;
+}
+var fieldsPlain = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsPlain(v)]));
+function localNow(now = /* @__PURE__ */ new Date(), zone = tz()) {
+  const p2 = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value])
+  );
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p2.weekday);
+  const hh = Number(p2.hour) % 24, mm = Number(p2.minute);
+  const date = `${p2.year}-${p2.month}-${p2.day}`;
+  const month = new Intl.DateTimeFormat("es-CL", { timeZone: zone, month: "long" }).format(now);
+  return { day, minutes: hh * 60 + mm, date, label: `${DAYS[day]} ${Number(p2.day)} de ${month}, ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` };
+}
+var addDays = (iso, n) => {
+  const d = /* @__PURE__ */ new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+var toMin = (t) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ""));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+};
+function parseSpace(fields) {
+  const js = (k, d) => {
+    try {
+      return JSON.parse(fields?.[k]?.stringValue || "") ?? d;
+    } catch {
+      return d;
+    }
+  };
+  const schedule = js("schedule-v1", []).map((b) => ({ title: String(b.subject || b.title || "Clase"), day: Number(b.day ?? 1) % 7, start: String(b.start || b.startTime || ""), end: String(b.end || b.endTime || ""), location: String(b.location || "") })).sort((a, b) => toMin(a.start) - toMin(b.start));
+  const reminders = [];
+  Object.entries(js("notes-v1", {})).forEach(
+    ([date, list2]) => (Array.isArray(list2) ? list2 : []).forEach((it) => reminders.push({ date, time: String(it?.time || ""), text: String(it?.text || ""), done: !!it?.isCompleted, repeat: String(it?.repeat || "none") }))
+  );
+  const notes = js("medical-notes-v1", []).filter((n) => n && (n.title || n.content)).map((n) => ({ title: String(n.title || "Apunte"), subject: String(n.subject || ""), content: String(n.content || "") }));
+  return { schedule, reminders, notes };
+}
+var spaceCache = null;
+async function loadSpace(force = false) {
+  if (!force && spaceCache && Date.now() - spaceCache.at < 6e4) return spaceCache.data;
+  const f = await getDoc("horario", "spaces", getEnv("SOPHIA_HORARIO_SPACE") || "soph-horario-2026-02");
+  const data = parseSpace(f || {});
+  spaceCache = { at: Date.now(), data };
+  return data;
+}
+var classLine = (c) => `${c.start}\u2013${c.end} ${c.title}${c.location ? ` (${c.location})` : ""}`;
+function scheduleSummary(d, now = localNow()) {
+  const byDay = (day) => d.schedule.filter((c) => c.day === day);
+  const fmt = (day) => byDay(day).length ? byDay(day).map(classLine).join("\n") : "sin clases";
+  const today = byDay(now.day);
+  const current = today.find((c) => toMin(c.start) <= now.minutes && now.minutes < toMin(c.end));
+  const next = today.find((c) => toMin(c.start) > now.minutes);
+  let nextDay = "";
+  if (!next) {
+    for (let i = 1; i <= 7; i++) {
+      const dd = (now.day + i) % 7;
+      if (byDay(dd).length) {
+        nextDay = `${i === 1 ? "ma\xF1ana" : `el ${DAYS[dd]}`}: ${classLine(byDay(dd)[0])}`;
+        break;
+      }
+    }
+  }
+  const ahora = (current ? `En curso: ${classLine(current)} (termina en ${toMin(current.end) - now.minutes} min).` : "Ahora no hay clase.") + (next ? ` Siguiente hoy: ${classLine(next)} (en ${toMin(next.start) - now.minutes} min).` : nextDay ? ` Hoy ya no quedan clases; la pr\xF3xima es ${nextDay}.` : "");
+  const tomorrow = (now.day + 1) % 7;
+  const semana = [1, 2, 3, 4, 5, 6, 0].filter((x) => byDay(x).length).map((x) => `${DAYS[x]}: ${byDay(x).map(classLine).join("; ")}`).join("\n");
+  const until = addDays(now.date, 14);
+  const rec = d.reminders.filter((r) => !r.done && (r.date >= now.date && r.date <= until || r.repeat !== "none" && r.date <= until)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 15).map((r) => `${r.date}${r.time ? " " + r.time : ""}: ${r.text}${r.repeat !== "none" ? ` (se repite ${r.repeat})` : ""}`).join("\n");
+  const text = `Fecha y hora actual de Sophia: ${now.label}.
+${ahora}
+Hoy (${DAYS[now.day]}):
+${fmt(now.day)}
+Ma\xF1ana (${DAYS[tomorrow]}):
+${fmt(tomorrow)}
+Semana completa:
+${semana || "sin clases cargadas"}
+Recordatorios pendientes (pr\xF3ximas 2 semanas):
+${rec || "ninguno"}`;
+  return { text, hoy: fmt(now.day), manana: fmt(tomorrow), ahora, semana, recordatorios: rec };
+}
+function pickProfile(perfiles, wanted = getEnv("SOPHIA_PERFIL")) {
+  const list2 = [...perfiles].sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+  if (wanted) {
+    const w = nrm(wanted);
+    const hit = list2.find((p2) => p2.id === wanted || nrm(p2.nombre || "") === w) || list2.find((p2) => nrm(p2.nombre || "").includes(w));
+    if (hit) return hit;
+  }
+  return list2.find((p2) => /soph|sofi/.test(nrm(p2.nombre || ""))) || list2[0] || null;
+}
+function computeGrades(data, profileId) {
+  const mine = (arr) => (arr || []).filter((x) => x.profileId === profileId);
+  const hiddenR = new Set(mine(data.hiddenRamos).map((h) => h.materia));
+  const materias = [.../* @__PURE__ */ new Set([...Object.keys(DEFAULT_EVALS).filter((m) => !hiddenR.has(m)), ...mine(data.customRamos).map((r) => r.nombre)])].filter(Boolean);
+  const hiddenE = new Set(mine(data.hiddenEvals).map((h) => `${h.materia}|${h.titulo}`));
+  const grades = mine(data.evaluaciones);
+  return materias.map((materia) => {
+    const base2 = (DEFAULT_EVALS[materia] || []).filter((e) => !hiddenE.has(`${materia}|${e.titulo}`));
+    const extra = mine(data.customEvals).filter((e) => e.materia === materia);
+    let acc = 0, wDone = 0, wTot = 0;
+    const evals = [...base2, ...extra].map((e) => {
+      const g = grades.find((x) => x.materia === materia && x.titulo === e.titulo);
+      const peso = g && Number(g.peso) ? Number(g.peso) : Number(e.pesoPorDefecto || 0);
+      const raw = g?.calificacion;
+      const nota2 = raw === null || raw === void 0 || raw === "" || Number.isNaN(Number(raw)) ? null : Number(raw);
+      wTot += peso;
+      if (nota2 !== null) {
+        acc += nota2 * (peso / 100);
+        wDone += peso;
+      }
+      return { titulo: String(e.titulo), peso, nota: nota2 };
+    });
+    const missing = 100 - wDone;
+    const promedio = wDone ? acc / (wDone / 100) : null;
+    const necesita = missing > 0 ? (PASS_GRADE - acc) / (missing / 100) : null;
+    let estado;
+    if (!wDone) estado = "sin-notas";
+    else if (acc >= PASS_GRADE - 1e-9) estado = "aprobada";
+    else if (necesita === null) estado = "reprobada";
+    else if (necesita > MAX_GRADE + 1e-9) estado = "imposible";
+    else if (necesita > 4) estado = "dificil";
+    else estado = "posible";
+    return { materia, evals, acumulado: acc, pesoEvaluado: wDone, pesoTotal: wTot, promedio, necesita, estado };
+  });
+}
+var n2 = (x) => String(Math.round(x * 100) / 100).replace(".", ",");
+var nota = (x) => x.toFixed(2).replace(".", ",");
+function subjectLine(s3) {
+  const done = s3.evals.filter((e) => e.nota !== null);
+  const pend = s3.evals.filter((e) => e.nota === null);
+  const head = `**${s3.materia}**`;
+  if (s3.estado === "sin-notas") return `${head}: a\xFAn sin notas (${pend.length} evaluaciones por rendir).`;
+  const lines = [
+    `${head}: promedio de lo evaluado **${nota(s3.promedio)}** (${n2(s3.pesoEvaluado)}% evaluado, lleva ${nota(s3.acumulado)} puntos de la nota final).`,
+    `Notas: ${done.map((e) => `${e.titulo} ${nota(e.nota)} (${n2(e.peso)}%)`).join(", ")}.`
+  ];
+  const pendTxt = pend.length ? pend.map((e) => `${e.titulo} (${n2(e.peso)}%)`).join(", ") : "";
+  if (s3.estado === "aprobada") lines.push(`\u2705 Ya tiene el ${PASS_GRADE.toFixed(1).replace(".", ",")} asegurado aunque saque la m\xEDnima en lo que falta${pendTxt ? ` (${pendTxt})` : ""}.`);
+  else if (s3.estado === "reprobada") lines.push(`\u274C Ya no quedan evaluaciones y la nota final es ${nota(s3.acumulado)}.`);
+  else if (s3.estado === "imposible") lines.push(`\u26A0\uFE0F Necesitar\xEDa ${nota(s3.necesita)} de promedio en lo que falta (${pendTxt}): m\xE1s que el ${MAX_GRADE.toFixed(1).replace(".", ",")}, as\xED que con estas evaluaciones no alcanza el ${PASS_GRADE.toFixed(1).replace(".", ",")}.`);
+  else lines.push(`${s3.estado === "dificil" ? "\u26A0\uFE0F" : "\u{1F3AF}"} Para pasar con ${PASS_GRADE.toFixed(1).replace(".", ",")} necesita promediar **${nota(Math.max(0, s3.necesita))}** en lo que falta: ${pendTxt}.`);
+  return lines.join("\n");
+}
+var gradeCache = null;
+async function loadGrades(force = false) {
+  if (force || !gradeCache || Date.now() - gradeCache.at > 6e4) {
+    const cols = ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos"];
+    const got = await Promise.all(cols.map((c) => listCollection("promedio", c)));
+    const arr = (i) => Object.entries(got[i] || {}).map(([id, f]) => ({ id, ...fieldsPlain(f) }));
+    gradeCache = { at: Date.now(), data: { perfiles: arr(0), evaluaciones: arr(1), customEvals: arr(2), hiddenEvals: arr(3), customRamos: arr(4), hiddenRamos: arr(5) } };
+  }
+  const perfil = pickProfile(gradeCache.data.perfiles);
+  return { perfil, materias: perfil ? computeGrades(gradeCache.data, perfil.id) : [] };
+}
+function findSubject(text, materias) {
+  const q = nrm(text);
+  if (!q) return null;
+  let best = null, bestScore = 0;
+  for (const m of materias) {
+    const name = nrm(m.materia);
+    let s3 = 0;
+    if (q.includes(name)) s3 = 100 + name.length;
+    else
+      for (const w of name.split(" ").filter((w2) => w2.length > 3)) {
+        if (q.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s3 += 20 + w.length;
+      }
+    if (s3 > bestScore) {
+      best = m;
+      bestScore = s3;
+    }
+  }
+  return best;
+}
+var studyCache = null;
+async function loadStudyIndex(force = false) {
+  if (!force && studyCache && Date.now() - studyCache.at < 10 * 6e4) return studyCache;
+  const base2 = appsOrigin();
+  const bust = `t=${Math.floor(Date.now() / 6e5)}`;
+  const [catalog, idx] = await Promise.all([
+    fetch(`${base2}/apps.json?${bust}`).then((r) => r.ok ? r.json() : { apps: [] }).catch(() => ({ apps: [] })),
+    fetch(`${base2}/fuentes/index.json?${bust}`).then((r) => r.ok ? r.json() : { fuentes: [] }).catch(() => ({ fuentes: [] }))
+  ]);
+  const apps = (catalog.apps || []).filter((a) => !a.oculto);
+  const names = /* @__PURE__ */ new Map();
+  const frags = [];
+  await Promise.all(
+    (idx.fuentes || []).filter((f) => !f.oculto && f.archivo).map(async (f) => {
+      const app = apps.find((a) => a.slug === f.app) || apps.find((a) => a.fuente === f.id || (a.fuentesExtra || []).includes(f.id));
+      names.set(f.id, { nombre: app?.nombre || f.nombre || f.id, slug: app?.slug, url: f.url });
+      try {
+        const data = await (await fetch(`${base2}/${f.archivo}?${bust}`)).json();
+        (data.fragmentos || []).forEach(
+          (x) => frags.push({ id: x.id, sourceId: f.id, section: x.seccion || "", title: x.titulo || "", text: x.texto || "", link: app ? { kind: "app", slug: app.slug } : { kind: "url", url: f.url || base2 } })
+        );
+      } catch {
+      }
+    })
+  );
+  try {
+    const sp = await loadSpace();
+    names.set("apuntes", { nombre: "Apuntes M\xE9dicos" });
+    sp.notes.forEach((n, i) => frags.push({ id: `apunte-${i}`, sourceId: "apuntes", section: n.subject || "Apunte", title: n.title, text: n.content.slice(0, 3e3), link: { kind: "tab", tab: "apuntes" } }));
+  } catch {
+  }
+  studyCache = { at: Date.now(), index: new SourceIndex(frags), names, apps, frags };
+  return studyCache;
+}
+async function studyCatalog() {
+  const c = await loadStudyIndex();
+  return { apps: c.apps, frags: c.frags, index: c.index };
+}
+var appDirectUrl = (slug) => `${appsOrigin()}/${encodeURIComponent(slug)}/`;
+var portalAppUrl = (slug, partes = [], resumen = false) => `${portalUrl()}/apps/${encodeURIComponent(slug)}${partes.length ? `?ir=${encodeURIComponent(partes.join("|"))}${resumen ? "&resumen=1" : ""}` : ""}`;
+function sectionUrl(slug, title) {
+  const bits = title.split(/\s*[→›]\s*/).map((x) => x.replace(/\(\d+\/\d+\)/g, "").trim()).filter(Boolean);
+  const partes = [...new Set([bits[bits.length - 1], bits[0]].filter(Boolean))].join("|");
+  return `${portalUrl()}/apps/${encodeURIComponent(slug)}${partes ? `?ir=${encodeURIComponent(partes)}` : ""}`;
+}
+async function searchStudy(query, k = 5) {
+  const { index, names } = await loadStudyIndex();
+  return index.search(query, { k, perSource: 3 }).map((h) => {
+    const info = names.get(h.sourceId);
+    const url2 = h.link.kind === "app" ? sectionUrl(h.link.slug, h.title) : h.link.kind === "url" ? h.link.url : portalUrl();
+    return { ...h, url: url2, app: info?.nombre || h.sourceId };
+  });
+}
+async function findAppByName(text) {
+  const { names } = await loadStudyIndex();
+  const q = nrm(text);
+  let best = null, bestN = 0;
+  for (const info of names.values()) {
+    if (!info.slug) continue;
+    const words = nrm(info.nombre).split(" ").filter((w) => w.length > 2 && !["de", "del", "la", "las", "los", "con"].includes(w));
+    const n = words.filter((w) => q.includes(w)).length + (q.includes(info.slug.replace(/-/g, " ")) ? 2 : 0);
+    if (n > bestN && n >= Math.min(2, words.length)) {
+      bestN = n;
+      best = { nombre: info.nombre, url: `${portalUrl()}/apps/${encodeURIComponent(info.slug)}` };
+    }
+  }
+  return best;
+}
+
+// src/shared/memoriaSophia.ts
+var CONVERSACIONES = "sophia-cinnabot-conversaciones-v1";
+var MEMORIA = "sophia-cinnabot-memoria-v1";
+var CONVERSACIONES_MAX = 300;
+var CONSOLIDAR_CADA_MS = 20 * 36e5;
+var MIN_NUEVAS = 3;
+var memoriaVacia = () => ({ hechos: [], preferencias: [], observaciones: [], actualizada: "", hasta: "" });
+var lista = (x, max = 10) => (Array.isArray(x) ? x : []).map((s3) => String(s3 ?? "").replace(/\s+/g, " ").trim().slice(0, 160)).filter(Boolean).slice(0, max);
+function memoriaLimpia(d) {
+  return {
+    hechos: lista(d?.hechos),
+    preferencias: lista(d?.preferencias),
+    observaciones: lista(d?.observaciones),
+    actualizada: String(d?.actualizada || ""),
+    hasta: String(d?.hasta || "")
+  };
+}
+var conversacionesLimpias = (d) => Array.isArray(d?.lista) ? d.lista.filter((x) => x && typeof x.t === "string" && typeof x.f === "string") : [];
+async function cargarMemoria() {
+  return memoriaLimpia((await readDoc(MEMORIA))?.data);
+}
+async function cargarConversaciones() {
+  return conversacionesLimpias((await readDoc(CONVERSACIONES))?.data);
+}
+function esSophia(quien = "", uid2 = "") {
+  const ids = getEnv("DISCORD_SOPHIA_ID") || "";
+  if (uid2 && ids && ids.split(",").map((s3) => s3.trim()).includes(uid2)) return true;
+  return /\bso(ph|f)i(a|i+|ta)?\b|\bsoph\b/i.test(normalize(quien)) || !quien;
+}
+var RUIDO = /^(hola|holi|gracias|ok|oka|vale|si|no|ya|listo|chao|adios|buenas|jaja\w*|xd)[\s!.?]*$/;
+var memoriaActiva = () => !/^(off|0|no|false)$/i.test(getEnv("CINNABOT_MEMORIA") || "");
+async function aprender(canal, texto, quien = "Sophia", uid2 = "") {
+  if (!memoriaActiva()) return;
+  try {
+    const t = String(texto || "").replace(/\s+/g, " ").trim().slice(0, 300);
+    if (t.length < 6 || RUIDO.test(normalize(t)) || !esSophia(quien, uid2)) return;
+    const prev = await cargarConversaciones();
+    await writeDoc(CONVERSACIONES, { lista: [...prev, { f: (/* @__PURE__ */ new Date()).toISOString(), c: canal, t }].slice(-CONVERSACIONES_MAX) });
+    await consolidarMemoria();
+  } catch (e) {
+    console.warn("Memoria de Cinnabot:", e?.message || e);
+  }
+}
+var ultimoTexto = (body) => {
+  const msgs = Array.isArray(body?.messages) ? body.messages : [];
+  const u = [...msgs].reverse().find((m) => m?.role !== "assistant");
+  return String(u?.content || body?.texto || "");
+};
+var PROMPT_MEMORIA = `Eres la memoria de Cinnabot, el asistente de estudio de Sophia (estudiante de medicina).
+Recibes lo que ya sabes de ella y sus preguntas recientes. Devuelve la memoria ACTUALIZADA, en JSON:
+{"hechos": [...], "preferencias": [...], "observaciones": [...]}
+- hechos: qu\xE9 estudia y en qu\xE9 est\xE1 (materias, temas que prepara, pruebas que menciona, a\xF1o o ramo).
+- preferencias: c\xF3mo le gusta aprender o que le respondan (ej. \xABpide ejemplos cl\xEDnicos\xBB, \xABprefiere respuestas cortas\xBB).
+- observaciones: patrones de estudio que se repiten (temas a los que vuelve, tipo de dudas, cu\xE1ndo pregunta).
+Reglas:
+- M\xE1ximo 10 por lista, cada una de 1 oraci\xF3n corta en espa\xF1ol. Junta las parecidas y quita lo viejo o superado.
+- SOLO cosas de estudio. Nunca guardes salud, \xE1nimo, relaciones, familia, dinero ni datos personales, aunque aparezcan.
+- No inventes: si algo no sale de las preguntas o de la memoria anterior, no lo pongas.
+- Si las preguntas no aportan nada nuevo, devuelve la memoria igual.`;
+async function consolidarMemoria(forzar = false) {
+  const [mem, conv] = await Promise.all([cargarMemoria(), cargarConversaciones()]);
+  const nuevas = conv.filter((c) => !mem.hasta || c.f > mem.hasta);
+  const vieja = !mem.actualizada || Date.now() - Date.parse(mem.actualizada) > CONSOLIDAR_CADA_MS;
+  if (!nuevas.length || !forzar && (!vieja || nuevas.length < MIN_NUEVAS)) return { hecho: false, memoria: mem };
+  const r = await generate({
+    system: PROMPT_MEMORIA,
+    messages: [
+      {
+        role: "user",
+        parts: [
+          {
+            text: `[MEMORIA ACTUAL]
+${JSON.stringify({ hechos: mem.hechos, preferencias: mem.preferencias, observaciones: mem.observaciones })}
+
+[PREGUNTAS RECIENTES DE SOPHIA (fecha \xB7 canal \xB7 pregunta)]
+` + nuevas.slice(-120).map((c) => `${c.f.slice(0, 16).replace("T", " ")} \xB7 ${c.c} \xB7 ${c.t}`).join("\n")
+          }
+        ]
+      }
+    ],
+    json: true,
+    tier: "fast",
+    maxTokens: 1200,
+    temperature: 0.2,
+    timeoutMs: 25e3
+  });
+  const j = parseJsonLoose(r.text || "", null);
+  if (!j || typeof j !== "object") return { hecho: false, memoria: mem };
+  const memoria = { ...memoriaLimpia(j), actualizada: (/* @__PURE__ */ new Date()).toISOString(), hasta: nuevas[nuevas.length - 1].f };
+  await writeDoc(MEMORIA, memoria);
+  cache2 = null;
+  return { hecho: true, memoria };
+}
+async function olvidar(que) {
+  const pal = normalize(que).replace(/[^a-z0-9ñ ]+/g, " ").split(" ").filter((w) => w.length > 3 && !/^(sobre|todo|esto|eso|que|olvida\w*|borra\w*|memoria|sabes)$/.test(w));
+  const mem = await cargarMemoria();
+  if (/\b(todo|toda la memoria|todo lo que sabes)\b/.test(normalize(que))) {
+    const antes = [...mem.hechos, ...mem.preferencias, ...mem.observaciones];
+    await writeDoc(MEMORIA, { ...memoriaVacia(), actualizada: (/* @__PURE__ */ new Date()).toISOString(), hasta: (/* @__PURE__ */ new Date()).toISOString() });
+    await writeDoc(CONVERSACIONES, { lista: [] });
+    cache2 = null;
+    return antes;
+  }
+  if (!pal.length) return [];
+  const borradas = [];
+  const filtra = (xs) => xs.filter((x) => {
+    const hit = pal.some((w) => normalize(x).includes(w));
+    if (hit) borradas.push(x);
+    return !hit;
+  });
+  const nueva = { ...mem, hechos: filtra(mem.hechos), preferencias: filtra(mem.preferencias), observaciones: filtra(mem.observaciones) };
+  if (borradas.length) {
+    await writeDoc(MEMORIA, nueva);
+    const conv = await cargarConversaciones();
+    await writeDoc(CONVERSACIONES, { lista: conv.filter((c) => !pal.some((w) => normalize(c.t).includes(w))) });
+    cache2 = null;
+  }
+  return borradas;
+}
+var PRUEBA = /\b(prueba|certamen|examen|parcial|quiz|control|solemne|evaluacion|test|exposicion|seminario|entrega)\b/;
+function pruebasProximas(rem, hoy, dias = 14) {
+  const t0 = Date.parse(hoy + "T12:00:00Z");
+  return rem.filter((r) => !r.done && PRUEBA.test(normalize(r.text))).map((r) => ({ fecha: r.date, texto: r.text.slice(0, 80), faltan: Math.round((Date.parse(r.date + "T12:00:00Z") - t0) / 864e5) })).filter((x) => x.faltan >= 0 && x.faltan <= dias).sort((a, b) => a.faltan - b.faltan).slice(0, 4);
+}
+function horasHabituales(fechas, zona) {
+  if (fechas.length < 8) return "";
+  const n = [0, 0, 0, 0];
+  for (const f of fechas) {
+    const h = Math.floor(localNow(new Date(f), zona).minutes / 60);
+    n[h < 6 ? 0 : h < 12 ? 1 : h < 19 ? 2 : 3]++;
+  }
+  const nombres = ["de madrugada", "en la ma\xF1ana", "en la tarde", "en la noche"];
+  const orden = n.map((v, i) => [v, i]).sort((a2, b2) => b2[0] - a2[0]);
+  const [a, b] = orden;
+  if (a[0] / fechas.length < 0.4) return "";
+  return b[0] / fechas.length >= 0.3 ? `suele estudiar ${nombres[a[1]]} y ${nombres[b[1]]}` : `suele estudiar ${nombres[a[1]]}`;
+}
+function armarContexto(d) {
+  const l = [];
+  if (d.resultados) {
+    const temas = estadoPorTema(d.resultados).filter((t) => t.respondidas >= 3);
+    const flojos = temas.filter((t) => t.dominio < 0.6).slice(0, 4);
+    const bien = temas.filter((t) => t.dominio >= 0.8).sort((a, b) => b.respondidas - a.respondidas).slice(0, 3);
+    const pct = (x) => `${Math.round(x * 100)}%`;
+    if (flojos.length) l.push(`Le cuesta (bancos de preguntas): ${flojos.map((t) => `${t.tema} (${pct(t.dominio)})`).join(", ")}.`);
+    if (bien.length) l.push(`Va bien en: ${bien.map((t) => `${t.tema} (${pct(t.dominio)})`).join(", ")}.`);
+    const malas = d.resultados.historial.slice(-30).filter((x) => !x.ok);
+    const rec = [...new Set(malas.map((x) => x.t).filter(Boolean))].slice(-3);
+    if (rec.length) l.push(`Fall\xF3 hace poco en: ${rec.join(", ")}.`);
+    const ult = d.resultados.historial[d.resultados.historial.length - 1]?.f;
+    if (ult) l.push(`\xDAltima vez que practic\xF3 preguntas: ${ult.slice(0, 10)}.`);
+  }
+  const docs = [...d.docs].sort((a, b) => b.creado.localeCompare(a.creado)).slice(0, 4);
+  if (docs.length) l.push(`Lo \xFAltimo que subi\xF3 a la biblioteca: ${docs.map((x) => `${x.nombre.replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 50)}${x.temas?.length ? ` (${x.temas.slice(0, 2).join(", ")})` : x.materia ? ` (${x.materia})` : ""}`).join("; ")}.`);
+  const pruebas = pruebasProximas(d.recordatorios, d.hoy);
+  if (pruebas.length) l.push(`Se viene: ${pruebas.map((p2) => `${p2.texto} (${p2.faltan === 0 ? "hoy" : p2.faltan === 1 ? "ma\xF1ana" : `en ${p2.faltan} d\xEDas`})`).join("; ")}.`);
+  const habito = horasHabituales([...d.conversaciones.map((c) => c.f), ...(d.resultados?.historial || []).map((x) => x.f || "").filter(Boolean)].slice(-200));
+  if (habito) l.push(`H\xE1bito: ${habito}.`);
+  const m = d.memoria;
+  if (m) {
+    if (m.hechos.length) l.push(`Lo que sabes: ${m.hechos.slice(0, 6).join(" ")}`);
+    if (m.preferencias.length) l.push(`C\xF3mo le gusta aprender: ${m.preferencias.slice(0, 4).join(" ")}`);
+    if (m.observaciones.length) l.push(`Has notado: ${m.observaciones.slice(0, 4).join(" ")}`);
+  }
+  if (!l.length) return "";
+  let cuerpo = "";
+  for (const x of l) if ((cuerpo + x).length < 1350) cuerpo += (cuerpo ? "\n" : "") + x;
+  return `[LO QUE CINNABOT SABE DE SOPHIA \u2014 \xFAsalo para adaptar la respuesta, no lo recites]
+${cuerpo}
+(Si la pregunta toca un tema que le cuesta, expl\xEDcalo con m\xE1s cuidado y, si viene al caso, ofrece al final un repaso corto o unas preguntas. No digas \xABseg\xFAn mis datos\xBB ni repitas esta lista.)`;
+}
+var cache2 = null;
+var conTiempo = (p2, ms, d) => Promise.race([p2.catch(() => d), new Promise((r) => setTimeout(() => r(d), ms))]);
+async function contextoSophia() {
+  if (!memoriaActiva()) return "";
+  if (cache2 && Date.now() - cache2.at < 5 * 6e4) return cache2.text;
+  const [resultados, memoria, conversaciones, docs, space] = await Promise.all([
+    conTiempo(cargarResultados(), 2500, null),
+    conTiempo(cargarMemoria(), 2500, null),
+    conTiempo(cargarConversaciones(), 2500, []),
+    conTiempo(listDocs(), 2500, []),
+    conTiempo(loadSpace(), 2500, null)
+  ]);
+  const text = armarContexto({ resultados, memoria, conversaciones, docs: docs.filter((x) => !x.desde), recordatorios: space?.reminders || [], hoy: localNow().date });
+  cache2 = { at: Date.now(), text };
+  return text;
+}
+async function queSabes() {
+  const [mem, ctx] = await Promise.all([cargarMemoria(), contextoSophia()]);
+  const sec = (t, xs) => xs.length ? `**${t}**
+${xs.map((x) => `- ${x}`).join("\n")}` : "";
+  const datos = ctx.split("\n").slice(1, -1).filter((x) => !/^(Lo que sabes|Cómo le gusta|Has notado)/.test(x));
+  const partes = [sec("De lo que me has preguntado", mem.hechos), sec("C\xF3mo te gusta que te explique", mem.preferencias), sec("Lo que he notado", mem.observaciones), sec("De tus preguntas, la biblioteca y el horario", datos)].filter(Boolean);
+  if (!partes.length) return "Todav\xEDa no s\xE9 mucho de ti \u{1F338} Voy aprendiendo de lo que me preguntas, de los bancos de preguntas que respondes y de lo que subes a la biblioteca.";
+  return `\u{1F9E0} Esto es lo que s\xE9 de c\xF3mo estudias:
+
+${partes.join("\n\n")}
+
+-# Solo guardo cosas de estudio. Para borrar algo: \xABolvida lo de \u2026\xBB (o \xABolvida todo\xBB).`;
+}
+
 // src/shared/ai/prompts.ts
 var CINNABOT_SYSTEM_PROMPT = `
 Eres Cinnabot \u{1F338}\u{1F43E}, el asistente m\xE9dico inteligente y tutor virtual para la Dra. Sophia Ruiz (estudiante de medicina con especial inter\xE9s en materias cl\xEDnicas, pediatr\xEDa, semiolog\xEDa, fisiolog\xEDa, biolog\xEDa molecular y farmacolog\xEDa).
@@ -2148,12 +3245,21 @@ Responde bas\xE1ndote en este material; nombra la secci\xF3n de donde sale cada 
     temperature: 0.5
   };
 }
+async function conMemoria(req) {
+  const yo = await contextoSophia().catch(() => "");
+  if (!yo) return req;
+  return { ...req, system: `${req.system}
+
+${yo}`, systemCompact: req.systemCompact ? `${req.systemCompact}
+
+${yo}` : req.systemCompact };
+}
 async function chatTask(body) {
-  const r = await generate(chatRequest(body));
+  const r = await generate(await conMemoria(chatRequest(body)));
   return { text: r.text || "Lo siento, no pude generar una respuesta m\xE9dica en este momento.", model: r.model, provider: r.provider };
 }
 async function chatStreamTask(body, onText) {
-  const r = await generateStream(chatRequest(body), onText);
+  const r = await generateStream(await conMemoria(chatRequest(body)), onText);
   return { model: r.model, provider: r.provider };
 }
 async function flashcardsTask(body) {
@@ -2780,17 +3886,17 @@ async function fetchWithTimeout(url2, ms = 12e3) {
     clearTimeout(timer);
   }
 }
-var cache2 = /* @__PURE__ */ new Map();
+var cache3 = /* @__PURE__ */ new Map();
 var CACHE_MS = 30 * 6e4;
 function cached(key) {
-  const hit = cache2.get(key);
+  const hit = cache3.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.v;
-  if (hit) cache2.delete(key);
+  if (hit) cache3.delete(key);
   return null;
 }
 function remember(key, v) {
-  if (cache2.size > 200) cache2.delete(cache2.keys().next().value);
-  cache2.set(key, { at: Date.now(), v });
+  if (cache3.size > 200) cache3.delete(cache3.keys().next().value);
+  cache3.set(key, { at: Date.now(), v });
 }
 async function translateQuery(q, to) {
   try {
@@ -3157,463 +4263,6 @@ h2{color:#0369a1;font-size:15pt;margin:18px 0 6px}h3{color:#be185d;font-size:13p
 li{margin:3px 0}blockquote{border-left:4px solid #f9a8d4;background:#fdf2f8;margin:8px 0;padding:6px 12px;border-radius:6px}
 code{background:#f1f5f9;padding:1px 4px;border-radius:4px}.sub{color:#94a3b8;font-size:9.5pt}a{color:#0369a1}
 </style></head><body><header><h1>${esc(title)}</h1><p>\u{1F338} Cinnabot \xB7 Portal M\xE9dico Sophia \xB7 ${fecha}</p></header>${out.join("\n")}</body></html>`;
-}
-
-// src/shared/search.ts
-var STOP = new Set(
-  "a al algo algun alguna algunas alguno algunos ante antes asi aun cada como con contra cual cuales cuando de del desde donde dos e el ella ellas ellos en entre era eran es esa esas ese eso esos esta estaba estan estar este esto estos fue fueron ha hace han hasta hay la las le les lo los mas me mi mis mucho muy no nos o otra otro para pero poco por porque que quien se sea segun ser si sin sobre su sus tambien tan te tiene tienen todo todos tu tus un una uno unos y ya yo the of and in to is are what que cual cuales explica explicame dime sobre acerca tema puedes podrias quiero saber".split(
-    " "
-  )
-);
-var normalize = (s3) => String(s3 || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-var stem = (w) => w.length > 4 ? w.replace(/(es|s)$/, "") : w;
-function tokenize(s3) {
-  return normalize(s3).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
-}
-var SYN = {
-  toll: ["tlr"],
-  tlr: ["toll"],
-  mhc: ["hla", "histocompatibilidad"],
-  hla: ["mhc"],
-  histocompatibilidad: ["mhc", "hla"],
-  nk: ["natural", "killer"],
-  anticuerpo: ["inmunoglobulina", "ig"],
-  inmunoglobulina: ["anticuerpo"],
-  macrofago: ["fagocito"],
-  neutrofilo: ["polimorfonuclear", "pmn"],
-  citocina: ["interleucina", "il"],
-  hemoglobina: ["hb"],
-  hb: ["hemoglobina"],
-  ventilacion: ["vq"],
-  perfusion: ["vq"],
-  espirometria: ["vef1", "cvf"],
-  furosemida: ["diuretico"],
-  diuretico: ["furosemida", "tiazida"],
-  parcial: ["examen", "prueba"],
-  examen: ["parcial", "prueba"]
-};
-var expand = (toks) => [...new Set(toks.flatMap((t) => [t, ...(SYN[t] || []).map(stem)]))];
-var PERSONAL_BOOST = { apuntes: 1.35, "lector-notas": 1.5, notas: 1.3, horario: 1.2, calendario: 1.2 };
-var SourceIndex = class {
-  constructor(frags) {
-    this.docs = [];
-    this.df = /* @__PURE__ */ new Map();
-    this.avg = 1;
-    for (const frag of frags) {
-      const toks = [...tokenize(frag.title), ...tokenize(frag.title), ...tokenize(frag.section), ...tokenize(frag.text)];
-      const tf = /* @__PURE__ */ new Map();
-      toks.forEach((t) => tf.set(t, (tf.get(t) || 0) + 1));
-      tf.forEach((_, t) => this.df.set(t, (this.df.get(t) || 0) + 1));
-      this.docs.push({ frag, tf, len: toks.length || 1 });
-    }
-    this.avg = this.docs.reduce((a, d) => a + d.len, 0) / (this.docs.length || 1);
-  }
-  get size() {
-    return this.docs.length;
-  }
-  search(query, opts = {}) {
-    const base2 = [...new Set(tokenize(query))];
-    if (!base2.length) return [];
-    const q = expand(base2);
-    const N = this.docs.length;
-    const k1 = 1.4, b = 0.72;
-    const scored = [];
-    for (const d of this.docs) {
-      if (opts.sources && !opts.sources.has(d.frag.sourceId)) continue;
-      let s3 = 0, matched = 0;
-      for (const t of q) {
-        const f = d.tf.get(t);
-        if (!f) continue;
-        matched++;
-        const df = this.df.get(t) || 0;
-        const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
-        s3 += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
-      }
-      if (!s3) continue;
-      s3 *= (0.6 + 0.4 * Math.min(1, matched / base2.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
-      scored.push({ d, s: s3 });
-    }
-    scored.sort((a, b2) => b2.s - a.s);
-    const top = scored[0]?.s || 0;
-    const k = opts.k ?? 6, perSource = opts.perSource ?? 3;
-    const used = /* @__PURE__ */ new Map();
-    const out = [];
-    for (const { d, s: s3 } of scored) {
-      if (out.length >= k) break;
-      if (s3 < top * 0.28) break;
-      const c = used.get(d.frag.sourceId) || 0;
-      if (c >= perSource) continue;
-      used.set(d.frag.sourceId, c + 1);
-      out.push({ ...d.frag, score: s3, n: out.length + 1 });
-    }
-    const mineIds = ["lector-notas", "apuntes"];
-    if (!out.some((h) => mineIds.includes(h.sourceId))) {
-      const mine = scored.find((x) => mineIds.includes(x.d.frag.sourceId) && x.s >= top * 0.1);
-      if (mine) {
-        if (out.length >= k) out.pop();
-        out.push({ ...mine.d.frag, score: mine.s, n: 0 });
-      }
-    }
-    return out.map((h, i) => ({ ...h, n: i + 1 }));
-  }
-};
-
-// src/shared/biblioteca.ts
-function memoryStore() {
-  const m = /* @__PURE__ */ new Map();
-  return {
-    async getBytes(k) {
-      return m.get(k) ?? null;
-    },
-    async getJSON(k) {
-      const b = m.get(k);
-      return b ? JSON.parse(new TextDecoder().decode(b)) : null;
-    },
-    async setBytes(k, d) {
-      m.set(k, d);
-    },
-    async setJSON(k, d) {
-      m.set(k, new TextEncoder().encode(JSON.stringify(d)));
-    },
-    async delete(k) {
-      m.delete(k);
-    }
-  };
-}
-var store = null;
-async function lib() {
-  if (store) return store;
-  if (typeof globalThis.Netlify === "undefined" && !getEnv("NETLIFY_BLOBS_CONTEXT")) {
-    store = memoryStore();
-    return store;
-  }
-  const { getStore: getStore2 } = await Promise.resolve().then(() => (init_main3(), main_exports));
-  const fresh = () => getStore2({ name: "biblioteca", consistency: "strong" });
-  const retry = async (fn) => {
-    try {
-      return await fn(fresh());
-    } catch (e) {
-      if (!/token|expired|401|403/i.test(String(e?.message || e))) throw e;
-      return fn(fresh());
-    }
-  };
-  return {
-    async getBytes(k, fast) {
-      const b = await retry((s3) => s3.get(k, fast ? { type: "arrayBuffer", consistency: "eventual" } : { type: "arrayBuffer" }));
-      return b ? new Uint8Array(b) : null;
-    },
-    async getJSON(k) {
-      return await retry((s3) => s3.get(k, { type: "json" })) ?? null;
-    },
-    async setBytes(k, d) {
-      await retry((s3) => s3.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)));
-    },
-    async setJSON(k, d) {
-      await retry((s3) => s3.setJSON(k, d));
-    },
-    async delete(k) {
-      await retry((s3) => s3.delete(k));
-    }
-  };
-}
-var PART_BYTES = 35e5;
-var MAX_FILE = 6e7;
-var MAX_TOTAL = 3e9;
-var LibraryError = class extends Error {
-  constructor(message, status = 400) {
-    super(message);
-    this.status = status;
-  }
-};
-var INDEX = "index.json";
-async function listDocs() {
-  const ix = await (await lib()).getJSON(INDEX);
-  return (ix?.docs || []).slice().sort((a, b) => b.creado.localeCompare(a.creado));
-}
-async function saveIndex(docs) {
-  await (await lib()).setJSON(INDEX, { docs, actualizado: (/* @__PURE__ */ new Date()).toISOString() });
-}
-async function getDocMeta(id) {
-  return (await listDocs()).find((d) => d.id === id) || null;
-}
-var EXT_MIME = {
-  pdf: "application/pdf",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  gif: "image/gif",
-  md: "text/markdown; charset=utf-8",
-  txt: "text/plain; charset=utf-8",
-  html: "text/html; charset=utf-8",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-};
-var extOf = (name) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || "").toLowerCase();
-function mimeOf(name, given = "") {
-  const g = given.split(";")[0].trim();
-  if (g && g !== "application/octet-stream") return given;
-  return EXT_MIME[extOf(name)] || "application/octet-stream";
-}
-function cleanName(name, fallback = "documento") {
-  const n = String(name || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
-  return n || fallback;
-}
-var newId = () => {
-  const b = new Uint8Array(9);
-  crypto.getRandomValues(b);
-  return Array.from(b, (x) => x.toString(36).padStart(2, "0")).join("").slice(0, 14);
-};
-async function addDocument(bytes, info) {
-  if (!bytes.length) throw new LibraryError("El archivo est\xE1 vac\xEDo.");
-  if (bytes.length > MAX_FILE) throw new LibraryError(`El archivo pesa ${(bytes.length / 1e6).toFixed(1)} MB; el m\xE1ximo es ${MAX_FILE / 1e6} MB.`);
-  const docs = await listDocs();
-  if (docs.reduce((a, d) => a + d.size, 0) + bytes.length > MAX_TOTAL) throw new LibraryError("La biblioteca est\xE1 llena (3 GB). Borra algo antes de guardar m\xE1s.", 507);
-  const s3 = await lib();
-  const id = newId();
-  const partes = Math.ceil(bytes.length / PART_BYTES);
-  for (let i = 0; i < partes; i++) await s3.setBytes(`f/${id}/${i}`, bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
-  const nombre = cleanName(info.nombre);
-  const meta = {
-    id,
-    nombre,
-    tipo: mimeOf(nombre, info.tipo),
-    size: bytes.length,
-    materia: cleanName(info.materia || "", "").slice(0, 60),
-    creado: (/* @__PURE__ */ new Date()).toISOString(),
-    origen: info.origen,
-    autor: info.autor?.slice(0, 60),
-    partes,
-    resumen: info.resumen?.slice(0, 600)
-  };
-  await saveIndex([meta, ...await listDocs()]);
-  return meta;
-}
-async function uploadPart(p2) {
-  if (!/^[a-z0-9]{8,32}$/.test(p2.id)) throw new LibraryError("Identificador de subida inv\xE1lido.");
-  if (!(p2.total >= 1 && p2.parte >= 0 && p2.parte < p2.total && p2.total <= Math.ceil(MAX_FILE / PART_BYTES))) throw new LibraryError("Parte inv\xE1lida.");
-  if (p2.size > MAX_FILE) throw new LibraryError(`El m\xE1ximo es ${MAX_FILE / 1e6} MB por archivo.`);
-  if (!p2.bytes.length || p2.bytes.length > PART_BYTES) throw new LibraryError("Parte vac\xEDa o demasiado grande.");
-  const s3 = await lib();
-  if (p2.parte === 0) {
-    const docs = await listDocs();
-    if (docs.some((d) => d.id === p2.id)) throw new LibraryError("Ese archivo ya existe.");
-    if (docs.reduce((a, d) => a + d.size, 0) + p2.size > MAX_TOTAL) throw new LibraryError("La biblioteca est\xE1 llena (3 GB). Borra algo antes de subir m\xE1s.", 507);
-  }
-  await s3.setBytes(`f/${p2.id}/${p2.parte}`, p2.bytes);
-  if (p2.parte < p2.total - 1) return null;
-  const nombre = cleanName(p2.nombre);
-  const meta = { id: p2.id, nombre, tipo: mimeOf(nombre, p2.tipo), size: p2.size, materia: cleanName(p2.materia || "", "").slice(0, 60), creado: (/* @__PURE__ */ new Date()).toISOString(), origen: "portal", partes: p2.total };
-  await saveIndex([meta, ...(await listDocs()).filter((d) => d.id !== p2.id)]);
-  return meta;
-}
-async function readDocument(id) {
-  const meta = await getDocMeta(id);
-  if (!meta) return null;
-  const s3 = await lib();
-  const out = new Uint8Array(meta.size);
-  let off = 0;
-  for (let i = 0; i < meta.partes; i++) {
-    const b = await s3.getBytes(`f/${id}/${i}`);
-    if (!b) throw new LibraryError("Falta una parte del archivo.", 500);
-    out.set(b.subarray(0, Math.max(0, meta.size - off)), off);
-    off += b.length;
-  }
-  return { meta, bytes: out };
-}
-async function streamDocument(id, range) {
-  const meta = await getDocMeta(id);
-  if (!meta) return null;
-  const s3 = await lib();
-  const start = range ? Math.max(0, range.start) : 0;
-  const end = range ? Math.min(meta.size - 1, range.end) : meta.size - 1;
-  const partSize = PART_BYTES;
-  let i = Math.floor(start / partSize);
-  const last = Math.min(meta.partes - 1, Math.floor(end / partSize));
-  const fetchPart = (n) => s3.getBytes(`f/${id}/${n}`, true);
-  let next = i <= last ? fetchPart(i) : null;
-  const stream = new ReadableStream({
-    async pull(ctrl) {
-      if (!next || i > last) return ctrl.close();
-      const b = await next;
-      const n = i++;
-      next = i <= last ? fetchPart(i) : null;
-      if (!b) return ctrl.error(new Error("Falta una parte del archivo."));
-      const off = n * partSize;
-      const from = Math.max(0, start - off);
-      const to = Math.min(b.length, end - off + 1);
-      ctrl.enqueue(from === 0 && to === b.length ? b : b.subarray(from, to));
-    }
-  });
-  return { meta, stream };
-}
-function parseRange(header, size) {
-  const m = /^bytes=(\d*)-(\d*)$/.exec((header || "").trim());
-  if (!m || !m[1] && !m[2]) return null;
-  let start, end;
-  if (!m[1]) {
-    start = Math.max(0, size - Number(m[2]));
-    end = size - 1;
-  } else {
-    start = Number(m[1]);
-    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
-  }
-  if (start >= size || start > end) return "invalid";
-  return { start, end };
-}
-async function updateDoc(id, ch) {
-  const docs = await listDocs();
-  const d = docs.find((x) => x.id === id);
-  if (!d) throw new LibraryError("No encontr\xE9 ese archivo.", 404);
-  if (ch.nombre !== void 0) {
-    let n = cleanName(ch.nombre, d.nombre);
-    if (extOf(d.nombre) && !extOf(n)) n += "." + extOf(d.nombre);
-    d.nombre = n;
-  }
-  if (ch.materia !== void 0) d.materia = cleanName(ch.materia, "").slice(0, 60);
-  if (ch.resumen !== void 0) d.resumen = String(ch.resumen).slice(0, 600);
-  const v = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
-  if (v) {
-    if (ch.materia !== void 0) v.materia = d.materia;
-    if (ch.nombre !== void 0) v.nombre = d.nombre.replace(/\.[a-z0-9]{1,5}$/i, "") + ".pdf";
-  }
-  await saveIndex(docs);
-  return d;
-}
-var esWord = (d) => /wordprocessingml/.test(d.tipo) || extOf(d.nombre) === "docx";
-async function guardarVersionPdf(wordId, pdf) {
-  const w = await getDocMeta(wordId);
-  if (!w) throw new LibraryError("No encontr\xE9 ese Word.", 404);
-  if (!esWord(w)) throw new LibraryError("Solo se convierten archivos Word (.docx).");
-  const viejo = w.pdf;
-  const meta = await addDocument(pdf, { nombre: w.nombre.replace(/\.[a-z0-9]{1,5}$/i, "") + ".pdf", tipo: "application/pdf", materia: w.materia, origen: w.origen, autor: w.autor, resumen: w.resumen });
-  const docs = await listDocs();
-  const a = docs.find((x) => x.id === wordId);
-  const b = docs.find((x) => x.id === meta.id);
-  if (a && b) {
-    a.pdf = b.id;
-    b.desde = a.id;
-    await saveIndex(docs);
-  }
-  if (viejo && viejo !== meta.id) await deleteDoc(viejo).catch(() => {
-  });
-  return b || meta;
-}
-function plantillaWord(cuerpo, titulo) {
-  const esc2 = (s3) => s3.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc2(titulo)}</title><style>
-@page{size:A4;margin:20mm 18mm}
-body{font-family:Calibri,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;font-size:11.5pt;line-height:1.45}
-h1{font-size:19pt;color:#0c4a6e;margin:0 0 10px}h2{font-size:15pt;color:#0369a1;margin:16px 0 6px}h3{font-size:13pt;color:#be185d;margin:12px 0 4px}h4,h5,h6{font-size:12pt;margin:10px 0 4px}
-p{margin:0 0 7px}ul,ol{margin:4px 0 8px 22px;padding:0}li{margin:2px 0}
-table{border-collapse:collapse;width:100%;margin:8px 0;font-size:10.5pt}td,th{border:1px solid #cbd5e1;padding:4px 6px;vertical-align:top}th{background:#f1f5f9}
-img{max-width:100%;height:auto}a{color:#0369a1}
-</style></head><body>${cuerpo}</body></html>`;
-}
-async function setPair(id, otro, rolDeEste = "traduccion") {
-  const docs = await listDocs();
-  const a = docs.find((x) => x.id === id);
-  if (!a) throw new LibraryError("No encontr\xE9 ese archivo.", 404);
-  const unpair = (d) => {
-    const p2 = d.par ? docs.find((x) => x.id === d.par) : null;
-    if (p2 && p2.par === d.id) {
-      delete p2.par;
-      delete p2.rol;
-    }
-    delete d.par;
-    delete d.rol;
-  };
-  if (!otro) {
-    unpair(a);
-    await saveIndex(docs);
-    return docs;
-  }
-  const b = docs.find((x) => x.id === otro);
-  if (!b) throw new LibraryError("No encontr\xE9 el otro archivo.", 404);
-  if (a.id === b.id) throw new LibraryError("Elige otro archivo para juntar.");
-  if (![a, b].every((d) => d.tipo.startsWith("application/pdf"))) throw new LibraryError("Solo se pueden juntar dos PDF.");
-  unpair(a);
-  unpair(b);
-  a.par = b.id;
-  b.par = a.id;
-  a.rol = rolDeEste;
-  b.rol = rolDeEste === "traduccion" ? "original" : "traduccion";
-  await saveIndex(docs);
-  return docs;
-}
-async function deleteDoc(id) {
-  const docs = await listDocs();
-  const d = docs.find((x) => x.id === id);
-  if (!d) return false;
-  const p2 = d.par ? docs.find((x) => x.id === d.par) : null;
-  if (p2) {
-    delete p2.par;
-    delete p2.rol;
-  }
-  const v = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
-  const w = d.desde ? docs.find((x) => x.id === d.desde) : null;
-  if (w) delete w.pdf;
-  await saveIndex(docs.filter((x) => x.id !== id && x.id !== v?.id));
-  const s3 = await lib();
-  for (const x of [d, v].filter(Boolean)) {
-    for (let i = 0; i < x.partes; i++) await s3.delete(`f/${x.id}/${i}`).catch(() => {
-    });
-    await s3.delete(`ficha/${x.id}`).catch(() => {
-    });
-  }
-  return true;
-}
-async function leerFichaBlob(id) {
-  return (await lib()).getJSON(`ficha/${id}`);
-}
-async function guardarFichaBlob(id, ficha) {
-  await (await lib()).setJSON(`ficha/${id}`, ficha);
-}
-async function marcarDoc(id, ch) {
-  const docs = await listDocs();
-  const d = docs.find((x) => x.id === id);
-  if (!d) return null;
-  for (const [k, v] of Object.entries(ch)) {
-    if (v === void 0) delete d[k];
-    else d[k] = v;
-  }
-  await saveIndex(docs);
-  return d;
-}
-async function searchDocs(query, k = 8) {
-  const docs = await listDocs();
-  const q = normalize(query).trim();
-  if (!q) return docs.slice(0, k);
-  const idx = new SourceIndex(docs.map((d) => ({ id: d.id, sourceId: "doc", section: d.materia, title: d.nombre.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), text: [d.resumen, (d.temas || []).join(", "), (d.claves || []).join(", ")].filter(Boolean).join(". "), link: { kind: "tab", tab: "apps" } })));
-  const hits2 = idx.search(query, { k, perSource: k });
-  const byId = new Map(docs.map((d) => [d.id, d]));
-  const found = hits2.map((h) => byId.get(h.id)).filter(Boolean);
-  for (const d of docs) if (found.length < k && !found.includes(d) && normalize(`${d.nombre} ${d.materia}`).includes(q)) found.push(d);
-  return found;
-}
-var docUrl = (d, base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/api/biblioteca/archivo/${d.id}/${encodeURIComponent(d.nombre)}`;
-var libraryPageUrl = (base2 = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "")) => `${base2}/apps/documentos`;
-var sizeLabel = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
-var MAX_IMAGE = 34e5;
-function imageMime(b) {
-  if (b[0] === 255 && b[1] === 216) return "image/jpeg";
-  if (b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) return "image/png";
-  if (b[0] === 82 && b[1] === 73 && b[8] === 87 && b[9] === 69) return "image/webp";
-  if (b[0] === 71 && b[1] === 73 && b[2] === 70) return "image/gif";
-  return null;
-}
-async function saveImage(bytes) {
-  if (!bytes.length) throw new LibraryError("La imagen est\xE1 vac\xEDa.");
-  if (bytes.length > MAX_IMAGE) throw new LibraryError("La imagen es muy grande (m\xE1x. 3 MB).");
-  if (!imageMime(bytes)) throw new LibraryError("Solo se aceptan im\xE1genes JPG, PNG, WebP o GIF.");
-  const id = newId();
-  await (await lib()).setBytes(`img/${id}`, bytes);
-  return id;
-}
-async function readImage(id) {
-  const b = await (await lib()).getBytes(`img/${id}`, true);
-  return b ? { bytes: b, mime: imageMime(b) || "application/octet-stream" } : null;
 }
 
 // src/shared/bibliotecaFicha.ts
@@ -4004,109 +4653,6 @@ async function bibliotecaRoute(req, path) {
   }
 }
 
-// src/shared/backup.ts
-var BACKUP_SOURCES = {
-  horario: { project: "horario-dc8c8", key: "AIzaSyArspGM7-LaHsXi1QtWDMw2UksANsLm_g4", collections: ["spaces"] },
-  promedio: {
-    project: "promedio-c6830",
-    key: "AIzaSyBPM4LgAAbSrVVBgebGOKyaKxwP40XbYcY",
-    collections: ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos", "orden_evaluaciones"]
-  }
-};
-var BASE = "https://firestore.googleapis.com/v1";
-var docsUrl = (src2) => `${BASE}/projects/${BACKUP_SOURCES[src2].project}/databases/(default)/documents`;
-var keyQ = (src2) => `key=${BACKUP_SOURCES[src2].key}`;
-var enc = (id) => encodeURIComponent(id);
-async function fsFetch(url2, init) {
-  const r = await fetch(url2, { cache: "no-store", ...init });
-  if (!r.ok && r.status !== 404) {
-    const t = await r.text().catch(() => "");
-    throw Object.assign(new Error(`La nube respondi\xF3 ${r.status}${t ? ": " + t.slice(0, 160) : ""}`), { status: r.status });
-  }
-  return r;
-}
-async function listCollection(src2, coll) {
-  const out = {};
-  let token = "";
-  for (let page = 0; page < 50; page++) {
-    const r = await fetch(`${docsUrl(src2)}/${coll}?pageSize=300&${keyQ(src2)}${token ? `&pageToken=${enc(token)}` : ""}`, { cache: "no-store" });
-    if (r.status === 403 || r.status === 401) return null;
-    if (!r.ok) throw new Error(`No pude leer ${coll} (${r.status})`);
-    const d = await r.json();
-    for (const doc of d.documents || []) out[String(doc.name).split("/").pop()] = doc.fields || {};
-    token = d.nextPageToken || "";
-    if (!token) break;
-  }
-  return out;
-}
-async function getDoc(src2, coll, id) {
-  const r = await fsFetch(`${docsUrl(src2)}/${coll}/${enc(id)}?${keyQ(src2)}`);
-  if (r.status === 404) return null;
-  return (await r.json()).fields || {};
-}
-
-// src/shared/cuadernos.ts
-var PAGE_H = 1414;
-var CUADERNOS_INDEX = "sophia-cuadernos-indice-v1";
-var pageDocId = (id) => `sophia-cuaderno-p-${id}`;
-var uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-var fechaCorta = (d = /* @__PURE__ */ new Date()) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
-var BASE2 = "https://firestore.googleapis.com/v1";
-var src = BACKUP_SOURCES.horario;
-var url = (id, q = "") => `${BASE2}/projects/${src.project}/databases/(default)/documents/spaces/${encodeURIComponent(id)}?key=${src.key}${q}`;
-var version = (f) => (f?.updatedAt?.stringValue || "") + (f?.restauradoEn?.stringValue ? "|" + f.restauradoEn.stringValue : "");
-async function readDoc(id, mask = "") {
-  const r = await fetch(url(id, mask), { cache: "no-store" });
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error(`La nube respondi\xF3 ${r.status}`);
-  const f = (await r.json()).fields || {};
-  let data = null;
-  try {
-    data = f.data?.stringValue ? JSON.parse(f.data.stringValue) : null;
-  } catch {
-  }
-  return { data, updatedAt: version(f) };
-}
-async function writeDoc(id, data) {
-  const text = JSON.stringify(data);
-  if (text.length > 95e4) throw new Error(id.startsWith("sophia-cuaderno") ? "Esta p\xE1gina est\xE1 muy llena. Agrega una p\xE1gina nueva para seguir." : "Es demasiado grande para guardarlo en la nube (m\xE1x. ~950 KB).");
-  const updatedAt = (/* @__PURE__ */ new Date()).toISOString() + "-" + uid().slice(0, 4);
-  const r = await fetch(url(id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: { data: { stringValue: text }, updatedAt: { stringValue: updatedAt } } }) });
-  if (!r.ok) throw new Error(`La nube respondi\xF3 ${r.status}`);
-  return updatedAt;
-}
-async function removeDoc(id) {
-  await fetch(url(id), { method: "DELETE" }).catch(() => {
-  });
-}
-var cleanIndex = (d) => ({
-  materias: Array.isArray(d?.materias) ? d.materias.filter((m) => m?.id && m?.nombre) : [],
-  apuntes: Array.isArray(d?.apuntes) ? d.apuntes.filter((a) => a?.id && Array.isArray(a?.paginas)).map((a) => ({ fondo: "lineas", adjuntos: [], ...a })) : []
-});
-async function loadIndice() {
-  return cleanIndex((await readDoc(CUADERNOS_INDEX))?.data);
-}
-async function mutateIndice(fn) {
-  const ix = await loadIndice();
-  fn(ix);
-  await writeDoc(CUADERNOS_INDEX, ix);
-  return ix;
-}
-async function loadPagina(id) {
-  const d = await readDoc(pageDocId(id));
-  return { pagina: { items: Array.isArray(d?.data?.items) ? d.data.items : [] }, updatedAt: d?.updatedAt || "" };
-}
-var savePagina = (id, p2) => writeDoc(pageDocId(id), { items: p2.items });
-var deletePagina = (id) => removeDoc(pageDocId(id));
-function altoTexto(t) {
-  const plain = t.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "");
-  const perLine = Math.max(8, t.w / (t.fs * 0.52));
-  return plain.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0) * t.fs * 1.5;
-}
-function textoDePagina(p2) {
-  return p2.items.filter((i) => i.t === "t").sort((a, b) => a.y - b.y).map((i) => i.html.replace(/<(br|div|p|li|h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")).join("\n").replace(/\n{2,}/g, "\n").trim();
-}
-
 // src/lib/cuadernoDraw.ts
 function rotPt(x, y, cx, cy, deg) {
   const a = deg * Math.PI / 180, c = Math.cos(a), s3 = Math.sin(a);
@@ -4140,12 +4686,12 @@ function boxOf(it, textH = () => 40) {
 var norm = (s3) => s3.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ/ ]+/g, " ").replace(/\s+/g, " ").trim();
 var MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 var DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
-var tz = () => getEnv("PORTAL_TZ") || "America/Bogota";
-function localDate(d, zone = tz()) {
+var tz2 = () => getEnv("PORTAL_TZ") || "America/Bogota";
+function localDate(d, zone = tz2()) {
   const p2 = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
   return `${p2.year}-${p2.month}-${p2.day}`;
 }
-var addDays = (iso, n) => {
+var addDays2 = (iso, n) => {
   const d = /* @__PURE__ */ new Date(iso + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
@@ -4153,8 +4699,8 @@ var addDays = (iso, n) => {
 function fechaPedida(q, now = /* @__PURE__ */ new Date()) {
   const t = norm(q);
   const today = localDate(now);
-  if (/\banteayer\b/.test(t)) return { date: addDays(today, -2), anyYear: false };
-  if (/\bayer\b/.test(t)) return { date: addDays(today, -1), anyYear: false };
+  if (/\banteayer\b/.test(t)) return { date: addDays2(today, -2), anyYear: false };
+  if (/\bayer\b/.test(t)) return { date: addDays2(today, -1), anyYear: false };
   if (/\bhoy\b/.test(t)) return { date: today, anyYear: false };
   let m = /\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/.exec(t);
   if (m) {
@@ -4167,7 +4713,7 @@ function fechaPedida(q, now = /* @__PURE__ */ new Date()) {
   if (m) {
     const todayDow = (/* @__PURE__ */ new Date(today + "T12:00:00Z")).getUTCDay();
     const back = (todayDow - DIAS.indexOf(m[1]) + 7) % 7;
-    return { date: addDays(today, -back), anyYear: false };
+    return { date: addDays2(today, -back), anyYear: false };
   }
   return null;
 }
@@ -4227,8 +4773,8 @@ async function leerIndice() {
 async function leerPaginas(a) {
   return Promise.all(a.paginas.slice(0, 30).map(async (id) => fieldData(await getDoc("horario", "spaces", pageDocId(id)).catch(() => null))?.items || []));
 }
-var portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
-var apunteUrl = (a) => `${portalUrl()}/?cuaderno=${encodeURIComponent(a.id)}`;
+var portalUrl2 = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
+var apunteUrl = (a) => `${portalUrl2()}/?cuaderno=${encodeURIComponent(a.id)}`;
 var fechaBonita = (iso) => {
   const [y, m, d] = iso.split("-").map(Number);
   return `${d} de ${MESES[m - 1]} de ${y}`;
@@ -4238,12 +4784,12 @@ async function cuadernoContexto(q, now = /* @__PURE__ */ new Date()) {
   if (!ix.apuntes.length) return { text: "[CUADERNOS] Sophia todav\xEDa no tiene apuntes en Cuadernos.", links: [] };
   const r = buscarApunte(q, ix, now);
   const matName = (id) => ix.materias.find((m) => m.id === id)?.nombre || "sin materia";
-  const lista = (l) => l.map((a2) => `- \xAB${a2.titulo}\xBB (${matName(a2.materiaId)}, ${localDate(new Date(a2.creado))})`).join("\n");
+  const lista2 = (l) => l.map((a2) => `- \xAB${a2.titulo}\xBB (${matName(a2.materiaId)}, ${localDate(new Date(a2.creado))})`).join("\n");
   if (!r.apunte) {
     const quePidio = [r.materia ? `de ${r.materia.nombre}` : "", r.fecha ? `del ${fechaBonita(r.fecha)}` : ""].filter(Boolean).join(" ");
     return {
       text: `[CUADERNOS] No hay ning\xFAn apunte ${quePidio || "que calce"}.${r.otros.length ? ` Apuntes que s\xED existen${r.materia ? ` de ${r.materia.nombre}` : ""}:
-${lista(r.otros)}` : ""}
+${lista2(r.otros)}` : ""}
 D\xEDselo con cari\xF1o y ofr\xE9cele los que s\xED existen.`,
       links: []
     };
@@ -4262,7 +4808,7 @@ ${t}` : "";
   const nota2 = (r.motivo === "reciente" ? "\n(No dijo una fecha o tema exacto: es su apunte m\xE1s reciente" + (r.materia ? ` de ${r.materia.nombre}` : "") + ". Menci\xF3nalo.)" : "") + (ink ? `
 (Adem\xE1s tiene ${ink} trazo(s) escritos a mano que desde Discord no se pueden leer; si parece que falta contenido, sugi\xE9rele usar \xABLeer letra\xBB en el portal.)` : "") + (r.otros.length ? `
 Otros apuntes que tambi\xE9n calzan:
-${lista(r.otros)}` : "");
+${lista2(r.otros)}` : "");
   return {
     text: `${head}
 ${body || "(No tiene texto escrito; solo dibujos o escritura a mano.)"}${nota2}
@@ -4281,9 +4827,9 @@ function opcionesCuaderno(ix, escrito) {
 function opcionesApunte(ix, cuaderno, escrito, now = /* @__PURE__ */ new Date()) {
   const mat = ix.materias.find((m) => m.id === cuaderno) || materiaPedida(cuaderno || "", ix.materias);
   const q = norm(escrito);
-  const lista = recientes(ix.apuntes.filter((a) => (!mat || a.materiaId === mat.id) && (!q || norm(a.titulo).includes(q))));
+  const lista2 = recientes(ix.apuntes.filter((a) => (!mat || a.materiaId === mat.id) && (!q || norm(a.titulo).includes(q))));
   const hoy = fechaCorta(/* @__PURE__ */ new Date(localDate(now) + "T12:00:00Z"));
-  return [{ name: `\uFF0B Apunte nuevo (${hoy})`, value: NUEVO }, ...lista.slice(0, 24).map((a) => ({ name: `${a.titulo} \xB7 ${a.paginas.length} p\xE1g.`.slice(0, 100), value: a.id }))];
+  return [{ name: `\uFF0B Apunte nuevo (${hoy})`, value: NUEVO }, ...lista2.slice(0, 24).map((a) => ({ name: `${a.titulo} \xB7 ${a.paginas.length} p\xE1g.`.slice(0, 100), value: a.id }))];
 }
 async function agregarNota(o) {
   const now = o.now || /* @__PURE__ */ new Date();
@@ -4303,7 +4849,7 @@ async function agregarNota(o) {
     ix = await mutateIndice((i) => void i.apuntes.push(nuevo));
     creado = true;
   }
-  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz2(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
   const html = `<span style="color:#7c3aed">\u{1F4AC} Discord \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}</span><br><span style="color:#312e81;text-decoration:underline;text-decoration-color:#8b5cf6;text-decoration-thickness:2px">${escHtml(texto).replace(/\n/g, "<br>")}</span>`;
   const nota2 = { id: uid(), t: "t", x: 70, y: 62, w: 860, fs: 20, html };
   const alto = altoTexto(nota2);
@@ -4378,7 +4924,7 @@ async function crearApunte(o) {
   let ix = await loadIndice();
   const mat = ix.materias.find((m) => m.id === o.cuaderno) || materiaPedida(o.cuaderno, ix.materias);
   if (!mat) throw new Error(ix.materias.length ? `No encontr\xE9 el cuaderno \xAB${o.cuaderno}\xBB. Tus cuadernos: ${ix.materias.map((m) => m.nombre).join(", ")}.` : "Todav\xEDa no tienes cuadernos. Crea uno en el portal (Cuadernos \u2192 Nueva materia).");
-  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz2(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
   const titulo = (o.titulo || "").replace(/\s+/g, " ").trim().slice(0, 80) || fechaCorta(/* @__PURE__ */ new Date(localDate(now) + "T12:00:00Z"));
   const paginas = repartir((o.texto || "").slice(0, 2e4), [[etiqueta(`${escHtml(o.origen || "\u{1F4AC} Creado desde Discord")} \xB7 ${escHtml(o.autor.slice(0, 40))} \xB7 ${hora}`, 40)]], 90);
   const ids = paginas.map(() => uid());
@@ -4396,7 +4942,7 @@ async function anexarTexto(o) {
   let a = o.apunte ? ix.apuntes.find((x) => x.id === o.apunte) : void 0;
   if (!a) a = recientes(ix.apuntes.filter((x) => x.materiaId === mat.id))[0];
   if (!a) return crearApunte({ cuaderno: mat.id, texto: o.texto, autor: o.autor, now });
-  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
+  const hora = new Intl.DateTimeFormat("es-CL", { timeZone: tz2(), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).replace(",", "");
   const ultimaId = a.paginas[a.paginas.length - 1];
   const { pagina } = await loadPagina(ultimaId);
   const est = (id2) => {
@@ -4512,15 +5058,15 @@ function toBase64(buf) {
 }
 
 // src/lib/claseApps.ts
-var nrm = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ]+/g, " ").trim();
+var nrm2 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ]+/g, " ").trim();
 var STOP3 = /* @__PURE__ */ new Set(["de", "del", "la", "el", "las", "los", "y", "en", "con", "desde", "para", "una", "un", "app"]);
 var GENERIC_SLUGS = /* @__PURE__ */ new Set(["clase", "preguntas", "quiz", "parcial"]);
 var OPEN_VERB = /\b(abre|abrir|abreme|revisa|revisemos|revisar|muestra|muestrame|mira|miremos|veamos|ve a|vamos a|lee|leeme|leamos|explicame|explica|repasa|repasemos|en el|en la|del|de la)\b/;
 function findApp(text, apps) {
-  const t = ` ${nrm(text)} `;
+  const t = ` ${nrm2(text)} `;
   let best = null;
   for (const a of apps) {
-    const name = nrm(a.nombre);
+    const name = nrm2(a.nombre);
     if (!name) continue;
     let score = t.includes(` ${name} `) ? 1 : 0;
     if (!score) {
@@ -4528,31 +5074,31 @@ function findApp(text, apps) {
       if (!words.length) continue;
       score = words.filter((w) => t.includes(` ${w} `)).length / words.length;
     }
-    const slug = nrm(a.slug || "");
-    if (slug.length >= 4 && !GENERIC_SLUGS.has(slug) && t.includes(` ${slug} `) && OPEN_VERB.test(nrm(text))) score = Math.max(score, 0.8);
-    if (score > (best?.score || 0) || best && score === best.score && name.length > nrm(best.app.nombre).length) best = { app: a, score };
+    const slug = nrm2(a.slug || "");
+    if (slug.length >= 4 && !GENERIC_SLUGS.has(slug) && t.includes(` ${slug} `) && OPEN_VERB.test(nrm2(text))) score = Math.max(score, 0.8);
+    if (score > (best?.score || 0) || best && score === best.score && name.length > nrm2(best.app.nombre).length) best = { app: a, score };
   }
   if (!best) return null;
-  return best.score >= 0.99 || best.score >= 0.66 || best.score >= 0.5 && OPEN_VERB.test(nrm(text)) ? best.app : null;
+  return best.score >= 0.99 || best.score >= 0.66 || best.score >= 0.5 && OPEN_VERB.test(nrm2(text)) ? best.app : null;
 }
 function resolveSection(text, app, frags, retrieve) {
   const ids = [app.fuente, ...app.fuentesExtra || []].filter(Boolean);
   const mine = frags.filter((f) => ids.includes(f.sourceId));
   const primary = mine.filter((f) => f.sourceId === app.fuente);
-  const q = nrm(text);
+  const q = nrm2(text);
   const wantsSummary = /\bresum/.test(q);
   const broad = wantsSummary || /\b(capitulo|cap|unidad|tema|documento|doc)\b/.test(q);
   const cap = /\b(?:capitulo|cap)\s*(\d{1,2})\b/.exec(q)?.[1];
   const docN = /\b(?:documento|doc)\s*(\d{1,2})\b/.exec(q)?.[1];
   let pool = primary.length ? primary : mine;
   if (docN) {
-    const byDoc = pool.filter((f) => new RegExp(`documento\\s*${docN}\\b`, "i").test(nrm(f.section) + " " + nrm(f.title)));
+    const byDoc = pool.filter((f) => new RegExp(`documento\\s*${docN}\\b`, "i").test(nrm2(f.section) + " " + nrm2(f.title)));
     if (byDoc.length) pool = byDoc;
   }
   let hit;
   if (cap) hit = pool.find((f) => new RegExp(`^cap[i\xED]tulo\\s*${cap}\\b`, "i").test(f.title.trim()) || new RegExp(`\\bcap[i\xED]tulo\\s*${cap}\\b`, "i").test(f.title));
   if (!hit) {
-    const nameWords = new Set(nrm(app.nombre).split(" "));
+    const nameWords = new Set(nrm2(app.nombre).split(" "));
     const clean = q.split(" ").filter((w) => !nameWords.has(w) && !STOP3.has(w)).join(" ");
     const rf2 = clean.trim() ? retrieve(clean, { only: ids }) : null;
     const c = rf2?.citations?.[0];
@@ -4573,309 +5119,6 @@ ${f.text}`).join("\n\n").slice(0, 9e3);
 ${hit.text}
 
 ` : "") + (rf?.context || ""), seccion: hit.title.replace("\u2192", "\u203A"), resumen: wantsSummary || /resumen/i.test(hit.section) };
-}
-
-// src/shared/defaultEvals.ts
-var DEFAULT_EVALS = {
-  Bioqu\u00EDmica: [
-    { titulo: "parcial 1", pesoPorDefecto: 20 },
-    { titulo: "parcial 2", pesoPorDefecto: 20 },
-    { titulo: "parcial 3", pesoPorDefecto: 20 },
-    { titulo: "parcial 4", pesoPorDefecto: 20 },
-    { titulo: "quiz 1", pesoPorDefecto: 3 },
-    { titulo: "quiz 2", pesoPorDefecto: 3 },
-    { titulo: "quiz 3", pesoPorDefecto: 3 },
-    { titulo: "quiz 4", pesoPorDefecto: 3 },
-    { titulo: "quiz 5", pesoPorDefecto: 6 },
-    { titulo: "seminario", pesoPorDefecto: 8 }
-  ],
-  Anatom\u00EDa: [
-    { titulo: "parcial 1", pesoPorDefecto: 20 },
-    { titulo: "parcial 2", pesoPorDefecto: 20 },
-    { titulo: "parcial 3", pesoPorDefecto: 20 },
-    { titulo: "parcial 4", pesoPorDefecto: 20 },
-    { titulo: "final", pesoPorDefecto: 10 },
-    { titulo: "quices", pesoPorDefecto: 5 },
-    { titulo: "casos", pesoPorDefecto: 5 }
-  ],
-  Histoembriolog\u00EDa: [
-    { titulo: "parcial 1", pesoPorDefecto: 15 },
-    { titulo: "parcial 2", pesoPorDefecto: 20 },
-    { titulo: "parcial 3", pesoPorDefecto: 20 },
-    { titulo: "final histolog\xEDa", pesoPorDefecto: 20 },
-    { titulo: "seguimiento histolog\xEDa", pesoPorDefecto: 5 },
-    { titulo: "parcial 1 embriolog\xEDa", pesoPorDefecto: 5 },
-    { titulo: "parcial 2 embriolog\xEDa", pesoPorDefecto: 5 },
-    { titulo: "final embriolog\xEDa", pesoPorDefecto: 5 },
-    { titulo: "seguimiento embriolog\xEDa", pesoPorDefecto: 5 }
-  ],
-  "Lengua y cultura": [
-    { titulo: "comentario textual", pesoPorDefecto: 20 },
-    { titulo: "prueba", pesoPorDefecto: 10 },
-    { titulo: "p\xE1rrafos", pesoPorDefecto: 20 },
-    { titulo: "preescritura trabajo final", pesoPorDefecto: 10 },
-    { titulo: "ensayo final", pesoPorDefecto: 30 },
-    { titulo: "prueba lectura", pesoPorDefecto: 10 }
-  ]
-};
-
-// src/shared/sophiaData.ts
-var PASS_GRADE = 3;
-var MAX_GRADE = 5;
-var DAYS = ["domingo", "lunes", "martes", "mi\xE9rcoles", "jueves", "viernes", "s\xE1bado"];
-var portalUrl2 = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
-var appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
-var tz2 = () => getEnv("PORTAL_TZ") || "America/Bogota";
-var nrm2 = (s3) => normalize(s3).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
-function fsPlain(v) {
-  if (!v || typeof v !== "object") return v;
-  if ("stringValue" in v) return v.stringValue;
-  if ("integerValue" in v) return Number(v.integerValue);
-  if ("doubleValue" in v) return Number(v.doubleValue);
-  if ("booleanValue" in v) return v.booleanValue;
-  if ("nullValue" in v) return null;
-  if ("timestampValue" in v) return v.timestampValue;
-  if ("arrayValue" in v) return (v.arrayValue.values || []).map(fsPlain);
-  if ("mapValue" in v) return fieldsPlain(v.mapValue.fields || {});
-  return null;
-}
-var fieldsPlain = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsPlain(v)]));
-function localNow(now = /* @__PURE__ */ new Date(), zone = tz2()) {
-  const p2 = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value])
-  );
-  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p2.weekday);
-  const hh = Number(p2.hour) % 24, mm = Number(p2.minute);
-  const date = `${p2.year}-${p2.month}-${p2.day}`;
-  const month = new Intl.DateTimeFormat("es-CL", { timeZone: zone, month: "long" }).format(now);
-  return { day, minutes: hh * 60 + mm, date, label: `${DAYS[day]} ${Number(p2.day)} de ${month}, ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` };
-}
-var addDays2 = (iso, n) => {
-  const d = /* @__PURE__ */ new Date(iso + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-var toMin = (t) => {
-  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ""));
-  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
-};
-function parseSpace(fields) {
-  const js = (k, d) => {
-    try {
-      return JSON.parse(fields?.[k]?.stringValue || "") ?? d;
-    } catch {
-      return d;
-    }
-  };
-  const schedule = js("schedule-v1", []).map((b) => ({ title: String(b.subject || b.title || "Clase"), day: Number(b.day ?? 1) % 7, start: String(b.start || b.startTime || ""), end: String(b.end || b.endTime || ""), location: String(b.location || "") })).sort((a, b) => toMin(a.start) - toMin(b.start));
-  const reminders = [];
-  Object.entries(js("notes-v1", {})).forEach(
-    ([date, list2]) => (Array.isArray(list2) ? list2 : []).forEach((it) => reminders.push({ date, time: String(it?.time || ""), text: String(it?.text || ""), done: !!it?.isCompleted, repeat: String(it?.repeat || "none") }))
-  );
-  const notes = js("medical-notes-v1", []).filter((n) => n && (n.title || n.content)).map((n) => ({ title: String(n.title || "Apunte"), subject: String(n.subject || ""), content: String(n.content || "") }));
-  return { schedule, reminders, notes };
-}
-var spaceCache = null;
-async function loadSpace(force = false) {
-  if (!force && spaceCache && Date.now() - spaceCache.at < 6e4) return spaceCache.data;
-  const f = await getDoc("horario", "spaces", getEnv("SOPHIA_HORARIO_SPACE") || "soph-horario-2026-02");
-  const data = parseSpace(f || {});
-  spaceCache = { at: Date.now(), data };
-  return data;
-}
-var classLine = (c) => `${c.start}\u2013${c.end} ${c.title}${c.location ? ` (${c.location})` : ""}`;
-function scheduleSummary(d, now = localNow()) {
-  const byDay = (day) => d.schedule.filter((c) => c.day === day);
-  const fmt = (day) => byDay(day).length ? byDay(day).map(classLine).join("\n") : "sin clases";
-  const today = byDay(now.day);
-  const current = today.find((c) => toMin(c.start) <= now.minutes && now.minutes < toMin(c.end));
-  const next = today.find((c) => toMin(c.start) > now.minutes);
-  let nextDay = "";
-  if (!next) {
-    for (let i = 1; i <= 7; i++) {
-      const dd = (now.day + i) % 7;
-      if (byDay(dd).length) {
-        nextDay = `${i === 1 ? "ma\xF1ana" : `el ${DAYS[dd]}`}: ${classLine(byDay(dd)[0])}`;
-        break;
-      }
-    }
-  }
-  const ahora = (current ? `En curso: ${classLine(current)} (termina en ${toMin(current.end) - now.minutes} min).` : "Ahora no hay clase.") + (next ? ` Siguiente hoy: ${classLine(next)} (en ${toMin(next.start) - now.minutes} min).` : nextDay ? ` Hoy ya no quedan clases; la pr\xF3xima es ${nextDay}.` : "");
-  const tomorrow = (now.day + 1) % 7;
-  const semana = [1, 2, 3, 4, 5, 6, 0].filter((x) => byDay(x).length).map((x) => `${DAYS[x]}: ${byDay(x).map(classLine).join("; ")}`).join("\n");
-  const until = addDays2(now.date, 14);
-  const rec = d.reminders.filter((r) => !r.done && (r.date >= now.date && r.date <= until || r.repeat !== "none" && r.date <= until)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 15).map((r) => `${r.date}${r.time ? " " + r.time : ""}: ${r.text}${r.repeat !== "none" ? ` (se repite ${r.repeat})` : ""}`).join("\n");
-  const text = `Fecha y hora actual de Sophia: ${now.label}.
-${ahora}
-Hoy (${DAYS[now.day]}):
-${fmt(now.day)}
-Ma\xF1ana (${DAYS[tomorrow]}):
-${fmt(tomorrow)}
-Semana completa:
-${semana || "sin clases cargadas"}
-Recordatorios pendientes (pr\xF3ximas 2 semanas):
-${rec || "ninguno"}`;
-  return { text, hoy: fmt(now.day), manana: fmt(tomorrow), ahora, semana, recordatorios: rec };
-}
-function pickProfile(perfiles, wanted = getEnv("SOPHIA_PERFIL")) {
-  const list2 = [...perfiles].sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
-  if (wanted) {
-    const w = nrm2(wanted);
-    const hit = list2.find((p2) => p2.id === wanted || nrm2(p2.nombre || "") === w) || list2.find((p2) => nrm2(p2.nombre || "").includes(w));
-    if (hit) return hit;
-  }
-  return list2.find((p2) => /soph|sofi/.test(nrm2(p2.nombre || ""))) || list2[0] || null;
-}
-function computeGrades(data, profileId) {
-  const mine = (arr) => (arr || []).filter((x) => x.profileId === profileId);
-  const hiddenR = new Set(mine(data.hiddenRamos).map((h) => h.materia));
-  const materias = [.../* @__PURE__ */ new Set([...Object.keys(DEFAULT_EVALS).filter((m) => !hiddenR.has(m)), ...mine(data.customRamos).map((r) => r.nombre)])].filter(Boolean);
-  const hiddenE = new Set(mine(data.hiddenEvals).map((h) => `${h.materia}|${h.titulo}`));
-  const grades = mine(data.evaluaciones);
-  return materias.map((materia) => {
-    const base2 = (DEFAULT_EVALS[materia] || []).filter((e) => !hiddenE.has(`${materia}|${e.titulo}`));
-    const extra = mine(data.customEvals).filter((e) => e.materia === materia);
-    let acc = 0, wDone = 0, wTot = 0;
-    const evals = [...base2, ...extra].map((e) => {
-      const g = grades.find((x) => x.materia === materia && x.titulo === e.titulo);
-      const peso = g && Number(g.peso) ? Number(g.peso) : Number(e.pesoPorDefecto || 0);
-      const raw = g?.calificacion;
-      const nota2 = raw === null || raw === void 0 || raw === "" || Number.isNaN(Number(raw)) ? null : Number(raw);
-      wTot += peso;
-      if (nota2 !== null) {
-        acc += nota2 * (peso / 100);
-        wDone += peso;
-      }
-      return { titulo: String(e.titulo), peso, nota: nota2 };
-    });
-    const missing = 100 - wDone;
-    const promedio = wDone ? acc / (wDone / 100) : null;
-    const necesita = missing > 0 ? (PASS_GRADE - acc) / (missing / 100) : null;
-    let estado;
-    if (!wDone) estado = "sin-notas";
-    else if (acc >= PASS_GRADE - 1e-9) estado = "aprobada";
-    else if (necesita === null) estado = "reprobada";
-    else if (necesita > MAX_GRADE + 1e-9) estado = "imposible";
-    else if (necesita > 4) estado = "dificil";
-    else estado = "posible";
-    return { materia, evals, acumulado: acc, pesoEvaluado: wDone, pesoTotal: wTot, promedio, necesita, estado };
-  });
-}
-var n2 = (x) => String(Math.round(x * 100) / 100).replace(".", ",");
-var nota = (x) => x.toFixed(2).replace(".", ",");
-function subjectLine(s3) {
-  const done = s3.evals.filter((e) => e.nota !== null);
-  const pend = s3.evals.filter((e) => e.nota === null);
-  const head = `**${s3.materia}**`;
-  if (s3.estado === "sin-notas") return `${head}: a\xFAn sin notas (${pend.length} evaluaciones por rendir).`;
-  const lines = [
-    `${head}: promedio de lo evaluado **${nota(s3.promedio)}** (${n2(s3.pesoEvaluado)}% evaluado, lleva ${nota(s3.acumulado)} puntos de la nota final).`,
-    `Notas: ${done.map((e) => `${e.titulo} ${nota(e.nota)} (${n2(e.peso)}%)`).join(", ")}.`
-  ];
-  const pendTxt = pend.length ? pend.map((e) => `${e.titulo} (${n2(e.peso)}%)`).join(", ") : "";
-  if (s3.estado === "aprobada") lines.push(`\u2705 Ya tiene el ${PASS_GRADE.toFixed(1).replace(".", ",")} asegurado aunque saque la m\xEDnima en lo que falta${pendTxt ? ` (${pendTxt})` : ""}.`);
-  else if (s3.estado === "reprobada") lines.push(`\u274C Ya no quedan evaluaciones y la nota final es ${nota(s3.acumulado)}.`);
-  else if (s3.estado === "imposible") lines.push(`\u26A0\uFE0F Necesitar\xEDa ${nota(s3.necesita)} de promedio en lo que falta (${pendTxt}): m\xE1s que el ${MAX_GRADE.toFixed(1).replace(".", ",")}, as\xED que con estas evaluaciones no alcanza el ${PASS_GRADE.toFixed(1).replace(".", ",")}.`);
-  else lines.push(`${s3.estado === "dificil" ? "\u26A0\uFE0F" : "\u{1F3AF}"} Para pasar con ${PASS_GRADE.toFixed(1).replace(".", ",")} necesita promediar **${nota(Math.max(0, s3.necesita))}** en lo que falta: ${pendTxt}.`);
-  return lines.join("\n");
-}
-var gradeCache = null;
-async function loadGrades(force = false) {
-  if (force || !gradeCache || Date.now() - gradeCache.at > 6e4) {
-    const cols = ["perfiles", "evaluaciones", "custom_evals", "hidden_evals", "custom_ramos", "hidden_ramos"];
-    const got = await Promise.all(cols.map((c) => listCollection("promedio", c)));
-    const arr = (i) => Object.entries(got[i] || {}).map(([id, f]) => ({ id, ...fieldsPlain(f) }));
-    gradeCache = { at: Date.now(), data: { perfiles: arr(0), evaluaciones: arr(1), customEvals: arr(2), hiddenEvals: arr(3), customRamos: arr(4), hiddenRamos: arr(5) } };
-  }
-  const perfil = pickProfile(gradeCache.data.perfiles);
-  return { perfil, materias: perfil ? computeGrades(gradeCache.data, perfil.id) : [] };
-}
-function findSubject(text, materias) {
-  const q = nrm2(text);
-  if (!q) return null;
-  let best = null, bestScore = 0;
-  for (const m of materias) {
-    const name = nrm2(m.materia);
-    let s3 = 0;
-    if (q.includes(name)) s3 = 100 + name.length;
-    else
-      for (const w of name.split(" ").filter((w2) => w2.length > 3)) {
-        if (q.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s3 += 20 + w.length;
-      }
-    if (s3 > bestScore) {
-      best = m;
-      bestScore = s3;
-    }
-  }
-  return best;
-}
-var studyCache = null;
-async function loadStudyIndex(force = false) {
-  if (!force && studyCache && Date.now() - studyCache.at < 10 * 6e4) return studyCache;
-  const base2 = appsOrigin();
-  const bust = `t=${Math.floor(Date.now() / 6e5)}`;
-  const [catalog, idx] = await Promise.all([
-    fetch(`${base2}/apps.json?${bust}`).then((r) => r.ok ? r.json() : { apps: [] }).catch(() => ({ apps: [] })),
-    fetch(`${base2}/fuentes/index.json?${bust}`).then((r) => r.ok ? r.json() : { fuentes: [] }).catch(() => ({ fuentes: [] }))
-  ]);
-  const apps = (catalog.apps || []).filter((a) => !a.oculto);
-  const names = /* @__PURE__ */ new Map();
-  const frags = [];
-  await Promise.all(
-    (idx.fuentes || []).filter((f) => !f.oculto && f.archivo).map(async (f) => {
-      const app = apps.find((a) => a.slug === f.app) || apps.find((a) => a.fuente === f.id || (a.fuentesExtra || []).includes(f.id));
-      names.set(f.id, { nombre: app?.nombre || f.nombre || f.id, slug: app?.slug, url: f.url });
-      try {
-        const data = await (await fetch(`${base2}/${f.archivo}?${bust}`)).json();
-        (data.fragmentos || []).forEach(
-          (x) => frags.push({ id: x.id, sourceId: f.id, section: x.seccion || "", title: x.titulo || "", text: x.texto || "", link: app ? { kind: "app", slug: app.slug } : { kind: "url", url: f.url || base2 } })
-        );
-      } catch {
-      }
-    })
-  );
-  try {
-    const sp = await loadSpace();
-    names.set("apuntes", { nombre: "Apuntes M\xE9dicos" });
-    sp.notes.forEach((n, i) => frags.push({ id: `apunte-${i}`, sourceId: "apuntes", section: n.subject || "Apunte", title: n.title, text: n.content.slice(0, 3e3), link: { kind: "tab", tab: "apuntes" } }));
-  } catch {
-  }
-  studyCache = { at: Date.now(), index: new SourceIndex(frags), names, apps, frags };
-  return studyCache;
-}
-async function studyCatalog() {
-  const c = await loadStudyIndex();
-  return { apps: c.apps, frags: c.frags, index: c.index };
-}
-var appDirectUrl = (slug) => `${appsOrigin()}/${encodeURIComponent(slug)}/`;
-var portalAppUrl = (slug, partes = [], resumen = false) => `${portalUrl2()}/apps/${encodeURIComponent(slug)}${partes.length ? `?ir=${encodeURIComponent(partes.join("|"))}${resumen ? "&resumen=1" : ""}` : ""}`;
-function sectionUrl(slug, title) {
-  const bits = title.split(/\s*[→›]\s*/).map((x) => x.replace(/\(\d+\/\d+\)/g, "").trim()).filter(Boolean);
-  const partes = [...new Set([bits[bits.length - 1], bits[0]].filter(Boolean))].join("|");
-  return `${portalUrl2()}/apps/${encodeURIComponent(slug)}${partes ? `?ir=${encodeURIComponent(partes)}` : ""}`;
-}
-async function searchStudy(query, k = 5) {
-  const { index, names } = await loadStudyIndex();
-  return index.search(query, { k, perSource: 3 }).map((h) => {
-    const info = names.get(h.sourceId);
-    const url2 = h.link.kind === "app" ? sectionUrl(h.link.slug, h.title) : h.link.kind === "url" ? h.link.url : portalUrl2();
-    return { ...h, url: url2, app: info?.nombre || h.sourceId };
-  });
-}
-async function findAppByName(text) {
-  const { names } = await loadStudyIndex();
-  const q = nrm2(text);
-  let best = null, bestN = 0;
-  for (const info of names.values()) {
-    if (!info.slug) continue;
-    const words = nrm2(info.nombre).split(" ").filter((w) => w.length > 2 && !["de", "del", "la", "las", "los", "con"].includes(w));
-    const n = words.filter((w) => q.includes(w)).length + (q.includes(info.slug.replace(/-/g, " ")) ? 2 : 0);
-    if (n > bestN && n >= Math.min(2, words.length)) {
-      bestN = n;
-      best = { nombre: info.nombre, url: `${portalUrl2()}/apps/${encodeURIComponent(info.slug)}` };
-    }
-  }
-  return best;
 }
 
 // src/shared/discordLibrary.ts
@@ -5195,12 +5438,12 @@ function readQuestion(it) {
     const embeds = (m.embeds || []).map((e) => [e.title, e.description].filter(Boolean).join("\n")).filter(Boolean).join("\n");
     const texto = [m.content, embeds].filter(Boolean).join("\n").trim();
     if (!texto && !imgs.length) return null;
-    return { texto, imagenes: imgs, pensar: false, quien, autorCitado: m.author?.global_name || m.author?.username };
+    return { texto, imagenes: imgs, pensar: false, quien, uid: user.id, autorCitado: m.author?.global_name || m.author?.username };
   }
   const opt = (n) => (d.options || []).find((o) => o.name === n)?.value;
   const attId = opt("archivo") || opt("imagen");
   const att = attId ? d.resolved?.attachments?.[attId] : null;
-  return { texto: String(opt("pregunta") || "").trim(), imagenes: att ? imgsOf([att]) : [], pensar: !!opt("pensar"), quien };
+  return { texto: String(opt("pregunta") || "").trim(), imagenes: att ? imgsOf([att]) : [], pensar: !!opt("pensar"), quien, uid: user.id };
 }
 var DISCORD_RULES = `
 
@@ -5224,6 +5467,7 @@ async function portalContext(question) {
   const horario = WANTS_HORARIO.test(q) && (!cuaderno || /\b(clases?|horarios?|toca|entro|salgo|recordatorios?)\b/.test(q));
   const notas = WANTS_NOTAS.test(q);
   const jobs = [];
+  const sobreSophia = contextoSophia().catch(() => "");
   if (horario)
     jobs.push(
       loadSpace().then((d) => void blocks.push(`[HORARIO Y RECORDATORIOS DE SOPHIA]
@@ -5279,6 +5523,8 @@ ${body}`);
       })
     );
   await Promise.all(jobs);
+  const yo = await sobreSophia;
+  if (yo) blocks.push(yo);
   return { text: blocks.join("\n\n"), links: links.slice(0, 4), apunte };
 }
 function linksBlock(links) {
@@ -5316,10 +5562,23 @@ async function imageParts(imgs) {
   }
   return parts;
 }
+var QUE_SABES = /^(que|q)\s+(sabes|recuerdas|conoces)\s+(de|sobre)\s+mi\b|^que\s+has\s+aprendido\s+de\s+mi\b/;
+var OLVIDA = /^(olvida|olvidate|borra de tu memoria)\b/;
 async function answerInteraction(it, p2) {
   const appId = it.application_id;
   const token = it.token;
+  let aprendiendo = Promise.resolve();
   try {
+    const qm = sinTildes4(p2.texto || "").trim();
+    if (p2.texto && !p2.autorCitado && !p2.imagenes.length) {
+      if (QUE_SABES.test(qm)) return await webhook(appId, token, "PATCH", toDiscordChunks(await queSabes(), 1950)[0]);
+      if (OLVIDA.test(qm)) {
+        const b = await olvidar(p2.texto);
+        return await webhook(appId, token, "PATCH", b.length ? `\u{1F9F9} Listo, olvid\xE9:
+${b.slice(0, 12).map((x) => `- ~~${x.slice(0, 150)}~~`).join("\n")}` : "No encontr\xE9 nada de eso en lo que s\xE9 de ti \u{1F338} Prueba con \xABqu\xE9 sabes de m\xED\xBB para ver qu\xE9 tengo.");
+      }
+    }
+    if (p2.texto && !p2.autorCitado) aprendiendo = aprender("discord", p2.texto, p2.quien, p2.uid);
     if (p2.texto && !p2.autorCitado && !p2.imagenes.length && WANTS_SHOW.test(sinTildes4(p2.texto)) && !WANTS_CUADERNO.test(sinTildes4(p2.texto))) {
       const v = await findSection(p2.texto).catch(() => null);
       if (v) return await showSection(it, v, p2.quien, p2.texto);
@@ -5370,6 +5629,7 @@ async function answerInteraction(it, p2) {
     await webhook(appId, token, "PATCH", "Uy, ahora mismo no pude pensar la respuesta \u{1F63F} (las IAs est\xE1n ocupadas o sin cuota). Prueba de nuevo en un ratito.").catch(() => {
     });
   }
+  await aprendiendo;
 }
 async function quickAnswer(it) {
   const d = it?.data || {};
@@ -6030,7 +6290,7 @@ ${explicado ? `Se le explic\xF3: \xAB${explicado.slice(0, 600)}\xBB
   const [q, cap = ""] = r.text.replace(/^\s*IMAGEN\s*:\s*/i, "").split("\n")[0].split("|").map((x) => x.trim().replace(/^["«]|["»]$/g, ""));
   return q && q.length > 2 ? { query: q.slice(0, 80), caption: cap.slice(0, 120) } : null;
 }
-var conTiempo = (p2, ms, def) => Promise.race([p2.catch(() => def), new Promise((r) => setTimeout(() => r(def), ms))]);
+var conTiempo2 = (p2, ms, def) => Promise.race([p2.catch(() => def), new Promise((r) => setTimeout(() => r(def), ms))]);
 async function armarEsquema(tema, contexto) {
   const r = await generate({
     system: ESQUEMA_PROMPT,
@@ -6055,8 +6315,8 @@ async function vozClaseTask(body, emitir = () => {
   const pregunta = String(ultima.content || "");
   const msgs = buildChatMessages(messages.slice(-12));
   const [ctx, doc] = await Promise.all([
-    conTiempo(portalContext(pregunta), 3500, { text: "", links: [] }),
-    /\b(biblioteca|pdf|documento)\b/.test(sinTildes6(pregunta)) ? conTiempo(libraryAttachmentFor(pregunta), 6e3, null) : Promise.resolve(null)
+    conTiempo2(portalContext(pregunta), 3500, { text: "", links: [] }),
+    /\b(biblioteca|pdf|documento)\b/.test(sinTildes6(pregunta)) ? conTiempo2(libraryAttachmentFor(pregunta), 6e3, null) : Promise.resolve(null)
   ]);
   const last = msgs[msgs.length - 1];
   if (last && last.role === "user") {
@@ -6298,21 +6558,21 @@ function limpiarPasos(r, ids) {
   }).filter(Boolean).slice(0, 14);
 }
 function limpiarMapa(r, ids, docs) {
-  const lista = (v, n, max = 120) => (Array.isArray(v) ? v : []).map((x) => s2(x, max)).filter(Boolean).slice(0, n);
-  const bloques = (v) => lista(v, 24, 16).filter((x) => ids.has(x));
+  const lista2 = (v, n, max = 120) => (Array.isArray(v) ? v : []).map((x) => s2(x, max)).filter(Boolean).slice(0, n);
+  const bloques = (v) => lista2(v, 24, 16).filter((x) => ids.has(x));
   const tipos = ["banco", "apunte", "diapositivas", "guia", "paper", "libro", "caso", "otro"];
   return {
     tema: s2(r?.tema, 120) || docs[0]?.nombre || "tus documentos",
     saludo: s2(r?.saludo, 600),
     documentos: docs.map((d) => {
       const x = (Array.isArray(r?.documentos) ? r.documentos : []).find((y) => y?.id === d.id) || {};
-      return { id: d.id, tipo: tipos.includes(x.tipo) ? x.tipo : "otro", resumen: s2(x.resumen, 400), temas: lista(x.temas, 8, 60), preguntas: Number(x.preguntas) || void 0 };
+      return { id: d.id, tipo: tipos.includes(x.tipo) ? x.tipo : "otro", resumen: s2(x.resumen, 400), temas: lista2(x.temas, 8, 60), preguntas: Number(x.preguntas) || void 0 };
     }),
     conceptos: (Array.isArray(r?.conceptos) ? r.conceptos : []).slice(0, 14).map((c) => ({ nombre: s2(c?.nombre, 80), idea: s2(c?.idea, 240), bloques: bloques(c?.bloques) })).filter((c) => c.nombre),
     relaciones: s2(r?.relaciones, 400),
     clase: {
       titulo: s2(r?.clase?.titulo, 120) || s2(r?.tema, 120) || "Clase",
-      secciones: (Array.isArray(r?.clase?.secciones) ? r.clase.secciones : []).slice(0, 8).map((x) => ({ titulo: s2(x?.titulo, 100), objetivo: s2(x?.objetivo, 240), bloques: bloques(x?.bloques), ideas: lista(x?.ideas, 6, 160), visual: s2(x?.visual, 200) || void 0 })).filter((x) => x.titulo)
+      secciones: (Array.isArray(r?.clase?.secciones) ? r.clase.secciones : []).slice(0, 8).map((x) => ({ titulo: s2(x?.titulo, 100), objetivo: s2(x?.objetivo, 240), bloques: bloques(x?.bloques), ideas: lista2(x?.ideas, 6, 160), visual: s2(x?.visual, 200) || void 0 })).filter((x) => x.titulo)
     }
   };
 }
@@ -6555,6 +6815,7 @@ async function handler(req, context) {
       } catch {
         return json2({ error: "Pedido inv\xE1lido" }, 400);
       }
+      later(aprender(body?.origen === "3d" ? "3d" : "voz", ultimoTexto(body)));
       const enc2 = new TextEncoder();
       const stream = new ReadableStream({
         async start(ctl) {
@@ -6641,6 +6902,7 @@ async function handler(req, context) {
       } catch {
         return json2({ error: "Pedido inv\xE1lido" }, 400);
       }
+      if (!body?.modo && body?.texto) later(aprender("pc", String(body.texto), String(body.quien || "")));
       if (!body?.stream)
         try {
           return json2(await vozTask(body));
@@ -6702,6 +6964,7 @@ async function handler(req, context) {
       } catch {
         return json2({ error: "Pedido inv\xE1lido" }, 400);
       }
+      later(aprender("chat", ultimoTexto(body)));
       const enc2 = new TextEncoder();
       const stream = new ReadableStream({
         async start(ctl) {

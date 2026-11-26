@@ -22,6 +22,7 @@ import { bibliotecaRoute } from "../src/shared/bibliotecaHttp";
 import { erroresRoute } from "../src/shared/errores";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../src/shared/discord";
 import { vozClaveOk, vozTask } from "../src/shared/voz";
+import { aprender, ultimoTexto } from "../src/shared/memoriaSophia";
 import { guardarClaseTask, vozClaseTask } from "../src/shared/vozClase";
 import { documentoTask } from "../src/shared/vozDocumento";
 import { docsTask } from "../src/shared/docsCerebro";
@@ -126,6 +127,7 @@ export function createApp() {
     const ok = vozClaveOk(req.get("x-voz-clave") || null);
     if (ok === "sin-clave") return res.status(503).json({ error: "Falta VOZ_CLAVE (la misma del .env del PC)." });
     if (!ok) return res.status(401).json({ error: "Clave incorrecta." });
+    if (!req.body?.modo && req.body?.texto) void aprender("pc", String(req.body.texto), String(req.body.quien || ""));
     if (!req.body?.stream)
       try {
         return void res.json(await vozTask(req.body));
@@ -190,6 +192,7 @@ export function createApp() {
     res.setHeader("X-Accel-Buffering", "no");
     const send = (o: unknown) => res.write(JSON.stringify(o) + "\n");
     try {
+      void aprender("chat", ultimoTexto(req.body));
       const meta = await chatStreamTask(req.body, (t) => send({ d: t }));
       send({ done: true, ...meta });
     } catch (e: any) {
@@ -259,6 +262,7 @@ export function createApp() {
     res.setHeader("Cache-Control", "no-store");
     const send = (o: unknown) => res.write(JSON.stringify(o) + "\n");
     try {
+      void aprender(req.body?.origen === "3d" ? "3d" : "voz", ultimoTexto(req.body));
       send({ done: true, ...(await vozClaseTask(req.body, send)) });
     } catch (e: any) {
       send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });

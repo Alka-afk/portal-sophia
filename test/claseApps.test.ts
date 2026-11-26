@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { findApp, resolveSection, type Frag } from "../src/lib/claseApps.ts";
+process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
 
 const cat = JSON.parse(readFileSync("apps/apps.json", "utf8")).apps;
 const frags: Frag[] = [];

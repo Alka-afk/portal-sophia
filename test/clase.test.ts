@@ -64,6 +64,7 @@ console.log("✔ pizarra: Mermaid → esquema animado, piezas al ritmo de la voz
 
 /* Whisper repitiendo su pista o inventando subtítulos con solo ruido → se ignora */
 import { esRuidoDeWhisper } from "../src/shared/ai/tasks.ts";
+process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
 const pista = "Clase de Anatomía: Plexo braquial";
 assert.equal(esRuidoDeWhisper("Clase de A", pista), true);
 assert.equal(esRuidoDeWhisper("Clase de Anatomía.", pista), true);

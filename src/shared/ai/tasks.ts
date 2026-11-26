@@ -3,6 +3,7 @@
  * Es código "puro": se ejecuta igual en el servidor (Express / Netlify Function) y en el navegador.
  */
 import { generate, generateStream, type AiRequest, parseJsonLoose, transcribeAudio, synthesizeSpeech, AiUnavailableError, type AiMessage, type AiPart } from "./ai";
+import { contextoSophia } from "../memoriaSophia";
 import { CINNABOT_SYSTEM_PROMPT, CINNABOT_COMPACT_PROMPT, VISUAL_PROMPT } from "./prompts";
 
 export class TaskError extends Error {
@@ -152,14 +153,21 @@ export function chatRequest(body: any): AiRequest {
   };
 }
 
+/** Suma al pedido lo que Cinnabot sabe de Sophia (si no se puede leer a tiempo, sigue sin eso). */
+export async function conMemoria(req: AiRequest): Promise<AiRequest> {
+  const yo = await contextoSophia().catch(() => "");
+  if (!yo) return req;
+  return { ...req, system: `${req.system}\n\n${yo}`, systemCompact: req.systemCompact ? `${req.systemCompact}\n\n${yo}` : req.systemCompact };
+}
+
 export async function chatTask(body: any) {
-  const r = await generate(chatRequest(body));
+  const r = await generate(await conMemoria(chatRequest(body)));
   return { text: r.text || "Lo siento, no pude generar una respuesta médica en este momento.", model: r.model, provider: r.provider };
 }
 
 /** Chat "en vivo": onText recibe cada trozo de texto a medida que Cinnabot lo escribe. */
 export async function chatStreamTask(body: any, onText: (t: string) => void) {
-  const r = await generateStream(chatRequest(body), onText);
+  const r = await generateStream(await conMemoria(chatRequest(body)), onText);
   return { model: r.model, provider: r.provider };
 }
 

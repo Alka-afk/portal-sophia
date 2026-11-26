@@ -32,6 +32,7 @@ import { bibliotecaRoute } from "../../src/shared/bibliotecaHttp";
 import { cfConfigured } from "../../src/shared/cfBrowser";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../../src/shared/discord";
 import { vozClaveOk, vozTask } from "../../src/shared/voz";
+import { aprender, ultimoTexto } from "../../src/shared/memoriaSophia";
 import { guardarClaseTask, vozClaseTask } from "../../src/shared/vozClase";
 import { documentoTask } from "../../src/shared/vozDocumento";
 import { docsTask } from "../../src/shared/docsCerebro";
@@ -145,6 +146,7 @@ export default async function handler(req: Request, context: any) {
       } catch {
         return json({ error: "Pedido inválido" }, 400);
       }
+      later(aprender(body?.origen === "3d" ? "3d" : "voz", ultimoTexto(body)));
       const enc = new TextEncoder();
       const stream = new ReadableStream({
         async start(ctl) {
@@ -234,6 +236,7 @@ export default async function handler(req: Request, context: any) {
       } catch {
         return json({ error: "Pedido inválido" }, 400);
       }
+      if (!body?.modo && body?.texto) later(aprender("pc", String(body.texto), String(body.quien || "")));
       if (!body?.stream)
         try {
           return json(await vozTask(body));
@@ -299,6 +302,7 @@ export default async function handler(req: Request, context: any) {
       } catch {
         return json({ error: "Pedido inválido" }, 400);
       }
+      later(aprender("chat", ultimoTexto(body)));
       const enc = new TextEncoder();
       const stream = new ReadableStream({
         async start(ctl) {

@@ -47,13 +47,14 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 
 ### ❓ Preguntas ([[Sección Preguntas]])
 - [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|#41 Sección Preguntas: subir un banco, Cinnabot arma las preguntas, revisar y jugar]]
+- [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche]]
 
 ### 🧩 Apps ([[Publicar y conectar apps]])
 - [[PR 07 - Clases abrir tus apps en la sección pedida 📚|#7 Clases: abrir tus apps en la sección pedida 📚]]
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
 - [[PR 14 - Biblioteca de documentos y Discord guardar, pedir archivos y «muéstrame…» con fo|#14 Biblioteca de documentos y Discord: guardar, pedir archivos y «muéstrame…» con foto]]
 
-### 🤖 Cinnabot: cerebro y chat ([[Cerebro de Cinnabot (IA)]] · [[Chat de Cinnabot]] · [[Fuentes de Cinnabot]] · [[Quién es Cinnabot]])
+### 🤖 Cinnabot: cerebro y chat ([[Cerebro de Cinnabot (IA)]] · [[Chat de Cinnabot]] · [[Fuentes de Cinnabot]] · [[Cinnabot aprende de Sophia]] · [[Quién es Cinnabot]])
 - [[PR 03 - Reparto de preguntas Groq (gratis) para las simples, Haiku para explicar|#3 Reparto de preguntas: Groq (gratis) para las simples, Haiku para explicar]]
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|#18 Clases más estables + arreglos de interfaz para tablet y PC]]
@@ -61,6 +62,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 30 - Modo voz v2 modos de estudio, en vivo, apuntes, esquemas y guardar la clase|#30 Modo voz v2: modos de estudio, en vivo, apuntes, esquemas y guardar la clase]]
 - [[PR 35 - Voz Sophia se pronuncia «Sofía» + botón para cerrar el compañero|#35 Voz: Sophia se pronuncia «Sofía» + botón para cerrar el compañero]]
 - [[PR 36 - Cinnabot con documentos razona, varios archivos, clase preparada y versión web|#36 Cinnabot con documentos: razona, varios archivos, clase preparada y versión web]]
+- [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche]]
 
 ### 🎙️ Voz en la página ([[Modo voz en la página]] · [[Voces y gasto de créditos]])
 - [[PR 01 - Modo voz de Cinnabot (experimental)|#1 Modo voz de Cinnabot (experimental)]]
@@ -89,6 +91,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 14 - Biblioteca de documentos y Discord guardar, pedir archivos y «muéstrame…» con fo|#14 Biblioteca de documentos y Discord: guardar, pedir archivos y «muéstrame…» con foto]]
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|#18 Clases más estables + arreglos de interfaz para tablet y PC]]
 - [[PR 20 - Cuadernos girar fotos, portadas, Cinnabot en el apunte y apuntes desde Discord|#20 Cuadernos: girar fotos, portadas, Cinnabot en el apunte y apuntes desde Discord]]
+- [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche]]
 
 ### 📞 Discord (llamadas) ([[Voz en llamadas de Discord]])
 - [[PR 21 - Cinnabot en las llamadas de Discord (programa para el PC)|#21 Cinnabot en las llamadas de Discord (programa para el PC)]]
@@ -177,6 +180,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 26 de noviembre (2)
+- [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche]] · abierto
 - [[PR 42 - Biblioteca automática Cinnabot lee cada documento y arma su ficha|#42 Biblioteca automática: Cinnabot lee cada documento y arma su ficha]] · abierto
 - [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|#41 Sección Preguntas: subir un banco, Cinnabot arma las preguntas, revisar y jugar]] · abierto
 - [[PR 40 - Registro de errores panel 🐞 Errores y avisos en log-cinnabot|#40 Registro de errores: panel 🐞 Errores y avisos en #log-cinnabot]] · abierto
