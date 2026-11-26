@@ -163,7 +163,7 @@ export async function restaurarBiblioteca(r2: Bucket, bib: Biblioteca, opts: { i
 }
 
 /* ------------------------------ resumen legible ------------------------------ */
-const mb = (b: number) => `${(b / 1e6).toFixed(1).replace(".", ",")} MB`;
+const mb = (b: number) => (b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${(b / 1e6).toFixed(1).replace(".", ",")} MB`);
 export function textoResumen(r: Resumen): string {
   const l = [`🛟 Respaldo externo ${r.fecha}`];
   if (r.firestore) l.push(`- Firestore: ${r.firestore.documentos} documentos → ${r.firestore.archivo} (${mb(r.firestore.bytes)})${r.firestore.borrados.length ? `; se limpiaron ${r.firestore.borrados.length} respaldos viejos` : ""}`);

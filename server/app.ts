@@ -19,6 +19,7 @@ import { claseAnimationTask, claseTurnTask, claseVideoTask } from "../src/shared
 import { libraryTask, summarizeLibraryTask } from "../src/shared/library";
 import { imagenEjemploTask, leerLetraTask } from "../src/shared/ai/cuaderno";
 import { bibliotecaRoute } from "../src/shared/bibliotecaHttp";
+import { erroresRoute } from "../src/shared/errores";
 import { discordStatus, handleInteraction, registerCommands, verifyDiscord } from "../src/shared/discord";
 import { vozClaveOk, vozTask } from "../src/shared/voz";
 import { guardarClaseTask, vozClaseTask } from "../src/shared/vozClase";
@@ -81,6 +82,16 @@ export function createApp() {
     const ok = await verifyDiscord(body, req.get("x-signature-ed25519") || null, req.get("x-signature-timestamp") || null, process.env.DISCORD_PUBLIC_KEY || "");
     if (!ok) return res.status(401).send("firma inválida");
     res.json(await handleInteraction(JSON.parse(body), (p) => void p.catch(() => {})));
+  });
+  // Registro de errores (en la PC se guarda en memoria)
+  app.all("/api/errores", express.raw({ type: "*/*", limit: "16kb" }), async (req: Request, res: Response) => {
+    const headers = new Headers();
+    for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+    const body = req.method === "GET" ? undefined : Buffer.isBuffer(req.body) ? new Uint8Array(req.body) : undefined;
+    const r = await erroresRoute(new Request(`http://local${req.originalUrl}`, { method: req.method, headers, body }));
+    res.status(r.status);
+    r.headers.forEach((v, k) => res.setHeader(k, v));
+    res.end(r.body ? Buffer.from(await r.arrayBuffer()) : undefined);
   });
   // Biblioteca de documentos (en la PC se guarda en memoria, salvo que el servidor configure otra cosa)
   app.all(/^\/api\/biblioteca(\/.*)?$/, express.raw({ type: "*/*", limit: "8mb" }), async (req: Request, res: Response) => {

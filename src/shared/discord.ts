@@ -15,7 +15,8 @@
  *   DISCORD_BOT_TOKEN   (opcional)    solo para registrar los comandos al abrir /api/discord
  *   DISCORD_APP_ID      (opcional)    id de la aplicación (si falta, se saca del token)
  */
-import { generate, getEnv, type AiPart, type AiRequest } from "./ai/ai";
+import { AiUnavailableError, generate, getEnv, type AiPart, type AiRequest } from "./ai/ai";
+import { errorDelServidor } from "./errores";
 import { CINNABOT_COMPACT_PROMPT, CINNABOT_SYSTEM_PROMPT } from "./ai/prompts";
 import { pickBrain } from "./ai/tasks";
 import { agregarNota, apunteUrl, cuadernoContexto, opcionesApunte, opcionesCuaderno, type ApunteVisto } from "./cuadernosBuscar";
@@ -345,6 +346,7 @@ export async function answerInteraction(it: any, p: Pregunta) {
     for (const c of chunks.slice(1)) await webhook(appId, token, "POST", c);
   } catch (e: any) {
     console.warn("Discord IA:", e?.message);
+    await errorDelServidor(`/${it?.data?.name || "cinnabot"}`, e, undefined, e instanceof AiUnavailableError ? "aviso" : "error", "discord");
     await webhook(appId, token, "PATCH", "Uy, ahora mismo no pude pensar la respuesta 😿 (las IAs están ocupadas o sin cuota). Prueba de nuevo en un ratito.").catch(() => {});
   }
 }
@@ -389,6 +391,7 @@ async function runQuick(it: any) {
     for (const c of chunks.slice(1)) await webhook(it.application_id, it.token, "POST", c);
   } catch (e: any) {
     console.warn("Discord datos:", e?.message);
+    await errorDelServidor(`/${it?.data?.name || "datos"}`, e, undefined, "error", "discord");
     await webhook(it.application_id, it.token, "PATCH", "No pude leer los datos del portal ahora mismo 😿 Prueba de nuevo en un ratito.").catch(() => {});
   }
 }
@@ -446,6 +449,7 @@ export function handleInteraction(it: any, later: (p: Promise<unknown>) => void)
     later(
       lib[name](it).catch(async (e: any) => {
         console.warn("Discord biblioteca:", e?.message);
+        await errorDelServidor(`/${name}`, e, undefined, "error", "discord");
         await reply(it, `Uy, algo falló con la biblioteca 😿 (${String(e?.message || e).slice(0, 160)})`).catch(() => {});
       }),
     );

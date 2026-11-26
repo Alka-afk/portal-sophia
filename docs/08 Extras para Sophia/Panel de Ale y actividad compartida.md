@@ -16,11 +16,12 @@ tags: [portal-sophia, extras]
   - Se puede marcar como leída o no leída.
 
 
-### Las cuatro pestañas de hoy
+### Las cinco pestañas de hoy
 - 📡 **Actividad** (abre por defecto).
 - 💌 **Cartas**: [[Cartas de Ale]].
 - 🧩 **Apps**: publicar, editar, ocultar y eliminar apps ([[Publicar y conectar apps]]).
 - 🛟 **Respaldos**: ver, crear y restaurar ([[Respaldos]]).
+- 🐞 **Errores**: lo que falló en la página, el servidor, Discord, la voz del PC, Cinnabot 3D y los respaldos ([[Registro de errores]]).
 
 El PIN se cambió después de la v2.0. Atajos: Ctrl+Shift+S, Ctrl+Alt+M o doble clic en la nube ☁️.
 
@@ -37,7 +38,7 @@ El PIN se cambió después de la v2.0. Atajos: Ctrl+Shift+S, Ctrl+Alt+M o doble 
 > En la reconstrucción se encontró que el panel registraba la actividad de Sophia sin que ella lo supiera. Primero se dejó apagada por defecto y en manos de ella. Después quedó **activada por defecto pero siempre a la vista**: indicador verde, aviso la primera vez e interruptor en Mi Perfil (`PresenceCard.tsx`). Ver [[Registro detallado v2 (CAMBIOS)]].
 
 ## Código
-`SecretAdminPanel.tsx` (`@ts-nocheck`), `PresenceCard.tsx`, `src/lib/devices.ts`, `BackupPanel.tsx`, `AppPublisher.tsx`, `src/lib/cartas.ts`.
+`SecretAdminPanel.tsx` (`@ts-nocheck`), `PresenceCard.tsx`, `src/lib/devices.ts`, `BackupPanel.tsx`, `ErroresPanel.tsx`, `AppPublisher.tsx`, `src/lib/cartas.ts`.
 
 ## Otros PR que la tocaron
 - [[PR 05 - Respaldos de la nube 🛟 (cada 3 días + restaurar desde el panel de admin)|#5 Respaldos de la nube 🛟 (cada 3 días + restaurar desde el panel de admin)]]

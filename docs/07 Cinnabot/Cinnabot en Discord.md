@@ -44,6 +44,9 @@ Funciona **sin ningún programa prendido**: Discord llama a `https://sophii.netl
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|#18]]: la zona horaria de Colombia.
 - [[PR 20 - Cuadernos girar fotos, portadas, Cinnabot en el apunte y apuntes desde Discord|#20]]: apuntes y `/apuntar`.
 
+## Canal #log-cinnabot
+El bot avisa ahí los errores nuevos del portal, del servidor, de Discord, de la voz y de los respaldos ([[Registro de errores]]). Necesita permiso para ver el canal y enviar mensajes.
+
 ## Oportunidad
 Discord es donde Sophia más conversa con Cinnabot, así que es la principal fuente para [[Cinnabot aprende de Sophia]].
 

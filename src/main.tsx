@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import { applyTheme } from "./lib/theme";
 import { App } from "./App";
+import { iniciarReporteDeErrores } from "./lib/errores";
 
 applyTheme();
+iniciarReporteDeErrores();
 
 // Reflejo "líquido" que sigue al cursor sobre tarjetas y botones de cristal (un único listener, sin re-renderizar React)
 let glowFrame = 0;

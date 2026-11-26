@@ -47,6 +47,9 @@ Cinnabot entra a las llamadas de Discord: escucha, responde con voz, lee documen
 - **Órdenes**: «siguiente página», «página anterior», «página 3», «léelo tal cual» (sin IA, igual que `LECTURA=literal`).
 - **Entiende lo que lee**: si le preguntan algo durante la lectura, o hasta 30 min después, recibe el texto limpio de las páginas cercanas, en qué página va y lo último que leyó. Responde «explica eso», «repite la pregunta 2» o «¿cuál es el diagnóstico?», y con «sí» o «sigue» retoma donde iba.
 
+## Errores
+Los errores del bot van al [[Registro de errores]] (origen «voz-pc»), como mucho uno igual cada 10 min.
+
 ## Panel para encender y apagar (PR #28)
 - `Cinnabot.vbs` abre `panel/Cinnabot.ps1` sin ventana negra; usa lo que trae Windows.
 - Muestra el estado (encendido, encendiendo o apagado), tiene botones Encender, Apagar, Reiniciar y Carpeta, y muestra en vivo lo que oye y responde (`logs/bot.log`).

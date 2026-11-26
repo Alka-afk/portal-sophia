@@ -1,4 +1,5 @@
 import React from "react";
+import { reportarError } from "../lib/errores";
 
 interface Props {
   children: React.ReactNode;
@@ -17,6 +18,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error("Error en la interfaz:", error, info.componentStack);
+    reportarError(error, { donde: `sección ${this.props.resetKey || "?"}`, detalle: `${error?.stack || ""}\n--- componentes:${(info.componentStack || "").split("\n").slice(0, 8).join("\n")}` });
   }
   componentDidUpdate(prev: Props) {
     if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null });

@@ -115,6 +115,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 19 - Cuadernos apuntes por materia con tablero para escribir y dibujar|#19 Cuadernos: apuntes por materia con tablero para escribir y dibujar]]
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]]
 - [[PR 39 - Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)|#39 Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)]]
+- [[PR 40 - Registro de errores panel 🐞 Errores y avisos en log-cinnabot|#40 Registro de errores: panel 🐞 Errores y avisos en #log-cinnabot]]
 
 ## Por fecha
 ### 8 de noviembre
@@ -172,6 +173,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 26 de noviembre (2)
+- [[PR 40 - Registro de errores panel 🐞 Errores y avisos en log-cinnabot|#40 Registro de errores: panel 🐞 Errores y avisos en #log-cinnabot]] · abierto
 - [[PR 39 - Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)|#39 Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)]] · abierto
 
 ## Fuera del repo (en conversaciones con Claude)

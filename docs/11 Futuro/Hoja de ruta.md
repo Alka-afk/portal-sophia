@@ -9,7 +9,7 @@ estado: en curso
 - [x] Inventario del proyecto y documentación en `docs/` (bóveda de Obsidian) + `CLAUDE.md`.
 - [x] **CI**: GitHub Actions corre `lint`, `test` y `build:web` en cada PR.
 - [x] **Respaldos de verdad**: copia diaria en Cloudflare R2 de Firestore y de la biblioteca, con avisos por correo y Discord ([[Respaldos]], PR #39). Falta que Ale cree las claves.
-- [ ] **Avisos de errores** del portal y de las funciones (Sentry gratis, o un canal de Discord).
+- [x] **Avisos de errores**: panel 🐞 Errores y `#log-cinnabot` ([[Registro de errores]], PR #40).
 - [ ] Copiar `docs/` a la bóveda de Obsidian de Ale.
 - [ ] Traer el conversor de archivos al repo.
 

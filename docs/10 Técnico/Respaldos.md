@@ -25,7 +25,7 @@ Una copia **fuera de Firebase y de Netlify**, todos los días a las 07:17 UTC (�
 | Lista de la biblioteca de cada día | `biblioteca/indices/<fecha>.json` | Igual que Firestore. Sirve para recuperar archivos borrados |
 | Qué hay copiado | `biblioteca/manifiesto.json` | — |
 
-**Avisos:** si el trabajo falla o encuentra algo raro, termina en rojo y GitHub le manda un correo a Ale. Si existe `DISCORD_WEBHOOK_RESPALDOS`, también avisa por Discord. Lo raro es:
+**Avisos:** si el trabajo falla o encuentra algo raro, termina en rojo y GitHub le manda un correo a Ale. También queda en el [[Registro de errores]] (panel 🐞 Errores y `#log-cinnabot`), y si existe `DISCORD_WEBHOOK_RESPALDOS`, también avisa por ese webhook. Lo raro es:
 - Firestore con menos del 70 % de los documentos de ayer;
 - una foto de Firestore vacía (no se guarda);
 - la biblioteca vacía cuando antes tenía archivos;
