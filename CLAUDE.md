@@ -4,9 +4,10 @@ Portal de estudio de medicina para Sophia, con Cinnabot (asistente de IA) en la 
 Lo mantiene Ale. Todo en **español** (código, comentarios, commits y documentación).
 
 ## Antes de tocar algo
-- Lee primero **`docs/Inicio.md`**: es el mapa del proyecto. Desde ahí, cada módulo tiene su nota en `docs/`.
+- Lee primero **`docs/00 Inicio.md`**: es el mapa del proyecto, organizado como árbol por tema (Portal, Horario, Notas, Apuntes, Archivos, Apps, Cinnabot, Extras, App Android, Técnico, Futuro). Cada nota explica qué hace la parte, cómo funciona y qué PR la cambiaron.
 - `docs/` es también una bóveda de Obsidian, así que usa enlaces `[[Nombre de nota]]` y frontmatter con `tags`.
-- Si cambias cómo funciona algo, **actualiza su nota en `docs/` en el mismo PR**. La documentación no puede quedar atrás.
+- Si cambias cómo funciona algo, **actualiza su nota en `docs/` en el mismo PR** y agrega el PR a su sección «Cómo llegó a ser así». Agrega también la nota del PR en `docs/12 Historial/PRs/` y su línea en `Historial completo.md`. La documentación no puede quedar atrás.
+- `docs/13 Guías/` son copias de README, APPS, APK y otras guías: si cambias el original, actualiza la copia.
 
 ## Comandos
 - `npm run dev`: servidor local en http://localhost:3000 (Express + Vite; sirve `apps/` en `/a/…`).

@@ -1,0 +1,49 @@
+---
+tags: [portal-sophia, tecnico]
+---
+↑ [[Técnico]]
+# Mapa de archivos
+
+```
+portal-sophia/
+├─ CLAUDE.md · README.md · CAMBIOS.md · APPS.md · APK.md
+├─ docs/                          ← esta documentación (bóveda de Obsidian)
+├─ index.html                     ← tema antes de pintar, íconos
+├─ server.ts · server/app.ts      ← servidor del PC (Express): /api, límite por IP, CORS
+├─ netlify.toml                   ← build, funciones, redirecciones (/api, /cinnabot3d, SPA), salto de publicaciones
+├─ netlify/
+│  ├─ edge-src/ai.ts              ← fuente de la Edge Function (IA, biblioteca, voz, discord…)
+│  ├─ edge-functions/ai.js        ← generado (no editar)
+│  └─ functions/api.ts · respaldo-auto.mts
+├─ .github/workflows/ pruebas.yml · android-apk.yml
+├─ capacitor.config.json · android-resources/      ← APK
+├─ public/ horario.html · semestre.html · visor/ (generado) · offline.html · imágenes
+├─ scripts/visor-desde-lector.mjs
+├─ apps/                          ← Cloudflare Pages (público)
+│  ├─ apps.json · _cinnabot.js · _headers · index.html
+│  ├─ fuentes/ (pedacitos para Cinnabot) · <slug>/index.html (15 apps)
+│  └─ lector/pdfs/
+├─ src/
+│  ├─ App.tsx · main.tsx · index.css · theme-tokens.css (generado) · types.ts
+│  ├─ context/AppContext.tsx      ← estado global, sincronización, Pomodoro, tareas, cartas, actividad
+│  ├─ components/                 ← una pantalla por sección + cuaderno/
+│  ├─ lib/                        ← navegador: firebase*, promedioFirebase, cartas, devices, geminiClient,
+│  │                                googleDrive/Tasks, spotify, voice, speaker, fuentes, apps, appExtract,
+│  │                                appPublisher, claseApps, cuadernoDraw, docxPdf, imageSearch, fileExtract…
+│  └─ shared/                     ← navegador + servidor:
+│     ├─ ai/ ai.ts · tasks.ts · prompts.ts · clase.ts · cuaderno.ts
+│     ├─ biblioteca.ts · bibliotecaHttp.ts · library.ts · search.ts · backup.ts · cfBrowser.ts
+│     ├─ discord.ts · discordApi.ts · discordLibrary.ts · sophiaData.ts
+│     ├─ cuadernos.ts · cuadernosBuscar.ts · esquema.ts · defaultEvals.ts
+│     └─ voz.ts · vozClase.ts · vozPrompts.ts · vozDocumento.ts · docPrompt.ts · docsCerebro.ts · docsPrompts.ts
+├─ clase3d/                       ← Cinnabot 3D (Vite + Three.js + Electron)
+│  ├─ electron/ main.cjs · preload.cjs
+│  ├─ modelo/cinnabot.blend · public/cinnabot.glb
+│  └─ src/ main · escena · cara · clase · companero · lector · documentos · pizarra · voz · escucha · cerebro · ajustes · archivos
+├─ voz-pc/                        ← Cinnabot en las llamadas (PC de Ale)
+│  ├─ bot/ cinnabot-voz.mjs · audio · frases · lector · prueba.test.mjs
+│  ├─ servicio/ servicio.py · chatterbox_srv.py · requirements*.txt
+│  ├─ panel/ Cinnabot.ps1 · Cinnabot.vbs
+│  └─ instalar · iniciar · detener · inicio-con-windows · quitar-del-inicio · crear-acceso-directo · instalar-voz-natural (.bat)
+└─ test/                          ← pruebas + mocks/firestoreShim.ts
+```
