@@ -7,7 +7,7 @@ tags: [portal-sophia, deuda]
 Estado general: **sano**. `npm run lint` pasa, `npm test` pasa entero y son unas 70.000 líneas en 269 archivos. Lo que sigue son riesgos ordenados por importancia.
 
 ## Alta
-1. **Respaldos frágiles.** Se guardan en el mismo Firestore que respaldan, la biblioteca de Netlify Blobs no se respalda y no hay aviso si fallan. Ver [[Respaldos]].
+1. ~~**Respaldos frágiles.**~~ Resuelto con el respaldo externo en R2 (PR #39), una vez configuradas las claves. Ver [[Respaldos]].
 2. ~~**Sin CI.**~~ Resuelto: `.github/workflows/pruebas.yml`.
 3. **Sin avisos de errores.** Si algo falla en el portal o en Discord, nadie se entera hasta que Sophia lo nota.
 

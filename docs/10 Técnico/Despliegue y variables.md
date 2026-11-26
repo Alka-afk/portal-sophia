@@ -9,7 +9,7 @@ tags: [portal-sophia, tecnico]
 |---|---|---|
 | **Netlify** (`sophii.netlify.app`) | Sitio, `/cinnabot3d/`, Edge Function, Function y respaldo programado | En cada push a `main` que toque algo fuera de `apps/` y `*.md` |
 | **Cloudflare Pages** (`hubsophh.pages.dev`) | La carpeta `apps/` | En cada cambio en `apps/` |
-| **GitHub Actions** | Pruebas en cada PR (`pruebas.yml`) y el APK (`android-apk.yml`) | Ver [[Pruebas y CI]] y [[App Android (tablet)]] |
+| **GitHub Actions** | Pruebas en cada PR (`pruebas.yml`), el APK (`android-apk.yml`) y el respaldo externo diario (`respaldo-externo.yml`) | Ver [[Pruebas y CI]], [[App Android (tablet)]] y [[Respaldos]] |
 | **Firebase** | Firestore (3 proyectos) e inicio de sesión con Google | — |
 | **Discord** | Interacciones → `/api/discord` | Los comandos se registran abriendo esa URL |
 | **PC de Ale** | `voz-pc/` (llamadas) | Con el panel o los `.bat` |
@@ -39,6 +39,10 @@ El plan gratis de Netlify da 300 créditos al mes, y cada publicación cuesta un
 - **Voz del PC**: `VOZ_CLAVE`.
 - **Sitio** (va dentro del JavaScript, así que no puede ser secreta): `VITE_APPS_ORIGIN`, `VITE_ADMIN_PIN_HASH`, `VITE_GROQ_API_KEY` (no se recomienda) y `VITE_API_BASE`.
 - **Servidor del PC**: `CORS_ORIGINS`, `PORT`, `BODY_LIMIT`.
+
+## Secretos de GitHub Actions
+- Respaldo externo: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `NETLIFY_SITE_ID`, `NETLIFY_TOKEN` y, opcional, `DISCORD_WEBHOOK_RESPALDOS`. Variable opcional: `R2_BUCKET`. Ver [[Respaldos]].
+- APK: variable `APP_URL`.
 
 Plantillas completas: [[Variables de entorno (plantillas)]].
 

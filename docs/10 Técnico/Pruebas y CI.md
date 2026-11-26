@@ -21,6 +21,7 @@ tags: [portal-sophia, tecnico]
 | `biblioteca.test.ts` | Biblioteca, Word → PDF, foto de esquemas | [[Biblioteca de documentos]] |
 | `cuadernos.test.ts` | Cuadernos, `/apuntar` y apuntes por voz | [[Cuadernos (tablero)]] |
 | `netlify-fn.test.ts` | La Function de Netlify | — |
+| `respaldoExterno.test.ts` | Respaldo externo: retención, alertas, copia incremental, recuperar | [[Respaldos]] |
 | `voz-pc/bot/prueba.test.mjs` | Nombre con errores de Whisper, órdenes, lector, audio | [[Voz en llamadas de Discord]] |
 
 Hay un simulador de Firestore en `test/mocks/firestoreShim.ts` y una configuración para capturas sin internet en `vite.mock.config.ts`. Muchos PR también se revisaron de punta a punta con Playwright y capturas en varios tamaños de pantalla.

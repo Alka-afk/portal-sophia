@@ -61,7 +61,7 @@ Restaurar Firestore primero guarda un respaldo «antes de restaurar» en la nube
 - Probarlo contra R2 y Netlify reales: las pruebas usan un R2 y una biblioteca de mentira.
 
 ## Cómo llegó a ser así
-[[PR 05 - Respaldos de la nube 🛟 (cada 3 días + restaurar desde el panel de admin)|PR #5]] · los Cuadernos se sumaron en el [[PR 19 - Cuadernos apuntes por materia con tablero para escribir y dibujar|PR #19]].
+[[PR 05 - Respaldos de la nube 🛟 (cada 3 días + restaurar desde el panel de admin)|PR #5]] · respaldo externo en R2: [[PR 39 - Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)|PR #39]] · los Cuadernos se sumaron en el [[PR 19 - Cuadernos apuntes por materia con tablero para escribir y dibujar|PR #19]].
 
 ## Código
 `scripts/respaldo/` (`externo.ts`, `conexiones.ts`, `respaldar.ts`, `restaurar.ts`), `.github/workflows/respaldo-externo.yml`, `src/shared/backup.ts`, `netlify/functions/respaldo-auto.mts`, `BackupPanel.tsx`. Pruebas: `test/backup.test.ts`, `test/respaldoExterno.test.ts`.

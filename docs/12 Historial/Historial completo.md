@@ -114,6 +114,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 05 - Respaldos de la nube 🛟 (cada 3 días + restaurar desde el panel de admin)|#5 Respaldos de la nube 🛟 (cada 3 días + restaurar desde el panel de admin)]]
 - [[PR 19 - Cuadernos apuntes por materia con tablero para escribir y dibujar|#19 Cuadernos: apuntes por materia con tablero para escribir y dibujar]]
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]]
+- [[PR 39 - Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)|#39 Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)]]
 
 ## Por fecha
 ### 8 de noviembre
@@ -169,6 +170,9 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 
 ### 26 de noviembre
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
+
+### 26 de noviembre (2)
+- [[PR 39 - Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)|#39 Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)]] · abierto
 
 ## Fuera del repo (en conversaciones con Claude)
 - 05-11: malla curricular interactiva para otra persona (repo `mallajulls`). No es parte del portal.
