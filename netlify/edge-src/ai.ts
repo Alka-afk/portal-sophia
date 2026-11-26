@@ -35,6 +35,7 @@ import { vozClaveOk, vozTask } from "../../src/shared/voz";
 import { guardarClaseTask, vozClaseTask } from "../../src/shared/vozClase";
 import { documentoTask } from "../../src/shared/vozDocumento";
 import { docsTask } from "../../src/shared/docsCerebro";
+import { erroresRoute, errorDelServidor } from "../../src/shared/errores";
 
 declare const Netlify: { env: { get(k: string): string | undefined } };
 setEnvGetter((k) => {
@@ -58,6 +59,13 @@ function limited(ip: string, weight: number): number {
   h.n += weight;
   hits.set(ip, h);
   return h.n > max ? Math.ceil((h.reset - now) / 1000) : 0;
+}
+
+
+/** Qué errores van al registro (🐞 Errores y #log-cinnabot): no los del usuario (TaskError) y las IAs sin cuota como aviso. */
+function anotar(path: string, e: any, later: (p: Promise<unknown>) => void) {
+  if (e instanceof TaskError) return;
+  errorDelServidor(path, e, later, e instanceof AiUnavailableError ? "aviso" : "error");
 }
 
 function fail(err: any, msg: string) {
@@ -99,7 +107,17 @@ export default async function handler(req: Request, context: any) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, "");
   const ip = context?.ip || "x";
+  const later = (p: Promise<unknown>) => (context?.waitUntil ? context.waitUntil(p) : p.catch(() => {}));
+  const failR = (e: any, msg: string) => (anotar(path, e, later), fail(e, msg));
   try {
+    /* Registro de errores: la página reporta (POST) y el panel de admin lo ve (con PIN) */
+    if (path === "/api/errores") {
+      if (req.method === "POST") {
+        const wait = limited(ip + ":err", 0.5);
+        if (wait) return new Response(null, { status: 204 }); // si una página manda demasiados, se ignoran sin molestar
+      }
+      return await erroresRoute(req, later);
+    }
     /* Cinnabot en Discord: Discord avisa aquí cuando alguien usa /cinnabot o "Preguntar a Cinnabot" */
     if (path === "/api/discord") {
       if (req.method === "GET") {
@@ -114,7 +132,6 @@ export default async function handler(req: Request, context: any) {
       if (!(await verifyDiscord(body, req.headers.get("x-signature-ed25519"), req.headers.get("x-signature-timestamp"), pk))) {
         return new Response("firma inválida", { status: 401 });
       }
-      const later = (p: Promise<unknown>) => (context?.waitUntil ? context.waitUntil(p) : p.catch(() => {}));
       return json(await handleInteraction(JSON.parse(body), later));
     }
     /* Modo voz de la página (v2): responde en vivo, con modos, esquemas e imágenes */
@@ -135,6 +152,7 @@ export default async function handler(req: Request, context: any) {
           try {
             send({ done: true, ...(await vozClaseTask(body, send)) });
           } catch (e: any) {
+            anotar(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
@@ -162,6 +180,7 @@ export default async function handler(req: Request, context: any) {
           try {
             send({ done: true, ...(await docsTask(body, send)) });
           } catch (e: any) {
+            anotar(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo leer los documentos", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
@@ -190,7 +209,7 @@ export default async function handler(req: Request, context: any) {
         try {
           return json(await vozTask(body));
         } catch (e) {
-          return fail(e, "Cinnabot no pudo responder");
+          return failR(e, "Cinnabot no pudo responder");
         }
       // en vivo: {d: "texto…"} mientras la IA escribe y al final {done: true, tipo, texto…}
       const enc = new TextEncoder();
@@ -202,6 +221,7 @@ export default async function handler(req: Request, context: any) {
           try {
             send({ done: true, ...(await vozTask(body, (t) => send({ d: t }))) });
           } catch (e: any) {
+            anotar(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
@@ -234,7 +254,7 @@ export default async function handler(req: Request, context: any) {
         try {
           return json(path === "/api/library/search" ? await libraryTask(q as any) : await pubmedTask({ term: q.term, query: q.query, limit: q.limit, translate: q.translate }));
         } catch (e) {
-          return fail(e, path === "/api/library/search" ? "Error consultando la biblioteca médica" : "Error consultando PubMed");
+          return failR(e, path === "/api/library/search" ? "Error consultando la biblioteca médica" : "Error consultando PubMed");
         }
       }
     }
@@ -258,6 +278,7 @@ export default async function handler(req: Request, context: any) {
             const meta = await chatStreamTask(body, (t) => send({ d: t }));
             send({ done: true, ...meta });
           } catch (e: any) {
+            anotar(path, e, later);
             if (e instanceof AiUnavailableError) console.warn("IA no disponible:", e.attempts.join(" | "));
             send({ error: e?.message || "Error procesando la consulta con Cinnabot", retryAfterSec: e?.retryAfterSec });
           }
@@ -288,6 +309,7 @@ export default async function handler(req: Request, context: any) {
             });
             send({ done: true, ...r });
           } catch (e: any) {
+            anotar(path, e, later);
             send({ error: e?.message || "No pude crear la animación" });
           }
           ctl.close();
@@ -311,11 +333,11 @@ export default async function handler(req: Request, context: any) {
       try {
         return json(await task(body));
       } catch (e) {
-        return fail(e, msg);
+        return failR(e, msg);
       }
     }
   } catch (e) {
-    return fail(e, "Error en el servidor de IA");
+    return failR(e, "Error en el servidor de IA");
   }
   return context.next(); // cualquier otra ruta /api/* sigue a la función normal
 }

@@ -27,6 +27,7 @@ async function sha256Hex(text: string) {
 
 const AppPublisher = React.lazy(() => import("./AppPublisher"));
 const BackupPanel = React.lazy(() => import("./BackupPanel"));
+const ErroresPanel = React.lazy(() => import("./ErroresPanel"));
 
 export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
   const { openSurpriseMessage } = useApp(),
@@ -157,7 +158,7 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
                     <p className="text-xs font-semibold text-[color:var(--t-slate-400)]">Actividad en vivo de Sophia y cartas sorpresa en la nube</p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 p-1 bg-[color:var(--b-slate-100)] rounded-2xl border border-[color:var(--o-slate-200)]/60">
+                <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[color:var(--b-slate-100)] rounded-2xl border border-[color:var(--o-slate-200)]/60">
                   <button
                     type="button"
                     onClick={() => p("dispositivos")}
@@ -187,6 +188,13 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
                     className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1 ${d === "respaldos" ? "bg-[color:var(--b-white)] text-[color:var(--t-x0284c7)] shadow-xs" : "text-[color:var(--t-slate-500)] hover:text-[color:var(--t-slate-700)]"}`}
                   >
                     <span>🛟 Respaldos</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => p("errores")}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1 ${d === "errores" ? "bg-[color:var(--b-white)] text-[color:var(--t-rose-500)] shadow-xs" : "text-[color:var(--t-slate-500)] hover:text-[color:var(--t-slate-700)]"}`}
+                  >
+                    <span>🐞 Errores</span>
                   </button>
                 </div>
               </div>
@@ -442,6 +450,11 @@ export const SecretAdminPanel = ({ isOpen, onClose, messages }) => {
               {d === "respaldos" && (
                 <React.Suspense fallback={<p className="text-sm font-semibold text-[color:var(--t-slate-500)]">Cargando…</p>}>
                   <BackupPanel />
+                </React.Suspense>
+              )}
+              {d === "errores" && (
+                <React.Suspense fallback={<p className="text-sm font-semibold text-[color:var(--t-slate-500)]">Cargando…</p>}>
+                  <ErroresPanel pin={o} />
                 </React.Suspense>
               )}
               {d === "apps" && (

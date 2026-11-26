@@ -9,7 +9,7 @@ Estado general: **sano**. `npm run lint` pasa, `npm test` pasa entero y son unas
 ## Alta
 1. ~~**Respaldos frágiles.**~~ Resuelto con el respaldo externo en R2 (PR #39), una vez configuradas las claves. Ver [[Respaldos]].
 2. ~~**Sin CI.**~~ Resuelto: `.github/workflows/pruebas.yml`.
-3. **Sin avisos de errores.** Si algo falla en el portal o en Discord, nadie se entera hasta que Sophia lo nota.
+3. ~~**Sin avisos de errores.**~~ Resuelto con el [[Registro de errores]] (PR #40).
 
 ## Media
 4. **19 archivos con `@ts-nocheck`** (unas 13.500 líneas), heredados de la reconstrucción de la versión 1: `HorarioEscolar`, `BibliotecaMaterial`, `SecretAdminPanel`, `geminiClient`, `cartas`, `spotify`, `googleTasks`, `googleDrive`, `promedioFirebase`, `defaultData`, `fileExtract`, entre otros. Los errores de tipo ahí no se detectan.

@@ -21,6 +21,7 @@ tags: [portal-sophia, tecnico]
 | `biblioteca.test.ts` | Biblioteca, Word → PDF, foto de esquemas | [[Biblioteca de documentos]] |
 | `cuadernos.test.ts` | Cuadernos, `/apuntar` y apuntes por voz | [[Cuadernos (tablero)]] |
 | `netlify-fn.test.ts` | La Function de Netlify | — |
+| `errores.test.ts` | Registro de errores: agrupar, avisos a Discord, PIN, resolver y ruido | [[Registro de errores]] |
 | `respaldoExterno.test.ts` | Respaldo externo: retención, alertas, copia incremental, recuperar | [[Respaldos]] |
 | `voz-pc/bot/prueba.test.mjs` | Nombre con errores de Whisper, órdenes, lector, audio | [[Voz en llamadas de Discord]] |
 

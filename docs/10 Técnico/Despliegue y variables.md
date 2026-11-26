@@ -33,10 +33,11 @@ El plan gratis de Netlify da 300 créditos al mes, y cada publicación cuesta un
   - Ajustes: `AI_PROVIDER_ORDER`, `AI_RATE_LIMIT`, `AI_TIMEOUT_MS`, `GROQ_MAX_INPUT_TOKENS`, `*_MODEL_SMART` / `*_MODEL_FAST` / `GROQ_MODEL_VISION`, `OPENROUTER_MODEL`.
 - **Voz**: `DEEPGRAM_API_KEY` (+ `DEEPGRAM_BASE_URL`) y `GOOGLE_TTS_API_KEY`.
 - **Clases**: `YOUTUBE_API_KEY`.
-- **Discord**: `DISCORD_PUBLIC_KEY` (obligatoria), `DISCORD_BOT_TOKEN`, `DISCORD_APP_ID`, `DISCORD_COMMANDS`, `DISCORD_RULES`, `DISCORD_MAX_UPLOAD`, `DISCORD_API_BASE`.
+- **Discord**: `DISCORD_PUBLIC_KEY` (obligatoria), `DISCORD_BOT_TOKEN`, `DISCORD_CANAL_LOG` (canal de errores, por defecto `#log-cinnabot`), `DISCORD_APP_ID`, `DISCORD_COMMANDS`, `DISCORD_RULES`, `DISCORD_MAX_UPLOAD`, `DISCORD_API_BASE`.
 - **Datos de Sophia**: `PORTAL_TZ`, `SOPHIA_PERFIL`, `SOPHIA_HORARIO_SPACE`.
 - **Cloudflare**: `CF_ACCOUNT_ID`, `CF_BROWSER_TOKEN` (`CF_API_BASE`).
 - **Voz del PC**: `VOZ_CLAVE`.
+- **Panel de admin (servidor)**: `ADMIN_PIN_HASH`, la huella del PIN para ver los errores. Si no está, usa `VITE_ADMIN_PIN_HASH`.
 - **Sitio** (va dentro del JavaScript, así que no puede ser secreta): `VITE_APPS_ORIGIN`, `VITE_ADMIN_PIN_HASH`, `VITE_GROQ_API_KEY` (no se recomienda) y `VITE_API_BASE`.
 - **Servidor del PC**: `CORS_ORIGINS`, `PORT`, `BODY_LIMIT`.
 

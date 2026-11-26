@@ -60,8 +60,18 @@ export async function netlifyBiblioteca(): Promise<Biblioteca> {
   };
 }
 
-/** Aviso por Discord (opcional): un webhook de un canal, por ejemplo #avisos. */
-export async function avisarDiscord(texto: string) {
+/**
+ * Aviso de que algo falló: va al registro de errores del portal (panel → 🐞 Errores, y de ahí a #log-cinnabot)
+ * y, si existe, también a un webhook de Discord.
+ */
+export async function avisarDiscord(texto: string, nivel: "error" | "aviso" = "error") {
+  const portal = (process.env.PORTAL_URL || "https://sophii.netlify.app").replace(/\/+$/, "");
+  const run = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : "";
+  await fetch(`${portal}/api/errores`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ origen: "respaldo", nivel, mensaje: texto.split("\n").find((l) => /❌|⚠️/.test(l))?.replace(/^[❌⚠️\s]+/u, "").slice(0, 400) || "El respaldo externo terminó con problemas", detalle: `${texto}\n${run}`, donde: "GitHub Actions · respaldo externo" }),
+  }).catch(() => {});
   const hook = process.env.DISCORD_WEBHOOK_RESPALDOS;
   if (!hook) return;
   await fetch(hook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "Cinnabot · respaldos", content: texto.slice(0, 1900) }) }).catch(() => {});

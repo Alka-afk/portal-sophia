@@ -38,6 +38,9 @@ Programa de escritorio pensado para el PC de Sophia (HP Victus, RTX 3050 de 4 GB
 - **Escucha** con palabra clave (`clase3d/src/escucha.ts`).
 - **En la web** (`/cinnabot3d/`) usa la voz del portal y oculta lo que es solo del escritorio (Edge, compañero). Se arma con `npm run build:3d`, incluido en `build:web`, sin instalar `clase3d/` (por eso `three` y `jszip` están en la raíz).
 
+## Errores
+Los errores del programa y de `/cinnabot3d/` van al [[Registro de errores]] (origen «cinnabot3d»).
+
 ## Cómo llegó a ser así
 - [[PR 31 - Cinnabot Clases 3D programa de escritorio con Cinnabot en 3D|#31]]: el programa.
 - [[PR 32 - Cinnabot 3D se puede escribir el tema y es opcional|#32]]: el tema opcional.

@@ -658,7 +658,20 @@ async function revisarPortal() {
   }
 }
 
-process.on("unhandledRejection", (e) => log("⚠️ ", e?.message || e));
+// Los errores también van al registro del portal (panel de admin → 🐞 Errores y #log-cinnabot)
+const reportados = new Map();
+function reportarError(e, donde = "bot") {
+  const mensaje = String(e?.message || e || "Error").slice(0, 500);
+  if (Date.now() - (reportados.get(mensaje) || 0) < 10 * 60_000) return;
+  reportados.set(mensaje, Date.now());
+  fetch(`${C.portal}/api/errores`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ origen: "voz-pc", mensaje, detalle: String(e?.stack || "").slice(0, 3000), donde, dispositivo: `${process.platform} · Node ${process.version}` }),
+  }).catch(() => {});
+}
+process.on("unhandledRejection", (e) => (log("⚠️ ", e?.message || e), reportarError(e)));
+process.on("uncaughtException", (e) => (log("💥", e?.message || e), reportarError(e, "bot (error grave)")));
 await esperarServicio();
 await revisarPortal();
 await iniciar(true);

@@ -12,6 +12,7 @@ Cómo está construido todo, para mantenerlo sin romper nada.
   - [[Variables de entorno (plantillas)]]: las plantillas completas.
   - [[Rutas de la API]]: todas las rutas `/api/*`.
 - [[Respaldos]]
+- [[Registro de errores]]: el panel 🐞 Errores y los avisos en `#log-cinnabot`.
 - [[Pruebas y CI]]
 - [[Seguridad]]
 - [[Deuda técnica]]: el inventario del 26-11-2026.

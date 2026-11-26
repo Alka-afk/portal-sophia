@@ -42,6 +42,6 @@ const texto = textoResumen(resumen) + (fallo ? `\n❌ ${fallo}` : "");
 console.log(texto);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, texto.replace(/\n/g, "\n\n") + "\n");
 if (fallo || resumen.alertas.length) {
-  await avisarDiscord(`${fallo ? "❌ Falló el respaldo externo del portal." : "⚠️ El respaldo externo terminó con avisos."}\n${texto}`);
+  await avisarDiscord(`${fallo ? "❌ Falló el respaldo externo del portal." : "⚠️ El respaldo externo terminó con avisos."}\n${texto}`, fallo ? "error" : "aviso");
   process.exit(1); // GitHub le manda un correo a Ale cuando el trabajo falla
 }

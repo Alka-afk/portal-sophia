@@ -978,7 +978,7 @@ var init_main3 = __esm({
         "The `getStore` method requires the name of the store as a string or as the `name` property of an options object"
       );
     };
-    formatListStoreResponse = (stores) => stores.filter((store2) => !store2.startsWith(DEPLOY_STORE_PREFIX)).map((store2) => store2.startsWith(SITE_STORE_PREFIX) ? store2.slice(SITE_STORE_PREFIX.length) : store2);
+    formatListStoreResponse = (stores) => stores.filter((store3) => !store3.startsWith(DEPLOY_STORE_PREFIX)).map((store3) => store3.startsWith(SITE_STORE_PREFIX) ? store3.slice(SITE_STORE_PREFIX.length) : store3);
     getListIterator = (client, prefix) => {
       const parameters = {
         prefix
@@ -3693,6 +3693,180 @@ async function bibliotecaRoute(req, path) {
   }
 }
 
+// src/shared/errores.ts
+var MAX = 300;
+var AVISO_CADA = 6;
+var CANAL_LOG_DEFECTO = "1575557397135622235";
+var ORIGENES = ["portal", "servidor", "discord", "voz-pc", "cinnabot3d", "respaldo", "prueba"];
+var KEY = "lista.json";
+var store2 = null;
+async function almacen() {
+  if (store2) return store2;
+  if (typeof globalThis.Netlify === "undefined" && !getEnv("NETLIFY_BLOBS_CONTEXT")) return store2 = memoryStore();
+  const { getStore: getStore2 } = await Promise.resolve().then(() => (init_main3(), main_exports));
+  const s3 = () => getStore2({ name: "errores", consistency: "strong" });
+  return {
+    getBytes: async () => null,
+    setBytes: async () => {
+    },
+    getJSON: async (k) => await s3().get(k, { type: "json" }) ?? null,
+    setJSON: async (k, d) => void await s3().setJSON(k, d),
+    delete: async (k) => void await s3().delete(k)
+  };
+}
+async function leer() {
+  return (await (await almacen()).getJSON(KEY) || []).filter(Boolean);
+}
+async function guardar(l) {
+  l.sort((a, b) => (a.resuelto ? 1 : 0) - (b.resuelto ? 1 : 0) || b.ultima.localeCompare(a.ultima));
+  await (await almacen()).setJSON(KEY, l.slice(0, MAX).sort((a, b) => b.ultima.localeCompare(a.ultima)));
+}
+var corta = (s3, n) => String(s3 ?? "").replace(/\s+$/g, "").slice(0, n);
+function normalizar(m) {
+  return m.toLowerCase().replace(/https?:\/\/\S+/g, "<url>").replace(/[0-9a-f]{8,}/g, "<id>").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 200);
+}
+function primeraLinea(stack = "") {
+  return (stack.split("\n").find((l) => /\bat\b|@/.test(l)) || "").replace(/\?[^:)]*/g, "").replace(/:\d+:\d+/g, "").trim().slice(0, 160);
+}
+function huella(r) {
+  const s3 = `${r.origen}|${normalizar(r.mensaje)}|${normalizar(r.donde || "").replace(/\/<id>.*/, "")}|${primeraLinea(r.detalle)}`;
+  let h = 5381;
+  for (let i = 0; i < s3.length; i++) h = (h << 5) + h + s3.charCodeAt(i) | 0;
+  return (h >>> 0).toString(36);
+}
+function limpiar(r) {
+  if (!r || typeof r !== "object") return null;
+  const mensaje = corta(r.mensaje, 500).trim();
+  if (!mensaje) return null;
+  return {
+    origen: ORIGENES.includes(r.origen) ? r.origen : "portal",
+    nivel: r.nivel === "aviso" ? "aviso" : "error",
+    mensaje,
+    donde: corta(r.donde, 200) || void 0,
+    detalle: corta(r.detalle, 3e3) || void 0,
+    dispositivo: corta(r.dispositivo, 160) || void 0,
+    version: corta(r.version, 60) || void 0
+  };
+}
+function esRuido(r) {
+  return /^script error\.?$/i.test(r.mensaje) || /resizeobserver loop/i.test(r.mensaje) || /chrome-extension:|moz-extension:|safari-extension:/i.test(r.detalle || "") || /^(cancel|abort)|aborterror|the user aborted|the operation was aborted/i.test(r.mensaje);
+}
+async function registrarError(entrada, opts = {}) {
+  const r = limpiar(entrada);
+  if (!r || esRuido(r)) return null;
+  const id = huella(r);
+  const ahora = (/* @__PURE__ */ new Date()).toISOString();
+  const l = await leer();
+  let item = l.find((x) => x.id === id);
+  const nuevo = !item;
+  const volvio = !!item?.resuelto;
+  if (!item) {
+    item = { id, ...r, nivel: r.nivel || "error", veces: 0, primera: ahora, ultima: ahora };
+    l.unshift(item);
+  }
+  Object.assign(item, { veces: item.veces + 1, ultima: ahora, mensaje: r.mensaje, detalle: r.detalle || item.detalle, dispositivo: r.dispositivo || item.dispositivo, version: r.version || item.version, donde: r.donde || item.donde });
+  delete item.resuelto;
+  const toca = nuevo || volvio || !item.avisado || Date.now() - Date.parse(item.avisado) > AVISO_CADA * 36e5;
+  let avisado = false;
+  if (toca && opts.avisar !== false) {
+    avisado = await avisarDiscord(item, nuevo ? "nuevo" : volvio ? "volvio" : "sigue").catch(() => false);
+    if (avisado) item.avisado = ahora;
+  }
+  await guardar(l);
+  return { item, nuevo, avisado };
+}
+var ICONO = { portal: "\u{1F310}", servidor: "\u{1F5A5}\uFE0F", discord: "\u{1F4AC}", "voz-pc": "\u{1F4DE}", cinnabot3d: "\u{1F9F8}", respaldo: "\u{1F6DF}", prueba: "\u{1F9EA}" };
+function textoAviso(e, tipo) {
+  const cab = tipo === "nuevo" ? "Error nuevo" : tipo === "volvio" ? "Volvi\xF3 un error que estaba resuelto" : `Sigue pasando (${e.veces} veces)`;
+  const portal = (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
+  const l = [
+    `${e.nivel === "aviso" ? "\u26A0\uFE0F" : "\u{1F41E}"} **${cab}** \xB7 ${ICONO[e.origen]} ${e.origen}${e.donde ? ` \xB7 \`${e.donde.slice(0, 80)}\`` : ""}`,
+    `> ${e.mensaje.slice(0, 300).replace(/\n+/g, " ")}`
+  ];
+  if (e.detalle) l.push("```\n" + e.detalle.split("\n").slice(0, 6).join("\n").slice(0, 600).replace(/```/g, "\u02CB\u02CB\u02CB") + "\n```");
+  l.push(`-# ${[e.dispositivo, e.version].filter(Boolean).join(" \xB7 ")}${e.dispositivo || e.version ? " \xB7 " : ""}Panel de admin \u2192 \u{1F41E} Errores \xB7 ${portal}`);
+  return l.join("\n").slice(0, 1950);
+}
+async function avisarDiscord(e, tipo) {
+  const token = getEnv("DISCORD_BOT_TOKEN");
+  const canal = getEnv("DISCORD_CANAL_LOG") || CANAL_LOG_DEFECTO;
+  if (!token || !canal) return false;
+  const base2 = (getEnv("DISCORD_API_BASE") || "https://discord.com/api/v10").replace(/\/+$/, "");
+  const r = await fetch(`${base2}/channels/${canal}/messages`, {
+    method: "POST",
+    headers: { authorization: `Bot ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ content: textoAviso(e, tipo), allowed_mentions: { parse: [] } })
+  });
+  if (!r.ok) console.warn("No pude avisar en #log-cinnabot:", r.status, (await r.text()).slice(0, 200));
+  return r.ok;
+}
+async function listarErrores() {
+  return leer();
+}
+async function marcarResuelto(id, resuelto) {
+  const l = await leer();
+  const it = l.find((x) => x.id === id);
+  if (!it) return false;
+  if (resuelto) it.resuelto = (/* @__PURE__ */ new Date()).toISOString();
+  else delete it.resuelto;
+  await guardar(l);
+  return true;
+}
+async function borrarErrores(que) {
+  const l = await leer();
+  const quedan = que.todos ? [] : l.filter((x) => !(que.id ? x.id === que.id : que.resueltos ? x.resuelto : false));
+  await guardar(quedan);
+  return l.length - quedan.length;
+}
+async function sha256Hex(t) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+var PIN_HASH_DEFECTO = "73016c0b7329f7196f60263bdc1ed2cdd9b50f8d7e96e30499be3334d060a045";
+async function pinOk(pin) {
+  if (!pin) return false;
+  const esperado = getEnv("ADMIN_PIN_HASH") || getEnv("VITE_ADMIN_PIN_HASH") || PIN_HASH_DEFECTO;
+  return await sha256Hex(pin.trim()) === esperado;
+}
+var J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+async function erroresRoute(req, esperar = (p2) => void p2.catch(() => {
+})) {
+  if (req.method === "POST") {
+    const len = Number(req.headers.get("content-length") || 0);
+    if (len > 12e3) return J({ error: "Demasiado grande" }, 413);
+    let body2;
+    try {
+      body2 = JSON.parse((await req.text()).slice(0, 12e3));
+    } catch {
+      return J({ error: "Pedido inv\xE1lido" }, 400);
+    }
+    const r = limpiar(body2);
+    if (!r) return J({ error: "Falta el mensaje" }, 400);
+    if (r.origen === "servidor") r.origen = "portal";
+    if (r.origen === "prueba" && !await pinOk(req.headers.get("x-admin-pin"))) return J({ error: "PIN incorrecto" }, 401);
+    esperar(registrarError(r).catch((e) => console.warn("No pude registrar el error:", e?.message)));
+    return new Response(null, { status: 204 });
+  }
+  if (!await pinOk(req.headers.get("x-admin-pin"))) return J({ error: "PIN incorrecto" }, 401);
+  if (req.method === "GET") {
+    const canal = !!getEnv("DISCORD_BOT_TOKEN");
+    return J({ errores: await listarErrores(), discord: canal ? getEnv("DISCORD_CANAL_LOG") || CANAL_LOG_DEFECTO : null });
+  }
+  let body = {};
+  try {
+    body = await req.json();
+  } catch {
+  }
+  if (req.method === "PATCH") return J({ ok: await marcarResuelto(String(body.id || ""), body.resuelto !== false) });
+  if (req.method === "DELETE") return J({ borrados: await borrarErrores({ id: body.id ? String(body.id) : void 0, resueltos: !!body.resueltos, todos: !!body.todos }) });
+  return J({ error: "M\xE9todo no permitido" }, 405);
+}
+function errorDelServidor(donde, e, esperar, nivel = "error", origen = "servidor") {
+  const p2 = registrarError({ origen, nivel, donde, mensaje: String(e?.message || e || "Error desconocido"), detalle: e?.stack ? String(e.stack) : void 0 }).catch(() => null);
+  if (esperar) esperar(p2);
+  return p2;
+}
+
 // src/shared/backup.ts
 var BACKUP_SOURCES = {
   horario: { project: "horario-dc8c8", key: "AIzaSyArspGM7-LaHsXi1QtWDMw2UksANsLm_g4", collections: ["spaces"] },
@@ -5040,6 +5214,7 @@ async function answerInteraction(it, p2) {
     for (const c of chunks.slice(1)) await webhook(appId, token, "POST", c);
   } catch (e) {
     console.warn("Discord IA:", e?.message);
+    await errorDelServidor(`/${it?.data?.name || "cinnabot"}`, e, void 0, e instanceof AiUnavailableError ? "aviso" : "error", "discord");
     await webhook(appId, token, "PATCH", "Uy, ahora mismo no pude pensar la respuesta \u{1F63F} (las IAs est\xE1n ocupadas o sin cuota). Prueba de nuevo en un ratito.").catch(() => {
     });
   }
@@ -5089,6 +5264,7 @@ async function runQuick(it) {
     for (const c of chunks.slice(1)) await webhook(it.application_id, it.token, "POST", c);
   } catch (e) {
     console.warn("Discord datos:", e?.message);
+    await errorDelServidor(`/${it?.data?.name || "datos"}`, e, void 0, "error", "discord");
     await webhook(it.application_id, it.token, "PATCH", "No pude leer los datos del portal ahora mismo \u{1F63F} Prueba de nuevo en un ratito.").catch(() => {
     });
   }
@@ -5141,6 +5317,7 @@ function handleInteraction(it, later) {
     later(
       lib2[name](it).catch(async (e) => {
         console.warn("Discord biblioteca:", e?.message);
+        await errorDelServidor(`/${name}`, e, void 0, "error", "discord");
         await reply(it, `Uy, algo fall\xF3 con la biblioteca \u{1F63F} (${String(e?.message || e).slice(0, 160)})`).catch(() => {
         });
       })
@@ -5481,7 +5658,7 @@ ${t}` : t);
   if (!partes.length) return { tipo: "respuesta", texto: `El apunte ${a.titulo} no tiene texto para leer.` };
   return { tipo: "leer", titulo: `${a.titulo}${mat ? ` (${mat})` : ""}`, texto: partes.join("\n\n"), aviso: aviso || void 0 };
 }
-async function leer(texto) {
+async function leer2(texto) {
   const q = sinTildes5(texto);
   if (/\b(apuntes?|cuadernos?)\b/.test(q)) {
     const r = await leerApunte(texto).catch(() => null);
@@ -5672,7 +5849,7 @@ async function vozTask(body, onText) {
   }
   const ofrecio = /\b(esquema|diagrama|mapa)\b/.test(sinTildes5([...historial].reverse().find((h) => h?.rol === "bot")?.texto || ""));
   if (QUIERE_ESQUEMA.test(q) || ofrecio && AFIRMA.test(q) && q.split(" ").length <= 5) return esquema(texto, quien, historial, adjunto0);
-  if (QUIERE_LEER.test(q) && !body?.adjunto) return leer(texto);
+  if (QUIERE_LEER.test(q) && !body?.adjunto) return leer2(texto);
   const adj = body?.adjunto && typeof body.adjunto === "object" ? body.adjunto : void 0;
   return conversar(
     {
@@ -6068,6 +6245,10 @@ function limited(ip, weight) {
   hits.set(ip, h);
   return h.n > max ? Math.ceil((h.reset - now) / 1e3) : 0;
 }
+function anotar2(path, e, later) {
+  if (e instanceof TaskError) return;
+  errorDelServidor(path, e, later, e instanceof AiUnavailableError ? "aviso" : "error");
+}
 function fail(err, msg) {
   if (err instanceof TaskError) return json2({ error: err.message }, err.status);
   if (err instanceof AiUnavailableError) {
@@ -6105,7 +6286,17 @@ async function handler(req, context) {
   const url2 = new URL(req.url);
   const path = url2.pathname.replace(/\/+$/, "");
   const ip = context?.ip || "x";
+  const later = (p2) => context?.waitUntil ? context.waitUntil(p2) : p2.catch(() => {
+  });
+  const failR = (e, msg) => (anotar2(path, e, later), fail(e, msg));
   try {
+    if (path === "/api/errores") {
+      if (req.method === "POST") {
+        const wait = limited(ip + ":err", 0.5);
+        if (wait) return new Response(null, { status: 204 });
+      }
+      return await erroresRoute(req, later);
+    }
     if (path === "/api/discord") {
       if (req.method === "GET") {
         const st = discordStatus();
@@ -6119,8 +6310,6 @@ async function handler(req, context) {
       if (!await verifyDiscord(body, req.headers.get("x-signature-ed25519"), req.headers.get("x-signature-timestamp"), pk)) {
         return new Response("firma inv\xE1lida", { status: 401 });
       }
-      const later = (p2) => context?.waitUntil ? context.waitUntil(p2) : p2.catch(() => {
-      });
       return json2(await handleInteraction(JSON.parse(body), later));
     }
     if (path === "/api/voice/clase" && req.method === "POST") {
@@ -6140,6 +6329,7 @@ async function handler(req, context) {
           try {
             send({ done: true, ...await vozClaseTask(body, send) });
           } catch (e) {
+            anotar2(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
@@ -6166,6 +6356,7 @@ async function handler(req, context) {
           try {
             send({ done: true, ...await docsTask(body, send) });
           } catch (e) {
+            anotar2(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo leer los documentos", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
@@ -6193,7 +6384,7 @@ async function handler(req, context) {
         try {
           return json2(await vozTask(body));
         } catch (e) {
-          return fail(e, "Cinnabot no pudo responder");
+          return failR(e, "Cinnabot no pudo responder");
         }
       const enc2 = new TextEncoder();
       const stream = new ReadableStream({
@@ -6203,6 +6394,7 @@ async function handler(req, context) {
           try {
             send({ done: true, ...await vozTask(body, (t) => send({ d: t })) });
           } catch (e) {
+            anotar2(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
@@ -6234,7 +6426,7 @@ async function handler(req, context) {
         try {
           return json2(path === "/api/library/search" ? await libraryTask(q) : await pubmedTask({ term: q.term, query: q.query, limit: q.limit, translate: q.translate }));
         } catch (e) {
-          return fail(e, path === "/api/library/search" ? "Error consultando la biblioteca m\xE9dica" : "Error consultando PubMed");
+          return failR(e, path === "/api/library/search" ? "Error consultando la biblioteca m\xE9dica" : "Error consultando PubMed");
         }
       }
     }
@@ -6257,6 +6449,7 @@ async function handler(req, context) {
             const meta = await chatStreamTask(body, (t) => send({ d: t }));
             send({ done: true, ...meta });
           } catch (e) {
+            anotar2(path, e, later);
             if (e instanceof AiUnavailableError) console.warn("IA no disponible:", e.attempts.join(" | "));
             send({ error: e?.message || "Error procesando la consulta con Cinnabot", retryAfterSec: e?.retryAfterSec });
           }
@@ -6286,6 +6479,7 @@ async function handler(req, context) {
             });
             send({ done: true, ...r });
           } catch (e) {
+            anotar2(path, e, later);
             send({ error: e?.message || "No pude crear la animaci\xF3n" });
           }
           ctl.close();
@@ -6308,11 +6502,11 @@ async function handler(req, context) {
       try {
         return json2(await task(body));
       } catch (e) {
-        return fail(e, msg);
+        return failR(e, msg);
       }
     }
   } catch (e) {
-    return fail(e, "Error en el servidor de IA");
+    return failR(e, "Error en el servidor de IA");
   }
   return context.next();
 }
