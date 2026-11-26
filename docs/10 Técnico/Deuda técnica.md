@@ -14,8 +14,8 @@ Estado general: **sano**. `npm run lint` pasa, `npm test` pasa entero y son unas
 ## Media
 4. **19 archivos con `@ts-nocheck`** (unas 13.500 líneas), heredados de la reconstrucción de la versión 1: `HorarioEscolar`, `BibliotecaMaterial`, `SecretAdminPanel`, `geminiClient`, `cartas`, `spotify`, `googleTasks`, `googleDrive`, `promedioFirebase`, `defaultData`, `fileExtract`, entre otros. Los errores de tipo ahí no se detectan.
 5. **Componentes muy grandes**: `ApuntesMedicos.tsx` (~2.000 líneas), `HorarioEscolar.tsx` (~2.000) y `AsistenteCinnabot.tsx` (~1.500). Cuesta cambiarlos sin romper algo.
-6. **Plantillas de preguntas copiadas.** Cada banco en `apps/` lleva su propia copia del HTML (unas 650–870 líneas cada una). Un arreglo hay que hacerlo N veces. Ver [[Sección Preguntas]].
-7. **Avance de los quiz solo local.** Queda en el dispositivo y Cinnabot no lo ve.
+6. **Plantillas de preguntas copiadas** (en parte resuelto: la [[Sección Preguntas]] usa una sola plantilla; las apps viejas siguen copiadas). Cada banco en `apps/` lleva su propia copia del HTML (unas 650–870 líneas cada una). Un arreglo hay que hacerlo N veces. Ver [[Sección Preguntas]].
+7. **Avance de los quiz solo local** en las apps viejas. En la [[Sección Preguntas]] ya se guarda en la nube.
 8. La prueba de voz llama a la red (Google Cloud TTS) en vez de simularla.
 
 ## Baja

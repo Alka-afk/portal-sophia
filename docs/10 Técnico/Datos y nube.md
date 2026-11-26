@@ -24,6 +24,7 @@ tags: [portal-sophia, tecnico, datos]
 | `sophia-fuentes-v1` | Fuentes de Cinnabot, incluido el lector (`lector-v1`) | [[Fuentes de Cinnabot]] |
 | `sophia-lector-anotaciones-v1` · `sophia-lector-tablero-v1` | Subrayados, notas y tablero del Lector, compartidos | [[Lector comparado]] |
 | `sophia-cuadernos-indice-v1` · `sophia-cuaderno-p-<id>` | Cuadernos: materias, apuntes y páginas | [[Cuadernos (tablero)]] |
+| `sophia-preguntas-indice-v1` · `sophia-banco-<id>` · `sophia-preguntas-resultados-v1` | Bancos de preguntas y resultados de Sophia | [[Sección Preguntas]] |
 | `sophia-respaldos-indice-v1` · `zz-respaldo-<fecha>-p<n>` | Respaldos comprimidos | [[Respaldos]] |
 | `sophia-cartas-space-2026` | Cartas (`cartas-sorpresa-v1`, `cartas-borradas-v1`) y dispositivos (`dispositivos-activos-v1`) | [[Cartas de Ale]] |
 

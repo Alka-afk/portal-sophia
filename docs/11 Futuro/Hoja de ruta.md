@@ -16,7 +16,7 @@ estado: en curso
 ## Fase 2: Cinnabot procesa todo lo que entra
 - Al subir un archivo (portal o Discord): detectar la materia, etiquetarlo, resumirlo, generar flashcards y dejarlo buscable.
 - Búsqueda en **toda** la biblioteca: hoy BM25 busca en las fuentes; falta sumar el texto de los PDF de la biblioteca, y después búsqueda semántica (embeddings).
-- [[Sección Preguntas]]: subir un banco → la IA arma las preguntas → se ven con la plantilla del banco de Fisiopatología.
+- [x] [[Sección Preguntas]]: subir un banco → Cinnabot arma las preguntas → revisar → jugar con la plantilla, con resultados en la nube (PR #41).
 - Tareas programadas (Netlify Scheduled Functions): resumen diario en Discord (clases, pendientes, repaso que toca) y repaso semanal.
 
 ## Fase 3: Cinnabot conoce a Sophia

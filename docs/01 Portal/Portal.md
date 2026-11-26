@@ -12,7 +12,7 @@ La página web de estudio. Funciona en laptop, tablet y teléfono, se publica en
 - [[Perfil de Sophia y ajustes de IA]]
 
 ## Secciones del menú
-En orden: Hub Central · Horario · Calculadora · Cinnabot · Biblioteca · Apuntes médicos · Cuadernos · Apps · Mi Perfil. Cada una se carga solo cuando se abre (`src/App.tsx`), y si una falla, el resto sigue funcionando (`ErrorBoundary`).
+En orden: Hub Central · Horario · Calculadora · Cinnabot · Apps · Biblioteca · Apuntes médicos · Cuadernos · Preguntas · Mi Perfil. Cada una se carga solo cuando se abre (`src/App.tsx`), y si una falla, el resto sigue funcionando (`ErrorBoundary`).
 
 | Sección | Nota |
 |---|---|
@@ -23,6 +23,7 @@ En orden: Hub Central · Horario · Calculadora · Cinnabot · Biblioteca · Apu
 | Biblioteca | [[Mis documentos y Google Drive]] · [[Biblioteca médica pública]] |
 | Apuntes médicos | [[Cuaderno clínico (apuntes con IA)]] |
 | Cuadernos | [[Cuadernos (tablero)]] |
+| Preguntas | [[Sección Preguntas]] |
 | Apps | [[Apps]] (dentro está la [[Biblioteca de documentos]]) |
 | Mi Perfil | [[Perfil de Sophia y ajustes de IA]] |
 

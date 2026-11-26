@@ -27,6 +27,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
       { id: "biblioteca", label: "Biblioteca", short: "Biblioteca", icon: "book_5" },
       { id: "apuntes", label: "Apuntes Médicos", short: "Apuntes", icon: "edit_note" },
       { id: "cuadernos", label: "Cuadernos", short: "Cuadernos", icon: "draw" },
+      { id: "preguntas", label: "Preguntas", short: "Preguntas", icon: "quiz" },
     ],
   },
   { title: "Yo", items: [{ id: "perfil", label: "Mi Perfil", short: "Perfil", icon: "person" }] },

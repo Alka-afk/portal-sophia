@@ -17,8 +17,8 @@ portal-sophia/
 │  └─ functions/api.ts · respaldo-auto.mts
 ├─ .github/workflows/ pruebas.yml · android-apk.yml
 ├─ capacitor.config.json · android-resources/      ← APK
-├─ public/ horario.html · semestre.html · visor/ (generado) · offline.html · imágenes
-├─ scripts/visor-desde-lector.mjs
+├─ public/ horario.html · semestre.html · visor/ (generado) · preguntas/ (jugar.html generado + importar/) · offline.html · imágenes
+├─ scripts/ visor-desde-lector.mjs · plantilla-preguntas.mjs · exportar-bancos-apps.mjs · respaldo/
 ├─ apps/                          ← Cloudflare Pages (público)
 │  ├─ apps.json · _cinnabot.js · _headers · index.html
 │  ├─ fuentes/ (pedacitos para Cinnabot) · <slug>/index.html (15 apps)

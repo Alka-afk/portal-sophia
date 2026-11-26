@@ -20,6 +20,7 @@ const loaders = {
   biblioteca: () => import("./components/BibliotecaMaterial").then((m) => ({ default: m.BibliotecaMaterial })),
   apuntes: () => import("./components/ApuntesMedicos").then((m) => ({ default: m.ApuntesMedicos })),
   cuadernos: () => import("./components/Cuadernos").then((m) => ({ default: m.Cuadernos })),
+  preguntas: () => import("./components/Preguntas").then((m) => ({ default: m.Preguntas })),
   perfil: () => import("./components/MiPerfil").then((m) => ({ default: m.MiPerfil })),
   apps: () => import("./components/AppsSection").then((m) => ({ default: m.AppsSection })),
 };
@@ -65,7 +66,7 @@ const MainContent = () => {
 
   // Atajos globales: Ctrl/⌘+K abre la paleta de comandos
   useEffect(() => {
-    const tabs = ["hub", "horario", "calculadora", "cinnabot", "apps", "biblioteca", "apuntes", "cuadernos", "perfil"];
+    const tabs = ["hub", "horario", "calculadora", "cinnabot", "apps", "biblioteca", "apuntes", "cuadernos", "preguntas", "perfil"];
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
