@@ -40,6 +40,7 @@ El **Portal Sophia** es la página de estudio de medicina que Ale le hizo a Soph
   - [[Quién es Cinnabot]]
   - [[Cerebro de Cinnabot (IA)]]
   - [[Fuentes de Cinnabot]]
+  - 🧠 [[Cinnabot aprende de Sophia]]: lo que sabe de ella y cómo lo usa
   - [[Chat de Cinnabot]]
   - 🎙️ [[Voz de Cinnabot]] → [[Modo voz en la página]] · [[Voces y gasto de créditos]] · [[Voz en llamadas de Discord]]
   - [[Clases con Cinnabot]]
@@ -57,7 +58,7 @@ El **Portal Sophia** es la página de estudio de medicina que Ale le hizo a Soph
   - [[Arquitectura]] · [[Datos y nube]] · [[Despliegue y variables]] · [[Rutas de la API]]
   - [[Respaldos]] · [[Registro de errores]] · [[Pruebas y CI]] · [[Seguridad]] · [[Deuda técnica]] · [[Mapa de archivos]]
 - 🗺️ **[[Hoja de ruta]]**
-  - [[Cinnabot aprende de Sophia]] · [[Ideas sueltas]]
+  - [[Ideas sueltas]]
 - 🕓 **[[Historial completo]]**: todo en orden, con un PR por nota.
 - 📖 **Guías** (copias del repo): [[Guía - Empezar]] · [[Guía - Apps en Cloudflare]] · [[Guía - APK]] · [[Guía - Agregar apps a mano]] · [[Guía - Cinnabot 3D]] · [[Guía - Voz en llamadas]]
 

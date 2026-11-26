@@ -1,6 +1,7 @@
 /* Pruebas con proveedores SIMULADOS (sin gastar cuota real): failover, enrutado por tamaño, caché y endpoints. */
 import http from "node:http";
 import assert from "node:assert/strict";
+process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
 
 const calls: string[] = [];
 let groqMode: "ok" | "429" | "500" = "ok";

@@ -5,7 +5,7 @@
  */
 import React from "react";
 import { motion } from "motion/react";
-import { borrarBanco, cargarBanco, cargarIndice, cargarResultados, estadoPorTema, guardarBanco, nuevoBanco, type Banco, type BancoMeta, type Resultados } from "../shared/preguntas";
+import { armarRepaso, borrarBanco, cargarBanco, cargarIndice, cargarResultados, estadoPorTema, guardarBanco, nuevoBanco, porRepasar, type Banco, type BancoMeta, type Resultados } from "../shared/preguntas";
 import { Icon } from "./cuaderno/Dialogos";
 import { toast } from "../lib/toast";
 
@@ -17,7 +17,7 @@ type Vista = { v: "lista" } | { v: "nuevo"; inicial?: { archivo: File; titulo: s
 
 const pctColor = (p: number) => (p >= 0.8 ? "from-emerald-400 to-teal-400" : p >= 0.6 ? "from-sky-400 to-indigo-400" : p >= 0.4 ? "from-amber-400 to-orange-400" : "from-rose-400 to-pink-400");
 
-function ComoVas({ r }: { r: Resultados }) {
+function ComoVas({ r, onRepaso, armando }: { r: Resultados; onRepaso: () => void; armando: boolean }) {
   const temas = estadoPorTema(r).filter((t) => t.respondidas >= 2);
   if (!temas.length) return null;
   const flojos = temas.slice(0, 3);
@@ -40,8 +40,13 @@ function ComoVas({ r }: { r: Resultados }) {
       </div>
       {flojos[0] && flojos[0].dominio < 0.7 && (
         <p className="rounded-2xl bg-pink-50/80 px-3.5 py-2 text-[12.5px] font-semibold text-pink-900 dark:bg-pink-500/10 dark:text-pink-100">
-          💡 Lo que más te está costando: <b>{flojos.filter((t) => t.dominio < 0.7).map((t) => t.tema).join(", ")}</b>. En cada banco, «Repasar mis errores» te deja practicar justo eso.
+          💡 Lo que más te está costando: <b>{flojos.filter((t) => t.dominio < 0.7).map((t) => t.tema).join(", ")}</b>.
         </p>
+      )}
+      {porRepasar(r).length > 0 && (
+        <button type="button" onClick={onRepaso} disabled={armando} data-repaso className="flex cursor-pointer items-center gap-1.5 rounded-full bg-gradient-to-r from-violet-500 to-pink-500 px-4 py-2 text-[12.5px] font-extrabold text-white shadow-md transition hover:brightness-105 disabled:opacity-60">
+          {armando ? "⏳ Armando…" : `🧠 Repaso inteligente · ${Math.min(30, porRepasar(r).length)} preguntas que fallaste`}
+        </button>
       )}
     </div>
   );
@@ -122,6 +127,23 @@ export function Preguntas() {
     }
   };
 
+  /** Junta lo que falló en todos los bancos en una sola ronda (las respuestas cuentan para cada banco original). */
+  const repasar = async () => {
+    if (!res) return;
+    setAbriendo("repaso");
+    try {
+      const ids = [...new Set(porRepasar(res).map((x) => x.b))].slice(0, 12);
+      const bs = (await Promise.all(ids.map((id) => cargarBanco(id).catch(() => null)))).filter((b): b is Banco => !!b);
+      const b = armarRepaso(res, bs);
+      if (b) setVista({ v: "jugar", banco: b });
+      else toast.info("No encontré preguntas para repasar 🎉");
+    } catch (e: any) {
+      toast.error(e?.message || "No pude armar el repaso.");
+    } finally {
+      setAbriendo(null);
+    }
+  };
+
   const fallback = <div className="materia-card h-64 animate-pulse" />;
   if (vista.v === "nuevo") return <React.Suspense fallback={fallback}><Nuevo inicial={vista.inicial} onCancelar={() => setVista({ v: "lista" })} onListo={(b) => setVista({ v: "revisar", banco: b })} /></React.Suspense>;
   if (vista.v === "revisar") return <React.Suspense fallback={fallback}><Revisar inicial={vista.banco} onSalir={() => setVista({ v: "lista" })} onJugar={(b) => setVista({ v: "jugar", banco: b })} /></React.Suspense>;
@@ -162,7 +184,7 @@ export function Preguntas() {
         </div>
       )}
 
-      {res && <ComoVas r={res} />}
+      {res && <ComoVas r={res} onRepaso={repasar} armando={abriendo === "repaso"} />}
 
       {bancos === null && !error ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-40 rounded-3xl" />)}</div>

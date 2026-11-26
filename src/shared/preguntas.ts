@@ -48,6 +48,8 @@ export interface Banco extends Omit<BancoMeta, "n" | "temas" | "dudosas"> {
   preguntas: Pregunta[];
   emojis?: Record<string, string>;
   figs?: Record<string, string>;
+  /** Solo en el repaso inteligente: número en el repaso → banco y número originales. */
+  repaso?: Record<string, { b: string; n: number }>;
 }
 export interface IndicePreguntas {
   bancos: BancoMeta[];
@@ -296,4 +298,39 @@ export function estadoPorTema(r: Resultados, bancos?: string[]): EstadoTema[] {
     }
   }
   return [...m.values()].map(({ okUlt, ...e }) => ({ ...e, dominio: e.respondidas ? okUlt / e.respondidas : 0 })).sort((a, b) => a.dominio - b.dominio || b.respondidas - a.respondidas);
+}
+
+/* ------------------------------ repaso inteligente ------------------------------ */
+export const REPASO_ID = "repaso-inteligente";
+/** Preguntas para repasar: las que falló la última vez y las que acierta menos de la mitad (las más recientes primero). */
+export function porRepasar(r: Resultados): { b: string; n: number; u: string }[] {
+  const out: { b: string; n: number; u: string; peso: number }[] = [];
+  for (const [b, preg] of Object.entries(r.porBanco))
+    for (const [n, x] of Object.entries(preg)) {
+      const flojo = !x.ok || (x.i >= 2 && x.a / x.i < 0.5);
+      if (flojo) out.push({ b, n: Number(n), u: x.u, peso: (x.ok ? 0 : 2) + (x.i - x.a) });
+    }
+  return out.sort((a, b) => b.peso - a.peso || b.u.localeCompare(a.u)).map(({ peso, ...x }) => x);
+}
+/** Arma un banco con las preguntas por repasar de todos los bancos (máx. `max`). */
+export function armarRepaso(r: Resultados, bancos: Banco[], max = 30): Banco | null {
+  const porId = new Map(bancos.map((b) => [b.id, b]));
+  const preguntas: Pregunta[] = [];
+  const repaso: Banco["repaso"] = {};
+  const emojis: Record<string, string> = {};
+  const figs: Record<string, string> = {};
+  for (const x of porRepasar(r)) {
+    const b = porId.get(x.b);
+    const q = b?.preguntas.find((p) => p.n === x.n);
+    if (!b || !q || q.flag === "anulada") continue;
+    const n = preguntas.length + 1;
+    preguntas.push({ ...q, n });
+    repaso[String(n)] = { b: x.b, n: x.n };
+    Object.assign(emojis, b.emojis || {});
+    if (q.fig && b.figs?.[q.fig]) figs[q.fig] = b.figs[q.fig];
+    if (preguntas.length >= max) break;
+  }
+  if (!preguntas.length) return null;
+  const ahora = new Date().toISOString();
+  return { id: REPASO_ID, titulo: "Repaso inteligente", materia: "Lo que más te cuesta", icono: "🧠", estado: "publicado", origen: "manual", creado: ahora, actualizado: ahora, preguntas, emojis, figs, repaso };
 }

@@ -84,11 +84,15 @@ La lista completa de rutas, incluidas las de voz, clases, documentos y Discord, 
 ## Privacidad
 En el plan gratis de Gemini, Google puede usar los datos para mejorar sus productos. Groq no entrena con ellos. Para evitar Gemini: `AI_PROVIDER_ORDER=groq,openrouter` (los PDF grandes dejan de funcionar).
 
+## Lo que sabe de Sophia
+Antes de responder, el chat (`conMemoria()` en `tasks.ts`) y todo lo que pasa por `portalContext()` (Discord, voz, 3D, PC) suman un bloque de ≤ 1.500 caracteres con lo que Cinnabot sabe de Sophia. La memoria se resume con un modelo chico (`tier: fast`) como mucho una vez cada ~20 h. Ver [[Cinnabot aprende de Sophia]].
+
 ## Cómo llegó a ser así
 - **v2**: IA gratuita con failover (Groq → Gemini → OpenRouter) y arreglo del modelo retirado de Groq.
 - [[PR 03 - Reparto de preguntas Groq (gratis) para las simples, Haiku para explicar|PR #3]]: reparto Groq / Haiku.
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|PR #18]]: tiempos y límite de pedidos.
 - [[PR 36 - Cinnabot con documentos razona, varios archivos, clase preparada y versión web|PR #36]]: razonamiento (`thinking`) con documentos en caché.
+→ [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|PR #43]]: contexto de Sophia en cada respuesta y memoria resumida con un modelo chico.
 
 ## Código
 `src/shared/ai/ai.ts`, `src/shared/ai/tasks.ts`, `src/shared/ai/prompts.ts`, `src/lib/geminiClient.ts`, `netlify/edge-src/ai.ts`, `server/app.ts`. Pruebas: `test/ai.test.ts`.

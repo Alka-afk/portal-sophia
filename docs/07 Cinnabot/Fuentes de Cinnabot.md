@@ -31,13 +31,17 @@ Antes de responder, Cinnabot busca en todo lo que estudia Sophia y manda a la IA
 - **Discord**: los mismos datos se leen en el servidor por Firestore REST (`src/shared/sophiaData.ts`), y las respuestas traen enlaces que abren la app en esa sección ([[Cinnabot en Discord]]).
 - **Modo voz y Cinnabot 3D**: reciben horario, notas, apuntes y apps como contexto. Si tarda más de 3,5 s, siguen sin eso ([[Modo voz en la página]]).
 
+## Lo que sabe de Sophia
+Además de las fuentes, en todos lados (chat, Discord, voz, 3D y PC) recibe un bloque corto con lo que sabe de ella: temas que le cuestan y que domina, fallas recientes, lo último que subió, pruebas próximas, hábito y la memoria resumida. Ver [[Cinnabot aprende de Sophia]].
+
 ## Lo que todavía no hace
 - De la [[Biblioteca de documentos]] usa la ficha (resumen, temas y conceptos), no el texto completo de los PDF.
 - No hay búsqueda semántica.
-- No recuerda a Sophia entre conversaciones: [[Cinnabot aprende de Sophia]].
+- Recuerda a Sophia entre conversaciones solo por la memoria resumida (no guarda las respuestas): [[Cinnabot aprende de Sophia]].
 
 ## Cómo llegó a ser así
 Idea «Cinnabot conectado a todas las páginas» → sección 6e de [[Registro detallado v2 (CAMBIOS)]] → en la 6f las fuentes pasan a leerse desde `apps/fuentes/` → [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|PR #13]] las lleva a Discord.
+→ [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|PR #43]]: suma lo que Cinnabot sabe de Sophia en todos lados.
 
 ## Código
 `src/lib/fuentes.ts`, `src/shared/search.ts`, `FuentesPanel.tsx`, `src/shared/sophiaData.ts`. Pruebas: `test/fuentes.test.ts`, `test/sophiaData.test.ts`.

@@ -1,6 +1,7 @@
 /* Datos de Sophia para Discord: horario (ahora / hoy / mañana), notas (qué necesita para 3,0) y buscador de apps. */
 import http from "node:http";
 import assert from "node:assert/strict";
+process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
 
 const fs = (v: any): any =>
   typeof v === "string" ? { stringValue: v } : typeof v === "number" ? { doubleValue: v } : v === null ? { nullValue: null } : { stringValue: String(v) };

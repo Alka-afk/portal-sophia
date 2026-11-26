@@ -14,7 +14,7 @@ portal-sophia/
 ├─ netlify/
 │  ├─ edge-src/ai.ts              ← fuente de la Edge Function (IA, biblioteca, voz, discord…)
 │  ├─ edge-functions/ai.js        ← generado (no editar)
-│  └─ functions/api.ts · respaldo-auto.mts
+│  └─ functions/api.ts · respaldo-auto.mts · cinnabot-nocturno.mts
 ├─ .github/workflows/ pruebas.yml · android-apk.yml
 ├─ capacitor.config.json · android-resources/      ← APK
 ├─ public/ horario.html · semestre.html · visor/ (generado) · preguntas/ (jugar.html generado + importar/) · offline.html · imágenes
@@ -33,7 +33,7 @@ portal-sophia/
 │  └─ shared/                     ← navegador + servidor:
 │     ├─ ai/ ai.ts · tasks.ts · prompts.ts · clase.ts · cuaderno.ts
 │     ├─ biblioteca.ts · bibliotecaHttp.ts · library.ts · search.ts · backup.ts · cfBrowser.ts
-│     ├─ discord.ts · discordApi.ts · discordLibrary.ts · sophiaData.ts
+│     ├─ discord.ts · discordApi.ts · discordLibrary.ts · sophiaData.ts · memoriaSophia.ts
 │     ├─ cuadernos.ts · cuadernosBuscar.ts · esquema.ts · defaultEvals.ts
 │     └─ voz.ts · vozClase.ts · vozPrompts.ts · vozDocumento.ts · docPrompt.ts · docsCerebro.ts · docsPrompts.ts
 ├─ clase3d/                       ← Cinnabot 3D (Vite + Three.js + Electron)

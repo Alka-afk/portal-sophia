@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { _setFirestoreBase, autoBackup, backupDetails, createBackup, describe, KEEP, listBackups, loadBackup, restoreBackup } from "../src/shared/backup.ts";
+process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
 
 // ---- nube de mentira (Firestore REST mínimo) ----
 const db = new Map<string, Record<string, any>>(); // "proyecto/colección/id" → fields

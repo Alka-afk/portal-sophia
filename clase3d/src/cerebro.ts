@@ -34,7 +34,7 @@ export async function preguntar(messages: Msg[], topic: string, modo: Modo, on: 
 }
 
 async function portal(messages: Msg[], topic: string, modo: Modo, on: Eventos, signal?: AbortSignal) {
-  const res = await fetch("/api/voice/clase", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages, topic, modo }), signal });
+  const res = await fetch("/api/voice/clase", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages, topic, modo, origen: "3d" }), signal });
   if (!res.ok || !/ndjson/.test(res.headers.get("content-type") || "")) {
     const j = await res.json().catch(() => ({}));
     throw new Error(j.error || `El portal respondió ${res.status}`);

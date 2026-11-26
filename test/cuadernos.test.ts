@@ -8,6 +8,7 @@ import { NUEVO, agregarNota, crearApunte, buscarApunte, cuadernoContexto, fechaP
 import { handleInteraction } from "../src/shared/discord.ts";
 import { htmlEsquema, paraHablar, vozClaveOk, vozTask } from "../src/shared/voz.ts";
 import { PAGE_H, altoTexto, type Texto } from "../src/shared/cuadernos.ts";
+process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
 
 const db = new Map<string, Record<string, any>>();
 let denyList = true; // la nube real no deja listar la colección: el respaldo debe encontrar las páginas por el índice

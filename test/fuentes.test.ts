@@ -1,6 +1,7 @@
 /* Fuentes de Cinnabot: buscador local, menciones, contexto y datos del lector (sin internet). */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
 (globalThis as any).localStorage = { _s: new Map(), getItem(k: string) { return this._s.get(k) ?? null; }, setItem(k: string, v: string) { this._s.set(k, String(v)); } };
 const F = await import("../src/lib/fuentes");
 const { buildChatMessages } = await import("../src/shared/ai/tasks");

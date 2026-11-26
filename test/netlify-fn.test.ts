@@ -1,4 +1,5 @@
 import { handler } from "../netlify/functions/api.ts";
+process.env.CINNABOT_MEMORIA ??= "off"; // las pruebas nunca escriben en la memoria real de Cinnabot
 const ev = (path: string, method = "GET", body?: any) => ({ httpMethod: method, path: "/.netlify/functions/api" + path, headers: { "content-type": "application/json" }, queryStringParameters: {}, body: body ? JSON.stringify(body) : null, isBase64Encoded: false });
 const r1: any = await handler(ev("/api/health") as any, {} as any);
 console.log("health:", r1.statusCode, r1.body);

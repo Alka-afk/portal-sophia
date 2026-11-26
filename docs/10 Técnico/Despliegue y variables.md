@@ -7,7 +7,7 @@ tags: [portal-sophia, tecnico]
 ## Dónde se publica cada cosa
 | Servicio | Qué publica | Cuándo |
 |---|---|---|
-| **Netlify** (`sophii.netlify.app`) | Sitio, `/cinnabot3d/`, Edge Function, Function y respaldo programado | En cada push a `main` que toque algo fuera de `apps/` y `*.md` |
+| **Netlify** (`sophii.netlify.app`) | Sitio, `/cinnabot3d/`, Edge Function, Function y tareas programadas (respaldo cada 3 días y `cinnabot-nocturno` cada noche) | En cada push a `main` que toque algo fuera de `apps/` y `*.md` |
 | **Cloudflare Pages** (`hubsophh.pages.dev`) | La carpeta `apps/` | En cada cambio en `apps/` |
 | **GitHub Actions** | Pruebas en cada PR (`pruebas.yml`), el APK (`android-apk.yml`) y el respaldo externo diario (`respaldo-externo.yml`) | Ver [[Pruebas y CI]], [[App Android (tablet)]] y [[Respaldos]] |
 | **Firebase** | Firestore (3 proyectos) e inicio de sesión con Google | — |
@@ -33,8 +33,8 @@ El plan gratis de Netlify da 300 créditos al mes, y cada publicación cuesta un
   - Ajustes: `AI_PROVIDER_ORDER`, `AI_RATE_LIMIT`, `AI_TIMEOUT_MS`, `GROQ_MAX_INPUT_TOKENS`, `*_MODEL_SMART` / `*_MODEL_FAST` / `GROQ_MODEL_VISION`, `OPENROUTER_MODEL`.
 - **Voz**: `DEEPGRAM_API_KEY` (+ `DEEPGRAM_BASE_URL`) y `GOOGLE_TTS_API_KEY`.
 - **Clases**: `YOUTUBE_API_KEY`.
-- **Discord**: `DISCORD_PUBLIC_KEY` (obligatoria), `DISCORD_BOT_TOKEN`, `DISCORD_CANAL_LOG` (canal de errores, por defecto `#log-cinnabot`), `DISCORD_APP_ID`, `DISCORD_COMMANDS`, `DISCORD_RULES`, `DISCORD_MAX_UPLOAD`, `DISCORD_API_BASE`.
-- **Datos de Sophia**: `PORTAL_TZ`, `SOPHIA_PERFIL`, `SOPHIA_HORARIO_SPACE`.
+- **Discord**: `DISCORD_PUBLIC_KEY` (obligatoria), `DISCORD_BOT_TOKEN`, `DISCORD_CANAL_LOG` (canal de errores, por defecto `#log-cinnabot`), `DISCORD_APP_ID`, `DISCORD_COMMANDS`, `DISCORD_RULES`, `DISCORD_MAX_UPLOAD`, `DISCORD_API_BASE`, `DISCORD_CANAL_RESUMEN` (resumen de la noche) y `DISCORD_SOPHIA_ID` (opcional).
+- **Datos de Sophia**: `PORTAL_TZ`, `SOPHIA_PERFIL`, `SOPHIA_HORARIO_SPACE`, `CINNABOT_MEMORIA` (`off` apaga la memoria de Cinnabot).
 - **Cloudflare**: `CF_ACCOUNT_ID`, `CF_BROWSER_TOKEN` (`CF_API_BASE`).
 - **Voz del PC**: `VOZ_CLAVE`.
 - **Panel de admin (servidor)**: `ADMIN_PIN_HASH`, la huella del PIN para ver los errores. Si no está, usa `VITE_ADMIN_PIN_HASH`.

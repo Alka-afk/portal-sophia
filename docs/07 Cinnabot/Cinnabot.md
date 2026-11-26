@@ -10,6 +10,7 @@ El asistente de IA de Sophia: tutor de medicina, ayudante con sus apuntes y arch
 - [[Quién es Cinnabot]]: aspecto, expresiones, personalidad y prompts.
 - [[Cerebro de Cinnabot (IA)]]: qué IAs usa, cómo reparte las preguntas y cómo cuida la cuota.
 - [[Fuentes de Cinnabot]]: todo lo que puede consultar de Sophia.
+- [[Cinnabot aprende de Sophia]]: lo que sabe de cómo estudia (memoria, «qué sabes de mí», «olvida …»).
 
 ## Dónde está
 | Lugar | Nota |
@@ -29,4 +30,4 @@ El asistente de IA de Sophia: tutor de medicina, ayudante con sus apuntes y arch
 [[Voz de Cinnabot]] → [[Modo voz en la página]] · [[Voces y gasto de créditos]] · [[Voz en llamadas de Discord]]
 
 ## Hacia dónde va
-[[Cinnabot aprende de Sophia]]: que recuerde qué estudia, cómo le va y en qué falla, y que razone con eso.
+Ya sabe qué estudia Sophia, cómo le va y en qué falla, y lo usa al responder: [[Cinnabot aprende de Sophia]]. Lo que sigue está en la [[Hoja de ruta]].

@@ -7,7 +7,7 @@ tags: [portal-sophia, tecnico]
 ## Lo que hay hoy (desde el PR #5)
 - **Automático cada 3 días**: función programada de Netlify (`respaldo-auto.mts`), a las 09:00 UTC (≈ 06:00 en Chile), los días 1, 4, 7, 10… de cada mes. Solo corre en la versión publicada, y no repite si hubo un respaldo hace menos de 2,5 días.
 - Botón **«Respaldar ahora»**.
-- Respalda **todo Firestore**: el proyecto «horario» (`spaces`: horario, notas, apuntes, sesiones, cartas, lector, cuadernos, bancos de preguntas y resultados…) y el proyecto «promedio» (calculadora).
+- Respalda **todo Firestore**: el proyecto «horario» (`spaces`: horario, notas, apuntes, sesiones, cartas, lector, cuadernos, bancos de preguntas y resultados, memoria de Cinnabot…) y el proyecto «promedio» (calculadora).
 - Se guarda comprimido (gzip) **dentro del mismo Firestore** (`spaces/zz-respaldo-…`, con índice en `sophia-respaldos-indice-v1`). Se conservan los últimos 10.
 - **Panel de admin → 🛟 Respaldos**: lista con fecha y contenido. Al abrir uno se ve qué cambió («3 en el respaldo · 1 ahora») y se elige qué restaurar; los cuadernos aparecen con detalle por materia y apunte.
 - **Antes de restaurar** se guarda un respaldo «antes de restaurar», así que se puede deshacer.
@@ -62,6 +62,7 @@ Restaurar Firestore primero guarda un respaldo «antes de restaurar» en la nube
 
 ## Cómo llegó a ser así
 [[PR 05 - Respaldos de la nube 🛟 (cada 3 días + restaurar desde el panel de admin)|PR #5]] · respaldo externo en R2: [[PR 39 - Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)|PR #39]] · los Cuadernos se sumaron en el [[PR 19 - Cuadernos apuntes por materia con tablero para escribir y dibujar|PR #19]].
+→ [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|PR #43]]: los respaldos incluyen la memoria de Cinnabot (grupo 🧠).
 
 ## Código
 `scripts/respaldo/` (`externo.ts`, `conexiones.ts`, `respaldar.ts`, `restaurar.ts`), `.github/workflows/respaldo-externo.yml`, `src/shared/backup.ts`, `netlify/functions/respaldo-auto.mts`, `BackupPanel.tsx`. Pruebas: `test/backup.test.ts`, `test/respaldoExterno.test.ts`.

@@ -33,7 +33,9 @@ export default function Jugar({ banco, onSalir, onEditar }: { banco: Banco; onSa
       if (d.type === "preguntas:listo") {
         ref.current?.contentWindow?.postMessage({ type: "preguntas:banco", banco: { ...banco, dark: document.documentElement.classList.contains("dark") } }, "*");
       } else if (d.type === "preguntas:respuesta" && d.banco === banco.id) {
-        cola.current.push({ b: banco.id, n: Number(d.n), t: String(d.t || ""), ok: !!d.ok, pista: !!d.pista, f: new Date().toISOString() });
+        // en el repaso inteligente, la respuesta cuenta para la pregunta original de su banco
+        const orig = banco.repaso?.[String(d.n)];
+        cola.current.push({ b: orig?.b || banco.id, n: orig ? orig.n : Number(d.n), t: String(d.t || ""), ok: !!d.ok, pista: !!d.pista, f: new Date().toISOString() });
         clearTimeout(timer.current);
         timer.current = window.setTimeout(vaciar, 2500);
       } else if (d.type === "preguntas:fin") vaciar();
@@ -58,9 +60,11 @@ export default function Jugar({ banco, onSalir, onEditar }: { banco: Banco; onSa
           {banco.icono} {banco.titulo}
           {guardadas > 0 && <span className="ml-2 text-[11.5px] font-bold text-emerald-600 dark:text-emerald-300">· ☁️ {guardadas} respuestas guardadas</span>}
         </span>
-        <button type="button" onClick={onEditar} className="glass-pill-btn flex cursor-pointer items-center gap-1 rounded-full px-3.5 py-2 text-[12px] font-extrabold" title="Revisar o corregir preguntas">
-          <Icon name="edit" className="!text-[16px]" /> Revisar
-        </button>
+        {!banco.repaso && (
+          <button type="button" onClick={onEditar} className="glass-pill-btn flex cursor-pointer items-center gap-1 rounded-full px-3.5 py-2 text-[12px] font-extrabold" title="Revisar o corregir preguntas">
+            <Icon name="edit" className="!text-[16px]" /> Revisar
+          </button>
+        )}
         <button type="button" onClick={() => setPantalla(!pantalla)} className="glass-pill-btn grid h-9 w-9 cursor-pointer place-items-center rounded-full" aria-label={pantalla ? "Salir de pantalla completa" : "Pantalla completa"}>
           <Icon name={pantalla ? "close_fullscreen" : "open_in_full"} className="!text-[18px]" />
         </button>

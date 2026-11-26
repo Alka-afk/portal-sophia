@@ -24,8 +24,11 @@ tags: [portal-sophia, tecnico]
 | `bibliotecaFicha.test.ts` | Ficha de Cinnabot: armado con IA simulada, materia, banco, omitidos, error, búsqueda y borrado | [[Biblioteca de documentos]] |
 | `preguntas.test.ts` | Sección Preguntas: limpiar lo de la IA, juntar lotes y clave, nube, resultados por tema y la tarea de IA | [[Sección Preguntas]] |
 | `errores.test.ts` | Registro de errores: agrupar, avisos a Discord, PIN, resolver y ruido | [[Registro de errores]] |
+| `memoriaSophia.test.ts` | Cinnabot aprende de Sophia: de quién aprende, registro, consolidar, contexto, olvidar, resumen de la noche, repaso inteligente y pedidos de Discord | [[Cinnabot aprende de Sophia]] |
 | `respaldoExterno.test.ts` | Respaldo externo: retención, alertas, copia incremental, recuperar | [[Respaldos]] |
 | `voz-pc/bot/prueba.test.mjs` | Nombre con errores de Whisper, órdenes, lector, audio | [[Voz en llamadas de Discord]] |
+
+Todas las pruebas ponen `CINNABOT_MEMORIA=off` (salvo `memoriaSophia.test.ts`, que usa una nube simulada), así nunca escriben en la memoria real.
 
 Hay un simulador de Firestore en `test/mocks/firestoreShim.ts` y una configuración para capturas sin internet en `vite.mock.config.ts`. Muchos PR también se revisaron de punta a punta con Playwright y capturas en varios tamaños de pantalla.
 
@@ -37,3 +40,4 @@ La prueba de voz llama a Google Cloud TTS de verdad (sale un 403 en la consola).
 
 ## Otros PR que la tocaron
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]]
+- [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia]]
