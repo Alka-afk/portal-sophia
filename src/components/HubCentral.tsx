@@ -1,6 +1,7 @@
 // @ts-nocheck
 /* Reconstruido desde la versión publicada del Portal Sophia. */
 import React from "react";
+import { ImagenAnimada } from "./ImagenAnimada";
 import { AnimatePresence } from "motion/react";
 import { collection } from "firebase/firestore";
 import { motion } from "motion/react";
@@ -246,7 +247,7 @@ export const HubCentral = () => {
         </div>
         <div className="relative z-10 flex flex-col items-center">
           <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[color:var(--b-white)]/80 p-2 border-2 border-[color:var(--o-white)] shadow-xl float-animation flex items-center justify-center backdrop-blur-md">
-            <img
+            <ImagenAnimada
               src={
                 (Te = profile.avatarUrl) != null && Te.startsWith("http") && !profile.avatarUrl.includes("unsplash")
                   ? profile.avatarUrl

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { ImagenAnimada } from "./ImagenAnimada";
 import { usePortalAjustes } from "../lib/portalAjustes";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "../context/AppContext";
@@ -118,7 +119,7 @@ export const Sidebar: React.FC = () => {
       title="Ver mi perfil"
       aria-label="Ver mi perfil"
     >
-      <img
+      <ImagenAnimada
         alt=""
         className="h-full w-full object-contain p-0.5"
         src="/cinna.gif"

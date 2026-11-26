@@ -73,7 +73,7 @@ Desde el panel de admin → **🧭 Menú** se apaga cualquier botón (por ejempl
 `UpdateBanner.tsx` muestra «Hay una versión nueva del portal», con botón Actualizar, cuando se publica algo mientras la página está abierta. Compara el archivo principal (`/assets/index-XXXX.js`) de la página abierta con el publicado.
 
 ### Rendimiento
-Ver [[Rendimiento]] (animaciones a saltos, reposo y pestañas a pedido).
+Ver [[Rendimiento]] (animaciones a saltos, reposo, pestañas a pedido y **modo liviano** para navegadores sin aceleración gráfica).
 
 - La carga inicial bajó de 3,2 MB a 1,25 MB (326 KB comprimido).
 - Cada pestaña se descarga cuando se usa; Mermaid (2,9 MB) solo si aparece un diagrama; KaTeX solo en las pantallas que lo usan.

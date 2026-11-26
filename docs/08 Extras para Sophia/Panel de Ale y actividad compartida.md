@@ -22,7 +22,7 @@ tags: [portal-sophia, extras]
 - 🧩 **Apps**: publicar, editar, ocultar y eliminar apps ([[Publicar y conectar apps]]).
 - 🛟 **Respaldos**: ver, crear y restaurar ([[Respaldos]]).
 - 🐞 **Errores**: lo que falló en la página, el servidor, Discord, la voz del PC, Cinnabot 3D y los respaldos ([[Registro de errores]]).
-- 🧭 **Menú**: qué botones del menú se ven y si el encabezado se esconde solo ([[Diseño, menú y atajos]]). Vale para todos los dispositivos.
+- 🧭 **Menú**: qué botones del menú se ven y si el encabezado se esconde solo ([[Diseño, menú y atajos]]), para todos los dispositivos. También el **modo liviano** de ese dispositivo ([[Rendimiento]]).
 
 El PIN se cambió después de la v2.0. Atajos: Ctrl+Shift+S, Ctrl+Alt+M o doble clic en la nube ☁️.
 

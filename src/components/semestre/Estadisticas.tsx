@@ -4,6 +4,7 @@
  * La imagen de la mascota se cambia tocándola (se sube a la biblioteca de imágenes).
  */
 import React from "react";
+import { ImagenAnimada } from "../ImagenAnimada";
 import { COLORES, estadisticas, type Semestre } from "../../shared/semestre";
 import { toast } from "../../lib/toast";
 
@@ -50,7 +51,7 @@ export default function Estadisticas({ sem, hoy, cambiar }: { sem: Semestre; hoy
       {/* mascota y mensaje */}
       <div className="flex items-center gap-3">
         <button type="button" onClick={() => input.current?.click()} title="Toca para cambiar la imagen" className="group relative h-20 w-20 shrink-0 cursor-pointer rounded-3xl bg-gradient-to-br from-sky-100 to-pink-100 p-1 shadow-sm transition hover:scale-105 dark:from-sky-500/20 dark:to-pink-500/20" data-mascota>
-          <img src={sem.mascota || MASCOTA} alt="Mascota" className="h-full w-full object-contain [image-rendering:auto]" onError={(e) => ((e.target as HTMLImageElement).src = MASCOTA)} />
+          <ImagenAnimada src={sem.mascota || MASCOTA} alt="Mascota" className="h-full w-full object-contain [image-rendering:auto]" onError={(e) => ((e.target as HTMLImageElement).src = MASCOTA)} />
           <span className="absolute -bottom-1 -right-1 grid h-6 w-6 place-items-center rounded-full bg-white text-[11px] opacity-0 shadow transition group-hover:opacity-100 dark:bg-slate-700">{subiendo ? "⏳" : "✏️"}</span>
         </button>
         <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => (subir(e.target.files?.[0]), (e.target.value = ""))} />
