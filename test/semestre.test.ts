@@ -85,6 +85,16 @@ assert.equal(conUna(2.0), "imposible"); // necesitaría 7,0
 assert.equal(conUna(4.0), "aprobada"); // 3,2 ya asegurado
 ok("notas: acumulado, promedio, lo que necesita para el 3,0 y el estado de cada materia");
 
+const est = (await import("../src/shared/semestre.ts")).estadisticas(s, "2026-12-05");
+assert.equal(est.faltantes, 2);
+assert.equal(est.evaluadas, 2);
+assert.equal(est.mejor?.titulo, "Quiz");
+assert.equal(est.peor?.titulo, "Parcial 1");
+assert.equal(est.rojas, 1);
+assert.deepEqual(est.vencidas.map((e) => e.titulo), ["Parcial 2"]); // fue el 1-dic y no tiene nota
+assert.equal(est.aprobadas, 0);
+ok("estadísticas: notas que faltan, mejor y peor nota, notas rojas y exámenes que pasaron sin nota");
+
 // 3. horario: semanas sin clase, choques y lunes
 assert.equal(lunesDe("2026-11-26"), "2026-11-23");
 assert.equal(lunesDe("2026-11-23"), "2026-11-23");

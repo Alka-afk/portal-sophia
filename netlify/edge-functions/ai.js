@@ -2692,6 +2692,7 @@ function limpiarSemestre(d) {
     fin: fecha(d.fin) || base2.fin,
     escala: { min: num(esc2.min, 1), max: num(esc2.max, 5), aprobar: num(esc2.aprobar, 3) },
     oficial: !!d.oficial,
+    mascota: /^(\/[\w./-]+|\/api\/biblioteca\/imagen\/[a-z0-9]+|https:\/\/[^\s"']+)$/i.test(String(d.mascota || "")) ? String(d.mascota) : void 0,
     materias,
     clases,
     evaluaciones,

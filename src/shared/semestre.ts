@@ -62,6 +62,7 @@ export interface Semestre {
   inicio: string; // YYYY-MM-DD
   fin: string;
   escala: { min: number; max: number; aprobar: number };
+  mascota?: string; // imagen de la tarjeta de estadísticas (por defecto /cinna.gif)
   oficial: boolean; // si es true, Cinnabot, Discord y el resumen leen esto en vez del horario y la calculadora viejos
   materias: Materia[];
   clases: Clase[];
@@ -174,6 +175,7 @@ export function limpiarSemestre(d: any): Semestre {
     fin: fecha(d.fin) || base.fin,
     escala: { min: num(esc.min, 1), max: num(esc.max, 5), aprobar: num(esc.aprobar, 3) },
     oficial: !!d.oficial,
+    mascota: /^(\/[\w./-]+|\/api\/biblioteca\/imagen\/[a-z0-9]+|https:\/\/[^\s"']+)$/i.test(String(d.mascota || "")) ? String(d.mascota) : undefined,
     materias,
     clases,
     evaluaciones,
@@ -228,6 +230,32 @@ export function estadoMateria(sem: Semestre, materiaId: string): EstadoMateria {
   else estado = "posible";
   return { materia, evals, pesoTotal: total, pesoEvaluado: hecho, acumulado: acc, promedio, necesita, estado };
 }
+/** Números para la tarjeta de estadísticas de notas. */
+export function estadisticas(sem: Semestre, hoy: string) {
+  const mats = sem.materias.map((m) => estadoMateria(sem, m.id));
+  const evals = sem.evaluaciones;
+  const conNota = evals.filter((e) => e.nota !== null);
+  const sinNota = evals.filter((e) => e.nota === null);
+  const notas = conNota.map((e) => e.nota as number);
+  const mejor = conNota.length ? conNota.reduce((a, b) => ((b.nota as number) > (a.nota as number) ? b : a)) : null;
+  const peor = conNota.length ? conNota.reduce((a, b) => ((b.nota as number) < (a.nota as number) ? b : a)) : null;
+  const vencidas = sinNota.filter((e) => e.fecha && e.fecha < hoy);
+  return {
+    materias: mats,
+    aprobadas: mats.filter((m) => m.estado === "aprobada").length,
+    enRiesgo: mats.filter((m) => m.estado === "dificil" || m.estado === "imposible" || m.estado === "reprobada"),
+    sinEmpezar: mats.filter((m) => m.estado === "sin-notas").length,
+    evaluadas: conNota.length,
+    faltantes: sinNota.length,
+    vencidas,
+    rojas: notas.filter((n) => n < sem.escala.aprobar).length,
+    mejor,
+    peor,
+    promedio: promedioGeneral(sem),
+    nombreDe: (id: string) => sem.materias.find((m) => m.id === id)?.nombre || "",
+  };
+}
+
 /** Promedio general: el promedio de lo evaluado en cada materia (las que tienen notas). */
 export function promedioGeneral(sem: Semestre): number | null {
   const ps = sem.materias.map((m) => estadoMateria(sem, m.id).promedio).filter((x): x is number => x !== null);

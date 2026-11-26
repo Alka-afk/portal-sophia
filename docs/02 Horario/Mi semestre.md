@@ -10,13 +10,20 @@ estado: prueba
 ## Cómo se ve
 - **Encabezado:** nombre del semestre, avance con los días que quedan, promedio general, el próximo examen y si ya se guardó.
 - **Pestañas:** Horario · Notas · Calendario.
-- **Costado:**
+- **Costado** (desde el PR #46 también lleva la tarjeta en vivo, así el horario queda más arriba):
   - **Hoy**: la clase en curso con su barra, la próxima clase y la lista del día.
   - **Exámenes que vienen**: cada examen con lo que necesita para aprobar y el material que preparó Cinnabot.
 - Usa la paleta de la página (cielo → rosa, vidrio, tarjetas `materia-card`) y 9 colores suaves para las materias: Cielo, Rosa, Lila, Menta, Durazno, Limón, Coral, Agua e Índigo. Funciona en modo oscuro y en tablet.
 
+## Tus notas (estadísticas)
+En el costado, debajo de los exámenes:
+- **Mascota** con un mensaje según cómo va el semestre: «¡Vas volando!», «Ánimo: Patología necesita un empujoncito 💪», «¡Todas aprobadas!»… Por defecto usa la imagen que ya tenía el portal (`/cinna.gif`). **Tocándola se cambia** por otra (PNG, JPG, WebP o GIF de hasta 3 MB, que se sube a la biblioteca de imágenes y queda en `mascota`).
+- **Promedio general**, **materias aprobadas** (las que ya aseguraron el 3,0) y **notas por venir**.
+- **Para pasar**: cada materia, de la más complicada a la más tranquila, con su promedio, una barra hacia el 3,0 y lo que necesita en el % que falta (o «✓ ya aprobada», «sin notas», «necesitarías más de 5,0»).
+- **Datos sueltos**: mejor nota, la nota a levantar, cuántas notas van y cuántas bajo 3,0, y los exámenes que ya pasaron y no tienen nota.
+
 ## En vivo (hora de Colombia)
-Arriba de todo, una tarjeta con lo mismo que tenía el horario original:
+En el costado (antes iba arriba), una tarjeta con lo mismo que tenía el horario original:
 - **reloj de Colombia (UTC−5)**, con segundos y la fecha, y «tu hora» si el portal se abre desde otro país (Chile);
 - **en clase ahora**: materia, lugar, barra de avance, a qué hora termina, cuánto queda y qué viene después;
 - si no hay clase: **la próxima** (hoy, mañana o el día que toque) y en cuánto empieza, o «¡Clases de hoy terminadas!» o «Hoy no tienes clases»;
@@ -93,6 +100,7 @@ Ambos entran en los [[Respaldos]] (grupo 🗓️). La variable `PORTAL_SEMESTRE=
 - Idea del 26-11-2026: rehacer horario y calculadora juntos, sincronizados, con un horario fácil de editar y exámenes que Cinnabot ayuda a preparar.
 - [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|PR #44]]: primera versión (prueba, junto a lo viejo).
 - [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|PR #45]]: tarjeta en vivo con la hora de Colombia, sábado fijo, diseño nuevo de la grilla y clases que se cruzan lado a lado.
+- [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|PR #46]]: tarjeta «Tus notas» con mascota y estadísticas; la tarjeta en vivo pasa al costado y el horario sube.
 
 ## Código
 - `src/shared/semestre.ts`: modelo, cálculos, calendario, importar y vista para Discord.
