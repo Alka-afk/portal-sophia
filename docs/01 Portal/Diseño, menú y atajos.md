@@ -42,7 +42,7 @@ tags: [portal-sophia, portal]
 - **Se esconde sola** (desde el PR #45, `EncabezadoAuto.tsx`): se ve al entrar, se desliza hacia arriba a los ~5 s y vuelve a bajar con una **pestañita transparente** arriba al centro (al tocarla o al pasar el mouse). Mientras el mouse o el foco están encima, no se esconde. En la pestañita se ve 💌 si hay carta y ⏱️ si corre el Pomodoro. Se apaga en el panel de admin → 🧭 Menú.
 
 ### Ancho de la página
-Desde el PR #46 el contenido llega hasta 1.680 px (antes 1.280) y tiene menos margen a los lados, así que aprovecha el espacio que deja el menú cuando se esconde.
+El contenido llega hasta 105rem (1.680 px; antes 80rem). El ancho lo fijan las reglas de `[data-portal-main]` en `index.css` (desde el PR #47; en el PR #46 solo se había cambiado la clase de `App.tsx` y no bastaba). Con el menú encogido, el contenido empieza justo después de la barrita del menú y deja un margen chico a la derecha. Con el menú anclado, empieza después del menú completo.
 
 ### Botones del menú que se esconden
 Desde el panel de admin → **🧭 Menú** se apaga cualquier botón (por ejemplo Horario Escolar y Calculadora, si se usa [[Mi semestre]]). Desaparece del menú lateral, de la barra del celular, de «Buscar» (Ctrl+K) y de su atajo Alt. Si estaba abierta esa pestaña, se va a la primera que se vea. No se borra nada.
@@ -86,6 +86,7 @@ Alt+1 a Alt+9: Hub, Horario, Calculadora, Cinnabot, Apps, Biblioteca, Apuntes, C
   - En tablet se usa menos desenfoque de vidrio, para que el desplazamiento sea más fluido.
 - [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|PR #45]]: encabezado que se esconde solo con pestañita para bajarlo, y botones del menú que se apagan desde el panel.
 - [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|PR #46]]: página más ancha.
+- [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|PR #47]]: el ancho de verdad (reglas de `index.css`).
 
 ## Código
 `src/index.css`, `src/theme-tokens.css`, `Sidebar.tsx`, `SkyDecor.tsx`, `ThemeToggle.tsx`, `CommandPalette.tsx`, `Toaster.tsx`, `src/lib/toast.ts`, `ErrorBoundary.tsx`, `UpdateBanner.tsx`, `index.html` (tema antes de pintar).

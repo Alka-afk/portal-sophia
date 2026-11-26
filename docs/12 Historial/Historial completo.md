@@ -20,6 +20,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|#18 Clases más estables + arreglos de interfaz para tablet y PC]]
 - [[PR 36 - Cinnabot con documentos razona, varios archivos, clase preparada y versión web|#36 Cinnabot con documentos: razona, varios archivos, clase preparada y versión web]]
 - [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|#45 Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel]]
+- [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|#47 Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho]]
 
 ### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
@@ -27,6 +28,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|#44 Mi semestre: horario, notas y calendario juntos, con exámenes que Cinnabot prepara]]
 - [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|#45 Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel]]
 - [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|#46 Mi semestre: estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha]]
+- [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|#47 Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho]]
 
 ### 📝 Apuntes ([[Cuadernos (tablero)]] · [[Apuntes por Discord y voz]])
 - [[PR 19 - Cuadernos apuntes por materia con tablero para escribir y dibujar|#19 Cuadernos: apuntes por materia con tablero para escribir y dibujar]]
@@ -185,6 +187,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 26 de noviembre (2)
+- [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|#47 Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho]] · abierto
 - [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|#46 Mi semestre: estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha]] · abierto
 - [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|#45 Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel]] · abierto
 - [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|#44 Mi semestre: horario, notas y calendario juntos, con exámenes que Cinnabot prepara]] · abierto
