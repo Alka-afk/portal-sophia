@@ -21,6 +21,7 @@ tags: [portal-sophia, tecnico]
 | `biblioteca.test.ts` | Biblioteca, Word → PDF, foto de esquemas | [[Biblioteca de documentos]] |
 | `cuadernos.test.ts` | Cuadernos, `/apuntar` y apuntes por voz | [[Cuadernos (tablero)]] |
 | `netlify-fn.test.ts` | La Function de Netlify | — |
+| `bibliotecaFicha.test.ts` | Ficha de Cinnabot: armado con IA simulada, materia, banco, omitidos, error, búsqueda y borrado | [[Biblioteca de documentos]] |
 | `preguntas.test.ts` | Sección Preguntas: limpiar lo de la IA, juntar lotes y clave, nube, resultados por tema y la tarea de IA | [[Sección Preguntas]] |
 | `errores.test.ts` | Registro de errores: agrupar, avisos a Discord, PIN, resolver y ruido | [[Registro de errores]] |
 | `respaldoExterno.test.ts` | Respaldo externo: retención, alertas, copia incremental, recuperar | [[Respaldos]] |

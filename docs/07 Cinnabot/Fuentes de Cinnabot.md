@@ -12,7 +12,8 @@ Antes de responder, Cinnabot busca en todo lo que estudia Sophia y manda a la IA
   - horario, con un fragmento «hoy y mañana» con fecha y hora;
   - notas y promedios de la calculadora (perfil activo, con cuánto falta para aprobar con 3,0);
   - calendario y tareas;
-  - biblioteca.
+  - biblioteca (la antigua de «Mis documentos»);
+  - **fichas de la [[Biblioteca de documentos]]**: resumen, temas y conceptos de cada documento ya leído (`documentosFragments()`).
 - **De las [[Apps]]**: los pedacitos de `apps/fuentes/*.json`. Al principio eran 392 fragmentos: Clase de Inmunología (26 lecciones), Preguntas (144), Atlas (9 escenas), Parcial (10 temas, fórmulas y 65 preguntas) y los resúmenes del Lector. Hoy son todas las apps del [[Catálogo de apps]].
 - **Del [[Lector comparado]]**: subrayados con nota y tablero de ideas (Firestore `spaces/sophia-fuentes-v1`, campo `lector-v1`). La versión web dentro de Claude no puede conectarse, así que usa «Copiar para Cinnabot» y «Pegar datos del visor».
 
@@ -31,7 +32,7 @@ Antes de responder, Cinnabot busca en todo lo que estudia Sophia y manda a la IA
 - **Modo voz y Cinnabot 3D**: reciben horario, notas, apuntes y apps como contexto. Si tarda más de 3,5 s, siguen sin eso ([[Modo voz en la página]]).
 
 ## Lo que todavía no hace
-- No busca dentro de los PDF de la [[Biblioteca de documentos]], salvo que se nombren.
+- De la [[Biblioteca de documentos]] usa la ficha (resumen, temas y conceptos), no el texto completo de los PDF.
 - No hay búsqueda semántica.
 - No recuerda a Sophia entre conversaciones: [[Cinnabot aprende de Sophia]].
 

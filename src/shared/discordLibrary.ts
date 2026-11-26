@@ -5,7 +5,8 @@
 import { findApp, resolveSection } from "../lib/claseApps";
 import { addDocument, docUrl, libraryPageUrl, readDocument, searchDocs, sizeLabel, listDocs, LibraryError, type DocMeta } from "./biblioteca";
 import { cfConfigured, htmlToPdf, markdownToHtml, screenshotSection } from "./cfBrowser";
-import { DISCORD_MAX_UPLOAD, fetchAttachment, reply, type OutFile } from "./discordApi";
+import { DISCORD_MAX_UPLOAD, fetchAttachment, reply, webhook, type OutFile } from "./discordApi";
+import { procesarDocumento, textoFicha } from "./bibliotecaFicha";
 import { appDirectUrl, portalAppUrl, studyCatalog } from "./sophiaData";
 import { SourceIndex } from "./search";
 
@@ -157,6 +158,18 @@ const savedMsg = (r: { ok: DocMeta[]; fail: string[] }) =>
   (r.fail.length ? `\n⚠️ No se guardó: ${r.fail.join(", ")}` : "") +
   `\n-# 🌸 Cinnabot · [ver la biblioteca](<${libraryPageUrl()}>)`;
 
+/** Después de guardar: Cinnabot lee cada archivo y cuenta qué entendió (si falla, queda pendiente para el portal). */
+async function procesarYAvisar(it: any, docs: DocMeta[]) {
+  for (const d of docs.slice(0, 3)) {
+    try {
+      const r = await procesarDocumento(d.id);
+      if (r.ficha && r.meta) await webhook(it.application_id, it.token, "POST", textoFicha(r.meta, r.ficha));
+    } catch (e: any) {
+      console.warn("Ficha desde Discord:", e?.message);
+    }
+  }
+}
+
 /** Clic derecho → «Guardar en la biblioteca»: los archivos del mensaje, o su texto como PDF. */
 export async function saveFromMessage(it: any) {
   const d = it.data || {};
@@ -165,7 +178,11 @@ export async function saveFromMessage(it: any) {
   const autor = user.global_name || user.username || "Discord";
   if (!m) return reply(it, "No pude leer ese mensaje 🥺");
   try {
-    if (m.attachments?.length) return reply(it, savedMsg(await saveAttachments(m.attachments, { autor })));
+    if (m.attachments?.length) {
+      const r = await saveAttachments(m.attachments, { autor });
+      await reply(it, savedMsg(r));
+      return procesarYAvisar(it, r.ok);
+    }
     const text = [m.content, ...(m.embeds || []).map((e: any) => [e.title, e.description].filter(Boolean).join("\n"))].filter(Boolean).join("\n").trim();
     if (!text) return reply(it, "Ese mensaje no tiene archivos ni texto que guardar 🥺");
     const doc = await saveText(text, { autor });
@@ -183,7 +200,8 @@ export async function saveCommand(it: any) {
   const att = d.resolved?.attachments?.[opt("archivo")];
   if (!att) return reply(it, "Adjunta el archivo en la opción «archivo» 📎");
   const r = await saveAttachments([att], { nombre: opt("nombre") ? String(opt("nombre")) : undefined, materia: opt("materia") ? String(opt("materia")) : undefined, autor: user.global_name || user.username || "Discord" });
-  return reply(it, savedMsg(r));
+  await reply(it, savedMsg(r));
+  return procesarYAvisar(it, r.ok);
 }
 
 /** /biblioteca [buscar] */

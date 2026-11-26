@@ -9,6 +9,8 @@ import remarkGfm from "remark-gfm";
 import { dismissToast, toast } from "../lib/toast";
 import { CinnabotLogo } from "./CinnabotLogo";
 import { esWord, pdfDeWord } from "../lib/docxPdf";
+import { EstadoFicha, FichaPanel, procesar, useColaFichas } from "./biblioteca/Fichas";
+import { useApp } from "../context/AppContext";
 
 interface Doc {
   id: string;
@@ -24,6 +26,11 @@ interface Doc {
   rol?: "traduccion" | "original";
   pdf?: string; // Word: su versión en PDF
   desde?: string; // versión en PDF de este Word
+  estado?: "listo" | "error" | "omitido";
+  temas?: string[];
+  claves?: string[];
+  esBanco?: boolean;
+  nota?: string;
 }
 interface ListResp {
   docs: Doc[];
@@ -248,7 +255,7 @@ function PairPanel({ d, all, onDone, onCancel }: { d: Doc; all: Doc[]; onDone: (
 }
 
 /* ------------------------------ tarjeta ------------------------------ */
-function DocCard({ d, i, all, onOpen, onChanged, onDeleted, onDocs }: { d: Doc; i: number; all: Doc[]; onOpen: () => void; onChanged: (d: Doc) => void; onDeleted: () => void; onDocs: (docs: Doc[]) => void }) {
+function DocCard({ d, i, all, onOpen, onChanged, onDeleted, onDocs, leyendo, onFicha, onReintentar }: { d: Doc; i: number; all: Doc[]; onOpen: () => void; onChanged: (d: Doc) => void; onDeleted: () => void; onDocs: (docs: Doc[]) => void; leyendo: boolean; onFicha: () => void; onReintentar: () => void }) {
   const k = kind(d);
   const partner = d.par ? all.find((x) => x.id === d.par) : undefined;
   const [pairing, setPairing] = React.useState(false);
@@ -319,6 +326,7 @@ function DocCard({ d, i, all, onOpen, onChanged, onDeleted, onDocs }: { d: Doc; 
         </div>
       </button>
       {d.resumen && <p className="text-[12px] font-medium opacity-70 line-clamp-2">{d.resumen}</p>}
+      <EstadoFicha d={d} leyendo={leyendo} onVer={onFicha} onReintentar={onReintentar} />
       {partner && (
         <div className="flex items-center gap-2 rounded-xl bg-pink-50/70 dark:bg-pink-400/10 px-2.5 py-1.5 text-[11.5px] font-bold" data-pair>
           <span aria-hidden>🔗</span>
@@ -397,6 +405,9 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
   const [open, setOpen] = React.useState<Doc | null>(null);
   const [visor, setVisor] = React.useState<Doc | null>(null);
   const input = React.useRef<HTMLInputElement>(null);
+  const { setActiveTab } = useApp() as any;
+  const [ficha, setFicha] = React.useState<Doc | null>(null);
+  const [reintentando, setReintentando] = React.useState<string | null>(null);
 
   const load = React.useCallback(() => {
     api<ListResp>("/api/biblioteca")
@@ -451,9 +462,26 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
   };
 
   const docs = data?.docs || [];
+  const cola = useColaFichas(data ? docs : null, load);
+  const reintentar = (d: Doc) => {
+    setReintentando(d.id);
+    procesar(d.id)
+      .then((r) => (r.ficha ? toast.success(`✨ Cinnabot leyó «${d.nombre}»`) : r.omitido && toast.info(r.omitido)))
+      .catch((e) => toast.error(e.message))
+      .finally(() => (setReintentando(null), load()));
+  };
+  /** Pasa el documento a la sección Preguntas (un Word va por su PDF). */
+  const aBanco = (d: Doc) => {
+    const usar = d.pdf ? docs.find((x) => x.id === d.pdf) || d : d;
+    try {
+      sessionStorage.setItem("preguntas:desdeBiblioteca", JSON.stringify({ url: fileUrl(usar), nombre: usar.nombre, tipo: usar.tipo, materia: d.materia, titulo: d.nombre.replace(/\.[a-z0-9]+$/i, "") }));
+    } catch {}
+    setFicha(null);
+    setActiveTab("preguntas");
+  };
   const materias = [...new Set(docs.map((d) => d.materia).filter(Boolean))].sort();
   const ids = new Set(docs.map((d) => d.id));
-  const list = docs.filter((d) => !(d.desde && ids.has(d.desde)) && (!materia || d.materia === materia) && (!q || norm(`${d.nombre} ${d.materia} ${d.resumen || ""}`).includes(norm(q))));
+  const list = docs.filter((d) => !(d.desde && ids.has(d.desde)) && (!materia || d.materia === materia) && (!q || norm(`${d.nombre} ${d.materia} ${d.resumen || ""} ${(d.temas || []).join(" ")} ${(d.claves || []).join(" ")}`).includes(norm(q))));
   const pct = data ? Math.min(100, (data.usado / data.max) * 100) : 0;
 
   return (
@@ -577,6 +605,12 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
           <p className="text-[13px] font-semibold opacity-70">Arrastra un PDF aquí o toca para elegir archivos.</p>
         </button>
       )}
+      {cola.quedan > 0 && (
+        <div className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-sky-50/80 to-pink-50/80 px-4 py-2.5 text-[12.5px] font-bold dark:from-sky-500/10 dark:to-pink-500/10" data-cola>
+          <span className="inline-block animate-spin">✨</span>
+          Cinnabot está leyendo {cola.quedan === 1 ? "1 documento" : `${cola.quedan} documentos`} para armar su ficha (resumen, conceptos y flashcards).
+        </div>
+      )}
       {data && docs.length > 0 && !list.length && <p className="text-center text-[13px] font-bold opacity-60 py-6">No hay documentos que calcen con la búsqueda.</p>}
 
       <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))]">
@@ -591,6 +625,9 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
               onDocs={(nd) => setData((x) => (x ? { ...x, docs: nd } : x))}
               onChanged={(nd) => setData((x) => (x ? { ...x, docs: x.docs.map((y) => (y.id === nd.id ? nd : y)) } : x))}
               onDeleted={() => setData((x) => (x ? { ...x, docs: x.docs.filter((y) => y.id !== d.id), usado: x.usado - d.size } : x))}
+              leyendo={cola.actual === d.id || reintentando === d.id}
+              onFicha={() => setFicha(d)}
+              onReintentar={() => reintentar(d)}
             />
           ))}
         </AnimatePresence>
@@ -598,6 +635,7 @@ export function BibliotecaDocs({ onBack }: { onBack: () => void }) {
 
       <AnimatePresence>{open && <Viewer doc={open} onClose={() => setOpen(null)} />}</AnimatePresence>
       <AnimatePresence>{visor && <VisorOverlay doc={visor} all={docs} onClose={() => setVisor(null)} />}</AnimatePresence>
+      <AnimatePresence>{ficha && <FichaPanel d={ficha} onClose={() => setFicha(null)} onReprocesar={() => (reintentar(ficha), setFicha(null))} onBanco={() => aBanco(ficha)} />}</AnimatePresence>
     </motion.div>
   );
 }

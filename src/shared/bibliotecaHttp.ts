@@ -1,5 +1,8 @@
 /** Rutas /api/biblioteca… (Request/Response web: sirven igual en la Edge Function y en el servidor de la PC). */
 import { cfConfigured, htmlToPdf } from "./cfBrowser";
+import { leerFicha, procesarDocumento } from "./bibliotecaFicha";
+import { errorDelServidor } from "./errores";
+import { AiUnavailableError } from "./ai/ai";
 import { LibraryError, deleteDoc, esWord, getDocMeta, guardarVersionPdf, listDocs, plantillaWord, parseRange, readImage, saveImage, setPair, streamDocument, updateDoc, uploadPart, MAX_FILE, MAX_TOTAL, PART_BYTES } from "./biblioteca";
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -69,6 +72,34 @@ export async function bibliotecaRoute(req: Request, path: string): Promise<Respo
       return json({ ok: true, listo: !!meta, doc: meta });
     }
     // Word → PDF: el navegador (o el PC) manda el Word ya pasado a HTML; Cloudflare lo imprime en PDF
+    // Ficha de Cinnabot: leer y procesar (procesar tarda: responde en vivo con latidos)
+    m = /^\/api\/biblioteca\/ficha\/([a-z0-9]{8,32})$/.exec(path);
+    if (m && req.method === "GET") {
+      const f = await leerFicha(m[1]);
+      return f ? json({ ficha: f }) : json({ error: "Este documento todavía no tiene ficha." }, 404);
+    }
+    m = /^\/api\/biblioteca\/procesar\/([a-z0-9]{8,32})$/.exec(path);
+    if (m && req.method === "POST") {
+      const id = m[1];
+      if (!(await getDocMeta(id))) return json({ error: "No encontré ese archivo." }, 404);
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o: unknown) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8000);
+          try {
+            send({ done: true, ...(await procesarDocumento(id)) });
+          } catch (e: any) {
+            await errorDelServidor("/api/biblioteca/procesar", e, undefined, e instanceof AiUnavailableError ? "aviso" : "error");
+            send({ error: e?.message || "Cinnabot no pudo leer el documento", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
     m = /^\/api\/biblioteca\/convertir\/([a-z0-9]{8,32})$/.exec(path);
     if (m && req.method === "POST") {
       const w = await getDocMeta(m[1]);

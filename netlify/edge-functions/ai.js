@@ -3556,15 +3556,36 @@ async function deleteDoc(id) {
   if (w) delete w.pdf;
   await saveIndex(docs.filter((x) => x.id !== id && x.id !== v?.id));
   const s3 = await lib();
-  for (const x of [d, v].filter(Boolean)) for (let i = 0; i < x.partes; i++) await s3.delete(`f/${x.id}/${i}`).catch(() => {
-  });
+  for (const x of [d, v].filter(Boolean)) {
+    for (let i = 0; i < x.partes; i++) await s3.delete(`f/${x.id}/${i}`).catch(() => {
+    });
+    await s3.delete(`ficha/${x.id}`).catch(() => {
+    });
+  }
   return true;
+}
+async function leerFichaBlob(id) {
+  return (await lib()).getJSON(`ficha/${id}`);
+}
+async function guardarFichaBlob(id, ficha) {
+  await (await lib()).setJSON(`ficha/${id}`, ficha);
+}
+async function marcarDoc(id, ch) {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) return null;
+  for (const [k, v] of Object.entries(ch)) {
+    if (v === void 0) delete d[k];
+    else d[k] = v;
+  }
+  await saveIndex(docs);
+  return d;
 }
 async function searchDocs(query, k = 8) {
   const docs = await listDocs();
   const q = normalize(query).trim();
   if (!q) return docs.slice(0, k);
-  const idx = new SourceIndex(docs.map((d) => ({ id: d.id, sourceId: "doc", section: d.materia, title: d.nombre.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), text: d.resumen || "", link: { kind: "tab", tab: "apps" } })));
+  const idx = new SourceIndex(docs.map((d) => ({ id: d.id, sourceId: "doc", section: d.materia, title: d.nombre.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), text: [d.resumen, (d.temas || []).join(", "), (d.claves || []).join(", ")].filter(Boolean).join(". "), link: { kind: "tab", tab: "apps" } })));
   const hits2 = idx.search(query, { k, perSource: k });
   const byId = new Map(docs.map((d) => [d.id, d]));
   const found = hits2.map((h) => byId.get(h.id)).filter(Boolean);
@@ -3595,102 +3616,93 @@ async function readImage(id) {
   return b ? { bytes: b, mime: imageMime(b) || "application/octet-stream" } : null;
 }
 
-// src/shared/bibliotecaHttp.ts
-var json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-var dec = (v) => {
-  try {
-    return decodeURIComponent(v || "");
-  } catch {
-    return v || "";
+// src/shared/bibliotecaFicha.ts
+var MAX_PROCESAR = 15e6;
+var TEXTO = /^(text\/|application\/(json|xml))|markdown/;
+var str4 = (v, n) => String(v ?? "").trim().slice(0, n);
+function queProcesar(d, docs) {
+  if (esWord(d)) {
+    const pdf = d.pdf ? docs.find((x) => x.id === d.pdf) : null;
+    return pdf ? { usar: pdf } : { omitir: "\xC1brelo una vez en la biblioteca para pasarlo a PDF y Cinnabot lo leer\xE1." };
   }
-};
-async function bibliotecaRoute(req, path) {
-  if (!path.startsWith("/api/biblioteca")) return null;
+  if (d.size > MAX_PROCESAR) return { omitir: `Pesa ${(d.size / 1e6).toFixed(0)} MB: Cinnabot lee hasta ${MAX_PROCESAR / 1e6} MB.` };
+  if (d.tipo === "application/pdf" || d.tipo.startsWith("image/") || TEXTO.test(d.tipo)) return { usar: d };
+  return { omitir: "Cinnabot todav\xEDa no lee este tipo de archivo (s\xED PDF, Word, im\xE1genes y texto)." };
+}
+var PROMPT_FICHA = `Eres Cinnabot, tutor de medicina de Sophia. Lee COMPLETO este documento de su biblioteca y arma su ficha de estudio. No inventes nada que el documento no diga.
+
+Responde SOLO con JSON:
+{
+ "materia": "la materia de medicina a la que pertenece (ej. Fisiolog\xEDa, Farmacolog\xEDa, Inmunolog\xEDa). Si te doy una, resp\xE9tala.",
+ "temas": ["3 a 8 temas concretos que trata, cortos"],
+ "resumen": "2 o 3 oraciones: qu\xE9 es el documento y de qu\xE9 trata",
+ "resumenLargo": "resumen de estudio en markdown (150\u2013350 palabras): ## secciones cortas, vi\xF1etas, lo que m\xE1s preguntan en las pruebas y una \xAB\u{1F4A1} Perla cl\xEDnica\xBB si aplica",
+ "conceptos": [{"t": "t\xE9rmino o concepto clave", "idea": "qu\xE9 es o por qu\xE9 importa, en 1 oraci\xF3n"}],
+ "flashcards": [{"f": "pregunta corta de repaso", "a": "respuesta corta y precisa"}],
+ "esBanco": true si el documento es principalmente un banco o examen de preguntas de alternativas
+}
+Entre 5 y 12 conceptos y entre 8 y 15 flashcards, sacados del documento. Todo en espa\xF1ol.`;
+async function procesarDocumento(id) {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) return { meta: null, omitido: "Ese documento ya no est\xE1." };
+  const q = queProcesar(d, docs);
+  if ("omitir" in q) return { meta: await marcarDoc(id, { estado: "omitido", nota: q.omitir, procesado: (/* @__PURE__ */ new Date()).toISOString() }), omitido: q.omitir };
   try {
-    if (req.method === "GET" && path === "/api/biblioteca") {
-      const docs = await listDocs();
-      return json({ docs, usado: docs.reduce((a, d) => a + d.size, 0), max: MAX_TOTAL, maxArchivo: MAX_FILE, parte: PART_BYTES });
+    const leido = await readDocument(q.usar.id);
+    if (!leido) throw new Error("No pude leer el archivo.");
+    const parts = [];
+    if (TEXTO.test(q.usar.tipo)) parts.push({ text: `Documento \xAB${d.nombre}\xBB:
+
+${new TextDecoder().decode(leido.bytes).slice(0, 8e4)}` });
+    else {
+      let bin = "";
+      for (let i = 0; i < leido.bytes.length; i += 32768) bin += String.fromCharCode(...leido.bytes.subarray(i, i + 32768));
+      parts.push({ text: `Documento \xAB${d.nombre}\xBB${d.materia ? ` (materia: ${d.materia})` : ""}:` }, { inline: { mime: q.usar.tipo === "application/pdf" ? "application/pdf" : q.usar.tipo, data: btoa(bin) } });
     }
-    if (req.method === "POST" && path === "/api/biblioteca/imagen") {
-      const id = await saveImage(new Uint8Array(await req.arrayBuffer()));
-      return json({ id, url: `/api/biblioteca/imagen/${id}` });
-    }
-    const im = /^\/api\/biblioteca\/imagen\/([a-z0-9]{8,32})$/.exec(path);
-    if (im && req.method === "GET") {
-      const r = await readImage(im[1]);
-      if (!r) return json({ error: "No encontr\xE9 esa imagen." }, 404);
-      return new Response(r.bytes, { headers: { "content-type": r.mime, "content-length": String(r.bytes.length), "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
-    }
-    let m = /^\/api\/biblioteca\/archivo\/([a-z0-9]{8,32})(?:\/.*)?$/.exec(path);
-    if (m && (req.method === "GET" || req.method === "HEAD")) {
-      const meta = await getDocMeta(m[1]);
-      if (!meta) return json({ error: "No encontr\xE9 ese archivo." }, 404);
-      const range = parseRange(req.headers.get("range"), meta.size);
-      if (range === "invalid") return new Response(null, { status: 416, headers: { "content-range": `bytes */${meta.size}` } });
-      const download = new URL(req.url).searchParams.get("descargar") === "1";
-      const ascii = meta.nombre.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
-      const headers = {
-        "content-type": meta.tipo,
-        "accept-ranges": "bytes",
-        "content-disposition": `${download ? "attachment" : "inline"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(meta.nombre)}`,
-        // un archivo nunca cambia (cada subida tiene su propio id): el navegador lo guarda y la 2.ª vez abre al tiro
-        "cache-control": "private, max-age=31536000, immutable",
-        "x-content-type-options": "nosniff",
-        // un .html guardado se muestra como texto, nunca se ejecuta dentro del portal
-        ...meta.tipo.startsWith("text/html") ? { "content-security-policy": "sandbox" } : {}
-      };
-      if (req.method === "HEAD") return new Response(null, { headers: { ...headers, "content-length": String(meta.size) } });
-      const r = await streamDocument(m[1], range || void 0);
-      if (!r) return json({ error: "No encontr\xE9 ese archivo." }, 404);
-      if (range)
-        return new Response(r.stream, { status: 206, headers: { ...headers, "content-length": String(range.end - range.start + 1), "content-range": `bytes ${range.start}-${range.end}/${meta.size}` } });
-      return new Response(r.stream, { headers: { ...headers, "content-length": String(meta.size) } });
-    }
-    if (req.method === "POST" && path === "/api/biblioteca/subir") {
-      const h = req.headers;
-      const bytes = new Uint8Array(await req.arrayBuffer());
-      const meta = await uploadPart({
-        id: h.get("x-id") || "",
-        parte: Number(h.get("x-parte")),
-        total: Number(h.get("x-total")),
-        size: Number(h.get("x-size")),
-        nombre: dec(h.get("x-nombre")),
-        tipo: h.get("x-tipo") || "",
-        materia: dec(h.get("x-materia")),
-        bytes
-      });
-      return json({ ok: true, listo: !!meta, doc: meta });
-    }
-    m = /^\/api\/biblioteca\/convertir\/([a-z0-9]{8,32})$/.exec(path);
-    if (m && req.method === "POST") {
-      const w = await getDocMeta(m[1]);
-      if (!w) return json({ error: "No encontr\xE9 ese archivo." }, 404);
-      if (!esWord(w)) return json({ error: "Solo se convierten archivos Word (.docx)." }, 400);
-      const ya = w.pdf ? await getDocMeta(w.pdf) : null;
-      if (ya && !new URL(req.url).searchParams.has("rehacer")) return json({ doc: ya });
-      if (!cfConfigured()) return json({ error: "Para pasar Word a PDF falta configurar Cloudflare (CF_ACCOUNT_ID y CF_BROWSER_TOKEN)." }, 503);
-      const html = await req.text();
-      if (html.length < 10) return json({ error: "Lleg\xF3 vac\xEDo." }, 400);
-      if (html.length > 9e6) return json({ error: "El Word es muy grande para pasarlo a PDF (muchas im\xE1genes)." }, 413);
-      const pdf = await htmlToPdf(plantillaWord(html, w.nombre), { a4: true });
-      return json({ doc: await guardarVersionPdf(w.id, pdf) });
-    }
-    m = /^\/api\/biblioteca\/([a-z0-9]{8,32})$/.exec(path);
-    if (m && req.method === "PATCH") {
-      const b = await req.json().catch(() => ({}));
-      if ("par" in b) {
-        const docs = await setPair(m[1], b.par ? String(b.par) : null, b.rol === "original" ? "original" : "traduccion");
-        return json({ docs });
-      }
-      return json({ doc: await updateDoc(m[1], { nombre: b.nombre, materia: b.materia, resumen: b.resumen }) });
-    }
-    if (m && req.method === "DELETE") return await deleteDoc(m[1]) ? json({ ok: true }) : json({ error: "No encontr\xE9 ese archivo." }, 404);
-    return json({ error: "Ruta no encontrada" }, 404);
+    if (d.materia) parts.push({ text: `La materia ya est\xE1 elegida: ${d.materia}.` });
+    const r = await generate({ system: PROMPT_FICHA, messages: [{ role: "user", parts }], json: true, tier: "smart", maxTokens: 5e3, temperature: 0.3, prefer: "gemini", timeoutMs: 9e4 });
+    const j = parseJsonLoose(r.text, {});
+    const ficha = {
+      id,
+      materia: str4(d.materia || j.materia, 60),
+      temas: (Array.isArray(j.temas) ? j.temas : []).map((t) => str4(t, 50)).filter(Boolean).slice(0, 8),
+      resumen: str4(j.resumen, 600),
+      resumenLargo: str4(j.resumenLargo, 6e3),
+      conceptos: (Array.isArray(j.conceptos) ? j.conceptos : []).map((c) => ({ t: str4(c?.t ?? c?.termino, 80), idea: str4(c?.idea, 300) })).filter((c) => c.t).slice(0, 14),
+      flashcards: (Array.isArray(j.flashcards) ? j.flashcards : []).map((c) => ({ f: str4(c?.f ?? c?.frente ?? c?.pregunta, 300), a: str4(c?.a ?? c?.respuesta, 500) })).filter((c) => c.f && c.a).slice(0, 20),
+      esBanco: !!j.esBanco,
+      ia: r.provider,
+      fecha: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    if (!ficha.resumen && !ficha.conceptos.length) throw new Error("La IA no devolvi\xF3 una ficha.");
+    await guardarFichaBlob(id, ficha);
+    const meta = await marcarDoc(id, {
+      estado: "listo",
+      procesado: ficha.fecha,
+      nota: void 0,
+      temas: ficha.temas,
+      claves: ficha.conceptos.map((c) => c.t).slice(0, 12),
+      esBanco: ficha.esBanco || void 0,
+      materia: d.materia || ficha.materia || void 0,
+      resumen: d.resumen || ficha.resumen
+    });
+    return { meta, ficha };
   } catch (e) {
-    if (e instanceof LibraryError) return json({ error: e.message }, e.status);
-    console.warn("biblioteca:", e?.message);
-    return json({ error: "La biblioteca no respondi\xF3: " + String(e?.message || e).slice(0, 160) }, 500);
+    await marcarDoc(id, { estado: "error", nota: str4(e?.message || e, 200), procesado: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => null);
+    throw e;
   }
+}
+async function leerFicha(id) {
+  const d = await getDocMeta(id);
+  if (!d) return null;
+  return leerFichaBlob(id);
+}
+function textoFicha(d, f) {
+  const l = [`\u2728 **Ya le\xED \xAB${d.nombre}\xBB**${f.materia ? ` \xB7 ${f.materia}` : ""}`, `> ${f.resumen.replace(/\n+/g, " ")}`];
+  if (f.temas.length) l.push(`**Temas:** ${f.temas.join(" \xB7 ")}`);
+  if (f.flashcards.length) l.push(`\u{1F0CF} Arm\xE9 ${f.flashcards.length} flashcards${f.esBanco ? " \xB7 \u2753 parece un banco de preguntas: s\xFAbelo a la secci\xF3n Preguntas" : ""}.`);
+  return l.join("\n");
 }
 
 // src/shared/errores.ts
@@ -3865,6 +3877,131 @@ function errorDelServidor(donde, e, esperar, nivel = "error", origen = "servidor
   const p2 = registrarError({ origen, nivel, donde, mensaje: String(e?.message || e || "Error desconocido"), detalle: e?.stack ? String(e.stack) : void 0 }).catch(() => null);
   if (esperar) esperar(p2);
   return p2;
+}
+
+// src/shared/bibliotecaHttp.ts
+var json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+var dec = (v) => {
+  try {
+    return decodeURIComponent(v || "");
+  } catch {
+    return v || "";
+  }
+};
+async function bibliotecaRoute(req, path) {
+  if (!path.startsWith("/api/biblioteca")) return null;
+  try {
+    if (req.method === "GET" && path === "/api/biblioteca") {
+      const docs = await listDocs();
+      return json({ docs, usado: docs.reduce((a, d) => a + d.size, 0), max: MAX_TOTAL, maxArchivo: MAX_FILE, parte: PART_BYTES });
+    }
+    if (req.method === "POST" && path === "/api/biblioteca/imagen") {
+      const id = await saveImage(new Uint8Array(await req.arrayBuffer()));
+      return json({ id, url: `/api/biblioteca/imagen/${id}` });
+    }
+    const im = /^\/api\/biblioteca\/imagen\/([a-z0-9]{8,32})$/.exec(path);
+    if (im && req.method === "GET") {
+      const r = await readImage(im[1]);
+      if (!r) return json({ error: "No encontr\xE9 esa imagen." }, 404);
+      return new Response(r.bytes, { headers: { "content-type": r.mime, "content-length": String(r.bytes.length), "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+    }
+    let m = /^\/api\/biblioteca\/archivo\/([a-z0-9]{8,32})(?:\/.*)?$/.exec(path);
+    if (m && (req.method === "GET" || req.method === "HEAD")) {
+      const meta = await getDocMeta(m[1]);
+      if (!meta) return json({ error: "No encontr\xE9 ese archivo." }, 404);
+      const range = parseRange(req.headers.get("range"), meta.size);
+      if (range === "invalid") return new Response(null, { status: 416, headers: { "content-range": `bytes */${meta.size}` } });
+      const download = new URL(req.url).searchParams.get("descargar") === "1";
+      const ascii = meta.nombre.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
+      const headers = {
+        "content-type": meta.tipo,
+        "accept-ranges": "bytes",
+        "content-disposition": `${download ? "attachment" : "inline"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(meta.nombre)}`,
+        // un archivo nunca cambia (cada subida tiene su propio id): el navegador lo guarda y la 2.ª vez abre al tiro
+        "cache-control": "private, max-age=31536000, immutable",
+        "x-content-type-options": "nosniff",
+        // un .html guardado se muestra como texto, nunca se ejecuta dentro del portal
+        ...meta.tipo.startsWith("text/html") ? { "content-security-policy": "sandbox" } : {}
+      };
+      if (req.method === "HEAD") return new Response(null, { headers: { ...headers, "content-length": String(meta.size) } });
+      const r = await streamDocument(m[1], range || void 0);
+      if (!r) return json({ error: "No encontr\xE9 ese archivo." }, 404);
+      if (range)
+        return new Response(r.stream, { status: 206, headers: { ...headers, "content-length": String(range.end - range.start + 1), "content-range": `bytes ${range.start}-${range.end}/${meta.size}` } });
+      return new Response(r.stream, { headers: { ...headers, "content-length": String(meta.size) } });
+    }
+    if (req.method === "POST" && path === "/api/biblioteca/subir") {
+      const h = req.headers;
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      const meta = await uploadPart({
+        id: h.get("x-id") || "",
+        parte: Number(h.get("x-parte")),
+        total: Number(h.get("x-total")),
+        size: Number(h.get("x-size")),
+        nombre: dec(h.get("x-nombre")),
+        tipo: h.get("x-tipo") || "",
+        materia: dec(h.get("x-materia")),
+        bytes
+      });
+      return json({ ok: true, listo: !!meta, doc: meta });
+    }
+    m = /^\/api\/biblioteca\/ficha\/([a-z0-9]{8,32})$/.exec(path);
+    if (m && req.method === "GET") {
+      const f = await leerFicha(m[1]);
+      return f ? json({ ficha: f }) : json({ error: "Este documento todav\xEDa no tiene ficha." }, 404);
+    }
+    m = /^\/api\/biblioteca\/procesar\/([a-z0-9]{8,32})$/.exec(path);
+    if (m && req.method === "POST") {
+      const id = m[1];
+      if (!await getDocMeta(id)) return json({ error: "No encontr\xE9 ese archivo." }, 404);
+      const enc2 = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8e3);
+          try {
+            send({ done: true, ...await procesarDocumento(id) });
+          } catch (e) {
+            await errorDelServidor("/api/biblioteca/procesar", e, void 0, e instanceof AiUnavailableError ? "aviso" : "error");
+            send({ error: e?.message || "Cinnabot no pudo leer el documento", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
+    m = /^\/api\/biblioteca\/convertir\/([a-z0-9]{8,32})$/.exec(path);
+    if (m && req.method === "POST") {
+      const w = await getDocMeta(m[1]);
+      if (!w) return json({ error: "No encontr\xE9 ese archivo." }, 404);
+      if (!esWord(w)) return json({ error: "Solo se convierten archivos Word (.docx)." }, 400);
+      const ya = w.pdf ? await getDocMeta(w.pdf) : null;
+      if (ya && !new URL(req.url).searchParams.has("rehacer")) return json({ doc: ya });
+      if (!cfConfigured()) return json({ error: "Para pasar Word a PDF falta configurar Cloudflare (CF_ACCOUNT_ID y CF_BROWSER_TOKEN)." }, 503);
+      const html = await req.text();
+      if (html.length < 10) return json({ error: "Lleg\xF3 vac\xEDo." }, 400);
+      if (html.length > 9e6) return json({ error: "El Word es muy grande para pasarlo a PDF (muchas im\xE1genes)." }, 413);
+      const pdf = await htmlToPdf(plantillaWord(html, w.nombre), { a4: true });
+      return json({ doc: await guardarVersionPdf(w.id, pdf) });
+    }
+    m = /^\/api\/biblioteca\/([a-z0-9]{8,32})$/.exec(path);
+    if (m && req.method === "PATCH") {
+      const b = await req.json().catch(() => ({}));
+      if ("par" in b) {
+        const docs = await setPair(m[1], b.par ? String(b.par) : null, b.rol === "original" ? "original" : "traduccion");
+        return json({ docs });
+      }
+      return json({ doc: await updateDoc(m[1], { nombre: b.nombre, materia: b.materia, resumen: b.resumen }) });
+    }
+    if (m && req.method === "DELETE") return await deleteDoc(m[1]) ? json({ ok: true }) : json({ error: "No encontr\xE9 ese archivo." }, 404);
+    return json({ error: "Ruta no encontrada" }, 404);
+  } catch (e) {
+    if (e instanceof LibraryError) return json({ error: e.message }, e.status);
+    console.warn("biblioteca:", e?.message);
+    return json({ error: "La biblioteca no respondi\xF3: " + String(e?.message || e).slice(0, 160) }, 500);
+  }
 }
 
 // src/shared/backup.ts
@@ -4863,6 +5000,16 @@ var savedMsg = (r) => (r.ok.length ? `\u{1F4DA} **Guardado en la biblioteca:**
 ${r.ok.map(docLine).join("\n")}` : "No pude guardar nada \u{1F63F}") + (r.fail.length ? `
 \u26A0\uFE0F No se guard\xF3: ${r.fail.join(", ")}` : "") + `
 -# \u{1F338} Cinnabot \xB7 [ver la biblioteca](<${libraryPageUrl()}>)`;
+async function procesarYAvisar(it, docs) {
+  for (const d of docs.slice(0, 3)) {
+    try {
+      const r = await procesarDocumento(d.id);
+      if (r.ficha && r.meta) await webhook(it.application_id, it.token, "POST", textoFicha(r.meta, r.ficha));
+    } catch (e) {
+      console.warn("Ficha desde Discord:", e?.message);
+    }
+  }
+}
 async function saveFromMessage(it) {
   const d = it.data || {};
   const m = d.resolved?.messages?.[d.target_id];
@@ -4870,7 +5017,11 @@ async function saveFromMessage(it) {
   const autor = user.global_name || user.username || "Discord";
   if (!m) return reply(it, "No pude leer ese mensaje \u{1F97A}");
   try {
-    if (m.attachments?.length) return reply(it, savedMsg(await saveAttachments(m.attachments, { autor })));
+    if (m.attachments?.length) {
+      const r = await saveAttachments(m.attachments, { autor });
+      await reply(it, savedMsg(r));
+      return procesarYAvisar(it, r.ok);
+    }
     const text = [m.content, ...(m.embeds || []).map((e) => [e.title, e.description].filter(Boolean).join("\n"))].filter(Boolean).join("\n").trim();
     if (!text) return reply(it, "Ese mensaje no tiene archivos ni texto que guardar \u{1F97A}");
     const doc = await saveText(text, { autor });
@@ -4886,7 +5037,8 @@ async function saveCommand(it) {
   const att = d.resolved?.attachments?.[opt("archivo")];
   if (!att) return reply(it, "Adjunta el archivo en la opci\xF3n \xABarchivo\xBB \u{1F4CE}");
   const r = await saveAttachments([att], { nombre: opt("nombre") ? String(opt("nombre")) : void 0, materia: opt("materia") ? String(opt("materia")) : void 0, autor: user.global_name || user.username || "Discord" });
-  return reply(it, savedMsg(r));
+  await reply(it, savedMsg(r));
+  return procesarYAvisar(it, r.ok);
 }
 async function listCommand(it) {
   const q = String((it.data?.options || []).find((o) => o.name === "buscar")?.value || "").trim();
@@ -5362,7 +5514,7 @@ function discordStatus() {
 // src/shared/voz.ts
 var sinTildes5 = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 var plano = (t) => Array.from(t.toLowerCase(), (c) => c.normalize("NFD")[0] || c).join("");
-var str4 = (v, max = 4e3) => typeof v === "string" ? v.trim().slice(0, max) : "";
+var str5 = (v, max = 4e3) => typeof v === "string" ? v.trim().slice(0, max) : "";
 var QUIERE_ANOTAR = /^(?:(?:oye|ya|ok|cinnabot|porfa|por favor)[\s,]+)*(anota(?:me|lo)?|apunta(?:me|lo)?|agrega|anade|guarda(?:me)?|escribe)\b/;
 var QUIERE_LEER = /\b(leeme|leenos|lee(?:lo|la)?|leer|me lees|me puedes leer|en voz alta)\b/;
 function vozClaveOk(given) {
@@ -5465,15 +5617,15 @@ ${o.ultima ? `Lo \xFAltimo que dijo Cinnabot: \xAB${o.ultima.slice(0, 300)}\xBB
   if (!j || !["nuevo", "agregar", "eliminar", "mover", "ninguna"].includes(j.accion)) return null;
   return {
     accion: j.accion,
-    cuaderno: str4(j.cuaderno, 80),
-    apunte: str4(j.apunte, 120),
-    destino: str4(j.destino, 80),
-    titulo: str4(j.titulo, 80),
-    contenido: str4(j.contenido, 2e4),
+    cuaderno: str5(j.cuaderno, 80),
+    apunte: str5(j.apunte, 120),
+    destino: str5(j.destino, 80),
+    titulo: str5(j.titulo, 80),
+    contenido: str5(j.contenido, 2e4),
     usar: ["ultima", "generar"].includes(j.usar) ? j.usar : "dictado",
-    pedido: str4(j.pedido, 400),
+    pedido: str5(j.pedido, 400),
     fuente: ["archivo", "documento", "apunte", "conversacion", "conocimiento"].includes(j.fuente) ? j.fuente : "conocimiento",
-    documento: str4(j.documento, 160)
+    documento: str5(j.documento, 160)
   };
 }
 var GENERAR_PROMPT = `Eres Cinnabot y vas a escribir en el CUADERNO de una estudiante de medicina exactamente lo que te pide.
@@ -5688,7 +5840,7 @@ async function conversar(o, onText) {
   const ctx = await portalContext(o.texto).catch(() => ({ text: "", links: [] }));
   const msgs = [];
   for (const h of (o.historial || []).slice(-8)) {
-    const t = str4(h?.texto, 1500);
+    const t = str5(h?.texto, 1500);
     if (t) msgs.push({ role: h.rol === "bot" ? "assistant" : "user", parts: [{ text: t }] });
   }
   while (msgs.length && msgs[0].role !== "user") msgs.shift();
@@ -5739,9 +5891,9 @@ Reglas:
 - Escribe las abreviaturas y unidades como se dicen: HTA \u2192 hipertensi\xF3n arterial, FC \u2192 frecuencia card\xEDaca, PA 120/80 mmHg \u2192 presi\xF3n arterial 120 sobre 80 mil\xEDmetros de mercurio, mg/dL \u2192 miligramos por decilitro, c/8h \u2192 cada 8 horas, VO \u2192 v\xEDa oral, Rx \u2192 radiograf\xEDa. Si una abreviatura es ambigua, d\xE9jala.
 - Sin markdown, vi\xF1etas, emojis ni comentarios tuyos. Responde SOLO el texto a leer. Si la p\xE1gina no tiene nada que leer (portada vac\xEDa, solo logos), responde solo: (nada).`;
 async function prepararLectura(body) {
-  const texto = str4(body?.texto, 9e3);
+  const texto = str5(body?.texto, 9e3);
   if (texto.length < 30) return { tipo: "transcripcion", texto };
-  const titulo = str4(body?.titulo, 120);
+  const titulo = str5(body?.titulo, 120);
   const pag = Number(body?.pagina) || 1;
   const total = Number(body?.total) || 1;
   const r = await generate({
@@ -5762,8 +5914,8 @@ ${texto}
 }
 var QUITAR_ORDEN = /\b(adjunt\w*|guarda\w*|sube\w*|agrega\w*|pon\w*|pega\w*|deja\w*|este|esta|ese|esa|el|la|archivo|documento|pdf|word|biblioteca|al|a|en|del|de|mi|tambien|y)\b/g;
 async function archivoGuardado(body) {
-  const id = str4(body?.id, 40);
-  const texto = str4(body?.texto, 600);
+  const id = str5(body?.id, 40);
+  const texto = str5(body?.texto, 600);
   const doc = id ? await getDocMeta(id) : null;
   if (!doc) throw new TaskError(404, "No encontr\xE9 el archivo en la biblioteca.");
   const pdf = doc.pdf ? await getDocMeta(doc.pdf) : null;
@@ -5817,7 +5969,7 @@ async function vozTask(body, onText) {
   if (body?.modo === "preparar-lectura") return prepararLectura(body);
   if (body?.modo === "archivo-guardado") return archivoGuardado(body);
   if (body?.modo === "confirmar" && body?.accion === "eliminar") {
-    const a = await eliminarApunte(str4(body.id, 40));
+    const a = await eliminarApunte(str5(body.id, 40));
     return { tipo: "respuesta", texto: a ? `Listo, borr\xE9 el apunte ${a.titulo}.` : "Ese apunte ya no estaba." };
   }
   if (body?.modo === "transcribir") {
@@ -5825,12 +5977,12 @@ async function vozTask(body, onText) {
     if (!im || typeof im.data !== "string" || !/^image\/(png|jpeg|webp)$/.test(im.mime) || im.data.length > 6e6) throw new TaskError(400, "Falta la imagen de la p\xE1gina.");
     return { tipo: "transcripcion", texto: await transcribir({ mime: im.mime, data: im.data }) };
   }
-  const texto = str4(body?.texto, 2e3);
-  const quien = str4(body?.quien, 60) || "Sophia";
+  const texto = str5(body?.texto, 2e3);
+  const quien = str5(body?.quien, 60) || "Sophia";
   if (!texto) throw new TaskError(400, "Falta lo que dijeron.");
   const q = sinTildes5(texto);
   const historial = Array.isArray(body?.historial) ? body.historial : [];
-  const adjunto0 = body?.adjunto && typeof body.adjunto === "object" ? { nombre: str4(body.adjunto.nombre, 120) || "archivo", texto: str4(body.adjunto.texto, 3e4) } : void 0;
+  const adjunto0 = body?.adjunto && typeof body.adjunto === "object" ? { nombre: str5(body.adjunto.nombre, 120) || "archivo", texto: str5(body.adjunto.texto, 3e4) } : void 0;
   const verbo = QUIERE_ANOTAR.exec(q)?.[1] || "";
   const reglaAnotar = /^(anota|apunta)/.test(verbo) || verbo && /\b(cuaderno|apunte|apuntes|nota)\b/.test(q);
   if (ESCRIBIR.test(q) && DE_CUADERNO.test(q) || QUIERE_CREAR.test(q) || reglaAnotar) {
@@ -5856,14 +6008,14 @@ async function vozTask(body, onText) {
       texto,
       quien,
       historial: Array.isArray(body?.historial) ? body.historial : [],
-      adjunto: adj ? { nombre: str4(adj.nombre, 120) || "archivo", texto: str4(adj.texto, 3e4) || void 0, posicion: str4(adj.posicion, 1600) || void 0, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6e6 ? adj.imagen : void 0 } : void 0
+      adjunto: adj ? { nombre: str5(adj.nombre, 120) || "archivo", texto: str5(adj.texto, 3e4) || void 0, posicion: str5(adj.posicion, 1600) || void 0, imagen: adj.imagen && /^image\/(png|jpeg|webp|gif)$/.test(adj.imagen.mime) && String(adj.imagen.data || "").length < 6e6 ? adj.imagen : void 0 } : void 0
     },
     onText
   );
 }
 
 // src/shared/vozClase.ts
-var str5 = (v, max = 200) => typeof v === "string" ? v.trim().slice(0, max) : "";
+var str6 = (v, max = 200) => typeof v === "string" ? v.trim().slice(0, max) : "";
 var sinTildes6 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 async function imagenPara(pregunta, explicado) {
   const r = await generate({
@@ -5920,7 +6072,7 @@ async function vozClaseTask(body, emitir = () => {
   }
   const profundo = modo !== "rapido";
   const sys = VOICE_PROMPT.replace(/- Sé breve: 2 a 5 oraciones \(máximo ~90 palabras\), salvo que te pida explícitamente más detalle\.\n/, profundo ? "" : "$&") + EXTRA + MODO_PROMPT[modo] + `
-Tema actual: ${str5(topic, 160) || "Medicina"}`;
+Tema actual: ${str6(topic, 160) || "Medicina"}`;
   const req = {
     system: sys,
     systemCompact: sys,
@@ -5976,13 +6128,13 @@ async function guardarClaseTask(body) {
   const turnos = Array.isArray(body?.turns) ? body.turns : [];
   const charla = turnos.slice(-60).map((t2) => `${t2?.role === "assistant" ? "Cinnabot" : "Sophia"}: ${String(t2?.content || "").replace(/```imagen[\s\S]*?```/g, "").trim()}`).filter((l) => l.length > 10).join("\n");
   if (charla.length < 40) throw new TaskError(400, "Todav\xEDa no hay una clase para guardar.");
-  const cuaderno = str5(body?.cuaderno, 60);
+  const cuaderno = str6(body?.cuaderno, 60);
   const ix = await leerIndice();
   if (!ix.materias.some((m) => m.id === cuaderno || m.nombre === cuaderno)) throw new TaskError(400, "Elige un cuaderno.");
   const r = await generate({
     system: APUNTE_CLASE,
     systemCompact: APUNTE_CLASE,
-    messages: [{ role: "user", parts: [{ text: `Tema: ${str5(body?.topic, 120) || "Medicina"}
+    messages: [{ role: "user", parts: [{ text: `Tema: ${str6(body?.topic, 120) || "Medicina"}
 """
 ${charla.slice(-3e4)}
 """` }] }],
@@ -5992,7 +6144,7 @@ ${charla.slice(-3e4)}
     timeoutMs: 45e3
   });
   const t = r.text.replace(/^```\w*\s*|```\s*$/g, "").trim();
-  const titulo = (/^\s*TITULO:\s*(.+)$/im.exec(t)?.[1] || `Clase: ${str5(body?.topic, 60) || "Medicina"}`).replace(/[*#"«»]/g, "").trim().slice(0, 80);
+  const titulo = (/^\s*TITULO:\s*(.+)$/im.exec(t)?.[1] || `Clase: ${str6(body?.topic, 60) || "Medicina"}`).replace(/[*#"«»]/g, "").trim().slice(0, 80);
   const texto = t.replace(/^\s*TITULO:.*$/im, "").trim();
   const a = await crearApunte({ cuaderno, titulo, texto, autor: "Sophia", origen: "\u{1F399}\uFE0F Clase por voz" });
   return { apunte: { id: a.apunte.id, titulo: a.apunte.titulo }, cuaderno: a.materia.nombre, paginas: a.pagina, url: a.url };
@@ -6181,13 +6333,13 @@ function pedidoPasos(o) {
 
 // src/shared/docsCerebro.ts
 var MODOS2 = ["analizar", "explicar", "seccion", "pedido", "evaluar"];
-var str6 = (v, max = 200) => typeof v === "string" ? v.trim().slice(0, max) : "";
+var str7 = (v, max = 200) => typeof v === "string" ? v.trim().slice(0, max) : "";
 function leerDocs(body) {
   const docs = (Array.isArray(body?.documentos) ? body.documentos : []).slice(0, 6).map((d, i) => ({
-    id: str6(d?.id, 6) || `d${i + 1}`,
-    nombre: str6(d?.nombre, 160) || `documento ${i + 1}`,
-    tipo: str6(d?.tipo, 12) || "pdf",
-    bloques: (Array.isArray(d?.bloques) ? d.bloques : []).slice(0, 1500).map((b) => ({ id: str6(b?.id, 16), tipo: str6(b?.tipo, 12) || "parrafo", texto: String(b?.texto || "").replace(/\s+/g, " ").trim().slice(0, 1500), pagina: Number(b?.pagina) || 1 })).filter((b) => b.id && (b.texto || b.tipo === "imagen"))
+    id: str7(d?.id, 6) || `d${i + 1}`,
+    nombre: str7(d?.nombre, 160) || `documento ${i + 1}`,
+    tipo: str7(d?.tipo, 12) || "pdf",
+    bloques: (Array.isArray(d?.bloques) ? d.bloques : []).slice(0, 1500).map((b) => ({ id: str7(b?.id, 16), tipo: str7(b?.tipo, 12) || "parrafo", texto: String(b?.texto || "").replace(/\s+/g, " ").trim().slice(0, 1500), pagina: Number(b?.pagina) || 1 })).filter((b) => b.id && (b.texto || b.tipo === "imagen"))
   }));
   return docs.filter((d) => d.bloques.length);
 }
@@ -6212,14 +6364,14 @@ ${referenciaDocs(docs)}`;
   emitir({ fase: modo === "analizar" ? "leyendo" : "razonando" });
   if (modo === "analizar") {
     const parts2 = [{ text: `Analiza ${docs.length === 1 ? "este documento" : `estos ${docs.length} documentos`}: ${docs.map((d) => `${d.id} \xAB${d.nombre}\xBB (${d.bloques.length} bloques)`).join(", ")}.${body?.pedido ? `
-Sophia quiere: ${str6(body.pedido, 400)}` : ""}` }, ...imagenes(body, ids, 8)];
+Sophia quiere: ${str7(body.pedido, 400)}` : ""}` }, ...imagenes(body, ids, 8)];
     emitir({ fase: "razonando" });
     const r2 = await generate({ system: ANALIZAR_PROMPT, reference, messages: [{ role: "user", parts: parts2 }], json: true, tier: "smart", thinking: true, reasoning: "high", temperature: 0.4, maxTokens: 6e3, prefer: "anthropic", timeoutMs: 11e4, exclude: sinGroq() });
     const mapa = limpiarMapa(parseJsonLoose(r2.text, {}), ids, docs);
     if (!mapa.clase.secciones.length && !mapa.conceptos.length) throw new TaskError(502, "No pude entender los documentos; prueba de nuevo.");
     return { mapa, model: r2.model, provider: r2.provider };
   }
-  const parts = [{ text: pedidoPasos({ modo, foco: (Array.isArray(body?.foco) ? body.foco : []).map((x) => str6(x, 16)).filter((x) => ids.has(x)).slice(0, 120), seccion: body?.seccion, pedido: str6(body?.pedido, 800), contexto: str6(body?.contexto, 1500), mapa: body?.mapa }) }, ...imagenes(body, ids, 6)];
+  const parts = [{ text: pedidoPasos({ modo, foco: (Array.isArray(body?.foco) ? body.foco : []).map((x) => str7(x, 16)).filter((x) => ids.has(x)).slice(0, 120), seccion: body?.seccion, pedido: str7(body?.pedido, 800), contexto: str7(body?.contexto, 1500), mapa: body?.mapa }) }, ...imagenes(body, ids, 6)];
   const r = await generate({ system: PASOS_PROMPT, reference, messages: [{ role: "user", parts }], json: true, tier: "smart", thinking: modo !== "evaluar", reasoning: modo === "evaluar" ? "low" : "medium", temperature: 0.55, maxTokens: 5e3, prefer: "anthropic", timeoutMs: 9e4, exclude: modo === "evaluar" ? void 0 : sinGroq() });
   const pasos = limpiarPasos(parseJsonLoose(r.text, {}), ids);
   if (!pasos.length) throw new TaskError(502, "No pude preparar esta parte; prueba de nuevo.");
@@ -6259,19 +6411,19 @@ Si alguna p\xE1gina trae una CLAVE de respuestas (tabla \xAB1-B, 2-D\u2026\xBB o
 Responde SOLO con JSON:
 {"preguntas":[{"num":1,"q":"\u2026","o":["\u2026","\u2026"],"c":[1],"marca":"subrayada","t":"\u2026","p":"\u2026","b":"\u2026","m":"\u2026","pag":1}],"clave":{}}
 Todo en espa\xF1ol.`;
-var str7 = (v, max) => String(v ?? "").slice(0, max);
+var str8 = (v, max) => String(v ?? "").slice(0, max);
 async function extraerPreguntasTask(body) {
   const paginas = Array.isArray(body?.paginas) ? body.paginas.slice(0, 6) : [];
   if (!paginas.length) throw new TaskError(400, "No llegaron p\xE1ginas para leer.");
   const ultimo = body?.ultimo !== false;
-  const materia = str7(body?.materia, 80);
-  const temas = Array.isArray(body?.temas) ? body.temas.slice(0, 20).map((t) => str7(t, 40)) : [];
+  const materia = str8(body?.materia, 80);
+  const temas = Array.isArray(body?.temas) ? body.temas.slice(0, 20).map((t) => str8(t, 40)) : [];
   const parts = [];
   let hayImagen = false;
   for (const p2 of paginas) {
     parts.push({ text: `--- P\xE1gina ${Number(p2.pag) || "?"} ---${p2.texto ? `
 Texto que se pudo leer de la p\xE1gina (puede venir desordenado; la imagen manda):
-${str7(p2.texto, 12e3)}` : ""}` });
+${str8(p2.texto, 12e3)}` : ""}` });
     if (p2.imagen && /^[A-Za-z0-9+/=]+$/.test(p2.imagen.slice(0, 100))) {
       parts.push({ inline: { mime: "image/jpeg", data: p2.imagen } });
       hayImagen = true;

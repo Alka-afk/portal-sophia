@@ -8,10 +8,10 @@ import { Icon } from "../cuaderno/Dialogos";
 
 const ICONOS = ["❓", "🧠", "🩺", "🫀", "🫁", "🫘", "🧪", "💊", "🦠", "🛡️", "🩸", "🧬", "📏", "🍽️"];
 
-export default function Nuevo({ onListo, onCancelar }: { onListo: (b: Banco) => void; onCancelar: () => void }) {
-  const [archivos, setArchivos] = React.useState<File[]>([]);
-  const [titulo, setTitulo] = React.useState("");
-  const [materia, setMateria] = React.useState("");
+export default function Nuevo({ onListo, onCancelar, inicial }: { onListo: (b: Banco) => void; onCancelar: () => void; inicial?: { archivo: File; titulo: string; materia: string } }) {
+  const [archivos, setArchivos] = React.useState<File[]>(inicial ? [inicial.archivo] : []);
+  const [titulo, setTitulo] = React.useState(inicial?.titulo || "");
+  const [materia, setMateria] = React.useState(inicial?.materia || "");
   const [icono, setIcono] = React.useState("❓");
   const [arrastrando, setArrastrando] = React.useState(false);
   const [avance, setAvance] = React.useState<Avance | null>(null);
