@@ -714,12 +714,15 @@ html.nav-collapsed [data-focus-wide] { max-width: 1760px; }
 @media (prefers-reduced-motion: reduce) { [data-portal-sidebar], [data-portal-main] { transition: none; } }
 /* Menú anclado (recién abierta la página en computador): el contenido deja espacio para el menú completo */
 /* Centrado: el contenido (máx. 80rem) queda al centro de la ventana, pero nunca debajo del menú lateral */
+/* Ancho: hasta 105rem (1680 px). Con el menú encogido el contenido usa casi todo el ancho
+   (solo deja el espacio de la barrita del menú a la izquierda y un margen chico a la derecha). */
 @media (min-width: 768px) {
-  [data-portal-main] { margin-left: max(5.5rem, calc((100vw - 80rem) / 2)); }
-  /* con el menú encogido, mismo espacio a ambos lados */
-  html:not(.nav-docked):not(.nav-collapsed):not(.focus-mode) [data-portal-main] { max-width: min(80rem, calc(100vw - 11rem)); }
+  [data-portal-main] { margin-left: max(5.5rem, calc((100vw - 105rem) / 2)); }
+  html:not(.nav-docked):not(.nav-collapsed):not(.focus-mode) [data-portal-main] { max-width: min(105rem, calc(100vw - 6.5rem)); }
 }
-@media (min-width: 1280px) { html.nav-docked [data-portal-main] { margin-left: max(18rem, calc((100vw - 80rem) / 2)); } }
+@media (min-width: 1280px) {
+  html.nav-docked [data-portal-main] { margin-left: max(18rem, calc((100vw - 105rem) / 2)); max-width: min(105rem, calc(100vw - 19rem)); }
+}
 
 
 /* ===== Chat de Cinnabot en las apps =====

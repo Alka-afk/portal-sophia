@@ -39,15 +39,19 @@ Todo el semestre usa la hora de Colombia: el día de hoy, la línea de «ahora»
 - **Tiradores** arriba y abajo para estirarlo o acortarlo.
 - **Tocar un espacio vacío** agrega una clase ahí. **Tocar un bloque** lo edita: materia (o una nueva), detalle (Teoría, Práctica…), lugar, día, horas, tipo, color propio o el de la materia, **«No hay esta semana»**, duplicar y quitar.
 - Las semanas sin clase se guardan por lunes (`saltar`), y el bloque se ve punteado esa semana. Se navega por semanas.
+- **Leyenda de materias** arriba, con las horas de cada una en la semana: al pasar el mouse (o tocar) una materia, sus clases se destacan y las demás se apagan.
+- Cada día dice cuántas clases tiene (o «libre»), y la hora actual se marca en rosado al costado.
 - Avisa si una clase choca con otra. Sábado y domingo se muestran si hay clases o si se pide.
 - Los exámenes aparecen como etiqueta en el día que tocan.
 
 ## Notas
-- Una tarjeta por materia con promedio, estado (vas bien, hay que apretar, no alcanza el 3,0, aprobada), % evaluado, lo que lleva y **lo que necesita** en lo que falta.
-- Evaluaciones editables (nombre, %, nota) con aviso si los % no suman 100. El ícono 📅 le pone fecha y la convierte en examen.
-- Color, ícono y nombre de la materia se editan aquí y se ven igual en el horario.
+Tarjetas anchas (mínimo 440 px, dos o tres por fila según la pantalla), ordenadas por **lo que más cuesta primero** o **por nombre**:
+- **Cabecera** con el color de la materia: ícono grande (tocarlo cambia nombre, color e ícono), nombre completo, estado (vas bien, hay que apretar, no alcanza el 3,0, aprobada 🎉), cuántas evaluaciones tiene y cuántos exámenes faltan por rendir, y un **anillo** con el promedio.
+- **Tres datos**: % evaluado, cuánto lleva hacia el 3,0 y **qué necesita** en lo que falta (o «✓ asegurada»).
+- **Barra de evaluaciones**: un tramo por evaluación según su peso. Va pintada según su nota (verde si pasa holgado, menta si pasa, ámbar si está cerca, rosa si no) y a rayas si aún no tiene nota. Avisa si los % no suman 100.
+- **Lista para editar**: nombre, peso (%) y nota, que se pinta según su valor. Muestra cuánto **aporta** cada nota, y con 📅 se le pone fecha (pasa a ser examen). La ✕ aparece al pasar el mouse.
+- Al final: «＋ Evaluación», editar materia (🎨) y quitar materia.
 - Escala configurable en Ajustes (por defecto, de 1,0 a 5,0, y se aprueba con 3,0).
-
 ## Calendario y exámenes
 - Mes con los exámenes (del color de su materia) y los recordatorios. Al tocar un día se ve su lista.
 - **Agregar a este día** pregunta primero: **🔔 Recordatorio** o **📝 Examen o evaluación**.
@@ -101,6 +105,7 @@ Ambos entran en los [[Respaldos]] (grupo 🗓️). La variable `PORTAL_SEMESTRE=
 - [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|PR #44]]: primera versión (prueba, junto a lo viejo).
 - [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|PR #45]]: tarjeta en vivo con la hora de Colombia, sábado fijo, diseño nuevo de la grilla y clases que se cruzan lado a lado.
 - [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|PR #46]]: tarjeta «Tus notas» con mascota y estadísticas; la tarjeta en vivo pasa al costado y el horario sube.
+- [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|PR #47]]: notas con diseño nuevo (anillo, barra por evaluación, notas de colores, ordenar), leyenda de materias en el horario.
 
 ## Código
 - `src/shared/semestre.ts`: modelo, cálculos, calendario, importar y vista para Discord.

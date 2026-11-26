@@ -49,6 +49,9 @@ export default function HorarioSemana({
   const cols = React.useRef<HTMLDivElement>(null);
   const [arr, setArr] = React.useState<Arrastre | null>(null);
   const arrRef = React.useRef<Arrastre | null>(null);
+  const [foco, setFoco] = React.useState<string | null>(null); // materia resaltada desde la leyenda
+  const [fijo, setFijo] = React.useState<string | null>(null);
+  const resaltada = foco || fijo;
   arrRef.current = arr;
 
   const fechaDe = (dia: number) => sumarDias(lunes, (dia + 6) % 7);
@@ -133,6 +136,32 @@ export default function HorarioSemana({
           <input type="checkbox" checked={domingo} onChange={(e) => setDomingo(e.target.checked)} className="accent-pink-500" /> Domingo
         </label>
       </div>
+      {/* leyenda: pasa el mouse (o toca) una materia para resaltar sus clases */}
+      {sem.materias.some((m) => enSemana.some((c) => c.materiaId === m.id)) && (
+        <div className="flex flex-wrap gap-1.5 px-4 pb-2" data-leyenda>
+          {sem.materias
+            .filter((m) => sem.clases.some((c) => c.materiaId === m.id))
+            .map((m) => {
+              const col = colorDe(sem, { materiaId: m.id } as Clase);
+              const horas = enSemana.filter((c) => c.materiaId === m.id).reduce((a, c) => a + aMin(c.fin) - aMin(c.inicio), 0) / 60;
+              const activa = resaltada === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onMouseEnter={() => setFoco(m.id)}
+                  onMouseLeave={() => setFoco(null)}
+                  onClick={() => setFijo(fijo === m.id ? null : m.id)}
+                  style={{ background: col.bg, color: col.texto, borderColor: activa ? col.texto : col.borde }}
+                  className={`flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-extrabold transition dark:!bg-white/10 dark:!text-white ${activa ? "scale-105 shadow-md" : resaltada ? "opacity-50" : ""}`}
+                >
+                  {m.icono} {m.nombre}
+                  <span className="opacity-60">· {Number(horas.toFixed(1)).toString().replace(".", ",")} h</span>
+                </button>
+              );
+            })}
+        </div>
+      )}
       <p className="hidden px-4 pb-2 text-[11px] font-semibold opacity-50 md:block">✋ Arrastra para mover · estira desde los bordes · toca un espacio libre para agregar una clase</p>
 
       <div className="overflow-x-auto px-2 pb-3">
@@ -151,6 +180,14 @@ export default function HorarioSemana({
                 >
                   <span className={`text-[10.5px] font-black uppercase tracking-[.14em] ${esHoy ? "" : "opacity-55"}`}>{esHoy ? "Hoy" : DIAS_CORTOS[d]}</span>
                   <span className="font-display text-[19px] font-bold leading-none">{Number(f.slice(8))}</span>
+                  {!ex.length && (
+                    <span className={`text-[9.5px] font-bold ${esHoy ? "opacity-90" : "opacity-45"}`}>
+                      {(() => {
+                        const n = enSemana.filter((c) => c.dia === d).length;
+                        return n ? `${n} clase${n > 1 ? "s" : ""}` : "libre";
+                      })()}
+                    </span>
+                  )}
                   {ex.slice(0, 1).map((e) => (
                     <span key={e.id} title={`${e.titulo} (${e.peso} %)`} className={`max-w-full truncate rounded-full px-1.5 text-[9.5px] font-extrabold ${esHoy ? "bg-white/30" : "bg-pink-100 text-pink-700 dark:bg-pink-500/20 dark:text-pink-200"}`}>
                       📝 {e.titulo}
@@ -165,7 +202,7 @@ export default function HorarioSemana({
           <div className="relative grid" style={{ gridTemplateColumns: columnas, height: alto }}>
             <div className="relative">
               {Array.from({ length: hasta - desde }, (_, i) => (
-                <span key={i} className={`absolute right-2 text-[10.5px] font-bold tabular-nums opacity-45 ${i ? "-translate-y-1/2" : "translate-y-0.5"}`} style={{ top: i * PX }}>
+                <span key={i} className={`absolute right-2 rounded-full px-1 text-[10.5px] font-bold tabular-nums ${esEstaSemana && Math.floor(ahoraMin / 60) === desde + i ? "bg-pink-500 text-white opacity-100" : "opacity-45"} ${i ? "-translate-y-1/2" : "translate-y-0.5"}`} style={{ top: i * PX }}>
                   {`${String(desde + i).padStart(2, "0")}:00`}
                 </span>
               ))}
@@ -231,7 +268,7 @@ export default function HorarioSemana({
                       height: (dur / 60) * PX - 4,
                       touchAction: "none",
                     }}
-                    className={`group absolute z-10 flex cursor-grab select-none flex-col gap-0.5 overflow-hidden rounded-2xl bg-[linear-gradient(160deg,var(--c-bg)_0%,var(--c-bg)_55%,color-mix(in_srgb,var(--c-borde)_45%,var(--c-bg))_100%)] py-1.5 pl-3 pr-2 text-[var(--c-texto)] shadow-[0_6px_16px_-10px_var(--c-borde)] ring-1 ring-[var(--c-borde)] transition-[box-shadow,transform,opacity] hover:-translate-y-px hover:shadow-[0_10px_22px_-10px_var(--c-borde)] active:cursor-grabbing dark:bg-[linear-gradient(160deg,var(--c-oscuro),rgba(15,23,42,.35))] dark:text-white dark:ring-white/10 ${a?.movio ? "z-30 scale-[1.02] opacity-95 shadow-xl !ring-2 !ring-pink-400" : ""} ${salta ? "!bg-none border-2 border-dashed border-[var(--c-borde)] opacity-50" : ""} ${choca ? "!ring-2 !ring-amber-400" : ""} ${ahora ? "!ring-2 !ring-pink-400 shadow-[0_0_0_4px_rgba(244,114,182,.18)]" : ""} ${paso ? "opacity-55 saturate-50" : ""}`}
+                    className={`group absolute z-10 flex cursor-grab select-none flex-col gap-0.5 overflow-hidden rounded-2xl bg-[linear-gradient(160deg,var(--c-bg)_0%,var(--c-bg)_55%,color-mix(in_srgb,var(--c-borde)_45%,var(--c-bg))_100%)] py-1.5 pl-3 pr-2 text-[var(--c-texto)] shadow-[0_6px_16px_-10px_var(--c-borde)] ring-1 ring-[var(--c-borde)] transition-[box-shadow,transform,opacity] hover:-translate-y-px hover:shadow-[0_10px_22px_-10px_var(--c-borde)] active:cursor-grabbing dark:bg-[linear-gradient(160deg,var(--c-oscuro),rgba(15,23,42,.35))] dark:text-white dark:ring-white/10 ${a?.movio ? "z-30 scale-[1.02] opacity-95 shadow-xl !ring-2 !ring-pink-400" : ""} ${salta ? "!bg-none border-2 border-dashed border-[var(--c-borde)] opacity-50" : ""} ${choca ? "!ring-2 !ring-amber-400" : ""} ${ahora ? "!ring-2 !ring-pink-400 shadow-[0_0_0_4px_rgba(244,114,182,.18)]" : ""} ${paso ? "opacity-55 saturate-50" : ""} ${resaltada && resaltada !== c.materiaId ? "!opacity-20 saturate-0" : ""} ${resaltada === c.materiaId ? "z-20 scale-[1.03] shadow-lg" : ""}`}
                   >
                     <span className="absolute inset-y-1.5 left-1 w-1 rounded-full bg-[var(--c-borde)]" aria-hidden />
                     <span onPointerDown={(e) => empezar(e, c, "arriba")} className="absolute inset-x-0 top-0 h-2 cursor-ns-resize opacity-0 transition group-hover:opacity-100" aria-hidden>
