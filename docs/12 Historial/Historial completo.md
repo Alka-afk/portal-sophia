@@ -43,6 +43,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 16 - Biblioteca arreglar «Token expired» al ver los documentos|#16 Biblioteca: arreglar «Token expired» al ver los documentos]]
 - [[PR 17 - Biblioteca abrir más rápido y leer los PDF en el lector (pantalla completa, nota|#17 Biblioteca: abrir más rápido y leer los PDF en el lector (pantalla completa, notas y traducción)]]
 - [[PR 25 - Archivos del chat → biblioteca y apuntes, Word como PDF, y esquemas por voz (inc|#25 Archivos del chat → biblioteca y apuntes, Word como PDF, y esquemas por voz (incluye #24)]]
+- [[PR 42 - Biblioteca automática Cinnabot lee cada documento y arma su ficha|#42 Biblioteca automática: Cinnabot lee cada documento y arma su ficha]]
 
 ### ❓ Preguntas ([[Sección Preguntas]])
 - [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|#41 Sección Preguntas: subir un banco, Cinnabot arma las preguntas, revisar y jugar]]
@@ -176,6 +177,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 26 de noviembre (2)
+- [[PR 42 - Biblioteca automática Cinnabot lee cada documento y arma su ficha|#42 Biblioteca automática: Cinnabot lee cada documento y arma su ficha]] · abierto
 - [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|#41 Sección Preguntas: subir un banco, Cinnabot arma las preguntas, revisar y jugar]] · abierto
 - [[PR 40 - Registro de errores panel 🐞 Errores y avisos en log-cinnabot|#40 Registro de errores: panel 🐞 Errores y avisos en #log-cinnabot]] · abierto
 - [[PR 39 - Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)|#39 Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)]] · abierto

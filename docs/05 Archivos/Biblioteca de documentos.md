@@ -68,6 +68,7 @@ En el panel, **🔁 Volver a leer** rehace la ficha.
 - [[PR 15 - APK para la tablet abre el sitio en vivo, con micrófono, descargas y visor de PD|PR #15]]: visor de PDF con pdf.js en tablet, teléfono y APK, y descargas a la carpeta Descargas.
 - [[PR 16 - Biblioteca arreglar «Token expired» al ver los documentos|PR #16]]: arreglo del error «Token expired», que aparecía un rato después de subir archivos.
 - [[PR 17 - Biblioteca abrir más rápido y leer los PDF en el lector (pantalla completa, nota|PR #17]]: abre más rápido, los PDF se leen en el lector, se pueden juntar dos PDF y hay visor de imágenes y textos a pantalla completa.
+- [[PR 42 - Biblioteca automática Cinnabot lee cada documento y arma su ficha|#42 Biblioteca automática: Cinnabot lee cada documento y arma su ficha]]: Cinnabot arma la ficha de cada documento.
 - [[PR 25 - Archivos del chat → biblioteca y apuntes, Word como PDF, y esquemas por voz (inc|PR #25]]: Word como PDF y guardar desde las llamadas.
 
 ## Ideas
