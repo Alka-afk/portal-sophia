@@ -22,6 +22,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|#45 Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel]]
 - [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|#47 Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho]]
 - [[PR 48 - El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica|#48 El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica]]
+- [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]]
 
 ### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
@@ -132,6 +133,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 39 - Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)|#39 Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)]]
 - [[PR 40 - Registro de errores panel 🐞 Errores y avisos en log-cinnabot|#40 Registro de errores: panel 🐞 Errores y avisos en #log-cinnabot]]
 - [[PR 48 - El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica|#48 El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica]]
+- [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]]
 
 ## Por fecha
 ### 8 de noviembre
@@ -189,7 +191,8 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 26 de noviembre (2)
-- [[PR 48 - El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica|#48 El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica]] · abierto
+- [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]] · abierto
+- [[PR 48 - El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica|#48 El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica]] · publicado
 - [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|#47 Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho]] · abierto
 - [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|#46 Mi semestre: estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha]] · abierto
 - [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|#45 Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel]] · abierto

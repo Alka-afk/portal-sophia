@@ -922,3 +922,52 @@ html.reposo .animate-bounce,
 html.reposo .cb-anim,
 html.reposo .cb-anim *,
 html.reposo .cb-float { animation-play-state: paused !important; }
+
+/* Modo liviano: la aurora del encabezado sin el filtro de desenfoque (sus degradados ya son suaves:
+   comparado píxel a píxel, 1–2 tonos de 255 de diferencia). */
+html.liviano .lib-aurora { filter: none; }
+
+/* Modo liviano (sin aceleración gráfica, ver src/lib/rendimiento.ts): los paneles de vidrio mantienen su
+   color, borde y sombra, pero sin desenfoque en vivo (detrás hay un degradado suave: se ve igual).
+   Las capas fijas que tapan la página (ventanas, avisos) conservan su desenfoque. */
+html.liviano .liquid-glass,
+html.liviano .liquid-glass-subtle,
+html.liviano .liquid-glass-interactive,
+html.liviano .materia-card,
+html.liviano .glass-pill-btn,
+html.liviano [data-portal-sidebar],
+html.liviano [data-portal-dock],
+html.liviano [data-portal-sidebar] *,
+html.liviano [class*="backdrop-blur"]:not(.fixed):not([role="dialog"] *) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Modo liviano: el reflejo que sigue al mouse es un círculo de 440 px que se desplaza (no se vuelve a
+   pintar la tarjeta entera en cada movimiento) y se recorta con la forma de la tarjeta. Se ve igual. */
+html.liviano .liquid-glass-interactive::after,
+html.liviano .materia-card::after,
+html.liviano .glass-pill-btn::after {
+  inset: auto;
+  left: 0;
+  top: 0;
+  width: 440px;
+  height: 440px;
+  border-radius: 0;
+  background: radial-gradient(220px circle at 220px 220px, rgba(255, 255, 255, 0.7), transparent 62%);
+  transform: translate(calc(var(--mx, 0px) - 220px), calc(var(--my, 0px) - 220px));
+  clip-path: inset(calc(220px - var(--my, 0px)) calc(var(--mx, 0px) + 220px - var(--w, 440px)) calc(var(--my, 0px) + 220px - var(--h, 440px)) calc(220px - var(--mx, 0px)) round var(--r, 24px));
+  will-change: transform;
+}
+html.liviano.dark .liquid-glass-interactive::after,
+html.liviano.dark .materia-card::after,
+html.liviano.dark .glass-pill-btn::after {
+  background: radial-gradient(220px circle at 220px 220px, rgba(125, 211, 252, 0.22), transparent 62%);
+}
+
+/* Modo liviano: al pasar el mouse, las tarjetas se levantan igual (con su animación), pero la sombra
+   cambia de una vez en vez de animarse: animar una sombra grande es carísimo sin tarjeta gráfica. */
+html.liviano .liquid-glass,
+html.liviano .liquid-glass-interactive,
+html.liviano .materia-card { transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.3s ease; }
+html.liviano [data-clase] { transition-property: transform, opacity !important; }
