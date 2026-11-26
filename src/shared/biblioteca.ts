@@ -24,6 +24,13 @@ export interface DocMeta {
   rol?: "traduccion" | "original";
   pdf?: string; // Word (.docx): id de su versión en PDF (para el visor y los apuntes)
   desde?: string; // la versión en PDF: id del Word del que salió (no se muestra aparte en la lista)
+  // ficha de Cinnabot (procesamiento automático, ver bibliotecaFicha.ts)
+  estado?: "listo" | "error" | "omitido"; // sin estado = pendiente
+  procesado?: string; // fecha
+  temas?: string[];
+  claves?: string[]; // conceptos clave (para buscar)
+  esBanco?: boolean; // parece un banco de preguntas
+  nota?: string; // por qué se omitió o falló
 }
 
 /* ---------------- almacén ---------------- */
@@ -387,8 +394,31 @@ export async function deleteDoc(id: string): Promise<boolean> {
   if (w) delete w.pdf;
   await saveIndex(docs.filter((x) => x.id !== id && x.id !== v?.id));
   const s = await lib();
-  for (const x of [d, v].filter(Boolean) as DocMeta[]) for (let i = 0; i < x.partes; i++) await s.delete(`f/${x.id}/${i}`).catch(() => {});
+  for (const x of [d, v].filter(Boolean) as DocMeta[]) {
+    for (let i = 0; i < x.partes; i++) await s.delete(`f/${x.id}/${i}`).catch(() => {});
+    await s.delete(`ficha/${x.id}`).catch(() => {});
+  }
   return true;
+}
+
+/* ---------------- ficha de Cinnabot ---------------- */
+export async function leerFichaBlob<T>(id: string): Promise<T | null> {
+  return (await lib()).getJSON<T>(`ficha/${id}`);
+}
+export async function guardarFichaBlob(id: string, ficha: unknown) {
+  await (await lib()).setJSON(`ficha/${id}`, ficha);
+}
+/** Cambia los datos de la ficha en el índice (estado, temas, claves…) partiendo del índice más nuevo. */
+export async function marcarDoc(id: string, ch: Partial<Pick<DocMeta, "estado" | "procesado" | "temas" | "claves" | "esBanco" | "nota" | "materia" | "resumen">>): Promise<DocMeta | null> {
+  const docs = await listDocs();
+  const d = docs.find((x) => x.id === id);
+  if (!d) return null;
+  for (const [k, v] of Object.entries(ch)) {
+    if (v === undefined) delete (d as any)[k];
+    else (d as any)[k] = v;
+  }
+  await saveIndex(docs);
+  return d;
 }
 
 /* ---------------- buscar ---------------- */
@@ -396,7 +426,7 @@ export async function searchDocs(query: string, k = 8): Promise<DocMeta[]> {
   const docs = await listDocs();
   const q = normalize(query).trim();
   if (!q) return docs.slice(0, k);
-  const idx = new SourceIndex(docs.map((d) => ({ id: d.id, sourceId: "doc", section: d.materia, title: d.nombre.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), text: d.resumen || "", link: { kind: "tab", tab: "apps" } })));
+  const idx = new SourceIndex(docs.map((d) => ({ id: d.id, sourceId: "doc", section: d.materia, title: d.nombre.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), text: [d.resumen, (d.temas || []).join(", "), (d.claves || []).join(", ")].filter(Boolean).join(". "), link: { kind: "tab", tab: "apps" } })));
   const hits = idx.search(query, { k, perSource: k });
   const byId = new Map(docs.map((d) => [d.id, d]));
   const found = hits.map((h) => byId.get(h.id)!).filter(Boolean);

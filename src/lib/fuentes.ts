@@ -187,6 +187,23 @@ export function portalFragments(data: PortalData, now = new Date()): Fragment[] 
   return out;
 }
 
+/** Biblioteca de documentos: lo que Cinnabot ya leyó (resumen, temas y conceptos de cada ficha). */
+export async function documentosFragments(): Promise<Fragment[]> {
+  const r = await fetch("/api/biblioteca", { cache: "no-store" });
+  if (!r.ok) throw new Error(`Error ${r.status}`);
+  const { docs = [] } = (await r.json()) as { docs: any[] };
+  return docs
+    .filter((d) => !d.desde && (d.resumen || d.temas?.length))
+    .map((d) => ({
+      id: `doc-${d.id}`,
+      sourceId: "biblioteca",
+      section: d.materia || "Biblioteca",
+      title: String(d.nombre || "Documento").replace(/\.[a-z0-9]+$/i, ""),
+      text: clip([d.resumen, d.temas?.length ? `Temas: ${d.temas.join(", ")}` : "", d.claves?.length ? `Conceptos: ${d.claves.join(", ")}` : ""].filter(Boolean).join(". "), 1200),
+      link: { kind: "app" as const, slug: "documentos" },
+    }));
+}
+
 /** Notas y promedios desde la calculadora (Firebase "promedio"), del perfil activo. */
 export async function gradeFragments(): Promise<Fragment[]> {
   const data: any = await fetchAllPromedioData();

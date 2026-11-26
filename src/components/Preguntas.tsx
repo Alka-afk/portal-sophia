@@ -13,7 +13,7 @@ const Nuevo = React.lazy(() => import("./preguntas/Nuevo"));
 const Revisar = React.lazy(() => import("./preguntas/Revisar"));
 const Jugar = React.lazy(() => import("./preguntas/Jugar"));
 const ease = [0.22, 1, 0.36, 1] as const;
-type Vista = { v: "lista" } | { v: "nuevo" } | { v: "revisar"; banco: Banco } | { v: "jugar"; banco: Banco };
+type Vista = { v: "lista" } | { v: "nuevo"; inicial?: { archivo: File; titulo: string; materia: string } } | { v: "revisar"; banco: Banco } | { v: "jugar"; banco: Banco };
 
 const pctColor = (p: number) => (p >= 0.8 ? "from-emerald-400 to-teal-400" : p >= 0.6 ? "from-sky-400 to-indigo-400" : p >= 0.4 ? "from-amber-400 to-orange-400" : "from-rose-400 to-pink-400");
 
@@ -69,6 +69,21 @@ export function Preguntas() {
   React.useEffect(() => {
     if (vista.v === "lista") cargar();
   }, [vista.v, cargar]);
+  // «Convertir en banco interactivo» desde la ficha de un documento de la biblioteca
+  React.useEffect(() => {
+    let x: any = null;
+    try {
+      x = JSON.parse(sessionStorage.getItem("preguntas:desdeBiblioteca") || "null");
+      sessionStorage.removeItem("preguntas:desdeBiblioteca");
+    } catch {}
+    if (!x?.url) return;
+    const t = toast.info(`📄 Trayendo «${x.nombre}» de la biblioteca…`);
+    fetch(x.url)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`Error ${r.status}`))))
+      .then((b) => setVista({ v: "nuevo", inicial: { archivo: new File([b], x.nombre, { type: x.tipo || b.type }), titulo: x.titulo || "", materia: x.materia || "" } }))
+      .catch((e) => toast.error(`No pude traer el documento: ${e.message}`))
+      .finally(() => void t);
+  }, []);
   React.useEffect(() => {
     fetch("/preguntas/importar/index.json")
       .then((r) => (r.ok ? r.json() : []))
@@ -108,7 +123,7 @@ export function Preguntas() {
   };
 
   const fallback = <div className="materia-card h-64 animate-pulse" />;
-  if (vista.v === "nuevo") return <React.Suspense fallback={fallback}><Nuevo onCancelar={() => setVista({ v: "lista" })} onListo={(b) => setVista({ v: "revisar", banco: b })} /></React.Suspense>;
+  if (vista.v === "nuevo") return <React.Suspense fallback={fallback}><Nuevo inicial={vista.inicial} onCancelar={() => setVista({ v: "lista" })} onListo={(b) => setVista({ v: "revisar", banco: b })} /></React.Suspense>;
   if (vista.v === "revisar") return <React.Suspense fallback={fallback}><Revisar inicial={vista.banco} onSalir={() => setVista({ v: "lista" })} onJugar={(b) => setVista({ v: "jugar", banco: b })} /></React.Suspense>;
   if (vista.v === "jugar") return <React.Suspense fallback={fallback}><Jugar banco={vista.banco} onSalir={() => setVista({ v: "lista" })} onEditar={() => setVista({ v: "revisar", banco: vista.banco })} /></React.Suspense>;
 

@@ -11,7 +11,7 @@ estado: propuesta
 | Fuente | Qué aprende |
 |---|---|
 | Conversaciones ([[Cinnabot en Discord]], chat del portal, voz) | Temas que pregunta, dudas que repite, cómo le gusta que le expliquen, horarios en que estudia |
-| Archivos que sube ([[Archivos]]) | Qué materias y temas está viendo ahora |
+| Archivos que sube ([[Archivos]]) | Qué materias y temas está viendo ahora. **Ya existe la ficha** de cada documento, con su materia y sus temas ([[Biblioteca de documentos]]) |
 | [[Sección Preguntas]] y quiz | Aciertos y errores por tema, qué le cuesta y su progreso en el tiempo. **Ya se guarda** (`sophia-preguntas-resultados-v1`, con `estadoPorTema()`) |
 | Horario y calculadora | Pruebas que vienen y notas que necesita |
 | Cuadernos y apuntes | Qué anotó, y qué temas tienen apuntes y cuáles no |

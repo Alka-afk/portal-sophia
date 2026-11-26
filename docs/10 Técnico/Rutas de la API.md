@@ -8,6 +8,8 @@ Todas viven en `/api/*`. Publicado: Edge Function (`netlify/edge-src/ai.ts`) y, 
 
 | Ruta | Para qué |
 |---|---|
+| `/api/biblioteca/procesar/<id>` | Cinnabot lee un documento y arma su ficha (NDJSON con latidos) |
+| `/api/biblioteca/ficha/<id>` | Ver la ficha de un documento |
 | `/api/preguntas/extraer` | Leer un lote de páginas de un banco y sacar las preguntas (NDJSON) |
 | `/api/errores` | Registro de errores (POST reportar; GET/PATCH/DELETE con PIN) |
 | `/api/ai/diag` | Diagnóstico de IA |

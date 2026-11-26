@@ -13,7 +13,7 @@ Funciona **sin ningún programa prendido**: Discord llama a `https://sophii.netl
 | Clic derecho → Apps → **Preguntar a Cinnabot** | Lee ese mensaje, con sus imágenes, y responde |
 | `/horario` (ahora, hoy, mañana, semana, recordatorios) | Datos del horario, sin IA ([[Horario, calendario y recordatorios]]) |
 | `/notas [materia]` | Notas, con las cuentas hechas por código ([[Calculadora y notas]]) |
-| `/guardar archivo [nombre] [materia]` | Guarda en la [[Biblioteca de documentos]] |
+| `/guardar archivo [nombre] [materia]` | Guarda en la [[Biblioteca de documentos]], y después Cinnabot cuenta lo que entendió (✨ ficha) |
 | `/biblioteca [buscar]` · `/archivo buscar` | Busca y manda un archivo (más de 10 MB → enlace) |
 | Clic derecho → Apps → **Guardar en la biblioteca** | Guarda los adjuntos; un resumen de Cinnabot se convierte a PDF |
 | `/apuntar` | Anota en un cuaderno ([[Apuntes por Discord y voz]]) |

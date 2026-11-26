@@ -12,6 +12,7 @@ import {
   SourceIndex,
   buildContext,
   getDisabledSources,
+  documentosFragments,
   gradeFragments,
   importLectorText,
   lectorFragments,
@@ -49,6 +50,7 @@ export function useFuentes() {
   const [gradesStatus, setGradesStatus] = React.useState<"loading" | "ok" | "error">("loading");
   const [lector, setLector] = React.useState<Awaited<ReturnType<typeof loadLector>>>({ data: null, origin: "ninguno" });
   const [lectorStatus, setLectorStatus] = React.useState<"loading" | "ok" | "error">("loading");
+  const [docs, setDocs] = React.useState<Fragment[]>([]);
   const [disabled, setDisabled] = React.useState<Set<string>>(() => getDisabledSources());
 
   const refresh = React.useCallback(() => {
@@ -60,6 +62,9 @@ export function useFuentes() {
     gradeFragments()
       .then((g) => (setGrades(g), setGradesStatus("ok")))
       .catch(() => setGradesStatus("error"));
+    documentosFragments()
+      .then(setDocs)
+      .catch(() => {});
     setLectorStatus("loading");
     loadLector().then((l) => (setLector(l), setLectorStatus(l.error && !l.data ? "error" : "ok")));
   }, []);
@@ -70,7 +75,7 @@ export function useFuentes() {
     [app.notes, app.schedule, app.calendarNotes, app.googleTasks, app.library],
   );
   const lectorFr = React.useMemo(() => lectorFragments(lector.data), [lector.data]);
-  const all = React.useMemo(() => [...portal, ...grades, ...pages.frags, ...lectorFr], [portal, grades, pages.frags, lectorFr]);
+  const all = React.useMemo(() => [...portal, ...grades, ...docs, ...pages.frags, ...lectorFr], [portal, grades, docs, pages.frags, lectorFr]);
   const index = React.useMemo(() => new SourceIndex(all), [all]);
 
   const sources: SourceInfo[] = React.useMemo(() => {
