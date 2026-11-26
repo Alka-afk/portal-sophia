@@ -5797,7 +5797,7 @@ Primera l\xEDnea: "TITULO: <t\xEDtulo corto del tema>". Despu\xE9s, texto simple
 - No inventes contenido que no se habl\xF3 (puedes ordenar y aclarar). Sin saludos ni relleno. M\xE1ximo ~700 palabras.`;
 async function guardarClaseTask(body) {
   const turnos = Array.isArray(body?.turns) ? body.turns : [];
-  const charla = turnos.slice(-60).map((t2) => `${t2?.role === "assistant" ? "Cinnabot" : "Sophia"}: ${String(t2?.content || "").replace(/```imagen[\s\S]*?```/g, "").trim()}`).filter((l) => l.length > 10).join("\n");
+  const charla = turnos.slice(-120).map((t2) => `${t2?.role === "assistant" ? "Cinnabot" : "Sophia"}: ${String(t2?.content || "").replace(/```imagen[\s\S]*?```/g, "").trim()}`).filter((l) => l.length > 10).join("\n");
   if (charla.length < 40) throw new TaskError(400, "Todav\xEDa no hay una clase para guardar.");
   const cuaderno = str5(body?.cuaderno, 60);
   const ix = await leerIndice();
@@ -5805,19 +5805,25 @@ async function guardarClaseTask(body) {
   const r = await generate({
     system: APUNTE_CLASE,
     systemCompact: APUNTE_CLASE,
-    messages: [{ role: "user", parts: [{ text: `Tema: ${str5(body?.topic, 120) || "Medicina"}
+    messages: [
+      {
+        role: "user",
+        parts: [{ text: `Tema: ${str5(body?.topic, 120) || "Medicina"}${Array.isArray(body?.documentos) && body.documentos.length ? `
+Documentos de la clase: ${body.documentos.map((d) => str5(d, 120)).join(", ")}` : ""}
 """
-${charla.slice(-3e4)}
-"""` }] }],
+${charla.slice(-4e4)}
+"""` }]
+      }
+    ],
     tier: "smart",
-    maxTokens: 2400,
+    maxTokens: 3200,
     temperature: 0.3,
     timeoutMs: 45e3
   });
   const t = r.text.replace(/^```\w*\s*|```\s*$/g, "").trim();
   const titulo = (/^\s*TITULO:\s*(.+)$/im.exec(t)?.[1] || `Clase: ${str5(body?.topic, 60) || "Medicina"}`).replace(/[*#"«»]/g, "").trim().slice(0, 80);
   const texto = t.replace(/^\s*TITULO:.*$/im, "").trim();
-  const a = await crearApunte({ cuaderno, titulo, texto, autor: "Sophia", origen: "\u{1F399}\uFE0F Clase por voz" });
+  const a = await crearApunte({ cuaderno, titulo, texto, autor: "Sophia", origen: str5(body?.origen, 60) || "\u{1F399}\uFE0F Clase por voz" });
   return { apunte: { id: a.apunte.id, titulo: a.apunte.titulo }, cuaderno: a.materia.nombre, paginas: a.pagina, url: a.url };
 }
 

@@ -146,7 +146,7 @@ Primera línea: "TITULO: <título corto del tema>". Después, texto simple:
 export async function guardarClaseTask(body: any) {
   const turnos = Array.isArray(body?.turns) ? body.turns : [];
   const charla = turnos
-    .slice(-60)
+    .slice(-120)
     .map((t: any) => `${t?.role === "assistant" ? "Cinnabot" : "Sophia"}: ${String(t?.content || "").replace(/```imagen[\s\S]*?```/g, "").trim()}`)
     .filter((l: string) => l.length > 10)
     .join("\n");
@@ -157,15 +157,20 @@ export async function guardarClaseTask(body: any) {
   const r = await generate({
     system: APUNTE_CLASE,
     systemCompact: APUNTE_CLASE,
-    messages: [{ role: "user", parts: [{ text: `Tema: ${str(body?.topic, 120) || "Medicina"}\n"""\n${charla.slice(-30000)}\n"""` }] }],
+    messages: [
+      {
+        role: "user",
+        parts: [{ text: `Tema: ${str(body?.topic, 120) || "Medicina"}${Array.isArray(body?.documentos) && body.documentos.length ? `\nDocumentos de la clase: ${body.documentos.map((d: any) => str(d, 120)).join(", ")}` : ""}\n"""\n${charla.slice(-40000)}\n"""` }],
+      },
+    ],
     tier: "smart",
-    maxTokens: 2400,
+    maxTokens: 3200,
     temperature: 0.3,
     timeoutMs: 45000,
   });
   const t = r.text.replace(/^```\w*\s*|```\s*$/g, "").trim();
   const titulo = (/^\s*TITULO:\s*(.+)$/im.exec(t)?.[1] || `Clase: ${str(body?.topic, 60) || "Medicina"}`).replace(/[*#"«»]/g, "").trim().slice(0, 80);
   const texto = t.replace(/^\s*TITULO:.*$/im, "").trim();
-  const a = await crearApunte({ cuaderno, titulo, texto, autor: "Sophia", origen: "🎙️ Clase por voz" });
+  const a = await crearApunte({ cuaderno, titulo, texto, autor: "Sophia", origen: str(body?.origen, 60) || "🎙️ Clase por voz" });
   return { apunte: { id: a.apunte.id, titulo: a.apunte.titulo }, cuaderno: a.materia.nombre, paginas: a.pagina, url: a.url };
 }

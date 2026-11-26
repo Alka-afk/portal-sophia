@@ -259,3 +259,59 @@ body.con-pizarra #l-hojas { padding-right: calc(min(38vw, 600px) + 210px); }
 .l-barra .l-oido.apagado { background: #f1f5f9; color: #64748b; }
 @keyframes latidoMic { 50% { box-shadow: 0 0 0 6px rgba(236, 72, 153, .2); } }
 .l-barra button[hidden], #l-compa[hidden] { display: none; }
+
+/* elegir voz */
+.vp-motores { display: flex; gap: 4px; background: #f1edff; padding: 4px; border-radius: 999px; margin: 6px 0; }
+.vp-motores button { flex: 1; border: 0 !important; margin: 0 !important; padding: 7px 6px !important; border-radius: 999px !important; background: transparent !important; color: #5b4e8c !important; font-weight: 900; font-size: 12.5px; }
+.vp-motores button[aria-selected="true"] { background: #fff !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
+.vp-motores button.en-uso::after { content: " ●"; color: #ec4899; }
+.vp-nota { margin: 2px 4px 6px; font-size: 12px; font-weight: 700; opacity: .65; }
+.vp-lista { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 300px; overflow: auto; padding: 2px; }
+.vp-voz { display: grid !important; grid-template-columns: 1fr auto; text-align: left; gap: 0 6px; margin: 0 !important; padding: 8px 10px !important; border-radius: 14px !important; border: 2px solid #ece8ff !important; background: #fff !important; color: #33285c !important; }
+.vp-voz b { font-size: 13.5px; }
+.vp-voz small { grid-column: 1; font-size: 11.5px; font-weight: 700; opacity: .6; }
+.vp-voz span { grid-row: 1 / span 2; grid-column: 2; align-self: center; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #f1edff; color: #7c3aed; font-weight: 900; }
+.vp-voz.activa { border-color: #ec4899 !important; background: #fdf2f8 !important; }
+.vp-voz.activa span { background: #ec4899; color: #fff; }
+
+/* lector: panel de voz */
+#l-ajustes { position: fixed; z-index: 40; top: 74px; right: 14px; width: min(420px, 92vw); max-height: calc(100vh - 100px); overflow: auto; background: #fff; border-radius: 22px; padding: 12px 14px; box-shadow: 0 14px 40px rgba(90, 70, 170, .25); color: #33285c; }
+.l-aj-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.l-aj-cab button { border: 0; background: #f1edff; border-radius: 50%; width: 30px; height: 30px; font-weight: 900; color: #5b4e8c; }
+.l-vel { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-weight: 800; font-size: 13px; }
+.l-vel input { flex: 1; accent-color: #ec4899; }
+
+/* lector sin marco de Windows: la barra se arrastra y trae sus botones de ventana */
+body.sin-marco .l-barra { -webkit-app-region: drag; }
+body.sin-marco .l-barra button, body.sin-marco .l-barra input, body.sin-marco .l-barra form { -webkit-app-region: no-drag; }
+.l-ventana { display: flex; gap: 4px; margin-left: 2px; }
+.l-ventana[hidden] { display: none; }
+.l-barra .l-ventana button { padding: 6px 10px; background: transparent; box-shadow: none; }
+.l-barra .l-ventana button:hover { background: #fff; }
+.l-barra #l-w-x:hover { background: #ef4444; color: #fff; }
+#l-mbar, #l-mf { display: none; }
+
+/* 📌 miniventana: tarjeta con lo que explica + Cinnabot sosteniéndola */
+body.mini { background: linear-gradient(160deg, #f3efff, #fdf2f8); overflow: hidden; }
+body.mini .l-barra, body.mini #l-tabs, body.mini #l-ajustes, body.mini #soltar { display: none !important; }
+body.mini #l-mbar { display: flex; position: fixed; z-index: 30; top: 6px; left: 6px; right: 6px; height: 34px; align-items: center; gap: 4px; padding: 0 4px 0 10px; background: rgba(255, 255, 255, .8); border-radius: 14px; box-shadow: 0 4px 14px rgba(90, 70, 170, .14); -webkit-app-region: drag; }
+#l-mbar b { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 900; color: #4c3d8f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#l-mbar button { -webkit-app-region: no-drag; border: 0; background: transparent; border-radius: 10px; width: 30px; height: 28px; font-weight: 900; color: #5b4e8c; font-size: 14px; padding: 0; }
+#l-mbar button:hover { background: #f1edff; }
+#l-mbar #l-m-x:hover { background: #ef4444; color: #fff; }
+body.mini #l-mf:not([hidden]) { display: block; position: fixed; z-index: 31; top: 46px; left: 12px; right: 12px; }
+#l-mf input { width: 100%; box-sizing: border-box; border: 2px solid #c4b5fd; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 700; outline: none; box-shadow: 0 6px 18px rgba(90, 70, 170, .2); }
+body.mini #l-hojas { inset: 50px 16px 150px 16px; display: block; padding: 0; overflow: hidden; scroll-behavior: auto; background: #fff; border-radius: 18px; box-shadow: 0 12px 34px rgba(80, 50, 160, .25), 0 0 0 4px #fff, 0 0 0 7px #f9a8d4; transform: rotate(-1.2deg); }
+body.mini #l-hojas.l-cambia { animation: tarjeta .45s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes tarjeta { from { transform: rotate(-1.2deg) scale(.96); opacity: .6; } }
+body.mini .l-doc { width: max-content; align-items: flex-start; padding: 700px 900px; }
+body.mini .doc-pagina { box-shadow: none; }
+body.mini #l-pizarra { top: 50px; left: 16px; right: 16px; bottom: 150px; width: auto; border-radius: 18px; transform: rotate(-1.2deg); }
+body.mini #l-pizarra #l-pz-x { display: none; }
+body.mini #l-globo { left: 10px !important; top: auto !important; bottom: 10px; right: 140px; max-width: none; max-height: 128px; overflow: auto; font-size: 13.5px; padding: 8px 12px; border-radius: 16px; transition: none; }
+body.mini #l-botones button { padding: 6px 10px; font-size: 12px; }
+body.mini .sticker { font-size: 13px !important; }
+body.mini #l-cargando { font-size: 14px; }
+.l-barra button { white-space: nowrap; }
+.l-barra .l-oido { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1500px) { .l-titulo { flex-basis: 220px; } }

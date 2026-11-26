@@ -12,9 +12,11 @@ import { Pizarra } from "./pizarra";
 import { EXPRESIONES, type Expresion } from "./cara";
 import { vozEnVivo, cortarFrases, type Vivo } from "./voz";
 import { hayLocal } from "./cerebro";
-import { ajustes } from "./ajustes";
+import { ajustes, guardarAjustes } from "./ajustes";
+import { montarPanelVoz } from "./vozPanel";
 import { escucharNombre } from "./escucha";
 import { abrirArchivos, documentosPendientes, prepararSoltar, ACEPTA_INPUT } from "./archivos";
+import { elegirCuaderno, elegirDocumentos } from "./origen";
 import { abrirDocumento, partes as partesDe, type Bloque, type Documento } from "./documentos";
 import { ANALIZAR_PROMPT, PASOS_PROMPT, limpiarMapa, limpiarPasos, pedidoPasos, referenciaDocs, type Mapa, type Paso } from "../../src/shared/docsPrompts";
 
@@ -42,14 +44,21 @@ export async function iniciarLector() {
   </div>
   <form id="l-f"><input id="l-i" placeholder="Pregúntale o respóndele…" autocomplete="off"><button aria-label="Enviar">➤</button></form>
   <button id="l-oido" class="l-oido" title="Micrófono">🎙️ …</button>
+  <button id="l-apunte" title="Cinnabot escribe un apunte de lo que vieron y lo guarda en un cuaderno">💾</button>
+  <button id="l-voz" title="Elegir la voz de Cinnabot">⚙️</button>
+  <button id="l-mini" title="Seguir en una miniventana flotante (en segundo plano), con Cinnabot sosteniendo lo que explica">📌</button>
   <button id="l-compa" title="Volver al compañero flotante">🫧</button>
+  <div class="l-ventana" id="l-ventana" hidden><button id="l-w-min" title="Minimizar">—</button><button id="l-w-max" title="Maximizar">▢</button><button id="l-w-x" title="Cerrar el lector">✕</button></div>
 </header>
+<div id="l-mbar"><span class="l-micono">🤖</span><b id="l-mtit">Cinnabot</b><button id="l-m-play" title="Seguir / pausa">⏸</button><button id="l-m-sig" title="Siguiente">⏭</button><button id="l-m-vista" title="Ver la página entera">📄</button><button id="l-m-tecla" title="Escribirle">⌨️</button><button id="l-m-grande" title="Volver a la ventana grande">⤢</button><button id="l-m-x" title="Cerrar">✕</button></div>
+<form id="l-mf" hidden><input id="l-mi" placeholder="Pregúntale…" autocomplete="off"></form>
 <nav id="l-tabs" aria-label="Documentos"><button id="l-mas" title="Agregar documentos">＋ Agregar</button></nav>
 <main id="l-hojas"></main>
 <aside id="l-pizarra" hidden><button id="l-pz-x" aria-label="Cerrar pizarra">✕</button><div id="l-pz-zoom"></div></aside>
 <div id="escena" class="l-capa"></div>
 <div id="l-claves"></div>
 <div id="l-globo" hidden><p id="l-globo-t"></p><div id="l-botones"></div></div>
+<div id="l-ajustes" hidden><div class="l-aj-cab"><b>🔊 Voz de Cinnabot</b><button id="l-aj-x" aria-label="Cerrar">✕</button></div><div id="vp-lector"></div><label class="l-vel">Velocidad <input id="l-vel" type="range" min="0.8" max="1.4" step="0.05"><span id="l-vel-n"></span></label></div>
 <div id="soltar" hidden><div>📄 Suelta tus documentos (puedes soltar varios)</div></div>
 <input id="i-archivo" type="file" multiple hidden>
 <div id="l-cargando"><div class="l-spinner"></div><p id="l-cargando-t">Abriendo…</p></div>`;
@@ -76,6 +85,11 @@ export async function iniciarLector() {
   let resolverRespuesta: ((t: string) => void) | null = null;
   const cache = new Map<string, Promise<Paso[]>>();
   const hechos: string[] = []; // de qué ya habló (contexto para no repetir)
+  const diario: { role: "user" | "assistant"; content: string }[] = []; // todo lo de la clase, para el apunte
+  const anotar = (role: "user" | "assistant", content: string) => {
+    const c = content.trim();
+    if (c && diario[diario.length - 1]?.content !== c) diario.push({ role, content: c.slice(0, 1500) });
+  };
 
   /* ======================= globo, estado, pizarra ======================= */
   const decir = (t: string, botones: [string, () => void][] = []) => {
@@ -133,22 +147,89 @@ export async function iniciarLector() {
   };
   /** Las hojas se achican para caber en el espacio libre (con la pizarra abierta queda menos). */
   const ajustarHojas = () => {
+    if (mini) return void encuadrar(enfocado);
     const h = $("#l-hojas");
     const cs = getComputedStyle(h);
     const libre = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 32;
     const z = Math.max(0.45, Math.min(1, libre / 920));
     document.querySelectorAll<HTMLElement>(".l-doc").forEach((d) => (d.style.zoom = String(z)));
   };
+  /* ---------- 📌 miniventana: Cinnabot sostiene una tarjeta con lo que explica (recorte del bloque o la página) ---------- */
+  let mini = false;
+  let vistaPagina = false; // false = acerca el párrafo/imagen; true = la página entera
+  let encuadreId = 0;
+  async function encuadrar(b: Bloque | null) {
+    if (!mini) return;
+    const my = ++encuadreId;
+    const h = $("#l-hojas");
+    const docEl = (b?.el.closest(".l-doc") as HTMLElement) || document.querySelector<HTMLElement>(".l-doc:not([hidden])");
+    if (!docEl) return;
+    const pag = (b?.el.closest(".doc-pagina") as HTMLElement) || docEl.querySelector<HTMLElement>(".doc-pagina");
+    if (!pag) return;
+    const cw = h.clientWidth;
+    const ch = h.clientHeight;
+    docEl.style.zoom = "1";
+    const pr = pag.getBoundingClientRect();
+    const br = b?.el.getBoundingClientRect();
+    const ajustePagina = Math.min(cw / pr.width, ch / pr.height) * 0.94;
+    let z = ajustePagina;
+    if (!vistaPagina && br && br.width > 4) z = Math.min(2.4, (cw * 0.9) / br.width, (ch * 0.86) / Math.max(br.height, 40));
+    z = Math.max(0.12, Math.max(z, ajustePagina * (vistaPagina ? 1 : 0.9)));
+    docEl.style.zoom = String(z);
+    await new Promise((r) => requestAnimationFrame(r));
+    if (my !== encuadreId) return;
+    const obj = (vistaPagina || !b ? pag : b.el).getBoundingClientRect();
+    const hr = h.getBoundingClientRect();
+    // si el bloque es más alto que la tarjeta, se ve su comienzo
+    const dy = obj.height > ch * 0.92 ? obj.top - hr.top - ch * 0.04 : obj.top + obj.height / 2 - (hr.top + ch / 2);
+    h.scrollTo({ top: h.scrollTop + dy, left: h.scrollLeft + (obj.left + obj.width / 2 - (hr.left + cw / 2)), behavior: "auto" });
+    $("#l-hojas").classList.remove("l-cambia");
+    void h.offsetWidth;
+    $("#l-hojas").classList.add("l-cambia");
+  }
+  /** En la mini, Cinnabot queda abajo a la derecha "sosteniendo" la tarjeta y señala lo que explica. */
+  const sostener = () => {
+    if (!mini) return;
+    const c = ($("#l-pizarra").hidden ? $("#l-hojas") : $("#l-pizarra")).getBoundingClientRect();
+    const r = !$("#l-pizarra").hidden || !enfocado ? null : enfocado.el.getBoundingClientRect();
+    escena.apuntarPx(r ? Math.min(c.right - 10, Math.max(c.left + 10, r.left + r.width / 2)) : c.right - 40, r ? Math.min(c.bottom - 10, Math.max(c.top + 10, r.top + r.height / 2)) : c.bottom - 30, 600);
+  };
+  const ponerMini = (si: boolean) => {
+    mini = si;
+    document.body.classList.toggle("mini", si);
+    escena.escala(si ? 52 : 74);
+    $("#l-mf").hidden = true;
+    document.querySelectorAll<HTMLElement>(".l-doc").forEach((d) => (d.style.zoom = ""));
+    $("#l-claves").innerHTML = "";
+    setTimeout(() => {
+      ajustarPizarra();
+      if (si) {
+        escena.ponerEnPx(0, 0, true);
+        void encuadrar(enfocado).then(sostener);
+      } else {
+        ajustarHojas();
+        if (enfocado) void enfocar(enfocado);
+        else escena.ponerEnPx(innerWidth - 150, 300, true);
+      }
+    }, 260);
+  };
+  // en la mini, se ubica siempre en su esquina (las demás partes del lector piden otros lugares)
+  const ponerEnPxGrande = escena.ponerEnPx.bind(escena);
+  escena.ponerEnPx = ((x: number, y: number, ...r: any[]) => (mini ? ponerEnPxGrande(innerWidth - 74, innerHeight - 70, ...r) : ponerEnPxGrande(x, y, ...r))) as typeof escena.ponerEnPx;
   const abrirPizarra = (si: boolean) => {
     $("#l-pizarra").hidden = !si;
     document.body.classList.toggle("con-pizarra", si);
     ajustarPizarra();
-    if (enfocado) ubicarJunto(enfocado);
+    if (mini) sostener();
+    else if (enfocado) ubicarJunto(enfocado);
   };
   $("#l-pz-x").onclick = () => abrirPizarra(false);
   window.addEventListener("resize", () => {
     ajustarPizarra();
-    if (enfocado) ubicarJunto(enfocado);
+    if (mini) {
+      escena.ponerEnPx(0, 0, true);
+      void encuadrar(enfocado).then(sostener);
+    } else if (enfocado) ubicarJunto(enfocado);
   });
 
   /* ======================= documentos y pestañas ======================= */
@@ -206,7 +287,7 @@ export async function iniciarLector() {
     if (!pend.length) {
       if (!docs.length) {
         $("#l-cargando").hidden = true;
-        decir("Pásame tus documentos (PDF, PowerPoint, Word o imágenes; puedes varios) y los leo contigo 📚", [["📂 Elegir archivos", () => $<HTMLInputElement>("#i-archivo").click()]]);
+        decir("Pásame tus documentos (PDF, PowerPoint, Word o imágenes; puedes varios) y los leo contigo 📚", [["💻 Desde el dispositivo", () => $<HTMLInputElement>("#i-archivo").click()], ["📚 De mi biblioteca", () => void agregarDocs("📚 ¿Qué documentos de tu biblioteca usamos?", "biblioteca")]]);
       }
       return;
     }
@@ -337,6 +418,7 @@ export async function iniciarLector() {
       const d = docDe(activo);
       if (!d || my !== token) return;
       const b = d.bloques[(vistazo += 3) % d.bloques.length];
+      if (mini) return void encuadrar(b).then(() => escena.apuntarPx(innerWidth / 2, innerHeight * 0.35, 1.2));
       const r = b.el.getBoundingClientRect();
       if (r.bottom > 80 && r.top < innerHeight) {
         escena.ponerEnPx(Math.min(innerWidth - 120, r.right + 110), Math.max(170, Math.min(innerHeight - 140, r.top + 40)));
@@ -391,6 +473,7 @@ export async function iniciarLector() {
   /* ======================= moverse, resaltar, señalar ======================= */
   const limiteDerecho = () => ($("#l-pizarra").hidden ? innerWidth : $("#l-pizarra").getBoundingClientRect().left);
   function ubicarJunto(b: Bloque) {
+    if (mini) return sostener();
     const r = b.el.getBoundingClientRect();
     const pag = (b.el.closest(".doc-pagina") as HTMLElement)?.getBoundingClientRect() || r;
     const y = Math.max(170, Math.min(innerHeight - 120, r.top + Math.min(r.height, 260) / 2));
@@ -404,6 +487,11 @@ export async function iniciarLector() {
     escena.apuntarPx(px, Math.max(r.top + 12, Math.min(r.bottom - 12, y)), 60);
   }
   const irAPizarra = () => {
+    if (mini) {
+      enfocado?.el.classList.remove("foco");
+      enfocado = null;
+      return sostener();
+    }
     const pz = $("#l-pizarra").getBoundingClientRect();
     enfocado?.el.classList.remove("foco");
     enfocado = null;
@@ -418,6 +506,11 @@ export async function iniciarLector() {
     }
     enfocado = b;
     b.el.classList.add("foco");
+    if (mini) {
+      if (!$("#l-pizarra").hidden) abrirPizarra(false); // en la mini la tarjeta muestra una cosa a la vez
+      await encuadrar(b);
+      return sostener();
+    }
     b.el.scrollIntoView({ behavior: "smooth", block: b.el.offsetHeight > innerHeight * 0.6 ? "start" : "center" });
     let antes = -1;
     for (let i = 0; i < 14; i++) {
@@ -502,6 +595,7 @@ export async function iniciarLector() {
     if (paso.esquema) pizarra.completar();
     $("#l-claves").querySelectorAll(".sticker").forEach((s) => s.classList.add("chao"));
     hechos.push(paso.decir.slice(0, 90));
+    anotar("assistant", paso.decir);
     if (my !== token) return;
     if (paso.pregunta) await preguntarle(paso.pregunta, my);
   }
@@ -516,12 +610,14 @@ export async function iniciarLector() {
       ["⏭ Saltar", () => resolverRespuesta?.("")],
     ];
     decir(`❓ ${q.texto}`, bs);
+    anotar("assistant", `Pregunta para Sophia: ${q.texto} (respuesta esperada: ${q.respuesta})`);
     escucha.abrirVentana(30000);
     $<HTMLInputElement>("#l-i").placeholder = "Escribe tu respuesta…";
     const resp = await Promise.race([new Promise<string>((r) => (resolverRespuesta = r)), espera(45000).then(() => "")]);
     resolverRespuesta = null;
     $<HTMLInputElement>("#l-i").placeholder = "Pregúntale o respóndele…";
     if (my !== token) return;
+    anotar("user", resp ? `Mi respuesta: ${resp}` : "(no respondí esa pregunta)");
     if (!resp) return void (await hablar("¡Te la dejo de tarea! Sigamos.", my));
     escena.pensando = true;
     expresar("piensa");
@@ -613,6 +709,7 @@ export async function iniciarLector() {
       if (my !== token || !plan) return;
       if (sig) pasosDe(sig).catch(() => {}); // la siguiente se prepara mientras explica esta
       $("#l-pag").textContent = `${plan.tipo === "clase" ? `🎓 ${mapa?.clase.titulo || "Clase"} · ` : ""}${u.titulo}`;
+      anotar("assistant", `### ${plan.tipo === "clase" ? u.titulo : `${docDe(plan.doc)?.nombre || "Documento"} — ${u.titulo}`}`);
       for (; plan && plan.paso < pasos.length; plan.paso++) {
         if (my !== token) return;
         await reproducir(pasos[plan.paso], my);
@@ -699,6 +796,7 @@ export async function iniciarLector() {
     escena.pensando = true;
     expresar("piensa");
     decir(`💭 «${texto}»`);
+    anotar("user", texto);
     try {
       const cerca = [enfocado, ...(docDe(activo)?.bloques.filter((b) => b.tipo === "imagen" && enfocado && Math.abs(b.pagina - enfocado.pagina) <= 1) || [])].filter(Boolean) as Bloque[];
       const r = await ia({ modo: "pedido", pedido: `${texto}${enfocado ? ` (Sophia está mirando ${enfocado.id}, en «${docDe(enfocado.doc || activo)?.nombre}»)` : ""}`, mapa, contexto: hechos.slice(-8).join(" · "), imagenes: await imagenesDe(cerca, 4) });
@@ -737,7 +835,107 @@ export async function iniciarLector() {
   };
   $("#l-compa").onclick = () => (window as any).escritorio?.lectorACompanero?.();
   if (!(window as any).escritorio) $("#l-compa").hidden = true;
-  $("#l-mas").onclick = () => $<HTMLInputElement>("#i-archivo").click();
+  const escr = (window as any).escritorio;
+  if (escr?.lectorMini) {
+    $("#l-ventana").hidden = false;
+    document.body.classList.add("sin-marco");
+    $("#l-w-min").onclick = () => escr.ventana?.("min");
+    $("#l-w-max").onclick = () => escr.ventana?.("max");
+    $("#l-w-x").onclick = () => escr.ventana?.("cerrar");
+    $("#l-mini").onclick = () => escr.lectorMini(true);
+    $("#l-m-grande").onclick = () => escr.lectorMini(false);
+    $("#l-m-x").onclick = () => escr.ventana?.("cerrar");
+    escr.onMini?.((si: boolean) => ponerMini(si));
+    if (new URLSearchParams(location.search).has("mini")) ponerMini(true);
+  } else {
+    $("#l-mini").hidden = true;
+    $("#l-mbar").hidden = true;
+  }
+  const pintarMiniPlay = () => ($("#l-m-play").textContent = reproduciendo ? "⏸" : "▶");
+  setInterval(() => {
+    if (!mini) return;
+    pintarMiniPlay();
+    $("#l-mtit").textContent = $("#l-pag").textContent || $("#l-nombre").textContent || "Cinnabot";
+  }, 500);
+  $("#l-m-play").onclick = () => (reproduciendo ? pausar() : seguir());
+  $("#l-m-sig").onclick = () => moverPaso(1);
+  $("#l-m-vista").onclick = () => {
+    vistaPagina = !vistaPagina;
+    $("#l-m-vista").textContent = vistaPagina ? "🔍" : "📄";
+    $("#l-m-vista").title = vistaPagina ? "Acercar a lo que explica" : "Ver la página entera";
+    void encuadrar(enfocado).then(sostener);
+  };
+  $("#l-m-tecla").onclick = () => {
+    $("#l-mf").hidden = !$("#l-mf").hidden;
+    if (!$("#l-mf").hidden) $<HTMLInputElement>("#l-mi").focus();
+  };
+  $<HTMLFormElement>("#l-mf").onsubmit = (e) => {
+    e.preventDefault();
+    const t = $<HTMLInputElement>("#l-mi").value.trim();
+    $<HTMLInputElement>("#l-mi").value = "";
+    $("#l-mf").hidden = true;
+    if (t) void pedido(t);
+  };
+  const agregarDocs = async (titulo = "➕ ¿Qué documentos agrego?", directo?: "biblioteca") => {
+    const fs = await elegirDocumentos(titulo, directo);
+    if (fs.length) abrirArchivos(fs, (m) => decir(m), docs.length ? "leer" : intencionBiblio, true);
+    intencionBiblio = "leer";
+  };
+  let intencionBiblio: "leer" | "clase" = "leer";
+  $("#l-mas").onclick = () => void agregarDocs();
+
+  /* ---------- voz de Cinnabot (la misma lista que en el programa; se guarda para todas las ventanas) ---------- */
+  const panelVoz = montarPanelVoz($("#vp-lector"), (frase) => {
+    pausar("");
+    const my = ++token;
+    void hablar(frase, my);
+  });
+  const vel = $<HTMLInputElement>("#l-vel");
+  const pintarVel = () => {
+    vel.value = String(ajustes.velocidad || 1);
+    $("#l-vel-n").textContent = `${Number(vel.value).toFixed(2)}×`;
+  };
+  vel.oninput = () => {
+    guardarAjustes({ velocidad: Number(vel.value) });
+    pintarVel();
+  };
+  $("#l-voz").onclick = () => {
+    $("#l-ajustes").hidden = !$("#l-ajustes").hidden;
+    panelVoz.pintar();
+    pintarVel();
+  };
+  $("#l-aj-x").onclick = () => ($("#l-ajustes").hidden = true);
+
+  /* ---------- 💾 apunte de la clase ---------- */
+  $("#l-apunte").onclick = async () => {
+    if (diario.filter((d) => d.role === "assistant" && !d.content.startsWith("###")).length < 2)
+      return decir("Primero veamos algo juntos (▶ Explícamelo o 🎓 Hazme una clase) y después escribo el apunte 📝");
+    const nombres = docs.map((d) => d.nombre);
+    const tema = mapa?.clase?.titulo || mapa?.tema || nombres[0] || "Clase con documentos";
+    await elegirCuaderno("💾 Crear apunte de la clase", `Cinnabot ordena todo lo que vieron sobre «${tema}» (explicaciones, preguntas y tus respuestas) y lo guarda en el cuaderno que elijas.`, async (cuaderno) => {
+      const r = await fetch("/api/voice/guardar", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ turns: diario.slice(-120), topic: tema, cuaderno, origen: "🎓 Clase con documentos", documentos: nombres }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "No se pudo guardar");
+      expresar("celebra", 2600);
+      escena.hacer?.("celebrar", 2);
+      return `✅ Guardado «${j.apunte?.titulo || tema}» en ${j.cuaderno || "tu cuaderno"}`;
+    });
+  };
+  // el compañero flotante pidió la biblioteca (📚): se abre aquí, que hay espacio
+  const pedidoBiblio = () => {
+    try {
+      const j = JSON.parse(localStorage.getItem("cinna-biblioteca") || "null");
+      if (!j || Date.now() - j.t > 20000) return;
+      localStorage.removeItem("cinna-biblioteca");
+      void agregarDocs("📚 ¿Qué documentos de tu biblioteca usamos?", "biblioteca");
+    } catch {}
+  };
+  window.addEventListener("storage", (e) => e.key === "cinna-biblioteca" && e.newValue && pedidoBiblio());
+  setTimeout(pedidoBiblio, 300);
   $<HTMLInputElement>("#i-archivo").onchange = (e) => {
     const fs = [...((e.target as HTMLInputElement).files || [])];
     (e.target as HTMLInputElement).value = "";

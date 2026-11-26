@@ -140,6 +140,11 @@ export class Escena {
     return new THREE.Vector3((px - w / 2) / this.k, (h / 2 - py) / this.k, 0);
   }
   /** Lleva a Cinnabot (su centro) a ese punto de la ventana, en píxeles (al tiro con `inmediato`). */
+  /** Cambia el tamaño de Cinnabot en pantalla (px por unidad de la cámara flotante). */
+  escala(k: number) {
+    this.k = k;
+    this.tam();
+  }
   ponerEnPx(px: number, py: number, inmediato = false) {
     const m = this.aMundo(px, py);
     this.destino.set(m.x, m.y - 1.35 * this.escalaFlot, 0);

@@ -21,7 +21,8 @@ async function pedirEdge(texto: string): Promise<Audio> {
   return { buf: await audioCtx().decodeAudioData(await r.arrayBuffer()) };
 }
 async function pedirPortal(texto: string, slot: number): Promise<Audio> {
-  const r = await fetch("/api/voice/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: texto, voice: "Leda", slot, dgVoice: "", deepgram: true }) });
+  // Deepgram o Gemini (la voz elegida); si esa falla, el portal prueba las demás
+  const r = await fetch("/api/voice/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: texto, voice: ajustes.vozGemini || "Leda", slot, dgVoice: ajustes.vozDg || "selena", deepgram: ajustes.motor !== "gemini" }) });
   if (!r.ok) throw new Error("portal");
   const j = await r.json();
   return { buf: await decodificar(j.audio, j.mime) };
@@ -48,9 +49,10 @@ const pronunciar = (t: string) => t.replace(/\bSo(?:ph|f)[ií]a\b/g, "Sofía").r
 
 async function audioDe(texto: string, slot: number): Promise<Audio> {
   texto = pronunciar(texto);
-  // en la página (sin el programa de escritorio) no hay voz de Edge: se usa la del portal
+  // la voz elegida primero; si falla, la otra. En la página (sin el programa de escritorio) no hay Edge.
   const escritorio = !!(window as any).escritorio;
-  const orden = !escritorio ? [pedirPortal] : ajustes.voz === "portal" ? [pedirPortal, pedirEdge] : [pedirEdge, pedirPortal];
+  if (ajustes.motor === "sistema") return null;
+  const orden = ajustes.motor === "edge" && escritorio ? [pedirEdge, pedirPortal] : escritorio ? [pedirPortal, pedirEdge] : [pedirPortal];
   for (const f of orden) {
     try {
       return await f(texto, slot);
@@ -79,7 +81,7 @@ function sonar(a: AudioBuffer, onBoca: (v: number) => void): { done: Promise<voi
   const src = c.createBufferSource();
   src.buffer = a;
   // la voz de Edge ya viene a la velocidad pedida; la del portal se acelera aquí
-  if (ajustes.voz === "portal") src.playbackRate.value = ajustes.velocidad;
+  if (ajustes.motor !== "edge") src.playbackRate.value = ajustes.velocidad;
   const an = c.createAnalyser();
   an.fftSize = 512;
   src.connect(an);

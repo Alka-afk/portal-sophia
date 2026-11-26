@@ -28,6 +28,7 @@ export function iniciarCompanero() {
   <button id="m-teclado" title="Escribirle">⌨️</button>
   <button id="m-doc" title="Abrir documentos (te los explica)">📄</button>
   <button id="m-clase" title="Subir documentos y hacer clase">🎓</button>
+  <button id="m-biblio" title="Elegir documentos de tu biblioteca">📚</button>
   <button id="m-casa" title="Volver al programa">🏠</button>
   <button id="m-salir" title="Cerrar Cinnabot">✕</button>
 </nav>
@@ -229,13 +230,23 @@ export function iniciarCompanero() {
     expresar("sorprendido", 1400);
     escena.saltar(3);
     decir(fs.length === 1 ? `📄 ¡Uh, «${fs[0].name}»! Lo abro…` : `📚 ¡${fs.length} documentos! Los abro…`);
-    abrirArchivos(fs, (m) => decir(m, 6000), intencion);
+    // desde el compañero se queda en segundo plano: el lector se abre como miniventana flotante (⤢ lo agranda)
+    abrirArchivos(fs, (m) => decir(m, 6000), intencion, false, true);
     intencion = "leer";
   };
   prepararSoltar(null, recibirDocs);
   $<HTMLInputElement>("#i-archivo").accept = ACEPTA_INPUT;
   $("#m-doc").onclick = () => ((intencion = "leer"), $<HTMLInputElement>("#i-archivo").click());
   $("#m-clase").onclick = () => ((intencion = "clase"), $<HTMLInputElement>("#i-archivo").click());
+  // la biblioteca necesita espacio: le pide al lector (ventana grande) que la muestre
+  $("#m-biblio").onclick = () => {
+    callar();
+    turnoId++;
+    try {
+      localStorage.setItem("cinna-biblioteca", JSON.stringify({ t: Date.now() }));
+    } catch {}
+    esc?.mostrarLector?.(true);
+  };
   $<HTMLInputElement>("#i-archivo").onchange = (e) => {
     const fs = [...((e.target as HTMLInputElement).files || [])];
     (e.target as HTMLInputElement).value = "";
