@@ -36,6 +36,7 @@ import { guardarClaseTask, vozClaseTask } from "../../src/shared/vozClase";
 import { documentoTask } from "../../src/shared/vozDocumento";
 import { docsTask } from "../../src/shared/docsCerebro";
 import { erroresRoute, errorDelServidor } from "../../src/shared/errores";
+import { extraerPreguntasTask } from "../../src/shared/ai/preguntasIA";
 
 declare const Netlify: { env: { get(k: string): string | undefined } };
 setEnvGetter((k) => {
@@ -154,6 +155,34 @@ export default async function handler(req: Request, context: any) {
           } catch (e: any) {
             anotar(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
+    /* Sección Preguntas: leer un lote de páginas de un banco y sacar las preguntas (tarda: NDJSON con latidos) */
+    if (path === "/api/preguntas/extraer" && req.method === "POST") {
+      const wait = limited(ip + ":preg", 1);
+      if (wait) return json({ error: "Demasiados lotes seguidos; espera un poco.", retryAfterSec: wait }, 429);
+      let body: any = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inválido (¿las páginas pesan demasiado?)" }, 400);
+      }
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o: unknown) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8000);
+          try {
+            send({ done: true, ...(await extraerPreguntasTask(body)) });
+          } catch (e: any) {
+            anotar(path, e, later);
+            send({ error: e?.message || "Cinnabot no pudo leer esas páginas", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
           }

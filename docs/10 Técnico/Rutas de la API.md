@@ -8,6 +8,8 @@ Todas viven en `/api/*`. Publicado: Edge Function (`netlify/edge-src/ai.ts`) y, 
 
 | Ruta | Para qué |
 |---|---|
+| `/api/preguntas/extraer` | Leer un lote de páginas de un banco y sacar las preguntas (NDJSON) |
+| `/api/errores` | Registro de errores (POST reportar; GET/PATCH/DELETE con PIN) |
 | `/api/ai/diag` | Diagnóstico de IA |
 | `/api/ai/status` | Estado de cada IA (sin claves) |
 | `/api/biblioteca` | Biblioteca de documentos (listar, ver, borrar…) |

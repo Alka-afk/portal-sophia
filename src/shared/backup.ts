@@ -162,6 +162,21 @@ export async function takeSnapshot(extraSpaces: string[] = []): Promise<Snapshot
         }),
       );
   }
+  // preguntas: el índice dice qué bancos existen (si la nube no deja listar)
+  for (const id of ["sophia-preguntas-indice-v1", "sophia-preguntas-resultados-v1"])
+    if (!docs[`horario/spaces/${id}`]) {
+      const f = await getDoc("horario", "spaces", id).catch(() => null);
+      if (f && Object.keys(f).length) docs[`horario/spaces/${id}`] = f;
+    }
+  const bancos: string[] = (parseArr(docs["horario/spaces/sophia-preguntas-indice-v1"], "data")?.bancos || []).map((b: any) => b?.id).filter(Boolean);
+  await Promise.all(
+    bancos.map(async (bid) => {
+      const id = `sophia-banco-${bid}`;
+      if (docs[`horario/spaces/${id}`]) return;
+      const f = await getDoc("horario", "spaces", id).catch(() => null);
+      if (f && Object.keys(f).length) docs[`horario/spaces/${id}`] = f;
+    }),
+  );
   // calculadora de notas
   await Promise.all(
     BACKUP_SOURCES.promedio.collections.map(async (c) => {
@@ -208,6 +223,12 @@ export function describe(s: Snapshot) {
       add("cuadernos", "Cuadernos: materias, apuntes y dibujos", "📓", key, { materias: (d.materias || []).length, apuntes: (d.apuntes || []).length });
     } else if (id.startsWith(CUADERNO_PAGE)) {
       add("cuadernos", "Cuadernos: materias, apuntes y dibujos", "📓", key, { páginas: 1 });
+    } else if (id === "sophia-preguntas-indice-v1") {
+      add("preguntas", "Preguntas: bancos y resultados", "❓", key, { bancos: (parseArr(f, "data")?.bancos || []).length });
+    } else if (id.startsWith("sophia-banco-")) {
+      add("preguntas", "Preguntas: bancos y resultados", "❓", key, { preguntas: (parseArr(f, "data")?.preguntas || []).length });
+    } else if (id === "sophia-preguntas-resultados-v1") {
+      add("preguntas", "Preguntas: bancos y resultados", "❓", key, { respuestas: (parseArr(f, "data")?.historial || []).length });
     } else if (id.startsWith("sophia-lector-")) {
       add("lector", "Lector: subrayados, notas y tablero", "📖", key, { elementos: Object.keys(f).filter((k) => k.startsWith("i_")).length });
     } else if (f["schedule-v1"] || f["notes-v1"] || f["medical-notes-v1"] || f["sessions-v1"]) {

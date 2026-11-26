@@ -3932,7 +3932,7 @@ async function readDoc(id, mask = "") {
 }
 async function writeDoc(id, data) {
   const text = JSON.stringify(data);
-  if (text.length > 95e4) throw new Error("Esta p\xE1gina est\xE1 muy llena. Agrega una p\xE1gina nueva para seguir.");
+  if (text.length > 95e4) throw new Error(id.startsWith("sophia-cuaderno") ? "Esta p\xE1gina est\xE1 muy llena. Agrega una p\xE1gina nueva para seguir." : "Es demasiado grande para guardarlo en la nube (m\xE1x. ~950 KB).");
   const updatedAt = (/* @__PURE__ */ new Date()).toISOString() + "-" + uid().slice(0, 4);
   const r = await fetch(url(id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: { data: { stringValue: text }, updatedAt: { stringValue: updatedAt } } }) });
   if (!r.ok) throw new Error(`La nube respondi\xF3 ${r.status}`);
@@ -6226,6 +6226,88 @@ Sophia quiere: ${str6(body.pedido, 400)}` : ""}` }, ...imagenes(body, ids, 8)];
   return { pasos, model: r.model, provider: r.provider };
 }
 
+// src/shared/ai/preguntasIA.ts
+var PROMPT_EXTRAER = `Eres Cinnabot, tutor de medicina de Sophia. Te paso p\xE1ginas de un BANCO DE PREGUNTAS de la universidad (capturas de pantalla, escaneos o fotos, a veces con marcas o notas escritas a mano). Tu trabajo es pasarlo a un banco interactivo SIN inventar lo que el documento dice.
+
+Para CADA pregunta de selecci\xF3n m\xFAltiple que aparezca COMPLETA en estas p\xE1ginas:
+- "num": el n\xFAmero que tiene en el documento (si se ve), si no null.
+- "q": el enunciado completo, incluido el caso cl\xEDnico, tal como est\xE1 (corrige solo errores evidentes de tipeo). Sin el n\xFAmero.
+- "o": las alternativas en orden, SIN la letra (\xABAumento de aldosterona\u2026\xBB, no \xABB) Aumento\u2026\xBB).
+- "c": \xEDndice(s) desde 0 de la(s) correcta(s).
+- "marca": c\xF3mo supiste la correcta: "subrayada", "circulada", "resaltada", "visto bueno", "letra escrita a mano", "negrita", "clave", "respuesta indicada en el texto" o "ninguna".
+- "t": el tema, corto (1 a 3 palabras, ej. "Endocrino", "Renal", "Farmacocin\xE9tica"). Usa los MISMOS nombres de tema en todas las preguntas.
+- "p": una pista que oriente sin regalar la respuesta (1 oraci\xF3n).
+- "b": si responde bien, un dato extra que refuerce (1\u20132 oraciones).
+- "m": si responde mal: cu\xE1l es la correcta y por qu\xE9 (mecanismo), y por qu\xE9 las trampas m\xE1s tentadoras est\xE1n mal (2\u20134 oraciones).
+- "figura": true si la pregunta necesita ver un gr\xE1fico, imagen o esquema de la p\xE1gina para responderse. Si es una TABLA, transcr\xEDbela en "table": {"h":[encabezados],"r":[[celdas]\u2026]}.
+- "pag": n\xFAmero de la p\xE1gina (seg\xFAn la etiqueta \xABP\xE1gina N\xBB que te doy) donde est\xE1.
+
+C\xF3mo decidir la correcta:
+1. Si el documento la marca (subrayado, c\xEDrculo, resaltado, \u2713, letra escrita al lado, \xABR: B\xBB, negrita, color), usa ESA aunque te parezca discutible. Si te parece discutible, agrega "flag":"disc" y explica en "m" por qu\xE9 otra tambi\xE9n podr\xEDa defenderse.
+2. Si hay una nota a mano tipo \xABanulada\xBB, \xABrevisar\xBB, \xABla vimos en clase\xBB, usa "flag": "anulada" | "revisar" | "clase" y copia la nota en "nota".
+3. Si NO hay ninguna marca, decide t\xFA con razonamiento m\xE9dico, pon "flag":"ia" y en "nota" di en 1 frase por qu\xE9 elegiste esa.
+4. Si acepta m\xE1s de una correcta (lo dice el documento o una nota), pon todas en "c".
+
+Casos especiales:
+- Verdadero/Falso \u2192 "o": ["Verdadero","Falso"].
+- Pregunta abierta sin alternativas \u2192 crea 4 alternativas plausibles (una correcta y 3 distractores del mismo tipo y largo), y pon "gen": true.
+- Si una pregunta queda CORTADA al final de la \xFAltima p\xE1gina de este lote${"{{CORTE}}"}.
+- No incluyas portadas, instrucciones, puntajes ni texto que no sea una pregunta.
+
+Si alguna p\xE1gina trae una CLAVE de respuestas (tabla \xAB1-B, 2-D\u2026\xBB o similar), devu\xE9lvela en "clave": {"1":"B","2":"D"}.
+
+Responde SOLO con JSON:
+{"preguntas":[{"num":1,"q":"\u2026","o":["\u2026","\u2026"],"c":[1],"marca":"subrayada","t":"\u2026","p":"\u2026","b":"\u2026","m":"\u2026","pag":1}],"clave":{}}
+Todo en espa\xF1ol.`;
+var str7 = (v, max) => String(v ?? "").slice(0, max);
+async function extraerPreguntasTask(body) {
+  const paginas = Array.isArray(body?.paginas) ? body.paginas.slice(0, 6) : [];
+  if (!paginas.length) throw new TaskError(400, "No llegaron p\xE1ginas para leer.");
+  const ultimo = body?.ultimo !== false;
+  const materia = str7(body?.materia, 80);
+  const temas = Array.isArray(body?.temas) ? body.temas.slice(0, 20).map((t) => str7(t, 40)) : [];
+  const parts = [];
+  let hayImagen = false;
+  for (const p2 of paginas) {
+    parts.push({ text: `--- P\xE1gina ${Number(p2.pag) || "?"} ---${p2.texto ? `
+Texto que se pudo leer de la p\xE1gina (puede venir desordenado; la imagen manda):
+${str7(p2.texto, 12e3)}` : ""}` });
+    if (p2.imagen && /^[A-Za-z0-9+/=]+$/.test(p2.imagen.slice(0, 100))) {
+      parts.push({ inline: { mime: "image/jpeg", data: p2.imagen } });
+      hayImagen = true;
+    }
+  }
+  if (!hayImagen && !paginas.some((p2) => (p2.texto || "").trim())) throw new TaskError(422, "Esas p\xE1ginas no traen texto ni imagen.");
+  parts.push({
+    text: `Materia del banco: ${materia || "medicina"}.${temas.length ? ` Temas que ya usaste en las p\xE1ginas anteriores (reutiliza estos nombres si corresponden): ${temas.join(", ")}.` : ""} Extrae las preguntas de estas p\xE1ginas.`
+  });
+  const system = PROMPT_EXTRAER.replace(
+    "{{CORTE}}",
+    ultimo ? ', incl\xFAyela igual con lo que se ve y pon "flag":"revisar"' : ", NO la incluyas: viene completa en el lote siguiente"
+  );
+  const r = await generate({
+    system,
+    messages: [{ role: "user", parts }],
+    json: true,
+    tier: "smart",
+    maxTokens: 9e3,
+    temperature: 0.2,
+    prefer: "gemini",
+    // lee mejor las capturas y la letra a mano
+    exclude: hayImagen ? ["groq"] : [],
+    timeoutMs: 75e3
+  });
+  const data = parseJsonLoose(r.text, { preguntas: [] });
+  const preguntas = (Array.isArray(data) ? data : data?.preguntas || []).map((q) => {
+    const out = { ...q };
+    if (q?.marca === "ninguna" && !q?.flag) out.flag = "ia";
+    if (q?.marca === "clave") out.flag = void 0;
+    return out;
+  });
+  const clave = data?.clave && typeof data.clave === "object" ? data.clave : {};
+  return { preguntas, clave, ia: r.provider };
+}
+
 // netlify/edge-src/ai.ts
 setEnvGetter((k) => {
   try {
@@ -6331,6 +6413,33 @@ async function handler(req, context) {
           } catch (e) {
             anotar2(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
+    if (path === "/api/preguntas/extraer" && req.method === "POST") {
+      const wait = limited(ip + ":preg", 1);
+      if (wait) return json2({ error: "Demasiados lotes seguidos; espera un poco.", retryAfterSec: wait }, 429);
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json2({ error: "Pedido inv\xE1lido (\xBFlas p\xE1ginas pesan demasiado?)" }, 400);
+      }
+      const enc2 = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8e3);
+          try {
+            send({ done: true, ...await extraerPreguntasTask(body) });
+          } catch (e) {
+            anotar2(path, e, later);
+            send({ error: e?.message || "Cinnabot no pudo leer esas p\xE1ginas", retryAfterSec: e?.retryAfterSec });
           } finally {
             clearInterval(vivo);
           }

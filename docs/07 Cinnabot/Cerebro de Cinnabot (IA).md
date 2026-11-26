@@ -66,6 +66,8 @@ Todo usa **IAs gratuitas o de bajo consumo**, y si una falla o se queda sin cuot
 | Resumir artículo en español | `POST /api/library/summarize` |
 | Estado | `GET /api/health`, `GET /api/ai/status` |
 
+Bancos de preguntas: `/api/preguntas/extraer` (visión, Gemini primero; ver [[Sección Preguntas]]).
+
 La lista completa de rutas, incluidas las de voz, clases, documentos y Discord, está en [[Rutas de la API]].
 
 ### Claves de IA: dónde van

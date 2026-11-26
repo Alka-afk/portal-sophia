@@ -65,6 +65,9 @@ tags: [portal-sophia, portal]
 - Cada pestaña se descarga cuando se usa; Mermaid (2,9 MB) solo si aparece un diagrama; KaTeX solo en las pantallas que lo usan.
 - El color se maneja con 229 tokens claro/oscuro generados (`theme-tokens.css`, que no se edita a mano).
 
+### Atajos Alt + número
+Alt+1 a Alt+9: Hub, Horario, Calculadora, Cinnabot, Apps, Biblioteca, Apuntes, Cuadernos, Preguntas. Desde el PR #41, Mi Perfil ya no tiene atajo.
+
 ## Cómo llegó a ser así
 - **v2**: rediseño Cinnamoroll + liquid glass, cielo animado, modo oscuro completo, barra lateral / riel / dock adaptables, paleta y atajos. Ver [[Registro detallado v2 (CAMBIOS)]].
 - Menú plegable, contenido centrado, panel de apps y aviso de versión nueva (sección 6g de CAMBIOS).

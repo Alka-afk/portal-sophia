@@ -36,10 +36,8 @@ Las preguntas van en un arreglo `PREGUNTAS`:
 ```
 Cómo se armó a partir de un PDF de capturas con notas a mano: [[Banco de preguntas de Fisiopatología]].
 
-## Limitaciones de hoy
-- Cada banco lleva **su propia copia del HTML** (650–870 líneas), así que un arreglo hay que hacerlo en cada uno.
-- El avance queda **solo en el dispositivo**: Cinnabot no sabe en qué falla Sophia.
-- Ambas cosas las resuelve la [[Sección Preguntas]], que además alimenta [[Cinnabot aprende de Sophia]].
+## Ahora: la sección Preguntas
+Los bancos nuevos ya no se hacen como apps: se suben en la [[Sección Preguntas]], que usa **una sola plantilla** (generada desde esta) y guarda cada respuesta en la nube. Los dos bancos de Fisiopatología se pueden importar ahí con un botón. Los bancos que siguen como apps guardan el avance solo en el dispositivo.
 
 ## Con Cinnabot
 - Cinnabot busca dentro de las preguntas (fuentes `preguntas-inmuno`, `fisiopatologia-preg`, etc.): ver [[Fuentes de Cinnabot]].

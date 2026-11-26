@@ -29,6 +29,7 @@ El **Portal Sophia** es la página de estudio de medicina que Ale le hizo a Soph
   - [[Biblioteca médica pública]]
   - [[Mis documentos y Google Drive]]
   - [[Cinnabot Convertidor]]
+- ❓ **[[Sección Preguntas]]**: subir un banco, Cinnabot arma las preguntas, revisar y jugar.
 - 🧩 **[[Apps]]**: páginas de estudio.
   - [[Bancos de preguntas]] → [[Banco de preguntas de Fisiopatología]]
   - [[Clases, simuladores y atlas]]
@@ -56,7 +57,7 @@ El **Portal Sophia** es la página de estudio de medicina que Ale le hizo a Soph
   - [[Arquitectura]] · [[Datos y nube]] · [[Despliegue y variables]] · [[Rutas de la API]]
   - [[Respaldos]] · [[Registro de errores]] · [[Pruebas y CI]] · [[Seguridad]] · [[Deuda técnica]] · [[Mapa de archivos]]
 - 🗺️ **[[Hoja de ruta]]**
-  - [[Sección Preguntas]] · [[Cinnabot aprende de Sophia]] · [[Ideas sueltas]]
+  - [[Cinnabot aprende de Sophia]] · [[Ideas sueltas]]
 - 🕓 **[[Historial completo]]**: todo en orden, con un PR por nota.
 - 📖 **Guías** (copias del repo): [[Guía - Empezar]] · [[Guía - Apps en Cloudflare]] · [[Guía - APK]] · [[Guía - Agregar apps a mano]] · [[Guía - Cinnabot 3D]] · [[Guía - Voz en llamadas]]
 

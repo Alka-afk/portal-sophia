@@ -66,7 +66,7 @@ const url = (id: string, q = "") => `${BASE}/projects/${src.project}/databases/(
 
 /** Cambia cuando alguien guarda la página o cuando se restaura un respaldo. */
 const version = (f: any): string => (f?.updatedAt?.stringValue || "") + (f?.restauradoEn?.stringValue ? "|" + f.restauradoEn.stringValue : "");
-async function readDoc(id: string, mask = ""): Promise<{ data: any; updatedAt: string } | null> {
+export async function readDoc(id: string, mask = ""): Promise<{ data: any; updatedAt: string } | null> {
   const r = await fetch(url(id, mask), { cache: "no-store" });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`La nube respondió ${r.status}`);
@@ -77,15 +77,15 @@ async function readDoc(id: string, mask = ""): Promise<{ data: any; updatedAt: s
   } catch {}
   return { data, updatedAt: version(f) };
 }
-async function writeDoc(id: string, data: unknown): Promise<string> {
+export async function writeDoc(id: string, data: unknown): Promise<string> {
   const text = JSON.stringify(data);
-  if (text.length > 950_000) throw new Error("Esta página está muy llena. Agrega una página nueva para seguir.");
+  if (text.length > 950_000) throw new Error(id.startsWith("sophia-cuaderno") ? "Esta página está muy llena. Agrega una página nueva para seguir." : "Es demasiado grande para guardarlo en la nube (máx. ~950 KB).");
   const updatedAt = new Date().toISOString() + "-" + uid().slice(0, 4);
   const r = await fetch(url(id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: { data: { stringValue: text }, updatedAt: { stringValue: updatedAt } } }) });
   if (!r.ok) throw new Error(`La nube respondió ${r.status}`);
   return updatedAt;
 }
-async function removeDoc(id: string) {
+export async function removeDoc(id: string) {
   await fetch(url(id), { method: "DELETE" }).catch(() => {});
 }
 
