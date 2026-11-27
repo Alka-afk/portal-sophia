@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#bfe0ff" />
+    <title>Cinnabot y el Reino Nublar</title>
+    <link rel="stylesheet" href="./src/estilo.css" />
+  </head>
+  <body>
+    <div id="juego">
+      <canvas id="lienzo"></canvas>
+
+      <!-- HUD -->
+      <div id="hud" class="oculto">
+        <div class="hud-izq">
+          <div id="vidas" class="chip"></div>
+          <div class="chip"><span class="moneda-ico"></span><b id="monedas">0</b></div>
+        </div>
+        <div class="hud-der">
+          <div class="chip" title="Cristales Arcoíris"><span id="cristales"></span></div>
+          <div class="chip" title="Nubotines rescatados"><span id="nubotines"></span></div>
+          <button id="btn-pausa" class="chip boton-chip" aria-label="Pausa">❚❚</button>
+        </div>
+        <div id="jefe" class="oculto">
+          <div id="jefe-nombre"></div>
+          <div class="jefe-barra"><div id="jefe-vida"></div></div>
+        </div>
+      </div>
+
+      <div id="letrero" class="oculto">
+        <div class="letrero-titulo"></div>
+        <div class="letrero-texto"></div>
+        <div class="letrero-teclas"></div>
+      </div>
+      <div id="aviso" class="oculto"><div class="aviso-titulo"></div><div class="aviso-texto"></div></div>
+      <div id="dialogo" class="oculto"><div class="dialogo-quien"></div><div class="dialogo-texto"></div></div>
+      <div id="fundido"></div>
+
+      <!-- controles táctiles -->
+      <div id="tactil" class="oculto">
+        <div id="palanca"><div id="perilla"></div></div>
+        <div class="botones">
+          <button id="t-agacha" class="tecla" aria-label="Agacharse">⤓</button>
+          <button id="t-golpe" class="tecla" aria-label="Golpe">✊</button>
+          <button id="t-salto" class="tecla tecla-salto" aria-label="Saltar">⤒</button>
+        </div>
+      </div>
+
+      <!-- pantallas -->
+      <div id="carga" class="pantalla">
+        <div class="logo"><span>Cinnabot</span><small>y el Reino Nublar</small></div>
+        <div class="barra"><div id="carga-barra"></div></div>
+        <p id="carga-texto">Inflando nubes…</p>
+      </div>
+
+      <div id="titulo" class="pantalla oculto transparente">
+        <div class="logo grande"><span>Cinnabot</span><small>y el Reino Nublar</small></div>
+        <div class="menu">
+          <button class="boton" id="btn-comenzar">Comenzar</button>
+          <button class="boton suave" id="btn-controles">Controles</button>
+        </div>
+        <p class="pie">Versión en obra · Capítulo 1</p>
+      </div>
+
+      <div id="historia" class="pantalla oculto transparente">
+        <div class="panel historia-panel">
+          <div id="historia-dibujo" class="historia-dibujo"></div>
+          <p id="historia-texto"></p>
+          <div class="puntos" id="historia-puntos"></div>
+          <div class="fila">
+            <button class="boton suave chico" id="btn-saltar-historia">Saltar</button>
+            <button class="boton chico" id="btn-siguiente">Siguiente</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="capitulo" class="oculto">
+        <small>Capítulo <span id="cap-numero"></span></small>
+        <b id="cap-nombre"></b>
+        <span id="cap-meta"></span>
+      </div>
+
+      <div id="pausa" class="pantalla oculto">
+        <div class="panel">
+          <h2>Pausa</h2>
+          <div class="menu">
+            <button class="boton" id="btn-continuar">Continuar</button>
+            <button class="boton suave" id="btn-controles-2">Controles</button>
+            <button class="boton suave" id="btn-musica">🎵 Música: sí</button>
+            <button class="boton suave" id="btn-sonido">🔊 Sonido: sí</button>
+            <button class="boton suave" id="btn-reiniciar">Reiniciar capítulo</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="controles" class="pantalla oculto">
+        <div class="panel ancho">
+          <h2>Controles</h2>
+          <table>
+            <tr><th></th><th>Teclado</th><th>Control</th></tr>
+            <tr><td>Moverse</td><td><kbd>WASD</kbd> / flechas</td><td>Palanca izquierda</td></tr>
+            <tr><td>Saltar</td><td><kbd>Espacio</kbd> o <kbd>K</kbd></td><td>A / ✕</td></tr>
+            <tr><td>Planear (orejas hélice)</td><td>Mantener <kbd>Espacio</kbd> en el aire</td><td>Mantener A / ✕</td></tr>
+            <tr><td>Golpe</td><td><kbd>J</kbd>, <kbd>X</kbd> o clic</td><td>X / ☐</td></tr>
+            <tr><td>Giro</td><td>Mantener <kbd>J</kbd> y soltar</td><td>Mantener X / ☐</td></tr>
+            <tr><td>Agacharse</td><td><kbd>Shift</kbd>, <kbd>C</kbd> o <kbd>L</kbd></td><td>B / ◯ o gatillos</td></tr>
+            <tr><td>Triple salto</td><td colspan="2">Saltar al caer, tres veces seguidas, corriendo</td></tr>
+            <tr><td>Voltereta</td><td colspan="2">Quieto: agacharse + saltar (salto alto)</td></tr>
+            <tr><td>Salto largo</td><td colspan="2">Corriendo: agacharse + saltar</td></tr>
+            <tr><td>Bomba de nube</td><td colspan="2">En el aire: agacharse (rompe cajas grandes y marcas X)</td></tr>
+            <tr><td>Salto bomba</td><td colspan="2">Saltar justo al caer de una bomba (el más alto)</td></tr>
+            <tr><td>Pausa</td><td><kbd>Esc</kbd> o <kbd>P</kbd></td><td>Start / Options</td></tr>
+          </table>
+          <p class="nota">En el celular: palanca a la izquierda y botones ⤒ saltar, ✊ golpe y ⤓ agacharse a la derecha.</p>
+          <button class="boton" id="btn-cerrar-controles">Listo</button>
+        </div>
+      </div>
+
+      <div id="fin" class="pantalla oculto">
+        <div class="panel ancho">
+          <div class="fin-estrella">✦</div>
+          <h2>¡Capítulo 1 completado!</h2>
+          <p id="fin-amigo"></p>
+          <div class="fin-datos">
+            <div><b id="fin-cristales"></b><small>Cristales</small></div>
+            <div><b id="fin-nubotines"></b><small>Nubotines</small></div>
+            <div><b id="fin-monedas"></b><small>Monedas</small></div>
+            <div><b id="fin-tiempo"></b><small>Tiempo</small></div>
+          </div>
+          <p class="nota">Próximamente: Capítulo 2 · Bosque de Algodón, donde espera Brisa.</p>
+          <button class="boton" id="btn-otra-vez">Jugar otra vez</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

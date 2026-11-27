@@ -28,6 +28,7 @@ tags: [portal-sophia, tecnico]
 | `semestre.test.ts` | Mi semestre: limpiar datos, notas, saltar semanas y choques, calendario, importar lo viejo, vista para Discord, preparar exámenes y oficial | [[Mi semestre]] |
 | `agente.test.ts` | Chat de Cinnabot: filtro de acciones, apunte en cuaderno (y crear cuaderno o preguntar cuál), preguntas como banco, flashcards del adjunto, examen y recordatorio en Mi semestre, biblioteca y acciones del navegador, menú «/» y respuesta sin planificador | [[Chat de Cinnabot]] |
 | `malla.test.ts` | Malla curricular: datos de la UPB, avance y promedio, lo que lee Cinnabot, llevar a Mi semestre y sincronizar con las notas | [[Malla curricular]] |
+| `juego.test.ts` | Juego 3D: alturas de los saltos, el camino principal del capítulo 1 se hace saltando y planeando, los secretos piden su movimiento y todo está sobre su isla | [[Cinnabot y el Reino Nublar (juego 3D)]] |
 | `respaldoExterno.test.ts` | Respaldo externo: retención, alertas, copia incremental, recuperar | [[Respaldos]] |
 | `voz-pc/bot/prueba.test.mjs` | Nombre con errores de Whisper, órdenes, lector, audio | [[Voz en llamadas de Discord]] |
 
@@ -45,3 +46,4 @@ La prueba de voz llama a Google Cloud TTS de verdad (sale un 403 en la consola).
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]]
 - [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia]]
 - [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|#44 Mi semestre]]
+- [[PR 56 - Cinnabot y el Reino Nublar el juego 3D aparte, con Cinnabot, historia y capítulo 1|#56 Cinnabot y el Reino Nublar: el juego 3D aparte, con Cinnabot, historia y capítulo 1]]

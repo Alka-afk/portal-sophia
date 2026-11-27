@@ -1,10 +1,10 @@
 /**
  * La sorpresa (primera parte): al tocar el botón rojo «?» del encabezado aparece una pantalla blanca
  * «EN MANTENCIÓN», con conos, barreras y cinta de obra. Aquí va a vivir el juego 3D más adelante.
+ * Por ahora la pantalla no lleva a ningún lado: el juego («Cinnabot y el Reino Nublar») se arma aparte,
+ * en la carpeta juego3d/ (npm run juego), y se conecta a este botón cuando esté terminado.
  */
 import React from "react";
-
-const Juego = React.lazy(() => import("./juego/Juego"));
 
 /* ---------- piezas de obra (dibujos propios) ---------- */
 function Cono({ alto = 120, className = "", style }: { alto?: number; className?: string; style?: React.CSSProperties }) {
@@ -72,13 +72,10 @@ function Cinta({ arriba }: { arriba: boolean }) {
 
 export default function Mantencion({ onCerrar }: { onCerrar: () => void }) {
   const [avance, setAvance] = React.useState(0);
-  const [listo, setListo] = React.useState(false); // la carga «termina» y aparece la entrada al juego
-  const [jugando, setJugando] = React.useState(false);
-  const jugandoRef = React.useRef(false);
-  jugandoRef.current = jugando;
   React.useEffect(() => {
-    const t = setInterval(() => setAvance((a) => Math.min(100, a + 4 + Math.random() * 9)), 450);
-    const k = (e: KeyboardEvent) => e.key === "Escape" && !jugandoRef.current && onCerrar();
+    // la barra nunca termina: sube hasta 99 % y se queda «pensando»
+    const t = setInterval(() => setAvance((a) => Math.min(99, a + 3 + Math.random() * 8)), 450);
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
     window.addEventListener("keydown", k);
     document.body.style.overflow = "hidden";
     return () => {
@@ -87,9 +84,6 @@ export default function Mantencion({ onCerrar }: { onCerrar: () => void }) {
       document.body.style.overflow = "";
     };
   }, [onCerrar]);
-  React.useEffect(() => {
-    if (avance >= 100 && !listo) setTimeout(() => setListo(true), 600);
-  }, [avance, listo]);
 
   return (
     <div className="mant fixed inset-0 z-[400] overflow-hidden bg-white text-slate-800" role="dialog" aria-label="En mantención" data-mantencion>
@@ -112,13 +106,8 @@ export default function Mantencion({ onCerrar }: { onCerrar: () => void }) {
           <div className="h-4 overflow-hidden rounded-full border-2 border-slate-800 bg-white p-[2px]">
             <div className="mant-barra h-full rounded-full transition-[width] duration-700" style={{ width: `${avance}%` }} />
           </div>
-          <p className="mt-1.5 text-[12px] font-black tracking-wider text-slate-400 tabular-nums">{avance >= 100 ? "¡LISTO! (más o menos…)" : `CARGANDO… ${Math.floor(avance)} %`}</p>
+          <p className="mt-1.5 text-[12px] font-black tracking-wider text-slate-400 tabular-nums">{avance >= 99 ? "CASI LISTO… (de verdad)" : `CARGANDO… ${Math.floor(avance)} %`}</p>
         </div>
-        {listo && (
-          <button type="button" onClick={() => setJugando(true)} className="mant-entrar mt-6 cursor-pointer rounded-full px-7 py-3 text-[16px] font-black" data-entrar>
-            🔨 Entrar de todos modos
-          </button>
-        )}
       </div>
 
       {/* la obra */}
@@ -132,11 +121,6 @@ export default function Mantencion({ onCerrar }: { onCerrar: () => void }) {
         <Cono alto={78} className="mant-cae mant-bambolea hidden md:block" style={{ animationDelay: ".85s", animationDuration: "0.7s, 3.4s" }} />
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[3vh] bg-slate-100" aria-hidden />
-      {jugando && (
-        <React.Suspense fallback={<div className="fixed inset-0 z-[410] grid place-items-center bg-[#c7e6ff] text-[18px] font-black text-sky-700">Inflando nubes… ☁️</div>}>
-          <Juego onSalir={() => setJugando(false)} />
-        </React.Suspense>
-      )}
     </div>
   );
 }

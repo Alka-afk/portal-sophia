@@ -12,9 +12,10 @@ Al tocarlo se abre una **pantalla blanca «EN MANTENCIÓN»**, encima de todo el
 - conos y una barrera con luces que caen desde arriba; dos conos se bambolean.
 - Se cierra con «← Volver» o con Escape.
 
-La barra «cargando» llega al 100 % y aparece **«🔨 Entrar de todos modos»**, que abre el juego.
+Desde el [[PR 56 - Cinnabot y el Reino Nublar el juego 3D aparte, con Cinnabot, historia y capítulo 1|PR #56]], la barra sube hasta 99 % y se queda en «CASI LISTO… (de verdad)»: **la pantalla ya no lleva a ningún lado**. El juego se arma aparte, en `juego3d/`, hasta que esté terminado → [[Cinnabot y el Reino Nublar (juego 3D)]].
 
-## El juego: «Valle de Nubes» (prototipo, PR #55)
+## Antes: el prototipo «Valle de Nubes» (PR #55, ya retirado del portal)
+En el PR #55 la barra llegaba al 100 % y aparecía «🔨 Entrar de todos modos», que abría este prototipo:
 Plataformas en **3D con three.js**. La cámara mira desde arriba e inclinada, **siempre con el mismo ángulo** (no gira); solo sigue a la protagonista.
 - **La Nubecita**: personaje original, una bolita celeste con copete de nube, mejillas rosadas y patitas blancas.
   - Corre en todas direcciones y salta; en el aire puede saltar otra vez.
@@ -42,13 +43,12 @@ Plataformas en **3D con three.js**. La cámara mira desde arriba e inclinada, **
   - el juego (con three.js, unos 150 KB comprimido) se descarga solo al entrar.
 
 ## Código
-- `src/components/sorpresa/juego/nivel.ts`: el nivel 1 (islas, estrellas, Nubarrones, puntos de guardado, meta).
-- `src/components/sorpresa/juego/motor.ts`: el motor three.js (mundo, física, cámara, animaciones).
-- `src/components/sorpresa/juego/Juego.tsx`: lienzo, marcador, joystick, inicio, pausa y meta. En desarrollo deja `window.__nubes` para las pruebas.
 - `src/components/sorpresa/Mantencion.tsx`: la pantalla. Los conos, la barrera y el casco son dibujos SVG propios. Se carga solo al tocar el botón.
 - `src/App.tsx`: el botón (`data-boton-sorpresa`) y el estado `sorpresa`.
 - `src/index.css`, sección 11: parpadeo del botón y animaciones de la obra.
+- El prototipo vivía en `src/components/sorpresa/juego/`; se borró en el PR #56. El juego nuevo está en `juego3d/`.
 
 ## Cómo llegó a ser así
 - [[PR 54 - Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)|PR #54]]: botón y pantalla.
 - [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|PR #55 Juego 3D de nubes (prototipo): islas, cámara inclinada fija y la Nubecita]]: prototipo del juego 3D (primero se hizo de lado, como los clásicos 2D; Ale pidió un escenario 3D con cámara arriba e inclinada, y quedó así).
+- [[PR 56 - Cinnabot y el Reino Nublar el juego 3D aparte, con Cinnabot, historia y capítulo 1|PR #56]]: la pantalla ya no abre el juego (se esconde hasta que esté listo); el juego pasa a `juego3d/` con Cinnabot de protagonista.

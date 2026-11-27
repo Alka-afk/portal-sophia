@@ -56,6 +56,7 @@ El **Portal Sophia** es la página de estudio de medicina que Ale le hizo a Soph
   - [[Panel de Ale y actividad compartida]]
   - [[Música, inspiración y cuenta de Google]]
   - [[Sorpresa en mantención]] (antesala del juego 3D)
+  - [[Cinnabot y el Reino Nublar (juego 3D)]] (en obra, aparte del portal)
 - 📱 **[[App Android (tablet)]]**
 - ⚙️ **[[Técnico]]**
   - [[Arquitectura]] · [[Datos y nube]] · [[Despliegue y variables]] · [[Rutas de la API]]
