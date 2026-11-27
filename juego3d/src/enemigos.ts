@@ -30,13 +30,37 @@ export interface Mundo {
   jefeDerrotado(x: number, y: number, z: number): void;
 }
 
-const ojos = (() => {
-  let t: THREE.CanvasTexture | null = null;
-  return () => (t ??= texturaOjosEnojados());
-})();
-function planoOjos(ancho: number): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, ancho / 2), new THREE.MeshBasicMaterial({ map: ojos(), transparent: true, depthWrite: false }));
-  return m;
+const texOjos = { abiertos: null as THREE.CanvasTexture | null, cerrados: null as THREE.CanvasTexture | null };
+/** Ojos enojados en un plano frente a la cara, con parpadeo propio. */
+class Ojos {
+  readonly malla: THREE.Mesh;
+  private mat: THREE.MeshBasicMaterial;
+  private proximo = 1 + Math.random() * 3;
+  private cerrado = 0;
+  constructor(ancho: number) {
+    texOjos.abiertos ??= texturaOjosEnojados();
+    texOjos.cerrados ??= texturaOjosEnojados("#2b2350", true);
+    this.mat = new THREE.MeshBasicMaterial({ map: texOjos.abiertos, transparent: true, depthWrite: false });
+    this.malla = new THREE.Mesh(new THREE.PlaneGeometry(ancho, ancho / 2), this.mat);
+  }
+  actualizar(dt: number, forzarCerrados = false) {
+    this.proximo -= dt;
+    if (this.proximo <= 0) {
+      this.cerrado = 0.13;
+      this.proximo = 2 + Math.random() * 3.5;
+    }
+    this.cerrado -= dt;
+    const map = forzarCerrados || this.cerrado > 0 ? texOjos.cerrados! : texOjos.abiertos!;
+    if (this.mat.map !== map) {
+      this.mat.map = map;
+      this.mat.needsUpdate = true;
+    }
+  }
+}
+function planoOjos(ancho: number, guardar?: (o: Ojos) => void): THREE.Mesh {
+  const o = new Ojos(ancho);
+  guardar?.(o);
+  return o.malla;
 }
 function pie(r: number, color = 0x56618f): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), toon(color));
@@ -162,16 +186,23 @@ export abstract class Enemigo {
 }
 
 /* ============================ Nubarrón ============================ */
+type ModoNubarron = "pasea" | "alerta" | "persigue" | "prepara" | "embiste" | "mareado";
 export class Nubarron extends Enemigo {
   private home: { x: number; z: number };
   private radioPaseo: number;
   private meta = { x: 0, z: 0 };
   private tMeta = 0;
-  private modo: "pasea" | "alerta" | "persigue" = "pasea";
+  private modo: ModoNubarron = "pasea";
   private tModo = 0;
+  private enfria = 0;
+  private dirEmbiste = { x: 0, z: 0 };
   private cuerpo: THREE.Mesh;
+  private brazos: THREE.Mesh[] = [];
   private pies: THREE.Mesh[] = [];
   private alerta: THREE.Mesh;
+  private rayito: THREE.Mesh;
+  private estrellas = new THREE.Group();
+  private ojos!: Ojos;
   private fase = Math.random() * 10;
 
   constructor(x: number, y: number, z: number, radioPaseo = 2.5, semilla = 1) {
@@ -185,9 +216,37 @@ export class Nubarron extends Enemigo {
     this.cuerpo.position.y = 0.72;
     this.cuerpo.castShadow = true;
     conContorno(this.cuerpo, 0x575c92, 0.045);
-    const o = planoOjos(0.92);
+    const o = planoOjos(0.92, (k) => (this.ojos = k));
     o.position.set(0, 0.05, 0.6);
     this.cuerpo.add(o);
+    // mejillas
+    for (const s of [-1, 1]) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.08, 12), new THREE.MeshBasicMaterial({ color: 0xc7a3d9, transparent: true, opacity: 0.7, depthWrite: false }));
+      m.position.set(s * 0.3, -0.16, 0.6);
+      this.cuerpo.add(m);
+    }
+    // bracitos de nube
+    for (const s of [-1, 1]) {
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 2), toon(0xa9b1d6));
+      b.scale.set(1, 0.8, 0.9);
+      b.position.set(s * 0.66, -0.12, 0.05);
+      b.castShadow = true;
+      conContorno(b, 0x575c92, 0.035);
+      this.brazos.push(b);
+      this.cuerpo.add(b);
+    }
+    // rayito en la cabeza (se prende al perseguir)
+    const forma = new THREE.Shape();
+    forma.moveTo(0.02, 0.22);
+    forma.lineTo(-0.1, 0);
+    forma.lineTo(0, 0);
+    forma.lineTo(-0.06, -0.2);
+    forma.lineTo(0.12, 0.05);
+    forma.lineTo(0.02, 0.05);
+    forma.closePath();
+    this.rayito = new THREE.Mesh(new THREE.ExtrudeGeometry(forma, { depth: 0.05, bevelEnabled: false }), toon(0xffe066, { emisivo: 0xffc21a, brillo: 0.5 }));
+    this.rayito.position.set(0.08, 0.62, 0);
+    this.cuerpo.add(this.rayito);
     this.grupo.add(this.cuerpo);
     for (const px of [-0.25, 0.25]) {
       const p = pie(0.16);
@@ -203,6 +262,16 @@ export class Nubarron extends Enemigo {
     this.alerta.position.y = 2;
     this.alerta.visible = false;
     this.grupo.add(this.alerta);
+    // estrellitas de mareo (después de embestir)
+    for (let i = 0; i < 3; i++) this.estrellas.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), new THREE.MeshBasicMaterial({ color: 0xffe066 })));
+    this.estrellas.position.y = 1.55;
+    this.estrellas.visible = false;
+    this.grupo.add(this.estrellas);
+  }
+
+  private cambiar(m: ModoNubarron) {
+    this.modo = m;
+    this.tModo = 0;
   }
 
   actualizar(dt: number, m: Mundo) {
@@ -211,45 +280,83 @@ export class Nubarron extends Enemigo {
     const j = m.jugador;
     this.tModo += dt;
     this.fase += dt;
+    this.enfria -= dt;
+    this.peligroso = this.modo !== "mareado";
     let vel = 0;
     let tx = this.meta.x,
       tz = this.meta.z;
-    if (this.modo === "pasea") {
-      this.tMeta -= dt;
-      if (this.tMeta <= 0) {
-        const a = Math.random() * Math.PI * 2,
-          r = Math.random() * this.radioPaseo;
-        this.meta = { x: this.home.x + Math.cos(a) * r, z: this.home.z + Math.sin(a) * r };
-        this.tMeta = 1.6 + Math.random() * 2;
+    const dj = Math.hypot(j.pos.x - this.x, j.pos.z - this.z);
+    switch (this.modo) {
+      case "pasea": {
+        this.tMeta -= dt;
+        if (this.tMeta <= 0) {
+          const a = Math.random() * Math.PI * 2,
+            r = Math.random() * this.radioPaseo;
+          this.meta = { x: this.home.x + Math.cos(a) * r, z: this.home.z + Math.sin(a) * r };
+          this.tMeta = 1.6 + Math.random() * 2;
+        }
+        vel = 1.3;
+        if (this.veA(j, 6.2) && j.invulnerable <= 0) this.cambiar("alerta");
+        break;
       }
-      vel = 1.3;
-      if (this.veA(j, 6.2) && j.invulnerable <= 0) {
-        this.modo = "alerta";
-        this.tModo = 0;
+      case "alerta": {
+        tx = j.pos.x;
+        tz = j.pos.z;
+        if (this.tModo > 0.45) this.cambiar("persigue");
+        break;
       }
-    } else if (this.modo === "alerta") {
-      vel = 0;
-      tx = j.pos.x;
-      tz = j.pos.z;
-      if (this.tModo > 0.45) {
-        this.modo = "persigue";
-        this.tModo = 0;
+      case "persigue": {
+        vel = 2.8;
+        tx = j.pos.x;
+        tz = j.pos.z;
+        // ¡embestida! cuando está a media distancia
+        if (this.enfria <= 0 && dj > 1.6 && dj < 5 && this.tModo > 0.6) {
+          this.dirEmbiste = { x: (j.pos.x - this.x) / dj, z: (j.pos.z - this.z) / dj };
+          this.cambiar("prepara");
+        }
+        if (this.tModo > 6 || !this.veA(j, 9.5) || j.invulnerable > 0) {
+          this.cambiar("pasea");
+          this.tMeta = 0.8;
+          this.meta = { ...this.home };
+        }
+        // nubecita de lluvia mientras persigue
+        if (Math.random() < dt * 10) m.particulas.emitir(this.x + (Math.random() - 0.5) * 0.6, this.y + 0.4, this.z + (Math.random() - 0.5) * 0.6, { n: 1, color: 0x9fd0ff, vel: 0.1, arriba: -3, tam: 0.12, vida: 0.3, gravedad: 10 });
+        break;
       }
-    } else {
-      vel = 3.5;
-      tx = j.pos.x;
-      tz = j.pos.z;
-      if (this.tModo > 5 || !this.veA(j, 9.5) || j.invulnerable > 0) {
-        this.modo = "pasea";
-        this.tMeta = 0.8;
-        this.meta = { ...this.home };
+      case "prepara": {
+        // se agacha y tiembla avisando
+        tx = this.x + this.dirEmbiste.x;
+        tz = this.z + this.dirEmbiste.z;
+        if (this.tModo > 0.4) this.cambiar("embiste");
+        break;
+      }
+      case "embiste": {
+        vel = 7.5;
+        tx = this.x + this.dirEmbiste.x * 5;
+        tz = this.z + this.dirEmbiste.z * 5;
+        if (Math.random() < dt * 30) m.particulas.emitir(this.x, this.y + 0.1, this.z, { n: 1, color: 0xffffff, vel: 0.5, arriba: 0.5, tam: 0.35, vida: 0.35, gravedad: 0 });
+        if (this.tModo > 0.55) {
+          this.cambiar("mareado");
+          this.enfria = 3;
+        }
+        break;
+      }
+      case "mareado": {
+        if (this.tModo > 1.1) this.cambiar("persigue");
+        break;
       }
     }
     this.alerta.visible = this.modo === "alerta";
     this.alerta.position.y = 2 + Math.sin(this.tModo * 30) * 0.05;
+    this.estrellas.visible = this.modo === "mareado";
+    if (this.estrellas.visible) {
+      this.estrellas.rotation.y += dt * 6;
+      this.estrellas.children.forEach((e, i) => e.position.set(Math.cos((i / 3) * 6.28) * 0.45, Math.sin(this.fase * 8 + i) * 0.05, Math.sin((i / 3) * 6.28) * 0.45));
+    }
     const dx = tx - this.x,
       dz = tz - this.z;
     const d = Math.hypot(dx, dz);
+    let anda = false;
     if (d > 0.15 && vel > 0) {
       const nx = this.x + (dx / d) * vel * dt,
         nz = this.z + (dz / d) * vel * dt;
@@ -259,21 +366,45 @@ export class Nubarron extends Enemigo {
         this.x = nx;
         this.z = nz;
         this.y = s;
+        anda = true;
       } else if (this.modo === "pasea") this.tMeta = 0;
+      else if (this.modo === "embiste") {
+        this.cambiar("mareado");
+        this.enfria = 3;
+      }
     }
-    if (d > 0.05) {
+    if (d > 0.05 && this.modo !== "mareado") {
       const meta = Math.atan2(dx, dz);
       let a = meta - this.dir;
       a = Math.atan2(Math.sin(a), Math.cos(a));
-      this.dir += a * (1 - Math.exp(-dt * 10));
+      this.dir += a * (1 - Math.exp(-dt * (this.modo === "embiste" ? 3 : 10)));
     }
-    // animación: rebota al caminar, los pies van y vienen
-    const anda = vel > 0 && d > 0.15;
-    const f = this.fase * (this.modo === "persigue" ? 16 : 9);
+    // animación: rebota al caminar, los pies y los bracitos van y vienen
+    const rapido = this.modo === "persigue" || this.modo === "embiste";
+    const f = this.fase * (rapido ? 16 : 9);
+    let sy = 1 + Math.sin(this.fase * 2.5) * 0.03;
+    let incl = 0;
+    if (this.modo === "alerta") sy = 1.15;
+    if (this.modo === "prepara") {
+      sy = 0.78;
+      incl = -0.25;
+      this.cuerpo.position.x = (Math.random() - 0.5) * 0.06;
+    } else this.cuerpo.position.x = 0;
+    if (this.modo === "embiste") incl = 0.35;
+    if (this.modo === "mareado") this.cuerpo.rotation.z = Math.sin(this.fase * 7) * 0.2;
+    else this.cuerpo.rotation.z = 0;
+    this.cuerpo.rotation.x = incl;
     this.cuerpo.position.y = 0.72 + (anda ? Math.abs(Math.sin(f)) * 0.12 : Math.sin(this.fase * 2.5) * 0.04);
-    this.cuerpo.scale.set(1, this.modo === "alerta" ? 1.12 : 1 + Math.sin(this.fase * 2.5) * 0.03, 1);
+    this.cuerpo.scale.set(1 + (1 - sy) * 0.5, sy, 1 + (1 - sy) * 0.5);
     this.pies[0].position.z = 0.05 + (anda ? Math.sin(f) * 0.18 : 0);
     this.pies[1].position.z = 0.05 - (anda ? Math.sin(f) * 0.18 : 0);
+    const arriba = this.modo === "alerta" || this.modo === "embiste";
+    this.brazos[0].position.set(-0.66, arriba ? 0.28 : -0.12 + (anda ? Math.sin(f) * 0.08 : 0), arriba ? 0.2 : 0.05 + (anda ? -Math.sin(f) * 0.12 : 0));
+    this.brazos[1].position.set(0.66, arriba ? 0.28 : -0.12 - (anda ? Math.sin(f) * 0.08 : 0), arriba ? 0.2 : 0.05 + (anda ? Math.sin(f) * 0.12 : 0));
+    const prendido = this.modo === "persigue" || this.modo === "embiste" || this.modo === "prepara";
+    this.rayito.scale.setScalar(prendido ? 1 + Math.sin(this.fase * 30) * 0.15 : 0.6);
+    this.rayito.rotation.y += dt * (prendido ? 8 : 1);
+    this.ojos.actualizar(dt, this.modo === "mareado");
     this.grupo.position.set(this.x, this.y, this.z);
     this.grupo.rotation.y = this.dir;
     this.grupo.scale.lerp(new THREE.Vector3(1, 1, 1), 1 - Math.exp(-dt * 12));
@@ -290,6 +421,10 @@ export class Chispin extends Enemigo {
   private sentido = 1;
   private nucleo: THREE.Group;
   private salto = 0;
+  private ojos!: Ojos;
+  /** Ciclo de la descarga: carga (brilla) y suelta un anillo eléctrico alrededor. */
+  private tDescarga = 1.5 + Math.random() * 2;
+  private bola!: THREE.Mesh;
 
   constructor(x: number, y: number, z: number, hasta: { x: number; z: number }) {
     super(x, y, z);
@@ -299,7 +434,10 @@ export class Chispin extends Enemigo {
     this.altura = 1.1;
     this.pinchudo = true;
     this.nucleo = new THREE.Group();
-    const bola = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), toon(0xffde59, { emisivo: 0xffc21a, brillo: 0.45 }));
+    const bola = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), toonUnico(0xffde59));
+    (bola.material as THREE.MeshToonMaterial).emissive.setHex(0xffc21a);
+    (bola.material as THREE.MeshToonMaterial).emissiveIntensity = 0.45;
+    this.bola = bola;
     bola.castShadow = true;
     conContorno(bola, 0xc9761a, 0.04);
     this.nucleo.add(bola);
@@ -330,7 +468,7 @@ export class Chispin extends Enemigo {
     const pinchos = new THREE.Mesh(geoPinchos, toon(0xff9f1c, { emisivo: 0xff7b00, brillo: 0.3 }));
     pinchos.castShadow = true;
     this.nucleo.add(pinchos);
-    const o = planoOjos(0.62);
+    const o = planoOjos(0.62, (k) => (this.ojos = k));
     o.position.set(0, 0.05, 0.44);
     this.nucleo.add(o);
     this.nucleo.position.y = 0.55;
@@ -358,6 +496,26 @@ export class Chispin extends Enemigo {
     this.grupo.position.set(this.x, this.y, this.z);
     this.grupo.scale.lerp(new THREE.Vector3(1, 1, 1), 1 - Math.exp(-dt * 12));
     if (Math.random() < dt * 3) m.particulas.emitir(this.x, this.y + this.nucleo.position.y, this.z, { n: 2, color: [0xfff27a, 0x9ef0ff], vel: 3, arriba: 1, tam: 0.18, vida: 0.25, gravedad: 0 });
+    // descarga eléctrica: avisa brillando y temblando, y suelta un anillo que hay que esquivar
+    this.tDescarga -= dt;
+    const mat = this.bola.material as THREE.MeshToonMaterial;
+    const cargando = this.tDescarga < 0.75 && this.veA(m.jugador, 9);
+    mat.emissiveIntensity = cargando ? 0.6 + Math.sin(m.t * 50) * 0.35 : 0.45;
+    if (cargando) {
+      this.nucleo.position.x = (Math.random() - 0.5) * 0.08;
+      if (Math.random() < dt * 25) m.particulas.emitir(this.x, this.y + 0.6, this.z, { n: 1, color: 0x9ef0ff, vel: 3.5, arriba: 0.5, tam: 0.16, vida: 0.2, gravedad: 0, radio: 0.9 });
+    } else this.nucleo.position.x = 0;
+    if (this.tDescarga <= 0) {
+      if (this.veA(m.jugador, 9)) {
+        m.sonido.tocar("zap");
+        m.ondas.lanzar(this.x, this.y + 0.2, this.z, 1.9, 0xfff27a, 0.3);
+        m.particulas.emitir(this.x, this.y + 0.6, this.z, { n: 18, color: [0xfff27a, 0x9ef0ff, 0xffffff], vel: 7, arriba: 1, tam: 0.2, vida: 0.3, gravedad: 0, plano: true });
+        const j = m.jugador;
+        if (Math.hypot(j.pos.x - this.x, j.pos.z - this.z) < 1.9 && Math.abs(j.pos.y - this.y) < 1.2) j.herir({ x: this.x, z: this.z });
+      }
+      this.tDescarga = 3 + Math.random() * 0.8;
+    }
+    this.ojos.actualizar(dt);
     this.ponerSombra(m, 0.55);
   }
 }
@@ -376,6 +534,8 @@ export class Granicero extends Enemigo {
   private canon: THREE.Mesh;
   private tDisparo = 1.5 + Math.random();
   private inflando = 0;
+  private retroceso = 0;
+  private ojos!: Ojos;
   private granizos: Granizo[] = [];
 
   constructor(x: number, y: number, z: number, semilla = 3) {
@@ -387,7 +547,7 @@ export class Granicero extends Enemigo {
     this.cuerpo.castShadow = true;
     conContorno(this.cuerpo, 0x4b4f86, 0.04);
     this.grupo.add(this.cuerpo);
-    const o = planoOjos(1.0);
+    const o = planoOjos(1.0, (k) => (this.ojos = k));
     o.position.set(0, 0.15, 0.62);
     this.cuerpo.add(o);
     this.canon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.55, 14, 1, true), toon(0x5d6596));
@@ -424,8 +584,13 @@ export class Granicero extends Enemigo {
       }
     }
     const inflar = this.inflando > 0 ? Math.min(1, (0.65 - this.tDisparo) / 0.65) : 0;
-    this.cuerpo.scale.set(1 + inflar * 0.2 + Math.sin(m.t * 2) * 0.02, 1 + inflar * 0.25, 1 + inflar * 0.2);
+    this.retroceso = Math.max(0, this.retroceso - dt * 3);
+    const r = Math.sin(this.retroceso * Math.PI) * 0.3;
+    this.cuerpo.scale.set(1 + inflar * 0.22 + Math.sin(m.t * 2) * 0.02 - r * 0.3, 1 + inflar * 0.25 - r * 0.4, 1 + inflar * 0.2 + r * 0.4);
     this.cuerpo.position.y = 0.95 + Math.sin(m.t * 2.2) * 0.05;
+    this.cuerpo.position.z = -r * 0.8;
+    this.cuerpo.rotation.x = -r * 0.6 + inflar * 0.08;
+    this.ojos.actualizar(dt, inflar > 0.6);
     this.grupo.position.set(this.x, this.y, this.z);
     this.grupo.rotation.y = this.dir;
     this.grupo.scale.lerp(new THREE.Vector3(1, 1, 1), 1 - Math.exp(-dt * 12));
@@ -451,7 +616,8 @@ export class Granicero extends Enemigo {
     m.escena.add(malla, marca);
     this.granizos.push({ malla, marca, p, v, sueloY });
     m.sonido.tocar("golpe");
-    m.particulas.emitir(p.x, p.y, p.z, { n: 8, color: 0xffffff, vel: 2, arriba: 1, tam: 0.3, vida: 0.4 });
+    this.retroceso = 1;
+    m.particulas.emitir(p.x, p.y, p.z, { n: 12, color: [0xffffff, 0xd8e3ff], vel: 3, arriba: 1, tam: 0.4, vida: 0.5 });
   }
 
   private moverGranizos(dt: number, m: Mundo) {
@@ -462,8 +628,11 @@ export class Granicero extends Enemigo {
       g.p.addScaledVector(g.v, dt);
       g.malla.position.copy(g.p);
       g.malla.rotation.x += dt * 8;
-      const k = (Math.sin(m.t * 20) + 1) / 2;
-      g.marca.scale.setScalar(0.8 + k * 0.25);
+      // la marca del suelo se cierra a medida que el granizo baja (avisa cuándo va a caer)
+      const falta = Math.max(0, Math.min(1, (g.p.y - g.sueloY) / 6));
+      g.marca.scale.setScalar(0.7 + falta * 0.7);
+      (g.marca.material as THREE.MeshBasicMaterial).opacity = 0.85 - falta * 0.45;
+      if (Math.random() < dt * 25) m.particulas.emitir(g.p.x, g.p.y, g.p.z, { n: 1, color: 0xeaf6ff, vel: 0.2, arriba: 0, tam: 0.22, vida: 0.25, gravedad: 0 });
       let fin = false;
       // ¿le pega a Cinnabot?
       const dj = Math.hypot(g.p.x - j.pos.x, g.p.z - j.pos.z);
@@ -489,6 +658,30 @@ export class Granicero extends Enemigo {
 }
 
 /* ============================ Capitán Trueno (jefe) ============================ */
+let texAnillo: THREE.CanvasTexture | null = null;
+/** Textura del anillo de onda: degradado de abajo hacia arriba con zigzag de rayos. */
+function texturaAnillo(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 32;
+  const x = c.getContext("2d")!;
+  const g = x.createLinearGradient(0, 32, 0, 0);
+  g.addColorStop(0, "rgba(255,240,150,1)");
+  g.addColorStop(0.6, "rgba(255,200,240,.55)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 256, 32);
+  x.strokeStyle = "rgba(255,255,255,.95)";
+  x.lineWidth = 2.5;
+  x.beginPath();
+  for (let i = 0; i <= 16; i++) x.lineTo(i * 16, i % 2 ? 10 : 24);
+  x.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.repeat.x = 6;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 type ModoJefe = "dormido" | "intro" | "espera" | "salto" | "cansado" | "herido" | "derrotado";
 export class CapitanTrueno extends Enemigo {
   readonly nombre: string;
@@ -507,6 +700,9 @@ export class CapitanTrueno extends Enemigo {
   private anillos: { malla: THREE.Mesh; r: number; tocado: boolean }[] = [];
   private geoAnillo = new THREE.CylinderGeometry(1, 1, 0.55, 64, 1, true);
   private yBase: number;
+  private ojos!: Ojos;
+  private bigote: THREE.Mesh[] = [];
+  private anillosPendientes: number[] = [];
 
   constructor(x: number, y: number, z: number, arena: number, nombre: string) {
     super(x, y, z);
@@ -523,7 +719,7 @@ export class CapitanTrueno extends Enemigo {
     this.cuerpo.castShadow = true;
     conContorno(this.cuerpo, 0x3c3a6b, 0.06);
     this.grupo.add(this.cuerpo);
-    const o = planoOjos(2.1);
+    const o = planoOjos(2.1, (k) => (this.ojos = k));
     o.position.set(0, 0.1, 1.42);
     this.cuerpo.add(o);
     // bigote
@@ -532,6 +728,7 @@ export class CapitanTrueno extends Enemigo {
       b.scale.set(1.5, 0.6, 0.8);
       b.position.set(s * 0.42, -0.62, 1.32);
       b.rotation.z = s * -0.35;
+      this.bigote.push(b);
       this.cuerpo.add(b);
     }
     // gorro de capitán con un rayo
@@ -605,6 +802,7 @@ export class CapitanTrueno extends Enemigo {
       (a.malla.material as THREE.Material).dispose();
     }
     this.anillos.length = 0;
+    this.anillosPendientes.length = 0;
     this.cambiar("dormido");
   }
 
@@ -768,6 +966,21 @@ export class CapitanTrueno extends Enemigo {
         break;
       }
     }
+    // ojos, bigote y brillo de «¡ahora!» mientras está mareado
+    this.ojos.actualizar(dt, this.modo === "cansado" || this.modo === "dormido");
+    this.bigote.forEach((b, i) => (b.rotation.z = (i ? 0.35 : -0.35) + Math.sin(t * (this.modo === "espera" ? 12 : 3) + i) * 0.12));
+    if (this.modo === "cansado") {
+      this.matCuerpo.emissive.setHex(0xfff2a8);
+      this.matCuerpo.emissiveIntensity = 0.15 + Math.sin(t * 8) * 0.12;
+    } else if (this.modo !== "herido") this.matCuerpo.emissiveIntensity = 0;
+    // anillos dobles cuando se enoja
+    for (let i = this.anillosPendientes.length - 1; i >= 0; i--) {
+      this.anillosPendientes[i] -= dt;
+      if (this.anillosPendientes[i] <= 0) {
+        this.anillosPendientes.splice(i, 1);
+        this.soltarAnillo(m);
+      }
+    }
     this.cuerpo.position.y = 1.75 + respiro * 2;
     this.cuerpo.scale.lerp(new THREE.Vector3(1 - respiro * 0.6, 1 + respiro, 1 - respiro * 0.6), 1 - Math.exp(-dt * 10));
     this.grupo.position.set(this.x, this.y, this.z);
@@ -787,13 +1000,21 @@ export class CapitanTrueno extends Enemigo {
     m.sacudir(0.9);
     this.cuerpo.scale.set(1.35, 0.65, 1.35);
     m.particulas.emitir(this.x, this.y + 0.2, this.z, { n: 30, color: [0xffffff, 0xe6ebff], vel: 8, arriba: 1, tam: 0.7, vida: 0.7, plano: true, radio: 1.5 });
-    const malla = new THREE.Mesh(this.geoAnillo, new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
-    malla.position.set(this.x, this.y + 0.27, this.z);
-    m.escena.add(malla);
-    this.anillos.push({ malla, r: 1.6, tocado: false });
+    this.soltarAnillo(m);
+    if (this.furia >= 1) this.anillosPendientes.push(0.45);
+    if (this.furia >= 2) this.anillosPendientes.push(0.9);
     // si Cinnabot está pegado al jefe cuando cae, lo empuja
     const j = m.jugador;
     if (Math.hypot(j.pos.x - this.x, j.pos.z - this.z) < this.radio + RADIO + 0.2 && j.pos.y < this.y + 2) j.herir({ x: this.x, z: this.z });
+  }
+
+  private soltarAnillo(m: Mundo) {
+    texAnillo ??= texturaAnillo();
+    const malla = new THREE.Mesh(this.geoAnillo, new THREE.MeshBasicMaterial({ map: texAnillo, color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+    malla.position.set(this.x, this.yBase + 0.27, this.z);
+    m.escena.add(malla);
+    this.anillos.push({ malla, r: 1.6, tocado: false });
+    m.sonido.tocar("zap");
   }
 
   private moverAnillos(dt: number, m: Mundo) {
@@ -807,6 +1028,12 @@ export class CapitanTrueno extends Enemigo {
       mat.opacity = 0.8 * Math.max(0, 1 - a.r / (this.arena + 1));
       const cx = a.malla.position.x,
         cz = a.malla.position.z;
+      // chispas que corren por el anillo
+      if (Math.random() < dt * 40) {
+        const ang = Math.random() * Math.PI * 2;
+        m.particulas.emitir(cx + Math.cos(ang) * a.r, a.malla.position.y + 0.2, cz + Math.sin(ang) * a.r, { n: 1, color: [0xfff27a, 0x9ef0ff], vel: 1, arriba: 1.5, tam: 0.22, vida: 0.3, gravedad: 4 });
+      }
+      (a.malla.material as THREE.MeshBasicMaterial).map!.offset.x = (m.t * 2) % 1;
       const d = Math.hypot(j.pos.x - cx, j.pos.z - cz);
       // hay que saltarlo: solo pega si Cinnabot está en el suelo (o casi)
       if (!a.tocado && Math.abs(d - a.r) < 0.55 && j.pos.y < a.malla.position.y + 0.35) {

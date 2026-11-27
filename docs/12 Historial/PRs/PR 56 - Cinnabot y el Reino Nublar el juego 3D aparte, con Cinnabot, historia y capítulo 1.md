@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 56
 fecha: 2026-11-27
-estado: abierto
+estado: publicado
 rama: juego-reino-nublar
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]] · [[Sorpresa en mantención]] · [[Pruebas y CI]]
 # PR #56: Cinnabot y el Reino Nublar: el juego 3D aparte, con Cinnabot, historia y capítulo 1
 
-> [!info] 2026-11-27 · abierto · rama `juego-reino-nublar` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/56)
+> [!info] 2026-11-27 · publicado · rama `juego-reino-nublar` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/56)
 
 Ale pidió dos cosas.
 

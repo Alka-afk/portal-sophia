@@ -8,7 +8,8 @@
  */
 import * as THREE from "three";
 
-export type Expresion = "neutral" | "feliz" | "explica" | "piensa" | "confundido" | "sorprendido" | "celebra" | "preocupado";
+// (el juego agrega «dormido» y «guino»: no están en clase3d)
+export type Expresion = "neutral" | "feliz" | "explica" | "piensa" | "confundido" | "sorprendido" | "celebra" | "preocupado" | "dormido" | "guino";
 export const EXPRESIONES: Expresion[] = ["feliz", "explica", "piensa", "confundido", "sorprendido", "celebra", "preocupado"];
 
 const W = 1024;
@@ -34,7 +35,7 @@ export class Cara {
   private proximoParpadeo = 2;
   private t = 0;
   // cada rasgo se mezcla suave entre expresiones
-  private k = { feliz: 0, sorpresa: 0, triste: 0, confuso: 0, piensa: 0, sonrisa: 0, rubor: 0, chispas: 0 };
+  private k = { feliz: 0, sorpresa: 0, triste: 0, confuso: 0, piensa: 0, sonrisa: 0, rubor: 0, chispas: 0, dormido: 0, guino: 0 };
 
   constructor() {
     this.canvas.width = W / 2;
@@ -58,6 +59,8 @@ export class Cara {
       sonrisa: e === "feliz" || e === "celebra" || e === "explica" ? 1 : e === "neutral" ? 0.45 : 0,
       rubor: e === "feliz" || e === "celebra" ? 1 : e === "explica" ? 0.5 : 0.25,
       chispas: e === "celebra" ? 1 : 0,
+      dormido: e === "dormido" ? 1 : 0,
+      guino: e === "guino" ? 1 : 0,
     };
     const f = 1 - Math.exp(-dt * 9);
     for (const key of Object.keys(this.k) as (keyof Cara["k"])[]) this.k[key] = lerp(this.k[key], meta[key], f);
@@ -114,6 +117,15 @@ export class Cara {
 
     ojos.forEach((x, i) => {
       const lado = i === 0 ? -1 : 1;
+      if (k.dormido > 0.5 || (k.guino > 0.5 && i === 1)) {
+        // ojos cerrados: una curvita hacia abajo
+        c.lineWidth = 22;
+        c.beginPath();
+        c.moveTo(x - 44, ojoY);
+        c.quadraticCurveTo(x, ojoY + 40, x + 44, ojoY);
+        c.stroke();
+        return;
+      }
       if (k.feliz > 0.5) {
         // ojos felices: arcos ^ ^
         c.lineWidth = 26;
@@ -177,6 +189,10 @@ export class Cara {
       }
       c.fillStyle = CIAN;
       c.shadowBlur = 28;
+    } else if (k.dormido > 0.5) {
+      c.beginPath();
+      c.ellipse(bx, by + 6, 16, 12 + Math.sin(this.t * 2) * 4, 0, 0, Math.PI * 2);
+      c.stroke();
     } else if (k.confuso > 0.5) {
       c.beginPath();
       for (let i = 0; i <= 4; i++) {
@@ -223,6 +239,16 @@ export class Cara {
         c.arc(W * 0.86 + i * 34, H * 0.3 - i * 26 - a * 8, 9 + i * 4, 0, Math.PI * 2);
         c.fill();
       }
+    }
+    if (k.dormido > 0.3) {
+      c.fillStyle = `rgba(127,243,255,${k.dormido})`;
+      for (let i = 0; i < 3; i++) {
+        const a = (this.t * 0.6 + i / 3) % 1;
+        c.globalAlpha = k.dormido * Math.sin(a * Math.PI);
+        c.font = `900 ${50 + i * 14}px system-ui, sans-serif`;
+        c.fillText("z", W * 0.8 + a * 90, H * 0.45 - a * 150);
+      }
+      c.globalAlpha = 1;
     }
     if (k.confuso > 0.3) {
       c.fillStyle = `rgba(127,243,255,${k.confuso})`;

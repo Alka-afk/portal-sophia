@@ -1,0 +1,394 @@
+/**
+ * La vegetación del Reino Nublar, toda instanciada (miles de piezas en pocas llamadas de dibujo):
+ *  - pasto de hojas curvas con degradado (oscuro abajo, claro en la punta), más tupido en la orilla;
+ *  - manchas de pasto de otros verdes para que el suelo no se vea plano;
+ *  - margaritas y tulipanes de colores, arbustos con bayas, piedritas y hongos;
+ *  - mariposas que revolotean.
+ * El pasto y las flores se mecen con el viento y se apartan cuando Cinnabot pasa por encima (shader).
+ */
+import * as THREE from "three";
+import { azar, gradiente } from "./geometrias";
+
+export interface IslaVerde {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  d: number;
+  forma: "elipse" | "caja";
+  densidad: number;
+  /** Manchas de otros verdes en el suelo (solo en islas de pasto). */
+  manchas?: boolean;
+}
+interface Libre {
+  x: number;
+  z: number;
+  r: number;
+}
+
+/* ------------------------------ geometrías ------------------------------ */
+/** Mechón de pasto: varias hojas curvas con color de la base a la punta. */
+function geoMechon(hojas: number, semilla: number): THREE.BufferGeometry {
+  const rnd = azar(semilla);
+  const pos: number[] = [];
+  const col: number[] = [];
+  const nor: number[] = [];
+  const base = new THREE.Color(0x4f9d68);
+  const punta = new THREE.Color(0xc6f0a8);
+  for (let h = 0; h < hojas; h++) {
+    const ang = (h / hojas) * Math.PI * 2 + rnd() * 0.8;
+    const alto = 0.2 + rnd() * 0.22;
+    const ancho = 0.05 + rnd() * 0.025;
+    const curva = 0.12 + rnd() * 0.16;
+    const ox = Math.cos(ang) * 0.06,
+      oz = Math.sin(ang) * 0.06;
+    const dx = Math.cos(ang),
+      dz = Math.sin(ang);
+    // perpendicular (ancho de la hoja)
+    const px = -dz * ancho,
+      pz = dx * ancho;
+    const p = (t: number, lado: number) => {
+      const w = 1 - t * 0.85;
+      return [ox + dx * curva * t * t + px * lado * w, alto * t, oz + dz * curva * t * t + pz * lado * w];
+    };
+    const segs = 3;
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs,
+        t1 = (i + 1) / segs;
+      const a = p(t0, -1),
+        b = p(t0, 1),
+        c = p(t1, -1),
+        d = i === segs - 1 ? [ox + dx * curva, alto, oz + dz * curva] : p(t1, 1);
+      const quad = i === segs - 1 ? [a, b, d] : [a, b, d, a, d, c];
+      const ts = i === segs - 1 ? [t0, t0, 1] : [t0, t0, t1, t0, t1, t1];
+      quad.forEach((v, k) => {
+        pos.push(...v);
+        const cc = base.clone().lerp(punta, ts[k]);
+        col.push(cc.r, cc.g, cc.b);
+        nor.push(0, 1, 0); // normales hacia arriba: el pasto se ilumina parejo, como en los dibujos
+      });
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+function unir(partes: { g: THREE.BufferGeometry; color: THREE.Color }[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  for (const { g, color } of partes) {
+    const n = g.index ? g.toNonIndexed() : g;
+    const p = n.getAttribute("position").array as Float32Array;
+    const q = n.getAttribute("normal").array as Float32Array;
+    pos.push(...p);
+    nor.push(...q);
+    for (let i = 0; i < p.length / 3; i++) col.push(color.r, color.g, color.b);
+  }
+  const r = new THREE.BufferGeometry();
+  r.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  r.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  r.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return r;
+}
+const C = (h: number) => new THREE.Color(h);
+
+function geoTallo(): THREE.BufferGeometry {
+  const t = new THREE.CylinderGeometry(0.022, 0.03, 0.46, 5);
+  t.translate(0, 0.23, 0);
+  const hoja = new THREE.SphereGeometry(0.07, 6, 4);
+  hoja.scale(1.6, 0.35, 0.7);
+  hoja.translate(0.07, 0.14, 0);
+  return unir([
+    { g: t, color: C(0x5fae73) },
+    { g: hoja, color: C(0x74c487) },
+  ]);
+}
+/** Margarita: pétalos claros alrededor de un centro amarillo. */
+function geoMargarita(): THREE.BufferGeometry {
+  const partes: { g: THREE.BufferGeometry; color: THREE.Color }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const p = new THREE.SphereGeometry(0.07, 6, 4);
+    p.scale(1.4, 0.35, 0.6);
+    p.translate(0.085, 0, 0);
+    p.rotateY((i / 7) * Math.PI * 2);
+    p.translate(0, 0.47, 0);
+    partes.push({ g: p, color: C(0xffffff) });
+  }
+  const centro = new THREE.SphereGeometry(0.055, 8, 6);
+  centro.scale(1, 0.6, 1);
+  centro.translate(0, 0.49, 0);
+  partes.push({ g: centro, color: C(0xffd84a) });
+  return unir(partes);
+}
+/** Tulipán: copa de pétalos (el color lo pone cada instancia). */
+function geoTulipan(): THREE.BufferGeometry {
+  const partes: { g: THREE.BufferGeometry; color: THREE.Color }[] = [];
+  for (let i = 0; i < 3; i++) {
+    const p = new THREE.SphereGeometry(0.075, 8, 6);
+    p.scale(0.75, 1.35, 0.75);
+    p.translate(0.035, 0.52, 0);
+    p.rotateY((i / 3) * Math.PI * 2);
+    partes.push({ g: p, color: C(0xffffff) });
+  }
+  return unir(partes);
+}
+function geoArbusto(semilla: number): THREE.BufferGeometry {
+  const rnd = azar(semilla);
+  const partes: { g: THREE.BufferGeometry; color: THREE.Color }[] = [];
+  for (let i = 0; i < 4; i++) {
+    const r = 0.32 + rnd() * 0.18;
+    const b = new THREE.IcosahedronGeometry(r, 1);
+    const a = (i / 4) * Math.PI * 2;
+    b.translate(i === 0 ? 0 : Math.cos(a) * 0.3, i === 0 ? 0.42 : 0.28, i === 0 ? 0 : Math.sin(a) * 0.3);
+    partes.push({ g: b, color: C(i === 0 ? 0x8fdaa2 : 0x79cd91) });
+  }
+  for (let i = 0; i < 6; i++) {
+    const baya = new THREE.SphereGeometry(0.05, 6, 4);
+    const a = rnd() * Math.PI * 2;
+    baya.translate(Math.cos(a) * 0.42, 0.25 + rnd() * 0.35, Math.sin(a) * 0.42);
+    partes.push({ g: baya, color: C(0xff8fb8) });
+  }
+  return unir(partes);
+}
+function geoHongo(): THREE.BufferGeometry {
+  const pie = new THREE.CylinderGeometry(0.05, 0.07, 0.2, 8);
+  pie.translate(0, 0.1, 0);
+  const som = new THREE.SphereGeometry(0.15, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  som.scale(1, 0.75, 1);
+  som.translate(0, 0.19, 0);
+  const partes = [
+    { g: pie, color: C(0xfff3e0) },
+    { g: som, color: C(0xff9ec4) },
+  ];
+  for (let i = 0; i < 4; i++) {
+    const p = new THREE.SphereGeometry(0.03, 5, 4);
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    p.translate(Math.cos(a) * 0.09, 0.27, Math.sin(a) * 0.09);
+    partes.push({ g: p, color: C(0xffffff) });
+  }
+  return unir(partes);
+}
+
+/* ------------------------------ material con viento ------------------------------ */
+const uniformes = { uT: { value: 0 }, uJ: { value: new THREE.Vector3(0, -99, 0) } };
+function materialViento(opc: { lado?: THREE.Side; fuerza?: number; aparta?: boolean } = {}): THREE.MeshToonMaterial {
+  const mat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradiente(), vertexColors: true, side: opc.lado ?? THREE.FrontSide });
+  const fuerza = (opc.fuerza ?? 1).toFixed(2);
+  const aparta = opc.aparta === false ? "0.0" : "1.0";
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uT = uniformes.uT;
+    s.uniforms.uJ = uniformes.uJ;
+    s.vertexShader =
+      "uniform float uT;\nuniform vec3 uJ;\n" +
+      s.vertexShader.replace(
+        "#include <project_vertex>",
+        /* glsl */ `
+        vec4 mvPosition = vec4( transformed, 1.0 );
+        #ifdef USE_INSTANCING
+          mvPosition = instanceMatrix * mvPosition;
+        #endif
+        vec4 mundo = modelMatrix * mvPosition;
+        float alto = max(0.0, transformed.y) * ${fuerza};
+        float rafaga = sin(uT * 0.7 + mundo.x * 0.08 - mundo.z * 0.05) * 0.5 + 0.5;
+        float viento = (sin(uT * 2.3 + mundo.x * 0.6 + mundo.z * 0.45) * 0.07 + rafaga * 0.06) * alto;
+        vec3 d = mundo.xyz - uJ;
+        float dist = length(d.xz);
+        float empuje = ${aparta} * smoothstep(1.2, 0.1, dist) * step(abs(d.y), 1.2) * alto * 1.1;
+        vec2 hacia = dist > 0.001 ? d.xz / dist : vec2(0.0);
+        mundo.x += viento + hacia.x * empuje;
+        mundo.z += viento * 0.6 + hacia.y * empuje;
+        mundo.y -= empuje * 0.4;
+        mvPosition = viewMatrix * mundo;
+        gl_Position = projectionMatrix * mvPosition;
+        `,
+      );
+  };
+  mat.customProgramCacheKey = () => `viento-${fuerza}-${aparta}-${opc.lado ?? 0}`;
+  return mat;
+}
+
+/* ------------------------------ la pradera ------------------------------ */
+export class Pradera {
+  readonly grupo = new THREE.Group();
+  private mariposas: { g: THREE.Group; alas: THREE.Mesh[]; c: THREE.Vector3; r: number; f: number; v: number }[] = [];
+
+  constructor(islas: IslaVerde[], libres: Libre[], liviano: boolean) {
+    const rnd = azar(11);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const arriba = new THREE.Vector3(0, 1, 0);
+    const esc = new THREE.Vector3();
+    const color = new THREE.Color();
+    type Pieza = { x: number; y: number; z: number; s: number; giro: number; color?: number; sy?: number };
+    const pasto: Pieza[] = [];
+    const manchas: Pieza[] = [];
+    const margaritas: Pieza[] = [];
+    const tulipanes: Pieza[] = [];
+    const arbustos: Pieza[] = [];
+    const piedras: Pieza[] = [];
+    const hongos: Pieza[] = [];
+    const factor = liviano ? 0.35 : 1;
+
+    const dentro = (isla: IslaVerde, r: number, a: number) => ({
+      x: isla.x + (isla.forma === "elipse" ? Math.cos(a) * r * (isla.w / 2) : (rnd() - 0.5) * isla.w * 0.92),
+      z: isla.z + (isla.forma === "elipse" ? Math.sin(a) * r * (isla.d / 2) : (rnd() - 0.5) * isla.d * 0.92),
+    });
+    const libre = (x: number, z: number, extra = 0) => !libres.some((l) => Math.hypot(l.x - x, l.z - z) < l.r + extra);
+
+    for (const isla of islas) {
+      const area = isla.w * isla.d * (isla.forma === "elipse" ? 0.785 : 1);
+      const n = Math.round(area * 3.4 * isla.densidad * factor);
+      for (let i = 0; i < n; i++) {
+        // más pasto hacia la orilla (como un borde tupido)
+        const r = i % 3 === 0 ? 0.82 + rnd() * 0.14 : Math.sqrt(rnd()) * 0.95;
+        const p = dentro(isla, r, rnd() * Math.PI * 2);
+        if (!libre(p.x, p.z)) continue;
+        pasto.push({ ...p, y: isla.y, s: 0.6 + rnd() * 0.6 + (r > 0.8 ? 0.35 : 0), giro: rnd() * 6.28, color: [0xffffff, 0xeefbe8, 0xe3f5ff, 0xfff4e0][Math.floor(rnd() * 4)] });
+      }
+      const nm = isla.manchas === false ? 0 : Math.round(area * 0.06 * isla.densidad);
+      for (let i = 0; i < nm; i++) {
+        const p = dentro(isla, Math.sqrt(rnd()) * 0.8, rnd() * Math.PI * 2);
+        manchas.push({ ...p, y: isla.y + 0.012, s: 0.7 + rnd() * 1.4, sy: 0.5 + rnd() * 0.5, giro: rnd() * 6.28, color: [0xa3e2b2, 0xc4f1cc, 0x9cd9b5, 0xd5f3c4][Math.floor(rnd() * 4)] });
+      }
+      const nf = Math.round(area * 0.22 * isla.densidad * factor);
+      for (let i = 0; i < nf; i++) {
+        const p = dentro(isla, Math.sqrt(rnd()) * 0.92, rnd() * Math.PI * 2);
+        if (!libre(p.x, p.z)) continue;
+        const pieza = { ...p, y: isla.y, s: 0.8 + rnd() * 0.5, giro: rnd() * 6.28, color: [0xff9fc7, 0xffd46b, 0xc8b0ff, 0xff8f8f, 0x9fd4ff][Math.floor(rnd() * 5)] };
+        (rnd() < 0.5 ? margaritas : tulipanes).push(pieza);
+      }
+      if (isla.densidad >= 1) {
+        const na = Math.round(area / 45);
+        for (let i = 0; i < na; i++) {
+          const p = dentro(isla, 0.72 + rnd() * 0.2, rnd() * Math.PI * 2);
+          if (libre(p.x, p.z, 0.6)) arbustos.push({ ...p, y: isla.y, s: 0.8 + rnd() * 0.5, giro: rnd() * 6.28 });
+        }
+        const np = Math.round(area / 30);
+        for (let i = 0; i < np; i++) {
+          const p = dentro(isla, 0.4 + rnd() * 0.55, rnd() * Math.PI * 2);
+          if (libre(p.x, p.z, 0.3)) piedras.push({ ...p, y: isla.y, s: 0.12 + rnd() * 0.2, sy: 0.5 + rnd() * 0.3, giro: rnd() * 6.28 });
+        }
+        const nh = Math.round(area / 55);
+        for (let i = 0; i < nh; i++) {
+          const p = dentro(isla, 0.5 + rnd() * 0.45, rnd() * Math.PI * 2);
+          if (libre(p.x, p.z, 0.3))
+            for (let k = 0; k < 1 + Math.floor(rnd() * 3); k++) hongos.push({ x: p.x + (rnd() - 0.5) * 0.5, y: isla.y, z: p.z + (rnd() - 0.5) * 0.5, s: 0.7 + rnd() * 0.6, giro: rnd() * 6.28 });
+        }
+      }
+    }
+
+    const instanciar = (geo: THREE.BufferGeometry, mat: THREE.Material, piezas: Pieza[], plano = false, sombra = false) => {
+      if (!piezas.length) return;
+      const im = new THREE.InstancedMesh(geo, mat, piezas.length);
+      piezas.forEach((p, i) => {
+        if (plano) q.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, p.giro));
+        else q.setFromAxisAngle(arriba, p.giro);
+        esc.set(p.s, plano ? p.s * (p.sy ?? 1) : p.s * (p.sy ?? 1), p.s);
+        if (plano) esc.set(p.s, p.s * (p.sy ?? 1), 1);
+        m.compose(new THREE.Vector3(p.x, p.y, p.z), q, esc);
+        im.setMatrixAt(i, m);
+        if (p.color != null) im.setColorAt(i, color.setHex(p.color));
+      });
+      im.receiveShadow = true;
+      im.castShadow = sombra;
+      im.frustumCulled = false;
+      this.grupo.add(im);
+      return im;
+    };
+
+    // manchas (debajo de todo)
+    const matMancha = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradiente(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    instanciar(new THREE.CircleGeometry(1, 18), matMancha, manchas, true);
+    // pasto: dos formas de mechón para que no se repita
+    const matPasto = materialViento({ lado: THREE.DoubleSide });
+    const mitad = Math.floor(pasto.length / 2);
+    instanciar(geoMechon(6, 3), matPasto, pasto.slice(0, mitad));
+    instanciar(geoMechon(5, 8), matPasto, pasto.slice(mitad));
+    // flores: el tallo verde y la cabeza aparte (así el color de cada flor no tiñe el tallo)
+    const matTallo = materialViento();
+    const matFlor = materialViento();
+    instanciar(geoTallo(), matTallo, [...margaritas, ...tulipanes].map((p) => ({ ...p, color: undefined })));
+    instanciar(geoMargarita(), matFlor, margaritas.map((p) => ({ ...p, color: [0xffffff, 0xfff0f6, 0xfffbe0][Math.floor(p.giro) % 3] })));
+    instanciar(geoTulipan(), matFlor, tulipanes);
+    // arbustos, piedras y hongos
+    const matQuieto = materialViento({ fuerza: 0.15 });
+    instanciar(geoArbusto(5), matQuieto, arbustos, false, !liviano);
+    const matPiedra = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradiente() });
+    const geoPiedra = new THREE.DodecahedronGeometry(1, 0);
+    geoPiedra.translate(0, 0.35, 0);
+    instanciar(geoPiedra, matPiedra, piedras.map((p, i) => ({ ...p, color: [0xd9d3f0, 0xe6e0f7, 0xcfd8ee][i % 3] })), false, !liviano);
+    instanciar(geoHongo(), new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradiente(), vertexColors: true }), hongos, false, !liviano);
+
+    // mariposas
+    const alaTex = texturaAla();
+    const nMar = liviano ? 6 : 14;
+    const islasFlores = islas.filter((i) => i.densidad >= 1);
+    for (let i = 0; i < nMar && islasFlores.length; i++) {
+      const isla = islasFlores[i % islasFlores.length];
+      const g = new THREE.Group();
+      const alas: THREE.Mesh[] = [];
+      const mat = new THREE.MeshBasicMaterial({ map: alaTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, color: [0xffb3d6, 0xffe27a, 0xb9e3ff, 0xd4bfff][i % 4] });
+      for (const s of [-1, 1]) {
+        const ala = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.2), mat);
+        ala.geometry.rotateX(-Math.PI / 2); // acostada (las alas se abren hacia arriba)
+        ala.geometry.translate(0.12 * s, 0, 0);
+        const piv = new THREE.Group();
+        piv.add(ala);
+        g.add(piv);
+        alas.push(ala);
+      }
+      g.scale.setScalar(1.1);
+      this.grupo.add(g);
+      const a = rnd() * Math.PI * 2;
+      this.mariposas.push({ g, alas, c: new THREE.Vector3(isla.x + Math.cos(a) * isla.w * 0.25, isla.y + 0.9, isla.z + Math.sin(a) * isla.d * 0.25), r: 1.2 + rnd() * 2, f: rnd() * 10, v: 0.5 + rnd() * 0.4 });
+    }
+  }
+
+  actualizar(t: number, jugador: THREE.Vector3) {
+    uniformes.uT.value = t;
+    uniformes.uJ.value.copy(jugador);
+    for (const b of this.mariposas) {
+      const k = t * b.v + b.f;
+      let x = b.c.x + Math.cos(k) * b.r + Math.sin(k * 2.3) * 0.4,
+        z = b.c.z + Math.sin(k * 1.3) * b.r;
+      let y = b.c.y + Math.sin(k * 3.1) * 0.35 + 0.3;
+      // se alejan un poco si Cinnabot se acerca
+      const dx = x - jugador.x,
+        dz = z - jugador.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 1.6 && Math.abs(jugador.y - b.c.y) < 2) {
+        x += (dx / (d || 1)) * (1.6 - d);
+        z += (dz / (d || 1)) * (1.6 - d);
+        y += (1.6 - d) * 0.6;
+      }
+      const ant = b.g.position.clone();
+      b.g.position.set(x, y, z);
+      b.g.rotation.y = Math.atan2(x - ant.x, z - ant.z);
+      const aleteo = Math.sin(t * 24 + b.f) * 1.1;
+      (b.alas[0].parent as THREE.Group).rotation.z = aleteo;
+      (b.alas[1].parent as THREE.Group).rotation.z = -aleteo;
+    }
+  }
+}
+
+function texturaAla(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#fff";
+  x.beginPath();
+  x.ellipse(32, 24, 26, 20, 0, 0, Math.PI * 2);
+  x.ellipse(28, 48, 16, 13, 0, 0, Math.PI * 2);
+  x.fill();
+  x.fillStyle = "rgba(255,255,255,.55)";
+  x.beginPath();
+  x.arc(36, 22, 8, 0, Math.PI * 2);
+  x.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

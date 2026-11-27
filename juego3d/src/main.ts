@@ -28,6 +28,14 @@ function esLiviano(): boolean {
 
 /* ---------------- interfaz ---------------- */
 let timerAviso = 0;
+let timerContadores = 0;
+let hudPrevio = "";
+function mostrarContadores(ms = 2600) {
+  const c = $("contadores");
+  c.classList.add("ver");
+  clearTimeout(timerContadores);
+  timerContadores = window.setTimeout(() => c.classList.remove("ver"), ms);
+}
 let timerLetrero = 0;
 let tarjetaHasta = 0;
 let letreroPendiente: LetreroDef | null = null;
@@ -37,6 +45,10 @@ const ui: AvisosUI = {
     const vidas = $("vidas");
     const antes = vidas.querySelectorAll(".corazon:not(.vacio)").length;
     vidas.innerHTML = Array.from({ length: h.vidasMax }, (_, i) => `<i class="corazon ${i < h.vidas ? "" : "vacio"} ${i < h.vidas && i >= antes ? "late" : ""}"></i>`).join("");
+    // los contadores se asoman un momento solo cuando algo cambia
+    const clave = `${h.monedas}|${h.cristales}|${h.nubotines}`;
+    if (hudPrevio && clave !== hudPrevio) mostrarContadores();
+    hudPrevio = clave;
     const mon = $("monedas");
     if (mon.textContent !== String(h.monedas)) {
       mon.textContent = String(h.monedas);
@@ -118,6 +130,7 @@ function ayudaTactil(l: LetreroDef): string[] {
   if (t.includes("orejas")) return ["Mantén ⤒ en el aire"];
   if (t.includes("voltereta")) return ["⤓ + ⤒"];
   if (t.includes("giro")) return ["Mantén ✊ y suelta"];
+  if (t.includes("lateral")) return ["Corre, cambia de lado y ⤒"];
   if (t.includes("largo")) return ["Corre + ⤓ + ⤒"];
   if (t.includes("bomba de nube")) return ["En el aire: ⤓"];
   if (t.includes("salto bomba")) return ["Bomba → ⤒ al caer"];
@@ -213,6 +226,7 @@ function ir(e: typeof estado) {
   $("pausa").classList.toggle("oculto", e !== "pausa");
   $("controles").classList.toggle("oculto", e !== "controles");
   $("hud").classList.toggle("oculto", e !== "jugando" && e !== "pausa");
+  $("juego").classList.toggle("en-pausa", e === "pausa" || e === "controles");
   $("tactil").classList.toggle("oculto", e !== "jugando" || entrada.ultimo !== "tactil");
 }
 

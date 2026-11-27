@@ -57,10 +57,11 @@ Se revisaron reseñas y análisis de **Astro Bot** (2024) y **Super Mario Odysse
 | Saltar | Espacio / K | A / ✕ | salto variable (soltar antes corta la subida) |
 | Planear (orejas hélice) | mantener Espacio en el aire | mantener A | cruzar huecos grandes; las chispas de abajo dañan |
 | Triple salto | saltar al caer, corriendo, 3 veces | — | cada salto más alto; el tercero con mortal |
-| Golpe | J / X / clic | X / ☐ | enemigos, jaulas, cajas, árboles |
-| Giro | mantener J y soltar | mantener X | barre alrededor; en el aire da un saltito (una vez) |
+| Golpe | **E** / clic | X / ☐ | enemigos, jaulas, cajas, árboles (los brazos se alternan) |
+| Giro | mantener E y soltar | mantener X | barre alrededor; en el aire da un saltito (una vez); al cargar del todo Cinnabot brilla dorado |
 | Agacharse | Shift / C / L | B / ◯ / gatillos | — |
 | Voltereta | quieto: agacharse + saltar | — | salto alto (≈ 3,9) |
+| Salto lateral | corriendo, girar de golpe (derrapa) y saltar | — | salto alto hacia el lado nuevo |
 | Salto largo | corriendo: agacharse + saltar | — | lejísimos; se puede planear después |
 | Bomba de nube | en el aire: agacharse | — | rompe cajas grandes, revela marcas X, aplasta |
 | Salto bomba | saltar justo al caer de la bomba | — | el salto más alto (≈ 4) |
@@ -92,27 +93,50 @@ En total: 3 cristales, 5 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu), 7 cajas
 - **Monedas**: 71 en el camino, más las que sueltan las cajas, los árboles (la primera vez que se golpean) y los enemigos; en total, más de 140.
 - Cada 50 monedas se recupera un corazón.
 
-**Enemigos**:
-- **Nubarrón**: pasea; si te ve, muestra «!» y te persigue. Se pisa o se golpea.
-- **Chispín**: pincha, no se pisa. Se golpea, se gira o se planea encima.
-- **Granicero**: lanza granizos en curva y marca con un anillo dónde van a caer.
+**Enemigos** (todos parpadean y tienen su propia animación):
+- **Nubarrón**: pasea; si te ve, muestra «!», prende el rayito de su cabeza y te persigue soltando lluvia.
+  - A media distancia se agacha temblando (aviso) y **embiste**.
+  - Después queda **mareado** con estrellitas: un momento en que tocarlo no duele.
+  - Se pisa o se golpea.
+- **Chispín**: pincha, no se pisa. Cada ~3 s brilla, tiembla y suelta una **descarga** en anillo que hay que esquivar. Se golpea, se gira o se planea encima.
+- **Granicero**: se infla (cierra los ojos), dispara con retroceso un granizo en curva y marca en el suelo dónde cae; la marca se cierra a medida que baja.
+- **Capitán Trueno**:
+  - sus ondas tienen rayos que corren;
+  - con 1 golpe recibido suelta 2 ondas seguidas, y con 2 golpes, 3;
+  - mientras está mareado brilla (aviso de «¡ahora!»);
+  - cuando despierta cambia la música.
 
 ## Cómo se ve
-- **Cámara** fija en ángulo (no gira), alejada, desde arriba e inclinada. Sigue la altura del suelo, no cada salto (así se leen mejor los saltos), y mira un poco hacia donde vas. En la pelea con el jefe se aleja un poco más.
+- **Cámara** alejada, desde arriba e inclinada. Sigue la altura del suelo, no cada salto (así se leen mejor los saltos), y mira un poco hacia donde vas. En la pelea con el jefe se aleja un poco más.
+  - Gira apenas (±5°) hacia donde mira Cinnabot y baja un poco al mirar al fondo. Los controles giran con ella, así que «arriba» sigue siendo adelante.
+- **Vegetación** (`pradera.ts`, todo instanciado):
+  - pasto tupido de hojas curvas con degradado, más alto en la orilla;
+  - manchas de otros verdes en el suelo;
+  - margaritas y tulipanes de colores, arbustos con bayas, piedritas y hongos;
+  - mariposas que se apartan al pasar.
+  - El pasto y las flores se mecen con ráfagas de viento y se apartan bajo Cinnabot.
+- **Ambiente**: polen y brillitos flotando y una viñeta lila suave en los bordes.
 - **Estilo**:
   - sombreado **toon** de 4 tonos con contorno de dibujo animado;
   - colores pastel, sombras reales y una sombrita redonda bajo Cinnabot (ayuda a calcular los saltos);
   - niebla lila, mar de nubes, nubes sueltas y la Fortaleza Tormenta con relámpagos al fondo.
 - **Cinnabot**:
-  - el mismo modelo de la app de clases (`clase3d/public/cinnabot.glb`) con su **cara animada** (copia de `clase3d/src/cara.ts` a media resolución);
-  - patas nuevas con pies redondos;
-  - animaciones procedurales: correr, saltar, planear con las orejas, golpe, carga brillante, giro, mortal, voltereta, salto largo, bomba, aterrizaje con aplastamiento, herido y celebración;
-  - la antena con resorte.
-- **Interfaz**:
-  - corazones, monedas, cristales y Nubotines;
-  - barra del jefe y letreros que enseñan cada movimiento (cambian según teclado, control o pantalla táctil);
-  - avisos, diálogos, pausa, controles y pantalla final.
-- **Sonido**: efectos y musiquita sintetizados con Web Audio, sin archivos. Se apagan en la pausa.
+  - el mismo modelo de la app de clases (`clase3d/public/cinnabot.glb`) con su **cara animada** (copia de `clase3d/src/cara.ts` a media resolución, con dos caras más: dormido y guiño);
+  - redondeado para el juego: la cabeza se acerca a una esfera, la panza engorda y las **patitas son cortas y gorditas**;
+  - animaciones procedurales: correr (se inclina en las curvas), derrapar, saltar (se estira al despegar y se aplasta al caer), planear con las orejas, golpes alternados, carga brillante, giro, mortal, voltereta, salto largo, bomba, caída larga pataleando, herido y celebración;
+  - si se queda quieto: mira a los lados, se estira y bosteza, saluda a la cámara guiñando un ojo y a los 13 s **se duerme** (con «z»);
+  - en la orilla de una isla se tambalea moviendo los brazos;
+  - la antena y las orejas tienen resorte.
+- **Interfaz** chica y discreta:
+  - a la vista solo los corazones (arriba a la izquierda) y un botón de pausa pequeño;
+  - monedas, cristales y Nubotines aparecen un momento cuando cambian, y siempre en la pausa;
+  - letreros compactos que enseñan cada movimiento (cambian según teclado, control o pantalla táctil);
+  - avisos, diálogos y barra del jefe finitos;
+  - botones táctiles más chicos y transparentes.
+- **Sonido**: efectos sintetizados con Web Audio, sin archivos (pasos, aterrizajes, derrapes, bostezo, descargas…). Se apagan en la pausa.
+- **Música** (también sintetizada):
+  - «Pradera Pompón»: vals tranquilo de cajita de música en Fa mayor, con colchón de acordes, bajo y un shaker suave;
+  - «Capitán Trueno»: más rápida, en re menor, con batería.
 - **Modo liviano** (automático sin tarjeta gráfica): sin sombras ni antialias, menos pasto y nubes.
 
 ## Código (`juego3d/`)
@@ -124,7 +148,8 @@ En total: 3 cristales, 5 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu), 7 cajas
 - `src/cara.ts`: cara (copia de clase3d).
 - `src/enemigos.ts`: Nubarrón, Chispín, Granicero y Capitán Trueno.
 - `src/objetos.ts`: plataformas vivas, cajas, jaulas, cristales, banderas y letreros.
-- `src/mundo.ts`: cielo, luces, mar de nubes, fortaleza y pradera con shader de viento.
+- `src/mundo.ts`: cielo, luces, mar de nubes y fortaleza.
+- `src/pradera.ts`: pasto, flores, arbustos, piedras, hongos y mariposas, con shader de viento.
 - `src/efectos.ts`: partículas y ondas.
 - `src/audio.ts`, `src/entrada.ts` (teclado, táctil y Gamepad), `src/geometrias.ts` (materiales toon, contorno e islas).
 - `src/nivel1.ts`: el capítulo 1 en datos.
@@ -143,3 +168,4 @@ En total: 3 cristales, 5 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu), 7 cajas
 ## Cómo llegó a ser así
 - [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|PR #55]]: el prototipo «Valle de Nubes» con la Nubecita (dentro del portal).
 - [[PR 56 - Cinnabot y el Reino Nublar el juego 3D aparte, con Cinnabot, historia y capítulo 1|PR #56]]: el juego se separa del portal; mecánicas de Astro Bot y Odyssey; Cinnabot con patas de protagonista; historia del Reino Nublar y capítulo 1 completo con jefe.
+- [[PR 57 - Juego más lindo Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida|PR #57]]: Ale pidió a Cinnabot más redondo y de patas cortas, más animaciones, pasto y detalles, interfaz chica (solo las vidas), golpe con E, otra música, giros mínimos de cámara y mejores enemigos.

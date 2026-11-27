@@ -11,7 +11,8 @@ import { CapitanTrueno, Chispin, Enemigo, Granicero, Nubarron, type Mundo } from
 import type { Mandos } from "./entrada";
 import { arbol, casa, geoCorazon, texturaMarcaX, toon, azar } from "./geometrias";
 import { Jugador, RADIO, ALTURA, type EventoJugador } from "./jugador";
-import { COLOR_NIEBLA, crearCielo, crearLuces, Fortaleza, MarDeNubes, nubesSueltas, Pradera, type Luces } from "./mundo";
+import { COLOR_NIEBLA, crearCielo, crearLuces, Fortaleza, MarDeNubes, nubesSueltas, type Luces } from "./mundo";
+import { Pradera, type IslaVerde } from "./pradera";
 import { Bandera, Caja, crearLetrero, Cristal, Jaula, PlatViva } from "./objetos";
 import type { Ataque, LetreroDef, NivelDef, Suelo } from "./tipos";
 
@@ -151,6 +152,9 @@ export class Juego implements Mundo {
   private camFoco = new THREE.Vector3();
   private camY = 0;
   private mirarAdelante = new THREE.Vector3();
+  /** Giro de la cámara (radianes): mínimo, según hacia dónde mira Cinnabot. */
+  private yaw = 0;
+  private inclina = 0;
   private entrada: () => Mandos;
   private mandosVacios: Mandos = { x: 0, z: 0, salto: false, golpe: false, agacha: false, pausa: false };
   private hudPrevio = "";
@@ -221,27 +225,25 @@ export class Juego implements Mundo {
     }
     this.suelos = [...this.plats, ...this.cajas];
 
-    // pasto y flores sobre las islas de pasto (sin taparle el paso a nada)
-    const libres = [...n.casas.map((c) => ({ x: c.x, z: c.z, r: 2.1 })), ...n.arboles.map((a) => ({ x: a.x, z: a.z, r: 0.7 })), ...n.letreros.map((l) => ({ x: l.x, z: l.z, r: 0.8 }))];
-    const puntos: ConstructorParameters<typeof Pradera>[0] = [];
-    const colores = [0xffa8cf, 0xfff07a, 0xffffff, 0xc9b6ff, 0xffc58a];
-    n.plataformas.forEach((p, i) => {
+    // pasto, flores, arbustos, piedras, hongos y mariposas sobre las islas de pasto
+    const libres = [
+      ...n.casas.map((c) => ({ x: c.x, z: c.z, r: 1.9 })),
+      ...n.arboles.map((a) => ({ x: a.x, z: a.z, r: 0.5 })),
+      ...n.letreros.map((l) => ({ x: l.x, z: l.z, r: 0.45 })),
+      ...n.cajas.map((c) => ({ x: c.x, z: c.z, r: c.grande ? 1.1 : 0.75 })),
+      ...n.nubotines.map((c) => ({ x: c.x, z: c.z, r: 0.8 })),
+      ...n.banderas.map((c) => ({ x: c.x, z: c.z, r: 0.5 })),
+      ...n.marcas.map((c) => ({ x: c.x, z: c.z, r: 0.9 })),
+      { x: n.amigo.x, z: n.amigo.z, r: 1.4 },
+    ];
+    const islas: IslaVerde[] = [];
+    n.plataformas.forEach((p) => {
       const tipo = p.tipo ?? "nube";
-      const dens = p.flores ?? (tipo === "pasto" ? 1 : 0);
-      if (!dens || p.mueve) return;
-      const rnd = azar(i * 13.7 + 5);
-      const cant = Math.round(p.w * p.d * 0.55 * dens * (this.liviano ? 0.45 : 1));
-      for (let k = 0; k < cant; k++) {
-        const a = rnd() * Math.PI * 2,
-          r = Math.sqrt(rnd()) * 0.92;
-        const x = p.x + Math.cos(a) * r * (p.w / 2),
-          z = p.z + Math.sin(a) * r * (p.d / 2);
-        if (libres.some((l) => Math.hypot(l.x - x, l.z - z) < l.r)) continue;
-        const flor = rnd() < 0.22;
-        puntos.push({ x, y: p.y, z, flor, color: colores[Math.floor(rnd() * colores.length)], s: 0.75 + rnd() * 0.6, giro: rnd() * 6.28 });
-      }
+      const densidad = p.flores ?? (tipo === "pasto" ? 1 : 0);
+      if (!densidad || p.mueve) return;
+      islas.push({ x: p.x, y: p.y, z: p.z, w: p.w, d: p.d, forma: p.forma ?? "elipse", densidad, manchas: tipo === "pasto" });
     });
-    this.pradera = new Pradera(puntos);
+    this.pradera = new Pradera(islas, libres, this.liviano);
     e.add(this.pradera.grupo);
 
     // decoración con choque
@@ -333,6 +335,15 @@ export class Juego implements Mundo {
     this.sombra.rotation.x = -Math.PI / 2;
     e.add(this.sombra);
     this.jugador.alEvento = (ev) => this.alEventoJugador(ev);
+    this.cinnabot.alMomento = (m) => {
+      const p = this.jugador.pos;
+      if (m === "duerme") this.particulas.emitir(p.x + 0.3, p.y + 1.4, p.z, { n: 1, color: 0xbfefff, vel: 0.2, arriba: 0.6, tam: 0.35, vida: 1.6, gravedad: -0.2 });
+      if (m === "derrape") {
+        this.polvo(0.9, 10);
+        this.sonido.tocar("derrape");
+      }
+      if (m === "bosteza") this.sonido.tocar("bostezo");
+    };
     this.checkpoint.set(n.inicio.x, n.inicio.y, n.inicio.z);
     this.jugador.colocar(n.inicio.x, n.inicio.y, n.inicio.z, 0);
     this.jugador.enSuelo = true;
@@ -413,6 +424,7 @@ export class Juego implements Mundo {
   }
   jefeDerrotado(x: number, y: number, z: number) {
     this.ui.jefeFin();
+    this.sonido.cancion("pradera");
     this.ui.aviso("¡Capitán Trueno derrotado!", "El candado de la jaula de Copito se soltó.", "info");
     this.amigo.quitarCandado();
     const c = this.cristales.findIndex((k, i) => this.nivel.cristales[i].oculto === "jefe" && !k.visible);
@@ -446,8 +458,10 @@ export class Juego implements Mundo {
         break;
       case "aterriza":
         if (ev.fuerza > 9) this.polvo(Math.min(1.4, ev.fuerza / 14), Math.round(ev.fuerza / 2));
+        if (ev.fuerza > 6) this.sonido.tocar("aterriza");
         break;
       case "paso":
+        this.sonido.tocar("paso");
         this.particulas.emitir(ev.x, ev.y + 0.05, ev.z, { n: 2, color: 0xffffff, vel: 0.8, arriba: 0.6, tam: 0.32, vida: 0.4, gravedad: 0 });
         break;
       case "bomba": {
@@ -531,7 +545,11 @@ export class Juego implements Mundo {
       this.renderer.render(this.escena, this.camara);
       return;
     }
-    const m = this.entrada();
+    const m0 = this.entrada();
+    // la cámara gira unos pocos grados: los controles giran con ella (arriba en la pantalla = adelante)
+    const cy = Math.cos(this.yaw),
+      sy = Math.sin(this.yaw);
+    const m: Mandos = { ...m0, x: m0.x * cy + m0.z * sy, z: -m0.x * sy + m0.z * cy };
     const j = this.jugador;
     if (!this.terminado) this.tiempo += dt;
 
@@ -725,6 +743,7 @@ export class Juego implements Mundo {
     const ar = this.nivel.arena;
     if (!this.jefe.despierto && Math.hypot(j.pos.x - ar.x, j.pos.z - ar.z) < ar.radio - 1.5 && Math.abs(j.pos.y - ar.y) < 2 && j.enSuelo) {
       this.jefe.despertar(this);
+      this.sonido.cancion("jefe");
       this.ui.aviso(ar.jefe, "¡El guardián de Copito despertó!", "info");
     }
     for (const e of this.enemigos) {
@@ -928,6 +947,7 @@ export class Juego implements Mundo {
     if (this.jefe.despierto && this.jefe.vivo && this.jefe.vida > 0) {
       this.jefe.reiniciar(this);
       this.ui.jefeFin();
+      this.sonido.cancion("pradera");
     }
     this.camY = c.y;
     this.camFoco.set(c.x, c.y, c.z);
@@ -940,6 +960,11 @@ export class Juego implements Mundo {
     for (const n of this.nubes.children) n.position.y = n.userData.y0 + Math.sin(this.t * 0.6 + n.userData.fase) * 0.6;
     if (this.fortaleza.actualizar(dt) && !this.modoTitulo && this.jugador.pos.z < -120) this.sonido.tocar("trueno");
     this.pradera.actualizar(this.t, this.jugador.pos);
+    // polen y brillitos que flotan en el aire (cerca de la cámara)
+    if (!this.liviano && Math.random() < 0.35) {
+      const f = this.camFoco;
+      this.particulas.emitir(f.x + (Math.random() - 0.5) * 26, f.y + Math.random() * 3, f.z + (Math.random() - 0.5) * 18, { n: 1, color: [0xfffbe0, 0xffffff, 0xffe3f3][Math.floor(Math.random() * 3)], vel: 0.25, arriba: 0.15, tam: 0.12, vida: 4, gravedad: -0.03 });
+    }
     this.particulas.actualizar(dt);
     this.ondas.actualizar(dt);
   }
@@ -977,6 +1002,13 @@ export class Juego implements Mundo {
     this.camFoco.lerp(meta, 1 - Math.exp(-dt * 6));
     const angosto = this.camara.aspect < 0.8;
     const off = (angosto ? OFFSET_ANGOSTO : OFFSET).clone();
+    // giros casi mínimos: si Cinnabot mira a la derecha, la cámara se asoma un poquito hacia allá (±5°)
+    const metaYaw = j.enSuelo || j.estado === "planeo" ? -Math.sin(j.dir) * 0.085 : this.yaw;
+    this.yaw += (metaYaw - this.yaw) * (1 - Math.exp(-dt * 1.3));
+    off.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
+    // y una leve inclinación: mirando al fondo, la cámara baja un pelo para ver más adelante
+    this.inclina += (Math.max(0, -Math.cos(j.dir)) * 0.9 - this.inclina) * (1 - Math.exp(-dt * 1.3));
+    off.y -= this.inclina;
     if (this.jefe.despierto && this.jefe.vivo) off.multiplyScalar(1.15);
     this.camara.position.copy(this.camFoco).add(off);
     if (this.sacudida > 0) {
