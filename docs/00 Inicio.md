@@ -18,6 +18,7 @@ El **Portal Sophia** es la página de estudio de medicina que Ale le hizo a Soph
   - [[Página de inicio (Hub)]]
   - [[Perfil de Sophia y ajustes de IA]]
 - 🗓️ **[[Mi semestre]]**: horario, notas y calendario juntos (prueba nueva), con exámenes que Cinnabot prepara.
+- 🎓 **[[Malla curricular]]**: la carrera completa de Medicina UPB (13 semestres) con su avance.
 - 📅 **[[Horario, calendario y recordatorios]]**
 - 🧮 **[[Calculadora y notas]]**
 - 📝 **[[Apuntes]]**

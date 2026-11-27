@@ -18,6 +18,7 @@ import { SkyDecor } from "./components/SkyDecor";
 const loaders = {
   hub: () => import("./components/HubCentral").then((m) => ({ default: m.HubCentral })),
   semestre: () => import("./components/semestre/MiSemestre").then((m) => ({ default: m.MiSemestre })),
+  malla: () => import("./components/MallaCurricular").then((m) => ({ default: m.MallaCurricular })),
   horario: () => import("./components/HorarioEscolar").then((m) => ({ default: m.HorarioEscolar })),
   calculadora: () => import("./components/CalculadoraNotas").then((m) => ({ default: m.CalculadoraNotas })),
   cinnabot: () => import("./components/cinnabot/ChatCinnabot").then((m) => ({ default: m.AsistenteCinnabot })),
@@ -66,7 +67,7 @@ const MainContent = () => {
   // si la pestaña abierta se escondió desde el panel de admin, va a la primera que se vea
   useEffect(() => {
     if (!ocultas.includes(activeTab)) return;
-    const libre = ["hub", "semestre", "horario", "calculadora", "cinnabot", "apps", "biblioteca", "apuntes", "cuadernos", "preguntas", "perfil"].find((t) => !ocultas.includes(t));
+    const libre = ["hub", "semestre", "malla", "horario", "calculadora", "cinnabot", "apps", "biblioteca", "apuntes", "cuadernos", "preguntas", "perfil"].find((t) => !ocultas.includes(t));
     if (libre) setActiveTab(libre);
   }, [ocultas, activeTab, setActiveTab]);
   const [paletteOpen, setPaletteOpen] = useState(false);

@@ -49,6 +49,7 @@ export const CommandPalette: React.FC<{ open: boolean; onClose: () => void }> = 
       { id: "n-apu", group: "Ir a", label: "Apuntes Médicos", icon: "edit_note", run: go("apuntes"), tab: "apuntes", keywords: "notas resumenes" },
       { id: "n-cua", group: "Ir a", label: "Cuadernos", icon: "draw", run: go("cuadernos"), tab: "cuadernos", keywords: "apuntes escribir dibujar lapiz goodnotes tablero materias" },
       { id: "n-sem", group: "Ir a", label: "Mi semestre", icon: "event_note", run: go("semestre"), tab: "semestre", keywords: "horario notas calendario examen prueba ramo materia promedio semestre" },
+      { id: "n-malla", group: "Ir a", label: "Malla curricular", icon: "school", run: go("malla"), tab: "malla", keywords: "malla curricular plan de estudios carrera semestres creditos asignaturas upb" },
       { id: "n-preg", group: "Ir a", label: "Preguntas", icon: "quiz", run: go("preguntas"), tab: "preguntas", keywords: "banco preguntas quiz examen practicar alternativas test" },
       { id: "n-per", group: "Ir a", label: "Mi Perfil", icon: "person", run: go("perfil"), tab: "perfil", keywords: "perfil ajustes" },
       {

@@ -24,7 +24,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 48 - El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica|#48 El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica]]
 - [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]]
 
-### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
+### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Malla curricular]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|#18 Clases más estables + arreglos de interfaz para tablet y PC]]
 - [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|#44 Mi semestre: horario, notas y calendario juntos, con exámenes que Cinnabot prepara]]
@@ -32,6 +32,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|#46 Mi semestre: estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha]]
 - [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|#47 Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho]]
 - [[PR 51 - Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre|#51 Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre]]
+- [[PR 52 - Malla curricular de Medicina UPB en su propia sección|#52 Malla curricular de Medicina UPB en su propia sección]]
 
 ### 📝 Apuntes ([[Cuadernos (tablero)]] · [[Apuntes por Discord y voz]])
 - [[PR 19 - Cuadernos apuntes por materia con tablero para escribir y dibujar|#19 Cuadernos: apuntes por materia con tablero para escribir y dibujar]]
@@ -194,7 +195,8 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 26 de noviembre (2)
-- [[PR 51 - Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre|#51 Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre]] · abierto
+- [[PR 52 - Malla curricular de Medicina UPB en su propia sección|#52 Malla curricular de Medicina UPB en su propia sección]] · abierto
+- [[PR 51 - Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre|#51 Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre]] · publicado
 - [[PR 50 - Chat de Cinnabot nuevo un chatbot de verdad que hace cosas en el portal|#50 Chat de Cinnabot nuevo: un chatbot de verdad que hace cosas en el portal]] · publicado
 - [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]] · publicado
 - [[PR 48 - El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica|#48 El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica]] · publicado
