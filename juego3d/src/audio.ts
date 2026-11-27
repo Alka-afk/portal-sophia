@@ -3,6 +3,62 @@
  * suave en bucle. Todo se crea al primer toque/tecla (los navegadores no dejan sonar antes).
  */
 type Onda = OscillatorType;
+const VOL_MUSICA = 0.2;
+const nota = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+
+export type NombreCancion = "pradera" | "jefe";
+interface Cancion {
+  bpm: number;
+  lead: "campana" | "cuadrada";
+  /** Una nota MIDI por corchea (0 = silencio); 8 por compás. */
+  melodia: number[];
+  /** Acorde de cada compás (para el colchón). */
+  acordes: number[][];
+  bajo: (compas: number, corchea: number) => number;
+  arpegio?: boolean;
+  bateria?: boolean;
+}
+/**
+ * «Pradera Pompón»: vals tranquilo de cajita de música en Fa mayor (Fmaj7 · Rem7 · Sibmaj7 · Do…).
+ * «Capitán Trueno»: más rápida, en re menor, con bajo insistente y batería.
+ */
+const RAIZ_PRADERA = [41, 38, 34, 36, 41, 33, 34, 36];
+const RAIZ_JEFE = [38, 34, 36, 33];
+const CANCIONES: Record<NombreCancion, Cancion> = {
+  pradera: {
+    bpm: 92,
+    lead: "campana",
+    arpegio: true,
+    melodia: [
+      69, 0, 72, 0, 76, 0, 74, 72, 69, 0, 0, 65, 67, 0, 69, 0, 74, 0, 77, 0, 76, 0, 74, 72, 74, 0, 0, 0, 72, 0, 67, 0,
+      69, 0, 72, 0, 77, 0, 76, 0, 76, 0, 74, 72, 0, 69, 0, 72, 74, 0, 72, 0, 69, 0, 67, 69, 67, 0, 0, 0, 0, 0, 0, 0,
+    ],
+    acordes: [
+      [53, 57, 60, 64],
+      [50, 57, 60, 65],
+      [50, 53, 57, 58],
+      [48, 55, 62, 64],
+      [53, 57, 60, 64],
+      [52, 57, 60, 67],
+      [50, 53, 57, 58],
+      [48, 53, 55, 60],
+    ],
+    bajo: (c, k) => (k === 0 ? RAIZ_PRADERA[c] : k === 4 ? RAIZ_PRADERA[c] + 7 : 0),
+  },
+  jefe: {
+    bpm: 136,
+    lead: "cuadrada",
+    bateria: true,
+    melodia: [62, 0, 65, 0, 69, 0, 67, 65, 70, 0, 69, 0, 65, 0, 62, 0, 72, 0, 70, 0, 69, 0, 67, 0, 69, 0, 0, 73, 74, 0, 0, 0],
+    acordes: [
+      [50, 53, 57],
+      [46, 50, 53],
+      [48, 52, 55],
+      [45, 49, 52],
+    ],
+    bajo: (c, k) => RAIZ_JEFE[c] + (k % 4 === 2 ? 12 : 0),
+  },
+};
 
 export type NombreSonido =
   | "salto"
@@ -24,7 +80,12 @@ export type NombreSonido =
   | "planeo"
   | "jefeGolpe"
   | "trueno"
-  | "caida";
+  | "caida"
+  | "derrape"
+  | "bostezo"
+  | "paso"
+  | "aterriza"
+  | "zap";
 
 export class Sonido {
   private ctx: AudioContext | null = null;
@@ -33,6 +94,7 @@ export class Sonido {
   private ruido: AudioBuffer | null = null;
   private musicaTimer = 0;
   private paso = 0;
+  private actual: NombreCancion = "pradera";
   private proximo = 0;
   silencio = false;
   musica = true;
@@ -50,7 +112,7 @@ export class Sonido {
     this.maestro.gain.value = this.silencio ? 0 : 0.55;
     this.maestro.connect(this.ctx.destination);
     this.musicaGain = this.ctx.createGain();
-    this.musicaGain.gain.value = this.musica ? 0.16 : 0;
+    this.musicaGain.gain.value = this.musica ? VOL_MUSICA : 0;
     this.musicaGain.connect(this.maestro);
     const n = this.ctx.sampleRate * 0.5;
     this.ruido = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
@@ -74,7 +136,7 @@ export class Sonido {
   }
   alternarMusica() {
     this.musica = !this.musica;
-    if (this.musicaGain) this.musicaGain.gain.value = this.musica ? 0.16 : 0;
+    if (this.musicaGain) this.musicaGain.gain.value = this.musica ? VOL_MUSICA : 0;
     return this.musica;
   }
 
@@ -94,7 +156,7 @@ export class Sonido {
     o.start(t);
     o.stop(t + dur + 0.05);
   }
-  private chasquido(dur: number, vol = 0.3, filtro = 1200, retraso = 0) {
+  private chasquido(dur: number, vol = 0.3, filtro = 1200, retraso = 0, destino?: AudioNode) {
     const c = this.ctx;
     if (!c || !this.maestro || !this.ruido) return;
     const t = c.currentTime + retraso;
@@ -107,7 +169,7 @@ export class Sonido {
     const g = c.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(g).connect(this.maestro);
+    s.connect(f).connect(g).connect(destino ?? this.maestro);
     s.start(t);
     s.stop(t + dur + 0.05);
   }
@@ -169,26 +231,125 @@ export class Sonido {
         return this.tono(70, 35, 0.8, "sine", 0.35);
       case "caida":
         return this.tono(700, 120, 0.6, "triangle", 0.15);
+      case "derrape":
+        return this.chasquido(0.25, 0.18, 3000);
+      case "bostezo":
+        this.tono(520, 300, 0.5, "sine", 0.08);
+        return this.tono(300, 420, 0.4, "sine", 0.06, 0.45);
+      case "paso":
+        return this.chasquido(0.04, 0.05, 1600);
+      case "aterriza":
+        return this.chasquido(0.08, 0.12, 900);
+      case "zap":
+        this.tono(1200, 300, 0.25, "sawtooth", 0.07);
+        return this.chasquido(0.2, 0.12, 5000);
     }
   }
 
-  /* ---- musiquita: bucle de 32 pasos (pentatónica, alegre y suave) ---- */
+  /* ---- música: secuenciador por corcheas, con dos canciones ---- */
+  /** Cambia de canción (con un fundido suave). */
+  cancion(c: NombreCancion) {
+    if (c === this.actual) return;
+    this.actual = c;
+    this.paso = 0;
+    if (this.ctx && this.musicaGain) {
+      const t = this.ctx.currentTime;
+      this.musicaGain.gain.cancelScheduledValues(t);
+      this.musicaGain.gain.setValueAtTime(0, t);
+      this.musicaGain.gain.linearRampToValueAtTime(this.musica ? VOL_MUSICA : 0, t + 1.2);
+      this.proximo = t + 0.05;
+    }
+  }
+
+  /** Cajita de música: seno con armónicos que se apagan rápido. */
+  private campana(f: number, t: number, dur: number, vol: number) {
+    const c = this.ctx!;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(this.musicaGain!);
+    [
+      [1, 1],
+      [2, 0.35],
+      [3.01, 0.12],
+    ].forEach(([m, v]) => {
+      const o = c.createOscillator();
+      const gg = c.createGain();
+      o.type = "sine";
+      o.frequency.value = f * m;
+      gg.gain.value = v;
+      o.connect(gg).connect(g);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    });
+  }
+  /** Colchón de acordes: dos triangulares desafinadas, entrada lenta y filtro suave. */
+  private colchon(notas: number[], t: number, dur: number, vol: number) {
+    const c = this.ctx!;
+    const f = c.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = 1400;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur * 0.35);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur * 1.05);
+    f.connect(g).connect(this.musicaGain!);
+    for (const n of notas)
+      for (const d of [-6, 6]) {
+        const o = c.createOscillator();
+        o.type = "triangle";
+        o.frequency.value = nota(n);
+        o.detune.value = d;
+        o.connect(f);
+        o.start(t);
+        o.stop(t + dur * 1.1);
+      }
+  }
+  private golpeBombo(t: number, vol: number) {
+    const c = this.ctx!;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.14);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    o.connect(g).connect(this.musicaGain!);
+    o.start(t);
+    o.stop(t + 0.25);
+  }
+
   private programarMusica() {
     const c = this.ctx;
     if (!c || !this.musicaGain) return;
-    const bpm = 112;
-    const dur = 60 / bpm / 2; // corcheas
-    const melodia = [76, 0, 79, 81, 0, 79, 76, 74, 72, 0, 74, 76, 79, 0, 76, 0, 74, 0, 76, 79, 81, 0, 84, 81, 79, 76, 74, 0, 72, 74, 76, 0];
-    const bajo = [48, 48, 55, 55, 45, 45, 52, 52];
-    const nota = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
-    while (this.proximo < c.currentTime + 0.25) {
-      const i = this.paso % 32;
-      const m = melodia[i];
+    const cancion = CANCIONES[this.actual];
+    const dur = 60 / cancion.bpm / 2; // corcheas
+    const total = cancion.melodia.length;
+    while (this.proximo < c.currentTime + 0.3) {
+      const i = this.paso % total;
+      const compas = Math.floor(i / 8);
+      const enCompas = i % 8;
       const t = this.proximo;
       const d = t - c.currentTime;
-      if (m) this.tono(nota(m), nota(m), dur * 0.9, "triangle", 0.5, d, this.musicaGain);
-      if (i % 4 === 0) this.tono(nota(bajo[(i / 4) % 8]), nota(bajo[(i / 4) % 8]), dur * 3.2, "sine", 0.7, d, this.musicaGain);
-      if (i % 8 === 4) this.tono(nota(m || 79) * 2, nota(m || 79) * 2, 0.05, "square", 0.08, d, this.musicaGain);
+      const m = cancion.melodia[i];
+      if (m) {
+        // la nota dura hasta la siguiente
+        let largo = 1;
+        while (largo < 8 && !cancion.melodia[(i + largo) % total]) largo++;
+        if (cancion.lead === "campana") this.campana(nota(m), t, Math.min(1.6, dur * largo + 0.5), 0.32);
+        else this.tono(nota(m), nota(m), Math.min(dur * largo * 0.9, 0.4), "square", 0.16, d, this.musicaGain);
+      } else if (cancion.arpegio && enCompas % 2 === 1) {
+        // en los silencios de la melodía, notitas del acorde muy suaves
+        const ac = cancion.acordes[compas];
+        this.campana(nota(ac[(enCompas >> 1) % ac.length] + 24), t, 0.6, 0.07);
+      }
+      if (enCompas === 0) this.colchon(cancion.acordes[compas], t, dur * 8, cancion.lead === "campana" ? 0.09 : 0.05);
+      const b = cancion.bajo(compas, enCompas);
+      if (b) this.tono(nota(b), nota(b), dur * (cancion.lead === "campana" ? 1.8 : 0.8), "triangle", cancion.lead === "campana" ? 0.45 : 0.5, d, this.musicaGain);
+      if (cancion.bateria) {
+        if (enCompas === 0 || enCompas === 4) this.golpeBombo(t, 0.55);
+        if (enCompas === 2 || enCompas === 6) this.chasquido(0.12, 0.12, 3500, d, this.musicaGain);
+      } else if (enCompas === 3 || enCompas === 7) this.chasquido(0.03, 0.05, 8000, d, this.musicaGain); // shaker suavecito
       this.paso++;
       this.proximo += dur;
     }

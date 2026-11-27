@@ -1,10 +1,12 @@
 /**
  * Cinnabot, el protagonista: el mismo modelo 3D de la app de clases (clase3d/public/cinnabot.glb), con
- * sombreado toon, contorno y su cara animada en la pantalla… y patitas nuevas para correr y saltar.
+ * sombreado toon, contorno y su cara animada en la pantalla… redondeado para el juego (cabeza más
+ * redondita, panza más gordita) y con patitas cortas nuevas para correr y saltar.
  *
- * Todas las animaciones son procedurales (se calculan con senos y resortes en cada cuadro): no hace falta
- * animar el modelo en Blender. Partes que se mueven: cuerpo, cabeza, brazos, orejas (¡sirven de hélice para
- * planear!), antena con resorte y las patas.
+ * Todas las animaciones son procedurales (senos y resortes en cada cuadro): no hace falta animar el modelo
+ * en Blender. Se mueven el cuerpo, la cabeza, los brazos, las orejas (¡la hélice del planeo!), la antena
+ * (con resorte) y las patas. Si se queda quieto: mira a los lados, se estira, saluda a la cámara y al rato
+ * se duerme. En la orilla de una isla se tambalea; al frenar en seco derrapa; en caídas largas patalea.
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -15,6 +17,7 @@ import { gradiente, materialContorno } from "./geometrias";
 export type EstadoAnim =
   | "quieto"
   | "corre"
+  | "derrape"
   | "aire"
   | "planeo"
   | "golpe"
@@ -42,21 +45,47 @@ export interface Pose {
   carga: number;
   /** Para parpadear mientras es invulnerable. */
   invulnerable: boolean;
+  /** Parado justo en la orilla, mirando al vacío. */
+  alBorde?: boolean;
+  /** Qué brazo pega (los golpes se alternan). */
+  lado?: number;
 }
 
-/** Tamaño del modelo en el juego: Cinnabot queda de ~1,35 de alto. */
-const ESCALA = 0.5;
-/** Cuánto se sube el modelo (en unidades del modelo) para que quepan las patas. */
-const SUBIR = 0.28;
+/** Tamaño del modelo en el juego: Cinnabot queda de ~1,3 de alto. */
+const ESCALA = 0.53;
+/** Cuánto se sube el modelo (en unidades del modelo) para que quepan las patitas. */
+const SUBIR = 0.13;
 /** Centro de giro para volteretas (en unidades del juego, desde los pies). */
-export const CENTRO = 0.62;
+export const CENTRO = 0.6;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const suave = (dt: number, rapidez: number) => 1 - Math.exp(-dt * rapidez);
+const campana = (t: number, a: number, b: number) => (t <= a || t >= b ? 0 : Math.sin(((t - a) / (b - a)) * Math.PI));
 
 interface Parte {
   nodo: THREE.Object3D;
   base: THREE.Euler;
+}
+
+/** Redondea una geometría hacia un elipsoide (k = 0 igual, 1 elipsoide puro). */
+function redondear(g: THREE.BufferGeometry, k: number) {
+  g.computeBoundingBox();
+  const b = g.boundingBox!;
+  const c = b.getCenter(new THREE.Vector3());
+  const r = b.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  const pos = g.getAttribute("position") as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).sub(c);
+    const d = new THREE.Vector3(v.x / r.x, v.y / r.y, v.z / r.z);
+    const l = d.length() || 1;
+    const e = new THREE.Vector3((d.x / l) * r.x, (d.y / l) * r.y, (d.z / l) * r.z);
+    // las caras planas ya están en el elipsoide en su centro; las esquinas se recogen
+    v.lerp(e, k); // el centro de cada cara ya está en el elipsoide; las esquinas se recogen
+    pos.setXYZ(i, v.x + c.x, v.y + c.y, v.z + c.z);
+  }
+  pos.needsUpdate = true;
+  g.computeVertexNormals();
 }
 
 export class Cinnabot {
@@ -76,12 +105,16 @@ export class Cinnabot {
   private estira = 1; // resorte de estirar/aplastar
   private vEstira = 0;
   private antena = { x: 0, z: 0, vx: 0, vz: 0 };
+  private orejas = { l: 0, r: 0, vl: 0, vr: 0 }; // resorte de las orejas (rebotan al caer)
   private velPrev = new THREE.Vector3();
   private posPrev = new THREE.Vector3();
   private giroAcum = 0;
-  private flipAcum = 0;
   private destello = 0;
+  private sueloPrev = true;
   private expresionFija: { e: Expresion; t: number } | null = null;
+  /** Avisa al juego de momentos de la animación (para partículas: «z» al dormir, polvo al derrapar). */
+  alMomento: (m: "duerme" | "derrape" | "bosteza") => void = () => {};
+  private tMomento = 0;
 
   static async cargar(alProgreso?: (p: number) => void): Promise<Cinnabot> {
     const gltf = await new GLTFLoader().loadAsync(urlModelo, (e) => e.total && alProgreso?.(e.loaded / e.total));
@@ -110,6 +143,15 @@ export class Cinnabot {
       const nombre = viejo.name;
       m.castShadow = true;
       m.receiveShadow = false;
+      // más redondito: la cabeza (un cubo redondeado) se acerca a una esfera y la panza engorda
+      if (m.name === "Cabeza") {
+        m.geometry = m.geometry.clone();
+        redondear(m.geometry, 0.32);
+      }
+      if (m.name === "Cuerpo") {
+        m.geometry = m.geometry.clone();
+        m.geometry.scale(1.16, 1.06, 1.14);
+      }
       if (nombre === "Pantalla") {
         m.material = new THREE.MeshBasicMaterial({ map: this.cara.textura, toneMapped: false });
       } else if (nombre === "Foco") {
@@ -139,20 +181,20 @@ export class Cinnabot {
       if (nodo) this.partes[n] = { nodo, base: nodo.rotation.clone() };
     }
 
-    // ---- patas nuevas (en unidades del modelo): cadera dentro de la panza, pie redondo ----
+    // ---- patitas nuevas (cortas y gorditas, en unidades del modelo) ----
     const matPata = new THREE.MeshToonMaterial({ color: colorCuerpo, gradientMap: g, emissive: new THREE.Color(0) });
     const matPie = new THREE.MeshToonMaterial({ color: 0x9cc0ff, gradientMap: g, emissive: new THREE.Color(0) });
     this.materiales.push(matPata, matPie);
-    const geoPata = new THREE.CapsuleGeometry(0.1, 0.32, 4, 10);
-    geoPata.translate(0, -0.27, 0);
-    const geoPie = new THREE.SphereGeometry(1, 16, 10);
-    geoPie.scale(0.16, 0.09, 0.22);
-    geoPie.translate(0, -0.56, 0.06);
+    const geoPata = new THREE.CapsuleGeometry(0.13, 0.12, 4, 12);
+    geoPata.translate(0, -0.17, 0);
+    const geoPie = new THREE.SphereGeometry(1, 18, 12);
+    geoPie.scale(0.19, 0.11, 0.24);
+    geoPie.translate(0, -0.37, 0.07);
     for (const [pierna, x] of [
-      [this.piernaL, -0.22],
-      [this.piernaR, 0.22],
+      [this.piernaL, -0.23],
+      [this.piernaR, 0.23],
     ] as const) {
-      pierna.position.set(x, 0.38 + SUBIR, 0);
+      pierna.position.set(x, 0.35 + SUBIR, 0);
       const pata = new THREE.Mesh(geoPata, matPata);
       const pie = new THREE.Mesh(geoPie, matPie);
       for (const m of [pata, pie]) {
@@ -174,11 +216,9 @@ export class Cinnabot {
   destellar(s = 0.25) {
     this.destello = s;
   }
-
-  private rot(n: string, x = 0, y = 0, z = 0) {
-    const p = this.partes[n];
-    if (!p) return;
-    p.nodo.rotation.set(p.base.x + x, p.base.y + y, p.base.z + z);
+  /** Empujón de «estirar» (positivo) o «aplastar» (negativo): saltos y aterrizajes. */
+  rebotar(f: number) {
+    this.vEstira += f;
   }
 
   /** Avanza la animación. `pos` y `dir` son los del jugador en el mundo. */
@@ -189,13 +229,13 @@ export class Cinnabot {
     this.raiz.position.copy(pos);
     this.raiz.rotation.y = dir;
 
-    // ---- velocidad y aceleración (para la antena con resorte) ----
+    // ---- velocidad y aceleración (para la antena y las orejas con resorte) ----
     const vel = new THREE.Vector3().subVectors(pos, this.posPrev).divideScalar(Math.max(dt, 1e-4));
     if (vel.lengthSq() > 900) vel.set(0, 0, 0); // teletransporte
     const acel = new THREE.Vector3().subVectors(vel, this.velPrev).divideScalar(Math.max(dt, 1e-4));
+    if (acel.lengthSq() > 1e5) acel.set(0, 0, 0);
     this.velPrev.copy(vel);
     this.posPrev.copy(pos);
-    // aceleración en el espacio de Cinnabot (adelante = +z local)
     const s = Math.sin(dir),
       c = Math.cos(dir);
     const aAdel = acel.x * s + acel.z * c;
@@ -205,14 +245,23 @@ export class Cinnabot {
     ant.vz += (-ant.z * 160 - ant.vz * 9 + aLado * 0.02) * dt;
     ant.x = THREE.MathUtils.clamp(ant.x + ant.vx * dt, -0.9, 0.9);
     ant.z = THREE.MathUtils.clamp(ant.z + ant.vz * dt, -0.9, 0.9);
+    const or = this.orejas;
+    or.vl += (-or.l * 120 - or.vl * 7 + acel.y * 0.006) * dt;
+    or.vr += (-or.r * 120 - or.vr * 7 + acel.y * 0.006) * dt;
+    or.l = THREE.MathUtils.clamp(or.l + or.vl * dt, -0.7, 0.7);
+    or.r = THREE.MathUtils.clamp(or.r + or.vr * dt, -0.7, 0.7);
 
-    // ---- estirar / aplastar ----
+    // ---- estirar / aplastar (con impulsos al despegar y al caer) ----
+    if (this.sueloPrev && !pose.enSuelo && pose.vy > 4) this.vEstira += 5;
+    if (!this.sueloPrev && pose.enSuelo) this.vEstira -= 3 + Math.min(6, -this.velPrev.y * 0.05);
+    this.sueloPrev = pose.enSuelo;
     let metaEstira = 1;
     if (!pose.enSuelo && estado !== "planeo" && estado !== "giro") metaEstira = THREE.MathUtils.clamp(1 + pose.vy * 0.012, 0.88, 1.16);
-    if (estado === "agachado") metaEstira = 0.72;
+    if (estado === "agachado") metaEstira = 0.74;
     if (estado === "aterriza") metaEstira = 0.8;
-    if (estado === "carga") metaEstira = 0.9 + Math.sin(t * 40) * 0.02;
-    this.vEstira += ((metaEstira - this.estira) * 260 - this.vEstira * 16) * dt;
+    if (estado === "carga") metaEstira = 0.88 + Math.sin(t * 40) * 0.02;
+    if (estado === "quieto") metaEstira = 1 + Math.sin(t * 2.4) * 0.015; // respira
+    this.vEstira += ((metaEstira - this.estira) * 260 - this.vEstira * 15) * dt;
     this.estira += this.vEstira * dt;
     const e = THREE.MathUtils.clamp(this.estira, 0.55, 1.45);
     this.pivote.scale.set(1 / Math.sqrt(e), e, 1 / Math.sqrt(e));
@@ -220,74 +269,157 @@ export class Cinnabot {
     // ---- rotaciones del pivote: volteretas, giro, salto largo ----
     let rx = 0;
     let ry = 0;
+    let rz = 0;
+    let bajar = 0; // agacharse / sentarse
     if (estado === "giro") {
       this.giroAcum += dt * 26;
       ry = this.giroAcum;
-    } else {
-      this.giroAcum = 0;
-    }
+    } else this.giroAcum = 0;
+    let instante = false;
     if (estado === "mortal" || estado === "voltereta" || estado === "bomba") {
       const dur = estado === "bomba" ? 0.24 : estado === "voltereta" ? 0.62 : 0.55;
       const sentido = estado === "voltereta" ? -1 : 1;
-      this.flipAcum = sentido * Math.min(1, pose.t / dur) * Math.PI * 2;
-      rx = this.flipAcum;
+      rx = sentido * Math.min(1, pose.t / dur) * Math.PI * 2;
+      instante = true;
     } else if (estado === "largo") {
       rx = lerp(0, 1.15, Math.min(1, pose.t / 0.12));
+      instante = true;
     } else if (estado === "corre") {
-      rx = Math.min(0.22, pose.rapidez * 0.026);
+      rx = Math.min(0.24, pose.rapidez * 0.028);
+      rz = THREE.MathUtils.clamp(-aLado * 0.006, -0.3, 0.3); // se inclina en las curvas
+    } else if (estado === "derrape") {
+      rx = -0.35;
+      rz = 0.15;
+    } else if (estado === "herido") {
+      ry = pose.t * 14;
+      rx = -0.3;
     }
-    this.pivote.rotation.x = lerp(this.pivote.rotation.x, rx, estado === "mortal" || estado === "voltereta" || estado === "bomba" || estado === "largo" ? 1 : suave(dt, 14));
-    this.pivote.rotation.y = ry;
-    this.pivote.rotation.z = lerp(this.pivote.rotation.z, estado === "corre" ? -aLado * 0.004 : 0, suave(dt, 8));
 
     // ---- extremidades ----
-    let brazoL = { x: 0, z: 0 },
+    const brazoL = { x: 0, z: 0 },
       brazoR = { x: 0, z: 0 };
     let piernaL = 0,
       piernaR = 0;
     let orejaL = 0,
       orejaR = 0,
       orejaX = 0;
-    let cabeza = { x: 0, y: 0, z: 0 };
+    const cabeza = { x: 0, y: 0, z: 0 };
     let bob = 0;
+    let expresion: Expresion | null = null;
     const rapidez = pose.rapidez;
 
     switch (estado) {
       case "quieto": {
-        bob = Math.sin(t * 2.4) * 0.025;
+        // la rutina de espera: respirar → mirar a los lados → estirarse → saludar → dormirse
+        const q = pose.t;
+        bob = Math.sin(t * 2.4) * 0.02;
         brazoL.z = Math.sin(t * 2.4) * 0.06;
         brazoR.z = -Math.sin(t * 2.4) * 0.06;
         orejaL = Math.sin(t * 1.6) * 0.06;
         orejaR = -Math.sin(t * 1.6 + 0.6) * 0.06;
         cabeza.z = Math.sin(t * 0.9) * 0.05;
+        if (pose.alBorde) {
+          // se tambalea en la orilla: brazos como molino
+          const m = Math.sin(t * 9);
+          brazoL.z = -1.6 - m * 0.9;
+          brazoR.z = 1.6 - m * 0.9;
+          brazoL.x = -Math.cos(t * 9) * 0.8;
+          brazoR.x = Math.cos(t * 9) * 0.8;
+          rx = 0.22 + Math.sin(t * 4.5) * 0.12;
+          piernaL = -0.15;
+          orejaL = -0.3 + m * 0.2;
+          orejaR = 0.3 + m * 0.2;
+          expresion = "preocupado";
+          break;
+        }
+        // mirar a los lados (2,5–5 s)
+        cabeza.y = campana(q, 2.5, 3.6) * 0.55 - campana(q, 3.8, 4.9) * 0.55;
+        // estirarse y bostezar (6–8 s)
+        const est = campana(q, 6, 8);
+        if (est > 0) {
+          brazoL.z = -2.7 * est;
+          brazoR.z = 2.7 * est;
+          cabeza.x = -0.25 * est;
+          metaEstira = 1 + est * 0.12;
+          this.estira = lerp(this.estira, metaEstira, 0.1);
+          if (est > 0.3) expresion = "sorprendido";
+          if (q > 6.9 && this.tMomento < 6.9) this.alMomento("bosteza");
+        }
+        // saluda a la cámara (9–10,6 s)
+        const sal = campana(q, 9, 10.6);
+        if (sal > 0) {
+          ry = -dir * sal; // gira el cuerpo hacia la cámara
+          brazoR.z = 2.5 * sal;
+          brazoR.x = Math.sin(t * 16) * 0.5 * sal;
+          expresion = "guino";
+        }
+        // a dormir (desde 13 s)
+        const sueno = Math.min(1, Math.max(0, (q - 13) / 0.8));
+        if (sueno > 0) {
+          bajar = 0.12 * sueno;
+          piernaL = piernaR = -1.2 * sueno;
+          cabeza.x = 0.3 * sueno + Math.sin(t * 1.4) * 0.03;
+          cabeza.z = 0.15 * sueno;
+          brazoL.z = -0.25 * sueno;
+          brazoR.z = 0.25 * sueno;
+          orejaL = 0.4 * sueno;
+          orejaR = -0.4 * sueno;
+          bob = Math.sin(t * 1.4) * 0.03 * sueno;
+          expresion = "dormido";
+          if (Math.floor(q / 1.6) !== Math.floor(this.tMomento / 1.6)) this.alMomento("duerme");
+        }
+        this.tMomento = q;
         break;
       }
       case "corre": {
-        this.fasePaso += dt * (5 + rapidez * 1.45);
+        this.fasePaso += dt * (6 + rapidez * 1.6);
         const f = this.fasePaso;
-        const amp = Math.min(1, 0.35 + rapidez * 0.1);
+        const amp = Math.min(1.1, 0.45 + rapidez * 0.1);
         piernaL = Math.sin(f) * amp;
         piernaR = -Math.sin(f) * amp;
         brazoL.x = -Math.sin(f) * amp * 0.9;
         brazoR.x = Math.sin(f) * amp * 0.9;
-        brazoL.z = -0.15;
-        brazoR.z = 0.15;
-        bob = Math.abs(Math.sin(f)) * 0.06;
-        orejaX = -0.25 - rapidez * 0.04; // las orejas se van para atrás con el viento
-        orejaL = 0.1 + Math.sin(f * 2) * 0.08;
-        orejaR = -0.1 - Math.sin(f * 2) * 0.08;
+        brazoL.z = -0.2;
+        brazoR.z = 0.2;
+        bob = Math.abs(Math.sin(f)) * 0.07;
+        cabeza.x = Math.abs(Math.sin(f)) * 0.06;
+        orejaX = -0.25 - rapidez * 0.05; // las orejas se van para atrás con el viento
+        orejaL = 0.12 + Math.sin(f * 2) * 0.12;
+        orejaR = -0.12 - Math.sin(f * 2) * 0.12;
+        break;
+      }
+      case "derrape": {
+        piernaL = -0.7;
+        piernaR = -0.4;
+        brazoL.z = -1.2;
+        brazoR.z = 1.2;
+        brazoL.x = brazoR.x = 0.6;
+        orejaX = 0.4;
+        expresion = "sorprendido";
+        if (pose.t < dt * 1.5) this.alMomento("derrape");
         break;
       }
       case "aire":
       case "mortal":
       case "voltereta": {
         const sube = pose.vy > 0;
-        piernaL = sube ? -0.7 : -0.25;
-        piernaR = sube ? 0.35 : 0.2;
-        brazoL.z = sube ? -1.9 : -1.3;
-        brazoR.z = sube ? 1.9 : 1.3;
-        orejaL = sube ? 0.35 : -0.25;
-        orejaR = sube ? -0.35 : 0.25;
+        if (pose.vy < -14 && estado === "aire") {
+          // caída larga: patalea y agita los brazos
+          piernaL = Math.sin(t * 22) * 0.8;
+          piernaR = -Math.sin(t * 22) * 0.8;
+          brazoL.z = -2.3 + Math.sin(t * 18) * 0.5;
+          brazoR.z = 2.3 - Math.sin(t * 18) * 0.5;
+          orejaL = -0.6;
+          orejaR = 0.6;
+          expresion = "sorprendido";
+          break;
+        }
+        piernaL = sube ? -0.8 : -0.25;
+        piernaR = sube ? 0.4 : 0.2;
+        brazoL.z = sube ? -2 : -1.3;
+        brazoR.z = sube ? 2 : 1.3;
+        orejaL = sube ? 0.35 : -0.3;
+        orejaR = sube ? -0.35 : 0.3;
         break;
       }
       case "planeo": {
@@ -295,22 +427,26 @@ export class Cinnabot {
         const aleteo = Math.sin(t * 34);
         orejaL = -0.55 - aleteo * 0.55;
         orejaR = 0.55 + aleteo * 0.55;
-        piernaL = Math.sin(t * 9) * 0.45;
-        piernaR = -Math.sin(t * 9) * 0.45;
+        piernaL = Math.sin(t * 9) * 0.5;
+        piernaR = -Math.sin(t * 9) * 0.5;
         brazoL.z = -0.6;
         brazoR.z = 0.6;
         bob = Math.sin(t * 17) * 0.02;
+        expresion = "feliz";
         break;
       }
       case "golpe": {
         const k = Math.sin(Math.min(1, pose.t / 0.22) * Math.PI);
-        brazoR.x = -1.55 * k;
-        brazoR.z = 0.4 * (1 - k);
-        brazoL.x = 0.6 * k;
-        cabeza.y = -0.2 * k;
-        piernaL = -0.4 * k;
-        piernaR = 0.3 * k;
-        this.pivote.rotation.y = -0.35 * k;
+        const der = (pose.lado ?? 0) % 2 === 0;
+        const golpea = der ? brazoR : brazoL;
+        const otro = der ? brazoL : brazoR;
+        golpea.x = -1.6 * k;
+        golpea.z = (der ? 0.35 : -0.35) * (1 - k);
+        otro.x = 0.6 * k;
+        cabeza.y = (der ? -0.2 : 0.2) * k;
+        piernaL = -0.45 * k;
+        piernaR = 0.35 * k;
+        ry = (der ? -0.4 : 0.4) * k;
         break;
       }
       case "carga": {
@@ -320,8 +456,9 @@ export class Cinnabot {
         brazoR.x = -0.5;
         orejaL = 0.2 + Math.sin(t * 50) * 0.05;
         orejaR = -0.2 - Math.sin(t * 50) * 0.05;
-        piernaL = -0.25;
-        piernaR = 0.25;
+        piernaL = -0.3;
+        piernaR = 0.3;
+        expresion = "sorprendido";
         break;
       }
       case "giro": {
@@ -331,29 +468,32 @@ export class Cinnabot {
         orejaR = 0.75;
         piernaL = -0.15;
         piernaR = 0.15;
+        expresion = "feliz";
         break;
       }
       case "bomba": {
-        piernaL = piernaR = -1.2;
+        piernaL = piernaR = -1.3;
         brazoL.z = -1;
         brazoR.z = 1;
+        expresion = "sorprendido";
         break;
       }
       case "bombaCae": {
-        piernaL = piernaR = 0;
         brazoL.z = -2.6;
         brazoR.z = 2.6;
         orejaL = 0.6;
         orejaR = -0.6;
+        expresion = "sorprendido";
         break;
       }
       case "aterriza": {
-        piernaL = -0.3;
-        piernaR = 0.3;
+        piernaL = -0.35;
+        piernaR = 0.35;
         brazoL.z = -0.9;
         brazoR.z = 0.9;
         orejaL = -0.35;
         orejaR = 0.35;
+        bajar = 0.05;
         break;
       }
       case "largo": {
@@ -363,15 +503,17 @@ export class Cinnabot {
         piernaL = 0.5;
         piernaR = 0.35;
         orejaX = -0.6;
+        expresion = "explica";
         break;
       }
       case "agachado": {
-        piernaL = -0.5;
-        piernaR = -0.5;
+        piernaL = -0.6;
+        piernaR = -0.6;
         orejaL = -0.3;
         orejaR = 0.3;
-        brazoL.z = -0.3;
-        brazoR.z = 0.3;
+        brazoL.z = -0.35;
+        brazoR.z = 0.35;
+        bajar = 0.08;
         break;
       }
       case "herido": {
@@ -380,6 +522,7 @@ export class Cinnabot {
         piernaL = 0.5;
         piernaR = -0.5;
         cabeza.x = -0.25;
+        expresion = "preocupado";
         break;
       }
       case "celebra": {
@@ -387,13 +530,20 @@ export class Cinnabot {
         brazoR.z = 2.5 - Math.sin(t * 14) * 0.25;
         orejaL = -0.5 - Math.sin(t * 20) * 0.3;
         orejaR = 0.5 + Math.sin(t * 20) * 0.3;
-        bob = Math.abs(Math.sin(t * 7)) * 0.15;
-        this.pivote.rotation.y = t * 6;
+        piernaL = Math.sin(t * 14) * 0.4;
+        piernaR = -Math.sin(t * 14) * 0.4;
+        bob = Math.abs(Math.sin(t * 7)) * 0.18;
+        ry = t * 6;
         break;
       }
     }
 
     // ---- aplicar (con suavizado para que nada salte de golpe) ----
+    this.pivote.rotation.x = instante ? rx : lerp(this.pivote.rotation.x, rx, suave(dt, 14));
+    this.pivote.rotation.y = estado === "giro" || estado === "celebra" || estado === "herido" ? ry : lerp(this.pivote.rotation.y, ry, suave(dt, estado === "golpe" ? 40 : 10));
+    this.pivote.rotation.z = lerp(this.pivote.rotation.z, rz, suave(dt, 8));
+    this.pivote.position.y = lerp(this.pivote.position.y, CENTRO - bajar, suave(dt, 10));
+
     const k = suave(dt, estado === "golpe" || estado === "giro" ? 40 : 16);
     const act = (n: string, x: number, y: number, z: number) => {
       const p = this.partes[n];
@@ -403,13 +553,14 @@ export class Cinnabot {
     };
     act("Brazo_L", brazoL.x, 0, brazoL.z); // z negativo = hacia afuera en el brazo izquierdo; positivo en el derecho
     act("Brazo_R", brazoR.x, 0, brazoR.z);
-    act("Oreja_L", orejaX, 0, orejaL);
-    act("Oreja_R", orejaX, 0, orejaR);
+    act("Oreja_L", orejaX, 0, orejaL + or.l);
+    act("Oreja_R", orejaX, 0, orejaR - or.r);
     act("Cabeza", cabeza.x, cabeza.y, cabeza.z);
-    const kp = suave(dt, estado === "planeo" ? 30 : 18);
+    const kp = suave(dt, estado === "planeo" || estado === "corre" ? 30 : 18);
     this.piernaL.rotation.x = lerp(this.piernaL.rotation.x, piernaL, kp);
     this.piernaR.rotation.x = lerp(this.piernaR.rotation.x, piernaR, kp);
-    this.rot("Antena", this.antena.x, 0, this.antena.z);
+    const p = this.partes.Antena;
+    if (p) p.nodo.rotation.set(p.base.x + ant.x, p.base.y, p.base.z + ant.z);
     const cuerpo = this.partes.Cuerpo;
     if (cuerpo) cuerpo.nodo.position.y = 0.74 + bob * 2;
 
@@ -419,30 +570,23 @@ export class Cinnabot {
       this.cara.expresion = this.expresionFija.e;
       if (this.expresionFija.t <= 0) this.expresionFija = null;
     } else {
-      this.cara.expresion =
-        estado === "planeo" || estado === "mortal" || estado === "giro"
-          ? "feliz"
-          : estado === "carga" || estado === "bomba" || estado === "bombaCae"
-            ? "sorprendido"
-            : estado === "herido"
-              ? "preocupado"
-              : estado === "corre" && rapidez > 6
-                ? "explica"
-                : "neutral";
+      this.cara.expresion = expresion ?? (estado === "mortal" ? "feliz" : estado === "corre" && rapidez > 6 ? "explica" : "neutral");
     }
-    this.cara.mirarX = THREE.MathUtils.clamp(aLado * -0.01, -0.6, 0.6);
+    const cab = this.partes.Cabeza;
+    const giroCabeza = cab ? cab.nodo.rotation.y - cab.base.y : 0;
+    this.cara.mirarX = THREE.MathUtils.clamp(aLado * -0.01 + giroCabeza * 1.2, -0.7, 0.7);
     this.cara.boca = estado === "golpe" || estado === "giro" ? 0.6 : 0;
     this.cara.actualizar(dt);
 
     // ---- destellos ----
     this.destello = Math.max(0, this.destello - dt);
-    const brillo = estado === "carga" ? 0.25 + Math.sin(t * 30) * 0.15 + pose.carga * 0.2 : this.destello > 0 ? this.destello * 3 : 0;
-    const colorBrillo = estado === "carga" ? 0x7fd8ff : 0xffffff;
+    const brillo = estado === "carga" ? 0.25 + Math.sin(t * 30) * 0.15 + pose.carga * 0.25 : this.destello > 0 ? this.destello * 3 : 0;
+    const colorBrillo = estado === "carga" ? (pose.carga >= 1 ? 0xffe27a : 0x7fd8ff) : 0xffffff;
     for (const m of this.materiales) {
       m.emissive.setHex(colorBrillo);
       m.emissiveIntensity = brillo;
     }
-    if (this.foco) this.foco.color.setHSL(0.54, 1, 0.75 + Math.sin(t * 5) * 0.1);
+    if (this.foco) this.foco.color.setHSL(estado === "carga" && pose.carga >= 1 ? 0.13 : 0.54, 1, 0.75 + Math.sin(t * 5) * 0.1);
     // parpadeo mientras es invulnerable
     this.raiz.visible = !pose.invulnerable || Math.floor(t * 18) % 2 === 0;
   }

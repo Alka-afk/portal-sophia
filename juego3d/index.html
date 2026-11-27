@@ -10,18 +10,17 @@
   <body>
     <div id="juego">
       <canvas id="lienzo"></canvas>
+      <div id="vineta"></div>
 
-      <!-- HUD -->
+      <!-- HUD: solo las vidas a la vista; lo demás aparece un momento cuando cambia (y en la pausa) -->
       <div id="hud" class="oculto">
-        <div class="hud-izq">
-          <div id="vidas" class="chip"></div>
-          <div class="chip"><span class="moneda-ico"></span><b id="monedas">0</b></div>
+        <div id="vidas" aria-label="Vidas"></div>
+        <div id="contadores">
+          <span class="cont"><i class="moneda-ico"></i><b id="monedas">0</b></span>
+          <span class="cont" title="Cristales Arcoíris" id="cristales"></span>
+          <span class="cont" title="Nubotines rescatados" id="nubotines"></span>
         </div>
-        <div class="hud-der">
-          <div class="chip" title="Cristales Arcoíris"><span id="cristales"></span></div>
-          <div class="chip" title="Nubotines rescatados"><span id="nubotines"></span></div>
-          <button id="btn-pausa" class="chip boton-chip" aria-label="Pausa">❚❚</button>
-        </div>
+        <button id="btn-pausa" aria-label="Pausa"><i></i><i></i></button>
         <div id="jefe" class="oculto">
           <div id="jefe-nombre"></div>
           <div class="jefe-barra"><div id="jefe-vida"></div></div>
@@ -102,9 +101,10 @@
             <tr><td>Moverse</td><td><kbd>WASD</kbd> / flechas</td><td>Palanca izquierda</td></tr>
             <tr><td>Saltar</td><td><kbd>Espacio</kbd> o <kbd>K</kbd></td><td>A / ✕</td></tr>
             <tr><td>Planear (orejas hélice)</td><td>Mantener <kbd>Espacio</kbd> en el aire</td><td>Mantener A / ✕</td></tr>
-            <tr><td>Golpe</td><td><kbd>J</kbd>, <kbd>X</kbd> o clic</td><td>X / ☐</td></tr>
-            <tr><td>Giro</td><td>Mantener <kbd>J</kbd> y soltar</td><td>Mantener X / ☐</td></tr>
+            <tr><td>Golpe</td><td><kbd>E</kbd> o clic</td><td>X / ☐</td></tr>
+            <tr><td>Giro</td><td>Mantener <kbd>E</kbd> y soltar</td><td>Mantener X / ☐</td></tr>
             <tr><td>Agacharse</td><td><kbd>Shift</kbd>, <kbd>C</kbd> o <kbd>L</kbd></td><td>B / ◯ o gatillos</td></tr>
+            <tr><td>Salto lateral</td><td colspan="2">Corriendo, cambia de dirección de golpe y salta mientras derrapa</td></tr>
             <tr><td>Triple salto</td><td colspan="2">Saltar al caer, tres veces seguidas, corriendo</td></tr>
             <tr><td>Voltereta</td><td colspan="2">Quieto: agacharse + saltar (salto alto)</td></tr>
             <tr><td>Salto largo</td><td colspan="2">Corriendo: agacharse + saltar</td></tr>

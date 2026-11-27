@@ -353,8 +353,30 @@ export function texturaCaritaBot(feliz = true): THREE.CanvasTexture {
   });
 }
 /** Ojos enojados de los Nubarrones (en un plano delante de la cara). */
-export function texturaOjosEnojados(color = "#2b2350"): THREE.CanvasTexture {
+export function texturaOjosEnojados(color = "#2b2350", cerrados = false): THREE.CanvasTexture {
   return lienzo(128, 64, (c) => {
+    if (cerrados) {
+      // parpadeo: dos rayitas con la ceja enojada
+      for (const [x, lado] of [
+        [36, 1],
+        [92, -1],
+      ] as const) {
+        c.strokeStyle = color;
+        c.lineWidth = 6;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(x - 15, 38);
+        c.quadraticCurveTo(x, 44, x + 15, 38);
+        c.stroke();
+        c.fillStyle = color;
+        c.save();
+        c.translate(x, 18);
+        c.rotate(lado * 0.42);
+        c.fillRect(-20, -5, 40, 10);
+        c.restore();
+      }
+      return;
+    }
     for (const [x, lado] of [
       [36, 1],
       [92, -1],

@@ -27,6 +27,7 @@ const FRENO = 42;
 const SALTOS = [12.6, 14.6, 17.2]; // triple salto
 const VOLTERETA = 16.6;
 const SALTO_BOMBA = 17.6;
+const SALTO_LATERAL = 15.6;
 const LARGO_V = 15;
 const LARGO_Y = 10.2;
 const REBOTE = 22;
@@ -95,6 +96,8 @@ export class Jugador {
   private idGiro = 0;
   private idBomba = 0;
   private pasoT = 0;
+  /** Cuántos golpes lleva (se alternan los brazos). */
+  golpes = 0;
   readonly ataques: Ataque[] = [];
   alEvento: (e: EventoJugador) => void = () => {};
 
@@ -134,8 +137,15 @@ export class Jugador {
     return this.estado === "bombaCae";
   }
 
+  /** Parado quieto justo en la orilla, mirando al vacío (para la animación de tambaleo). */
+  get alBorde(): boolean {
+    if (!this.enSuelo || !this.suelo || this.estado !== "quieto") return false;
+    const f = this.frente;
+    return !this.suelo.contiene(this.pos.x + f.x * 0.55, this.pos.z + f.z * 0.55, 0);
+  }
+
   pose(): Pose {
-    return { estado: this.estado, t: this.tEstado, rapidez: this.rapidez, vy: this.vel.y, enSuelo: this.enSuelo, carga: this.cargaGiro, invulnerable: this.invulnerable > 0 };
+    return { estado: this.estado, t: this.tEstado, rapidez: this.rapidez, vy: this.vel.y, enSuelo: this.enSuelo, carga: this.cargaGiro, invulnerable: this.invulnerable > 0, alBorde: this.alBorde, lado: this.golpes };
   }
 
   /** Rebote al pisar un enemigo (o el sombrero del jefe). */
@@ -203,6 +213,7 @@ export class Jugador {
       this.tGolpe = 0.26;
       this.enfriaGolpe = 0.3;
       this.idGolpe = this.idAtaque++;
+      this.golpes++;
       if (this.enSuelo) {
         this.vel.x += f.x * 3.5;
         this.vel.z += f.z * 3.5;
@@ -258,6 +269,11 @@ export class Jugador {
       vmax = this.velPlaneo;
     }
     const enBomba = est === "bomba" || est === "bombaCae";
+    if (this.enSuelo && est === "corre" && this.rapidez > 5.5 && mag > 0.5 && !bloqueado) {
+      const r = this.rapidez;
+      if ((mx * this.vel.x + mz * this.vel.z) / (mag * r) < -0.55) this.cambiar("derrape");
+    }
+    if (this.estado === "derrape") acel *= 1.6;
     if (est === "largo") {
       // en el salto largo solo se corrige un poco la dirección
       const r = this.rapidez || 1;
@@ -292,7 +308,7 @@ export class Jugador {
         }
       }
       // mirar hacia donde se mueve (en el aire gira más lento)
-      if (mag > 0.1 && est !== "golpe" && est !== "voltereta") {
+      if (mag > 0.1 && est !== "golpe" && est !== "voltereta" && this.estado !== "derrape") {
         const meta = Math.atan2(mx, mz);
         let d = meta - this.dir;
         d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -323,6 +339,14 @@ export class Jugador {
         this.vel.y = SALTO_BOMBA;
         this.saltar("mortal");
         this.alEvento({ tipo: "saltoBomba" });
+      } else if (this.enSuelo && this.estado === "derrape" && mag > 0.3) {
+        // salto lateral: saltar mientras derrapa (alto, hacia el lado nuevo)
+        this.dir = Math.atan2(mx, mz);
+        this.vel.x = mx * 4;
+        this.vel.z = mz * 4;
+        this.vel.y = SALTO_LATERAL;
+        this.saltar("mortal");
+        this.alEvento({ tipo: "voltereta" });
       } else if (puedeSaltar && m.agacha && this.rapidez > 4 && est !== "aterriza") {
         // salto largo
         this.vel.x = f.x * LARGO_V;
@@ -437,7 +461,7 @@ export class Jugador {
       if (estabaEnSuelo && this.vel.y <= 0) this.vel.y = Math.min(this.vel.y, 0);
       this.enSuelo = false;
       this.suelo = null;
-      if (estabaEnSuelo && (this.estado === "quieto" || this.estado === "corre" || this.estado === "agachado" || this.estado === "aterriza")) this.cambiar("aire");
+      if (estabaEnSuelo && (this.estado === "quieto" || this.estado === "corre" || this.estado === "agachado" || this.estado === "aterriza" || this.estado === "derrape")) this.cambiar("aire");
     }
 
     /* ---------------- estado de suelo ---------------- */
@@ -445,6 +469,7 @@ export class Jugador {
       const r = this.rapidez;
       const st = this.estado;
       if (st === "aterriza" && this.tEstado > 0.16) this.cambiar("quieto");
+      if (st === "derrape" && this.tEstado > 0.24) this.cambiar(r > 0.4 ? "corre" : "quieto");
       if (st === "aire" || st === "planeo" || st === "mortal" || st === "voltereta" || st === "largo") this.cambiar(r > 0.4 ? "corre" : "quieto");
       if (this.estado === "quieto" && r > 0.4) this.cambiar("corre");
       if (this.estado === "corre" && r <= 0.4) this.cambiar("quieto");

@@ -4,7 +4,7 @@
  *
  *   Moverse   WASD / flechas · joystick · palanca izquierda
  *   Saltar    Espacio / K     · botón ⤒   · A (Xbox) / ✕ (PlayStation)
- *   Golpe     J / X / clic    · botón ✊  · X (Xbox) / ☐   (mantener = cargar giro)
+ *   Golpe     E / clic        · botón ✊  · X (Xbox) / ☐   (mantener = cargar giro)
  *   Agacharse Shift / C / L   · botón ⤓   · B / ◯ o gatillos
  */
 export interface Mandos {
@@ -19,7 +19,7 @@ export interface Mandos {
 }
 
 const TECLAS_SALTO = new Set(["Space", "KeyK"]);
-const TECLAS_GOLPE = new Set(["KeyJ", "KeyX"]);
+const TECLAS_GOLPE = new Set(["KeyE"]);
 const TECLAS_AGACHA = new Set(["ShiftLeft", "ShiftRight", "KeyC", "KeyL"]);
 
 export class Entrada {
