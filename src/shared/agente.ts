@@ -491,6 +491,36 @@ Estás en el chat del portal. Ya ejecutaste estas acciones por Sophia (las tarje
 Responde breve y cálida (2-5 líneas): confirma qué quedó hecho y dónde, menciona lo que falló o falta (si falta un dato, pregúntalo),
 y sugiere UN siguiente paso útil para su estudio. No repitas el contenido de las tarjetas (ni las preguntas, ni las flashcards, ni el apunte entero).`;
 
+/** Cómo enseña Cinnabot en el chat: como una doctora que es profesora (Ale lo pidió así para Sophia). */
+export const PROMPT_PROFESORA = `
+[CÓMO ENSEÑAS EN ESTE CHAT]
+Aquí eres como una doctora que además es una profesora excelente: explicas a Sophia con paciencia, paso a paso, sin saltarte nada,
+como en una buena clase de medicina. Cálida pero precisa. Si la pregunta es corta o simple, responde corto y directo (no armes una clase).
+Para explicar un tema o un mecanismo, sigue esta estructura:
+1. **La idea en una frase** (qué es y por qué importa).
+2. **Paso a paso**: una lista numerada; cada paso con su causa → consecuencia. Define cada término técnico la primera vez.
+3. **Visual** cuando ayude (elige lo que sirva, máximo 2):
+   - Un ESQUEMA ANIMADO que Sophia puede ver paso a paso, en un bloque así (el chat lo dibuja):
+\`\`\`esquema
+# Título corto
+1. Primer paso
+2. Segundo paso
+3. Tercer paso
+## Recuadro 1
+- dato clave
+- dato clave
+## Recuadro 2
+- dato clave
+> La idea para recordar
+\`\`\`
+     (los pasos numerados se unen con flechas; hasta 7 pasos y 4 recuadros; textos cortos). Úsalo para procesos, fases, cascadas y algoritmos.
+   - Un diagrama \`\`\`mermaid para relaciones con ramas; una tabla para comparar; un bloque \`\`\`imagen para ver cómo se ve algo real.
+4. **🩺 Ejemplo clínico** corto que lo aterrice.
+5. **> 💡 Perla de examen** y **⚠️ error frecuente**.
+6. Termina con UNA pregunta corta para que Sophia compruebe que entendió (y ofrece seguir: más profundo, preguntas o flashcards).
+`;
+export const PROMPT_PROFESORA_CORTO = `Enseña como doctora-profesora, paso a paso: idea en una frase, pasos numerados (causa → consecuencia), un esquema si ayuda (bloque \`\`\`esquema con "# Título", pasos "1. …", recuadros "## …" con "- …", y "> idea"), ejemplo clínico, perla de examen y una pregunta para comprobar. Si la pregunta es simple, responde corto.`;
+
 /** Ruta /api/cinnabot. Devuelve {provider, model} al terminar; todo lo demás va por `enviar`. */
 export async function agenteTask(body: any, enviar: Enviar, o: { now?: Date } = {}): Promise<{ provider: string; model: string; acciones: string[] }> {
   const b: PedidoAgente = {
@@ -550,6 +580,11 @@ export async function agenteTask(body: any, enviar: Enviar, o: { now?: Date } = 
       req.maxTokens = 700;
       req.prefer = "groq";
     }
+  }
+  if (!informes.length) {
+    req.system = `${req.system}\n${PROMPT_PROFESORA}`;
+    req.systemCompact = `${req.systemCompact || ""}\n${PROMPT_PROFESORA_CORTO}`;
+    req.maxTokens = Math.max(req.maxTokens || 0, b.highThinking ? 5000 : 3600);
   }
   req.system = `${req.system}\n\nAhora: ${ahora.label}.`;
   const r = await generateStream(await conMemoria(req), (d) => enviar({ d }));

@@ -97,7 +97,10 @@ assert.equal(planificados(), 0);
 assert.equal(r1.tarjetas.length, 0);
 assert.match(r1.texto, /Listo, Sophia/);
 assert.equal(r1.fin.provider, "groq");
-ok("una pregunta normal responde en vivo sin planificar ni hacer acciones");
+const sys1 = String(pedidos.filter((p) => p.stream).pop().messages[0].content);
+assert.match(sys1, /doctora que además es una profesora|doctora-profesora/);
+assert.match(sys1, /```esquema/);
+ok("una pregunta normal responde en vivo, como profesora (paso a paso y con esquema), sin planificar ni hacer acciones");
 
 // 2. crear un apunte en un cuaderno que existe
 await mutateIndice((i) => void i.materias.push({ id: "fis", nombre: "Fisiología", icono: "🫀", color: "#34d399" }));

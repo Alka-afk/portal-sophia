@@ -30,6 +30,19 @@ Es el chat de estudio de Sophia. Desde el PR #50 es un **chatbot de verdad**: co
   - detener la respuesta.
 - **Convertir sin esperar a la IA**: al adjuntar un archivo aparecen botones «Convertir: PDF · PNG · JPG…»; la conversión se hace en el dispositivo.
 
+## Cómo enseña (PR #51)
+- **Como una doctora que es profesora**: si la pregunta es de un tema, explica en orden:
+  1. la idea en una frase;
+  2. paso a paso numerado (causa → consecuencia);
+  3. un visual si ayuda;
+  4. un ejemplo clínico;
+  5. perla de examen y error frecuente;
+  6. una pregunta para comprobar que entendió.
+  Si la pregunta es simple, responde corto. Está en `PROMPT_PROFESORA` (`agente.ts`), solo en este chat.
+- **Esquemas animados**: Cinnabot escribe un bloque `esquema` (título, pasos numerados, recuadros y una idea para recordar) y el chat lo dibuja con `EsquemaAnimado` (el mismo del modo voz). Botones «▶ Ver paso a paso», anterior, siguiente, reproducir y «dibujar de nuevo» (`cinnabot/EsquemaChat.tsx`).
+- También usa diagramas mermaid, tablas e imágenes reales, como antes.
+- **Diseño**: cada respuesta es una «hoja de clase» a todo el ancho (encabezado «Cinnabot · profe de medicina», contenido, acciones abajo), sobre un fondo celeste con puntitos. Los mensajes y el cuadro de texto ocupan hasta 1280 px.
+
 ## Lo que sabe hacer (acciones)
 Sophia escribe normal («hazme un apunte de esto en Fisiología», «tengo parcial de pato el 3 de diciembre, vale 25 %») o elige la acción con **/**.
 
@@ -72,6 +85,7 @@ Si lo pide «de esto», usa el **archivo adjunto** como material. Si dice «de l
 ## Código
 - `src/components/cinnabot/ChatCinnabot.tsx`: el chat.
 - `src/components/cinnabot/Tarjetas.tsx`: las tarjetas.
+- `src/components/cinnabot/EsquemaChat.tsx`: el esquema animado de las respuestas.
 - `src/lib/convertir.ts`: conversiones, PDF con fotos y subir a la biblioteca.
 - `src/shared/agente.ts`: planificador, herramientas y respuesta.
 - `test/agente.test.ts`: 9 pruebas.
@@ -91,6 +105,7 @@ Si lo pide «de esto», usa el **archivo adjunto** como material. Si dice «de l
   - cajón «Preguntar a Cinnabot» en cada app ([[Apps]]);
   - PR #18: arreglos en tablet.
 - [[PR 50 - Chat de Cinnabot nuevo un chatbot de verdad que hace cosas en el portal|PR #50]]: chat rehecho entero, con acciones en todo el portal, conversión de archivos y paleta de Cinnabot. El Test Clínico de 10/20/30 se reemplazó por «Preguntas» (banco que se guarda y se juega en Preguntas).
+- [[PR 51 - Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre|PR #51]]: enseña como profesora, esquemas animados paso a paso, respuestas a todo el ancho en «hojas» y fondo nuevo.
 
 ## Otros PR que la tocaron
 - [[PR 03 - Reparto de preguntas Groq (gratis) para las simples, Haiku para explicar|#3 Reparto de preguntas: Groq (gratis) para las simples, Haiku para explicar]]

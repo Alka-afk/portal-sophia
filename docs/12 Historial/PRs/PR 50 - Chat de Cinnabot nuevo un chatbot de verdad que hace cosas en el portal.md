@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 50
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: cinnabot-chat
 ---
 ↑ [[Historial completo]] · **Temas:** [[Chat de Cinnabot]] · [[Cerebro de Cinnabot (IA)]]
 # PR #50: Chat de Cinnabot nuevo, un chatbot de verdad que hace cosas en el portal
 
-> [!info] 2026-11-26 · abierto · rama `cinnabot-chat` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/50)
+> [!info] 2026-11-26 · publicado · rama `cinnabot-chat` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/50)
 
 Ale pidió rehacer la sección «Asistente Cinnabot» porque era tosca y poco útil. La idea: un chatbot auténtico con la paleta de Cinnabot y con todo lo que el portal ya sabe hacer, pensando en Sophia, que estudia medicina.
 

@@ -2696,6 +2696,7 @@ function limpiarSemestre(d) {
     fin: fecha(d.fin) || base2.fin,
     escala: { min: num(esc2.min, 1), max: num(esc2.max, 5), aprobar: num(esc2.aprobar, 3) },
     oficial: !!d.oficial,
+    numero: Number.isInteger(Number(d.numero)) && Number(d.numero) > 0 && Number(d.numero) < 40 ? Number(d.numero) : void 0,
     mascota: /^(\/[\w./-]+|\/api\/biblioteca\/imagen\/[a-z0-9]+|https:\/\/[^\s"']+)$/i.test(String(d.mascota || "")) ? String(d.mascota) : void 0,
     materias,
     clases,
@@ -7253,6 +7254,34 @@ var PROMPT_ACCIONES = `
 Est\xE1s en el chat del portal. Ya ejecutaste estas acciones por Sophia (las tarjetas con el detalle aparecen en el chat, encima de tu respuesta).
 Responde breve y c\xE1lida (2-5 l\xEDneas): confirma qu\xE9 qued\xF3 hecho y d\xF3nde, menciona lo que fall\xF3 o falta (si falta un dato, preg\xFAntalo),
 y sugiere UN siguiente paso \xFAtil para su estudio. No repitas el contenido de las tarjetas (ni las preguntas, ni las flashcards, ni el apunte entero).`;
+var PROMPT_PROFESORA = `
+[C\xD3MO ENSE\xD1AS EN ESTE CHAT]
+Aqu\xED eres como una doctora que adem\xE1s es una profesora excelente: explicas a Sophia con paciencia, paso a paso, sin saltarte nada,
+como en una buena clase de medicina. C\xE1lida pero precisa. Si la pregunta es corta o simple, responde corto y directo (no armes una clase).
+Para explicar un tema o un mecanismo, sigue esta estructura:
+1. **La idea en una frase** (qu\xE9 es y por qu\xE9 importa).
+2. **Paso a paso**: una lista numerada; cada paso con su causa \u2192 consecuencia. Define cada t\xE9rmino t\xE9cnico la primera vez.
+3. **Visual** cuando ayude (elige lo que sirva, m\xE1ximo 2):
+   - Un ESQUEMA ANIMADO que Sophia puede ver paso a paso, en un bloque as\xED (el chat lo dibuja):
+\`\`\`esquema
+# T\xEDtulo corto
+1. Primer paso
+2. Segundo paso
+3. Tercer paso
+## Recuadro 1
+- dato clave
+- dato clave
+## Recuadro 2
+- dato clave
+> La idea para recordar
+\`\`\`
+     (los pasos numerados se unen con flechas; hasta 7 pasos y 4 recuadros; textos cortos). \xDAsalo para procesos, fases, cascadas y algoritmos.
+   - Un diagrama \`\`\`mermaid para relaciones con ramas; una tabla para comparar; un bloque \`\`\`imagen para ver c\xF3mo se ve algo real.
+4. **\u{1FA7A} Ejemplo cl\xEDnico** corto que lo aterrice.
+5. **> \u{1F4A1} Perla de examen** y **\u26A0\uFE0F error frecuente**.
+6. Termina con UNA pregunta corta para que Sophia compruebe que entendi\xF3 (y ofrece seguir: m\xE1s profundo, preguntas o flashcards).
+`;
+var PROMPT_PROFESORA_CORTO = `Ense\xF1a como doctora-profesora, paso a paso: idea en una frase, pasos numerados (causa \u2192 consecuencia), un esquema si ayuda (bloque \`\`\`esquema con "# T\xEDtulo", pasos "1. \u2026", recuadros "## \u2026" con "- \u2026", y "> idea"), ejemplo cl\xEDnico, perla de examen y una pregunta para comprobar. Si la pregunta es simple, responde corto.`;
 async function agenteTask(body, enviar, o = {}) {
   const b = {
     messages: Array.isArray(body?.messages) ? body.messages.slice(-24) : [],
@@ -7313,6 +7342,13 @@ ${informes.join("\n")}`;
       req.maxTokens = 700;
       req.prefer = "groq";
     }
+  }
+  if (!informes.length) {
+    req.system = `${req.system}
+${PROMPT_PROFESORA}`;
+    req.systemCompact = `${req.systemCompact || ""}
+${PROMPT_PROFESORA_CORTO}`;
+    req.maxTokens = Math.max(req.maxTokens || 0, b.highThinking ? 5e3 : 3600);
   }
   req.system = `${req.system}
 

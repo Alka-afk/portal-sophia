@@ -215,7 +215,7 @@ export function MiSemestre() {
   const pct = Math.round((pasados / total) * 100);
   const prom = promedioGeneral(sem);
   const examenes = proximosExamenes(sem, hoy, 60);
-  const vacio = !sem.materias.length && !sem.clases.length;
+  const vacio = !sem.materias.length && !sem.clases.length && !sem.numero; // tras archivar un semestre (queda con número) se sigue viendo, con el archivo abajo
 
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease }} className="space-y-5" data-semestre>
@@ -542,10 +542,16 @@ function Ajustes({ sem, existe, cambiar, importar, importando, onCerrar }: { sem
   return (
     <Modal title="Ajustes del semestre" onClose={onCerrar}>
       <div className="space-y-4" data-ajustes-panel>
-        <label className="block">
-          <span className={etiqueta}>Nombre</span>
-          <input className={campo} value={sem.nombre} onChange={(e) => set({ nombre: e.target.value })} maxLength={60} />
-        </label>
+        <div className="grid grid-cols-[1fr_110px] gap-3">
+          <label className="block">
+            <span className={etiqueta}>Nombre</span>
+            <input className={campo} value={sem.nombre} onChange={(e) => set({ nombre: e.target.value })} maxLength={60} />
+          </label>
+          <label className="block">
+            <span className={etiqueta}>N.º semestre</span>
+            <input type="number" min={1} max={39} className={campo} value={sem.numero ?? ""} placeholder="ej. 4" onChange={(e) => set({ numero: Number(e.target.value) > 0 ? Math.min(39, Math.round(Number(e.target.value))) : undefined })} data-numero-semestre />
+          </label>
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <label>
             <span className={etiqueta}>Empieza</span>
