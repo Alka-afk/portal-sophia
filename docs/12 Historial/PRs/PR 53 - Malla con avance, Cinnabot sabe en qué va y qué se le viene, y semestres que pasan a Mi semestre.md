@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 53
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: malla-progreso
 ---
 ↑ [[Historial completo]] · **Temas:** [[Malla curricular]] · [[Cinnabot aprende de Sophia]] · [[Mi semestre]]
 # PR #53: Malla con avance, Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre
 
-> [!info] 2026-11-26 · abierto · rama `malla-progreso` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/53)
+> [!info] 2026-11-26 · publicado · rama `malla-progreso` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/53)
 
 Ale pidió que Cinnabot lea la malla y entienda en qué va Sophia y qué se le viene, poder llevar semestres a la calculadora de notas, marcar lo que lleva con sus créditos, y un diseño más lindo.
 

@@ -15,7 +15,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - Menú plegable, panel de publicación, cartas que se borran de verdad, lector compartido y aviso de versión nueva (6g) → [[Diseño, menú y atajos]] · [[Publicar y conectar apps]] · [[Cartas de Ale]] · [[Lector comparado]].
 
 ## Por tema
-### 🌐 Portal ([[Diseño, menú y atajos]] · [[Página de inicio (Hub)]])
+### 🌐 Portal ([[Diseño, menú y atajos]] · [[Página de inicio (Hub)]] · [[Sorpresa en mantención]])
 - [[PR 04 - Clases con Cinnabot 🎓|#4 Clases con Cinnabot 🎓]]
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|#18 Clases más estables + arreglos de interfaz para tablet y PC]]
 - [[PR 36 - Cinnabot con documentos razona, varios archivos, clase preparada y versión web|#36 Cinnabot con documentos: razona, varios archivos, clase preparada y versión web]]
@@ -23,6 +23,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|#47 Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho]]
 - [[PR 48 - El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica|#48 El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica]]
 - [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]]
+- [[PR 54 - Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)|#54 Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)]]
 
 ### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Malla curricular]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
@@ -196,8 +197,11 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 ### 26 de noviembre
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
+### 27 de noviembre
+- [[PR 54 - Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)|#54 Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)]] · abierto
+
 ### 26 de noviembre (2)
-- [[PR 53 - Malla con avance, Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre|#53 Malla con avance: Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre]] · abierto
+- [[PR 53 - Malla con avance, Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre|#53 Malla con avance: Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre]] · publicado
 - [[PR 52 - Malla curricular de Medicina UPB en su propia sección|#52 Malla curricular de Medicina UPB en su propia sección]] · publicado
 - [[PR 51 - Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre|#51 Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre]] · publicado
 - [[PR 50 - Chat de Cinnabot nuevo un chatbot de verdad que hace cosas en el portal|#50 Chat de Cinnabot nuevo: un chatbot de verdad que hace cosas en el portal]] · publicado
