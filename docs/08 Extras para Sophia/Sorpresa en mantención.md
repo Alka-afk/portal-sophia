@@ -42,9 +42,9 @@ Plataformas en **3D con three.js**. La cámara mira desde arriba e inclinada, **
   - el juego (con three.js, unos 150 KB comprimido) se descarga solo al entrar.
 
 ## Código
-- : el nivel 1 (islas, estrellas, Nubarrones, puntos de guardado, meta).
-- : el motor three.js (mundo, física, cámara, animaciones).
-- : lienzo, marcador, joystick, inicio, pausa y meta. En desarrollo deja  para las pruebas.
+- `src/components/sorpresa/juego/nivel.ts`: el nivel 1 (islas, estrellas, Nubarrones, puntos de guardado, meta).
+- `src/components/sorpresa/juego/motor.ts`: el motor three.js (mundo, física, cámara, animaciones).
+- `src/components/sorpresa/juego/Juego.tsx`: lienzo, marcador, joystick, inicio, pausa y meta. En desarrollo deja `window.__nubes` para las pruebas.
 - `src/components/sorpresa/Mantencion.tsx`: la pantalla. Los conos, la barrera y el casco son dibujos SVG propios. Se carga solo al tocar el botón.
 - `src/App.tsx`: el botón (`data-boton-sorpresa`) y el estado `sorpresa`.
 - `src/index.css`, sección 11: parpadeo del botón y animaciones de la obra.
