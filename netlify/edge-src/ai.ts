@@ -34,6 +34,7 @@ import { discordStatus, handleInteraction, registerCommands, verifyDiscord } fro
 import { vozClaveOk, vozTask } from "../../src/shared/voz";
 import { aprender, ultimoTexto } from "../../src/shared/memoriaSophia";
 import { prepararExamenTask } from "../../src/shared/semestreEstudio";
+import { agenteTask } from "../../src/shared/agente";
 import { guardarClaseTask, vozClaseTask } from "../../src/shared/vozClase";
 import { documentoTask } from "../../src/shared/vozDocumento";
 import { docsTask } from "../../src/shared/docsCerebro";
@@ -155,6 +156,35 @@ export default async function handler(req: Request, context: any) {
           const vivo = setInterval(() => send({ k: 1 }), 8000);
           try {
             send({ done: true, ...(await vozClaseTask(body, send)) });
+          } catch (e: any) {
+            anotar(path, e, later);
+            send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
+    /* Chat de Cinnabot con acciones: planifica, ejecuta herramientas y responde en vivo (NDJSON) */
+    if (path === "/api/cinnabot" && req.method === "POST") {
+      const wait = limited(ip + ":cinnabot", 1);
+      if (wait) return json({ error: "Demasiados mensajes seguidos; espera un poquito.", retryAfterSec: wait }, 429);
+      let body: any = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: "Pedido inválido" }, 400);
+      }
+      later(aprender("chat", ultimoTexto(body)));
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o: unknown) => ctl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8000);
+          try {
+            send({ done: true, ...(await agenteTask(body, send)) });
           } catch (e: any) {
             anotar(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });

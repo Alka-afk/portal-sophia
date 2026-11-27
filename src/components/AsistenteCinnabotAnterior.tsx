@@ -1,4 +1,5 @@
 // @ts-nocheck
+/* VERSIÓN ANTERIOR del Asistente Cinnabot (hasta el PR #49). Ya no se usa: se guarda como respaldo. El chat nuevo está en cinnabot/ChatCinnabot.tsx. */
 /* Reconstruido desde la versión publicada del Portal Sophia. */
 import React from "react";
 import { AnimatePresence } from "motion/react";

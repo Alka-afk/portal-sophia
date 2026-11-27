@@ -72,6 +72,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 35 - Voz Sophia se pronuncia «Sofía» + botón para cerrar el compañero|#35 Voz: Sophia se pronuncia «Sofía» + botón para cerrar el compañero]]
 - [[PR 36 - Cinnabot con documentos razona, varios archivos, clase preparada y versión web|#36 Cinnabot con documentos: razona, varios archivos, clase preparada y versión web]]
 - [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche]]
+- [[PR 50 - Chat de Cinnabot nuevo un chatbot de verdad que hace cosas en el portal|#50 Chat de Cinnabot nuevo: un chatbot de verdad que hace cosas en el portal]]
 
 ### 🎙️ Voz en la página ([[Modo voz en la página]] · [[Voces y gasto de créditos]])
 - [[PR 01 - Modo voz de Cinnabot (experimental)|#1 Modo voz de Cinnabot (experimental)]]
@@ -191,17 +192,18 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 26 de noviembre (2)
-- [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]] · abierto
+- [[PR 50 - Chat de Cinnabot nuevo un chatbot de verdad que hace cosas en el portal|#50 Chat de Cinnabot nuevo: un chatbot de verdad que hace cosas en el portal]] · abierto
+- [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]] · publicado
 - [[PR 48 - El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica|#48 El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica]] · publicado
-- [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|#47 Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho]] · abierto
-- [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|#46 Mi semestre: estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha]] · abierto
-- [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|#45 Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel]] · abierto
-- [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|#44 Mi semestre: horario, notas y calendario juntos, con exámenes que Cinnabot prepara]] · abierto
-- [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche]] · abierto
-- [[PR 42 - Biblioteca automática Cinnabot lee cada documento y arma su ficha|#42 Biblioteca automática: Cinnabot lee cada documento y arma su ficha]] · abierto
-- [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|#41 Sección Preguntas: subir un banco, Cinnabot arma las preguntas, revisar y jugar]] · abierto
-- [[PR 40 - Registro de errores panel 🐞 Errores y avisos en log-cinnabot|#40 Registro de errores: panel 🐞 Errores y avisos en #log-cinnabot]] · abierto
-- [[PR 39 - Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)|#39 Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)]] · abierto
+- [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|#47 Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho]] · publicado
+- [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|#46 Mi semestre: estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha]] · publicado
+- [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|#45 Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel]] · publicado
+- [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|#44 Mi semestre: horario, notas y calendario juntos, con exámenes que Cinnabot prepara]] · publicado
+- [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche]] · publicado
+- [[PR 42 - Biblioteca automática Cinnabot lee cada documento y arma su ficha|#42 Biblioteca automática: Cinnabot lee cada documento y arma su ficha]] · publicado
+- [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|#41 Sección Preguntas: subir un banco, Cinnabot arma las preguntas, revisar y jugar]] · publicado
+- [[PR 40 - Registro de errores panel 🐞 Errores y avisos en log-cinnabot|#40 Registro de errores: panel 🐞 Errores y avisos en #log-cinnabot]] · publicado
+- [[PR 39 - Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)|#39 Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)]] · publicado
 
 ## Fuera del repo (en conversaciones con Claude)
 - 05-11: malla curricular interactiva para otra persona (repo `mallajulls`). No es parte del portal.

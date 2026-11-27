@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 47
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: notas-y-ancho
 ---
 ↑ [[Historial completo]] · **Temas:** [[Mi semestre]] · [[Diseño, menú y atajos]]
 # PR #47: Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho
 
-> [!info] 2026-11-26 · abierto · rama `notas-y-ancho` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/47)
+> [!info] 2026-11-26 · publicado · rama `notas-y-ancho` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/47)
 
 - **Ancho de verdad**: el límite estaba en `index.css` (`[data-portal-main]`, 80rem y centrado). Ahora es de 105rem y, con el menú encogido, el contenido empieza junto a la barrita del menú y llega casi al borde derecho.
 - **Notas rediseñadas**:

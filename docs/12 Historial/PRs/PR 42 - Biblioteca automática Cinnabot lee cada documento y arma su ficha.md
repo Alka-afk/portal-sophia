@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 42
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: biblioteca-automatica
 ---
 ↑ [[Historial completo]] · **Temas:** [[Biblioteca de documentos]] · [[Fuentes de Cinnabot]] · [[Cinnabot en Discord]] · [[Sección Preguntas]]
 # PR #42: Biblioteca automática: Cinnabot lee cada documento y arma su ficha
 
-> [!info] 2026-11-26 · abierto · rama `biblioteca-automatica` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/42)
+> [!info] 2026-11-26 · publicado · rama `biblioteca-automatica` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/42)
 
 Cada documento que entra a la biblioteca, ya sea desde el portal o desde Discord, lo lee Cinnabot solo y le arma una **✨ ficha**: materia (si no tenía), temas, resumen corto, resumen de estudio con perla clínica, conceptos clave y flashcards. Además avisa si parece un banco de preguntas.
 

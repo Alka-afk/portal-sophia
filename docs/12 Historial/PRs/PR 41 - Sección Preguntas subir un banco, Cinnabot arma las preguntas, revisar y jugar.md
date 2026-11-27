@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 41
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: seccion-preguntas
 ---
 ↑ [[Historial completo]] · **Temas:** [[Sección Preguntas]] · [[Bancos de preguntas]] · [[Cinnabot aprende de Sophia]]
 # PR #41: Sección Preguntas: subir un banco, Cinnabot arma las preguntas, revisar y jugar
 
-> [!info] 2026-11-26 · abierto · rama `seccion-preguntas` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/41)
+> [!info] 2026-11-26 · publicado · rama `seccion-preguntas` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/41)
 
 Nueva sección **❓ Preguntas** en el menú: se sube un banco tal como lo mandan (PDF, Word o fotos, aunque sean capturas o tengan letra a mano), Cinnabot lo convierte en preguntas, Ale o Sophia revisan las dudosas y se juega con **el mismo diseño del Banco de Fisiopatología**. Cada respuesta queda en la nube.
 

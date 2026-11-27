@@ -26,6 +26,7 @@ tags: [portal-sophia, tecnico]
 | `errores.test.ts` | Registro de errores: agrupar, avisos a Discord, PIN, resolver y ruido | [[Registro de errores]] |
 | `memoriaSophia.test.ts` | Cinnabot aprende de Sophia: de quién aprende, registro, consolidar, contexto, olvidar, resumen de la noche, repaso inteligente y pedidos de Discord | [[Cinnabot aprende de Sophia]] |
 | `semestre.test.ts` | Mi semestre: limpiar datos, notas, saltar semanas y choques, calendario, importar lo viejo, vista para Discord, preparar exámenes y oficial | [[Mi semestre]] |
+| `agente.test.ts` | Chat de Cinnabot: filtro de acciones, apunte en cuaderno (y crear cuaderno o preguntar cuál), preguntas como banco, flashcards del adjunto, examen y recordatorio en Mi semestre, biblioteca y acciones del navegador, menú «/» y respuesta sin planificador | [[Chat de Cinnabot]] |
 | `respaldoExterno.test.ts` | Respaldo externo: retención, alertas, copia incremental, recuperar | [[Respaldos]] |
 | `voz-pc/bot/prueba.test.mjs` | Nombre con errores de Whisper, órdenes, lector, audio | [[Voz en llamadas de Discord]] |
 

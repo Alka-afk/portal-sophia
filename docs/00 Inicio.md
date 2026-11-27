@@ -42,7 +42,7 @@ El **Portal Sophia** es la página de estudio de medicina que Ale le hizo a Soph
   - [[Cerebro de Cinnabot (IA)]]
   - [[Fuentes de Cinnabot]]
   - 🧠 [[Cinnabot aprende de Sophia]]: lo que sabe de ella y cómo lo usa
-  - [[Chat de Cinnabot]]
+  - 💬 [[Chat de Cinnabot]]: chatbot que crea apuntes, cuadernos, preguntas, flashcards, exámenes, trae archivos y los convierte
   - 🎙️ [[Voz de Cinnabot]] → [[Modo voz en la página]] · [[Voces y gasto de créditos]] · [[Voz en llamadas de Discord]]
   - [[Clases con Cinnabot]]
   - [[Cinnabot con documentos]]
