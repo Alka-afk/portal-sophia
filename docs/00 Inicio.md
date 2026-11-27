@@ -55,6 +55,7 @@ El **Portal Sophia** es la página de estudio de medicina que Ale le hizo a Soph
   - [[Cartas de Ale]]
   - [[Panel de Ale y actividad compartida]]
   - [[Música, inspiración y cuenta de Google]]
+  - [[Sorpresa en mantención]] (antesala del juego 3D)
 - 📱 **[[App Android (tablet)]]**
 - ⚙️ **[[Técnico]]**
   - [[Arquitectura]] · [[Datos y nube]] · [[Despliegue y variables]] · [[Rutas de la API]]

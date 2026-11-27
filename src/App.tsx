@@ -34,6 +34,7 @@ const Tabs: Record<string, React.LazyExoticComponent<React.ComponentType<any>>> 
 );
 const UpdateBanner = lazy(() => import("./components/UpdateBanner"));
 const SecretAdminPanel = lazy(() => import("./components/SecretAdminPanel").then((m) => ({ default: m.SecretAdminPanel })));
+const Mantencion = lazy(() => import("./components/sorpresa/Mantencion"));
 const CommandPalette = lazy(() => import("./components/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 
 const TabSkeleton = () => (
@@ -71,6 +72,8 @@ const MainContent = () => {
     if (libre) setActiveTab(libre);
   }, [ocultas, activeTab, setActiveTab]);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [sorpresa, setSorpresa] = useState(false); // botón rojo «?» → pantalla «En mantención» (futuro juego 3D)
+  const cerrarSorpresa = React.useCallback(() => setSorpresa(false), []);
   const [paletteMounted, setPaletteMounted] = useState(false);
   useEffect(() => {
     if (paletteOpen) setPaletteMounted(true);
@@ -186,6 +189,15 @@ const MainContent = () => {
                   <span className="hidden sm:inline">Carta Especial</span>
                 </button>
               )}
+              <button
+                onClick={() => setSorpresa(true)}
+                className="boton-sorpresa grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-full border-2 border-white/70 text-[17px] font-black text-white"
+                title="?"
+                aria-label="Sorpresa"
+                data-boton-sorpresa
+              >
+                ?
+              </button>
               {pomodoroIsRunning ? (
                 <div onClick={() => setIsPomodoroModalOpen(true)} className="cursor-pointer">
                   <PomodoroMini compact />
@@ -214,6 +226,11 @@ const MainContent = () => {
         </ErrorBoundary>
       </main>
       <PomodoroModal />
+      {sorpresa && (
+        <Suspense fallback={null}>
+          <Mantencion onCerrar={cerrarSorpresa} />
+        </Suspense>
+      )}
       <InspirationModal />
       <Toaster />
       <SurpriseLetterModal message={activeSurpriseMessage} isOpen={isSurpriseModalOpen} onClose={() => setIsSurpriseModalOpen(false)} />
