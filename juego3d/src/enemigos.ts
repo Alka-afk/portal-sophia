@@ -1,0 +1,823 @@
+/**
+ * El ejército del Barón Granizo (capítulo 1):
+ *  - Nubarrón: nube gruñona que pasea y te persigue si te ve. Se derrota pisándola o golpeándola.
+ *  - Chispín: bolita eléctrica con pinchos que salta de un lado a otro. ¡No se pisa! Golpe, giro o chispas
+ *    del planeo.
+ *  - Granicero: nube cañón que lanza granizos en curva (mira la sombra para esquivarlos).
+ *  - Capitán Trueno (jefe): salta hacia ti y al caer suelta ondas que hay que saltar. Tras varios saltos queda
+ *    mareado: ¡ese es el momento de pegarle!
+ */
+import * as THREE from "three";
+import type { Sonido } from "./audio";
+import type { Ondas, Particulas } from "./efectos";
+import { conContorno, geoBolaNube, geoNube, texturaOjosEnojados, toon, toonUnico } from "./geometrias";
+import { ALTURA, RADIO, type Jugador } from "./jugador";
+import type { Ataque } from "./tipos";
+
+export interface Mundo {
+  escena: THREE.Scene;
+  jugador: Jugador;
+  particulas: Particulas;
+  ondas: Ondas;
+  sonido: Sonido;
+  t: number;
+  /** Altura del suelo bajo (x, z) cerca de la altura `y` (null si hay vacío). */
+  alturaSuelo(x: number, z: number, y: number): number | null;
+  soltarMonedas(x: number, y: number, z: number, n: number): void;
+  sacudir(fuerza: number): void;
+  pausaGolpe(s: number): void;
+  jefeVida(nombre: string, vida: number, max: number): void;
+  jefeDerrotado(x: number, y: number, z: number): void;
+}
+
+const ojos = (() => {
+  let t: THREE.CanvasTexture | null = null;
+  return () => (t ??= texturaOjosEnojados());
+})();
+function planoOjos(ancho: number): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, ancho / 2), new THREE.MeshBasicMaterial({ map: ojos(), transparent: true, depthWrite: false }));
+  return m;
+}
+function pie(r: number, color = 0x56618f): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), toon(color));
+  m.scale.set(1, 0.7, 1.25);
+  m.castShadow = true;
+  return m;
+}
+
+export abstract class Enemigo {
+  x: number;
+  y: number;
+  z: number;
+  vivo = true;
+  radio = 0.7;
+  altura = 1.3;
+  pinchudo = false;
+  /** Si es false, tocarlo no hace daño (por ejemplo, mientras el jefe está mareado). */
+  peligroso = true;
+  readonly grupo = new THREE.Group();
+  dir = 0;
+  protected muerte = -1;
+  protected vMuerte = new THREE.Vector3();
+  private golpesVistos = new Set<number>();
+  readonly sombra: THREE.Mesh;
+
+  constructor(x: number, y: number, z: number) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.grupo.position.set(x, y, z);
+    this.sombra = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: 0x3b3f7a, transparent: true, opacity: 0.22, depthWrite: false }));
+    this.sombra.rotation.x = -Math.PI / 2;
+  }
+
+  get muriendo() {
+    return this.muerte >= 0;
+  }
+  get activo() {
+    return this.vivo && !this.muriendo;
+  }
+
+  abstract actualizar(dt: number, m: Mundo): void;
+
+  /** ¿Lo alcanza este ataque? (cada ataque le pega una sola vez) */
+  alcanza(a: Ataque): boolean {
+    if (this.golpesVistos.has(a.id)) return false;
+    const dx = a.x - this.x,
+      dz = a.z - this.z;
+    const d = Math.hypot(dx, dz);
+    let ok: boolean;
+    if (a.tipo === "planeo") ok = d < a.radio + this.radio * 0.8 && this.y + this.altura < a.y + 0.2 && this.y + this.altura > a.y - (a.bajo ?? 2);
+    else ok = d < a.radio + this.radio && a.y > this.y - 0.4 && a.y < this.y + this.altura + 0.6;
+    if (ok) this.golpesVistos.add(a.id);
+    if (this.golpesVistos.size > 60) this.golpesVistos.clear();
+    return ok;
+  }
+
+  /** Le pegaron con un ataque. Por defecto: derrotado. */
+  recibir(_a: Ataque, m: Mundo) {
+    this.derrotar(m, m.jugador.pos.x, m.jugador.pos.z);
+    m.pausaGolpe(0.06);
+  }
+  /** Lo pisaron. Por defecto: derrotado y el jugador rebota. */
+  pisado(m: Mundo) {
+    m.jugador.rebotar(m.jugador.bombaCayendo ? 9 : 13);
+    m.sonido.tocar("pisoton");
+    this.grupo.scale.set(1.5, 0.3, 1.5);
+    this.derrotar(m, this.x, this.z + 0.001, true);
+  }
+
+  derrotar(m: Mundo, desdeX: number, desdeZ: number, aplastado = false) {
+    if (!this.activo) return;
+    this.muerte = 0;
+    const dx = this.x - desdeX,
+      dz = this.z - desdeZ;
+    const l = Math.hypot(dx, dz) || 1;
+    this.vMuerte.set(aplastado ? 0 : (dx / l) * 9, aplastado ? 0 : 9, aplastado ? 0 : (dz / l) * 9);
+    if (!aplastado) m.sonido.tocar("golpe");
+    m.particulas.emitir(this.x, this.y + this.altura * 0.5, this.z, { n: 16, color: [0xffffff, 0xffe27a, 0xd7defa], vel: 5, arriba: 3, tam: 0.35, vida: 0.5 });
+  }
+
+  /** Animación de derrota: sale volando girando, se achica y hace «puf». */
+  protected animarMuerte(dt: number, m: Mundo): boolean {
+    if (this.muerte < 0) return false;
+    this.muerte += dt;
+    if (this.vMuerte.lengthSq() > 0) {
+      this.vMuerte.y -= 30 * dt;
+      this.x += this.vMuerte.x * dt;
+      this.y += this.vMuerte.y * dt;
+      this.z += this.vMuerte.z * dt;
+      this.grupo.rotation.x += dt * 14;
+      this.grupo.rotation.z += dt * 9;
+    }
+    this.grupo.position.set(this.x, this.y, this.z);
+    const k = Math.max(0, 1 - this.muerte / 0.45);
+    this.grupo.scale.multiplyScalar(0.92);
+    this.sombra.visible = false;
+    if (k <= 0) {
+      this.vivo = false;
+      this.grupo.visible = false;
+      m.particulas.emitir(this.x, this.y + 0.5, this.z, { n: 22, color: [0xffffff, 0xeef2ff], vel: 4, arriba: 1, tam: 0.6, vida: 0.6, gravedad: -1 });
+      m.soltarMonedas(this.x, Math.max(this.y, m.jugador.ultimoSueloY) + 0.5, this.z, 2);
+    }
+    return true;
+  }
+
+  protected ponerSombra(m: Mundo, tam: number) {
+    const s = m.alturaSuelo(this.x, this.z, this.y + 0.5);
+    if (s == null) {
+      this.sombra.visible = false;
+      return;
+    }
+    this.sombra.visible = true;
+    this.sombra.position.set(this.x, s + 0.03, this.z);
+    const alto = Math.max(0, this.y - s);
+    this.sombra.scale.setScalar(tam * Math.max(0.4, 1 - alto * 0.08));
+  }
+
+  /** ¿El jugador está lo bastante cerca (en altura) como para interesarle? */
+  protected veA(j: Jugador, distancia: number) {
+    return Math.hypot(j.pos.x - this.x, j.pos.z - this.z) < distancia && Math.abs(j.pos.y - this.y) < 2.6;
+  }
+}
+
+/* ============================ Nubarrón ============================ */
+export class Nubarron extends Enemigo {
+  private home: { x: number; z: number };
+  private radioPaseo: number;
+  private meta = { x: 0, z: 0 };
+  private tMeta = 0;
+  private modo: "pasea" | "alerta" | "persigue" = "pasea";
+  private tModo = 0;
+  private cuerpo: THREE.Mesh;
+  private pies: THREE.Mesh[] = [];
+  private alerta: THREE.Mesh;
+  private fase = Math.random() * 10;
+
+  constructor(x: number, y: number, z: number, radioPaseo = 2.5, semilla = 1) {
+    super(x, y, z);
+    this.home = { x, z };
+    this.radioPaseo = radioPaseo;
+    this.meta = { x, z };
+    this.radio = 0.68;
+    this.altura = 1.3;
+    this.cuerpo = new THREE.Mesh(geoBolaNube(0.58, semilla), toon(0xa9b1d6));
+    this.cuerpo.position.y = 0.72;
+    this.cuerpo.castShadow = true;
+    conContorno(this.cuerpo, 0x575c92, 0.045);
+    const o = planoOjos(0.92);
+    o.position.set(0, 0.05, 0.6);
+    this.cuerpo.add(o);
+    this.grupo.add(this.cuerpo);
+    for (const px of [-0.25, 0.25]) {
+      const p = pie(0.16);
+      p.position.set(px, 0.1, 0.05);
+      this.pies.push(p);
+      this.grupo.add(p);
+    }
+    // «!» cuando te ve
+    this.alerta = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.3, 4, 8), new THREE.MeshBasicMaterial({ color: 0xff5d8f }));
+    const punto = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff5d8f }));
+    punto.position.y = -0.36;
+    this.alerta.add(punto);
+    this.alerta.position.y = 2;
+    this.alerta.visible = false;
+    this.grupo.add(this.alerta);
+  }
+
+  actualizar(dt: number, m: Mundo) {
+    if (this.animarMuerte(dt, m)) return;
+    if (!this.vivo) return;
+    const j = m.jugador;
+    this.tModo += dt;
+    this.fase += dt;
+    let vel = 0;
+    let tx = this.meta.x,
+      tz = this.meta.z;
+    if (this.modo === "pasea") {
+      this.tMeta -= dt;
+      if (this.tMeta <= 0) {
+        const a = Math.random() * Math.PI * 2,
+          r = Math.random() * this.radioPaseo;
+        this.meta = { x: this.home.x + Math.cos(a) * r, z: this.home.z + Math.sin(a) * r };
+        this.tMeta = 1.6 + Math.random() * 2;
+      }
+      vel = 1.3;
+      if (this.veA(j, 6.2) && j.invulnerable <= 0) {
+        this.modo = "alerta";
+        this.tModo = 0;
+      }
+    } else if (this.modo === "alerta") {
+      vel = 0;
+      tx = j.pos.x;
+      tz = j.pos.z;
+      if (this.tModo > 0.45) {
+        this.modo = "persigue";
+        this.tModo = 0;
+      }
+    } else {
+      vel = 3.5;
+      tx = j.pos.x;
+      tz = j.pos.z;
+      if (this.tModo > 5 || !this.veA(j, 9.5) || j.invulnerable > 0) {
+        this.modo = "pasea";
+        this.tMeta = 0.8;
+        this.meta = { ...this.home };
+      }
+    }
+    this.alerta.visible = this.modo === "alerta";
+    this.alerta.position.y = 2 + Math.sin(this.tModo * 30) * 0.05;
+    const dx = tx - this.x,
+      dz = tz - this.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 0.15 && vel > 0) {
+      const nx = this.x + (dx / d) * vel * dt,
+        nz = this.z + (dz / d) * vel * dt;
+      // no se cae de su isla
+      const s = m.alturaSuelo(nx, nz, this.y + 0.5);
+      if (s != null && Math.abs(s - this.y) < 0.6) {
+        this.x = nx;
+        this.z = nz;
+        this.y = s;
+      } else if (this.modo === "pasea") this.tMeta = 0;
+    }
+    if (d > 0.05) {
+      const meta = Math.atan2(dx, dz);
+      let a = meta - this.dir;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      this.dir += a * (1 - Math.exp(-dt * 10));
+    }
+    // animación: rebota al caminar, los pies van y vienen
+    const anda = vel > 0 && d > 0.15;
+    const f = this.fase * (this.modo === "persigue" ? 16 : 9);
+    this.cuerpo.position.y = 0.72 + (anda ? Math.abs(Math.sin(f)) * 0.12 : Math.sin(this.fase * 2.5) * 0.04);
+    this.cuerpo.scale.set(1, this.modo === "alerta" ? 1.12 : 1 + Math.sin(this.fase * 2.5) * 0.03, 1);
+    this.pies[0].position.z = 0.05 + (anda ? Math.sin(f) * 0.18 : 0);
+    this.pies[1].position.z = 0.05 - (anda ? Math.sin(f) * 0.18 : 0);
+    this.grupo.position.set(this.x, this.y, this.z);
+    this.grupo.rotation.y = this.dir;
+    this.grupo.scale.lerp(new THREE.Vector3(1, 1, 1), 1 - Math.exp(-dt * 12));
+    this.ponerSombra(m, 0.75);
+  }
+}
+
+/* ============================ Chispín ============================ */
+let geoPinchos: THREE.BufferGeometry | null = null;
+export class Chispin extends Enemigo {
+  private a: { x: number; z: number };
+  private b: { x: number; z: number };
+  private k = 0;
+  private sentido = 1;
+  private nucleo: THREE.Group;
+  private salto = 0;
+
+  constructor(x: number, y: number, z: number, hasta: { x: number; z: number }) {
+    super(x, y, z);
+    this.a = { x, z };
+    this.b = hasta;
+    this.radio = 0.55;
+    this.altura = 1.1;
+    this.pinchudo = true;
+    this.nucleo = new THREE.Group();
+    const bola = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), toon(0xffde59, { emisivo: 0xffc21a, brillo: 0.45 }));
+    bola.castShadow = true;
+    conContorno(bola, 0xc9761a, 0.04);
+    this.nucleo.add(bola);
+    if (!geoPinchos) {
+      const dirs = new THREE.IcosahedronGeometry(1, 0).getAttribute("position");
+      const vistos = new Set<string>();
+      const partes: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < dirs.count; i++) {
+        const v = new THREE.Vector3().fromBufferAttribute(dirs, i).normalize();
+        const k = v.toArray().map((n) => n.toFixed(2)).join();
+        if (vistos.has(k)) continue;
+        vistos.add(k);
+        const c = new THREE.ConeGeometry(0.11, 0.34, 6).toNonIndexed();
+        c.deleteAttribute("uv");
+        c.translate(0, 0.52, 0);
+        c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v));
+        partes.push(c);
+      }
+      geoPinchos = partes.reduce((acc, g) => {
+        const pos = new Float32Array([...(acc.getAttribute("position").array as Float32Array), ...(g.getAttribute("position").array as Float32Array)]);
+        const nor = new Float32Array([...(acc.getAttribute("normal").array as Float32Array), ...(g.getAttribute("normal").array as Float32Array)]);
+        const r = new THREE.BufferGeometry();
+        r.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        r.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+        return r;
+      });
+    }
+    const pinchos = new THREE.Mesh(geoPinchos, toon(0xff9f1c, { emisivo: 0xff7b00, brillo: 0.3 }));
+    pinchos.castShadow = true;
+    this.nucleo.add(pinchos);
+    const o = planoOjos(0.62);
+    o.position.set(0, 0.05, 0.44);
+    this.nucleo.add(o);
+    this.nucleo.position.y = 0.55;
+    this.grupo.add(this.nucleo);
+  }
+
+  actualizar(dt: number, m: Mundo) {
+    if (this.animarMuerte(dt, m)) return;
+    if (!this.vivo) return;
+    const largo = Math.hypot(this.b.x - this.a.x, this.b.z - this.a.z) || 1;
+    this.k += (this.sentido * 2.2 * dt) / largo;
+    if (this.k >= 1) (this.k = 1), (this.sentido = -1);
+    if (this.k <= 0) (this.k = 0), (this.sentido = 1);
+    const e = this.k * this.k * (3 - 2 * this.k);
+    this.x = this.a.x + (this.b.x - this.a.x) * e;
+    this.z = this.a.z + (this.b.z - this.a.z) * e;
+    this.salto += dt * 5.5;
+    const h = Math.abs(Math.sin(this.salto)) * 0.55;
+    this.nucleo.position.y = 0.55 + h;
+    this.nucleo.rotation.y += dt * 4;
+    this.nucleo.children[1].rotation.x += dt * 3;
+    const sq = 1 - Math.max(0, 0.12 - h) * 1.5;
+    this.nucleo.scale.set(1 / sq, sq, 1 / sq);
+    this.dir = Math.atan2(this.b.x - this.a.x, this.b.z - this.a.z) * this.sentido;
+    this.grupo.position.set(this.x, this.y, this.z);
+    this.grupo.scale.lerp(new THREE.Vector3(1, 1, 1), 1 - Math.exp(-dt * 12));
+    if (Math.random() < dt * 3) m.particulas.emitir(this.x, this.y + this.nucleo.position.y, this.z, { n: 2, color: [0xfff27a, 0x9ef0ff], vel: 3, arriba: 1, tam: 0.18, vida: 0.25, gravedad: 0 });
+    this.ponerSombra(m, 0.55);
+  }
+}
+
+/* ============================ Granicero ============================ */
+interface Granizo {
+  malla: THREE.Mesh;
+  marca: THREE.Mesh;
+  p: THREE.Vector3;
+  v: THREE.Vector3;
+  sueloY: number;
+}
+let geoGranizo: THREE.BufferGeometry | null = null;
+export class Granicero extends Enemigo {
+  private cuerpo: THREE.Mesh;
+  private canon: THREE.Mesh;
+  private tDisparo = 1.5 + Math.random();
+  private inflando = 0;
+  private granizos: Granizo[] = [];
+
+  constructor(x: number, y: number, z: number, semilla = 3) {
+    super(x, y, z);
+    this.radio = 0.85;
+    this.altura = 1.7;
+    this.cuerpo = new THREE.Mesh(geoNube(1.9, 0.75, semilla), toon(0x8e97c4));
+    this.cuerpo.position.y = 0.95;
+    this.cuerpo.castShadow = true;
+    conContorno(this.cuerpo, 0x4b4f86, 0.04);
+    this.grupo.add(this.cuerpo);
+    const o = planoOjos(1.0);
+    o.position.set(0, 0.15, 0.62);
+    this.cuerpo.add(o);
+    this.canon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.55, 14, 1, true), toon(0x5d6596));
+    this.canon.rotation.x = Math.PI / 2;
+    this.canon.position.set(0, -0.2, 0.7);
+    this.cuerpo.add(this.canon);
+    for (const px of [-0.4, 0.4]) {
+      const p = pie(0.2, 0x4f5888);
+      p.position.set(px, 0.13, 0);
+      this.grupo.add(p);
+    }
+    geoGranizo ??= new THREE.IcosahedronGeometry(0.32, 1);
+  }
+
+  actualizar(dt: number, m: Mundo) {
+    this.moverGranizos(dt, m);
+    if (this.animarMuerte(dt, m)) return;
+    if (!this.vivo) return;
+    const j = m.jugador;
+    const cerca = this.veA(j, 15);
+    const dx = j.pos.x - this.x,
+      dz = j.pos.z - this.z;
+    if (cerca) {
+      const meta = Math.atan2(dx, dz);
+      let a = meta - this.dir;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      this.dir += a * (1 - Math.exp(-dt * 5));
+      this.tDisparo -= dt;
+      if (this.tDisparo < 0.65 && this.inflando === 0) this.inflando = 0.001;
+      if (this.tDisparo <= 0) {
+        this.disparar(m);
+        this.tDisparo = 2.5 + Math.random() * 0.6;
+        this.inflando = 0;
+      }
+    }
+    const inflar = this.inflando > 0 ? Math.min(1, (0.65 - this.tDisparo) / 0.65) : 0;
+    this.cuerpo.scale.set(1 + inflar * 0.2 + Math.sin(m.t * 2) * 0.02, 1 + inflar * 0.25, 1 + inflar * 0.2);
+    this.cuerpo.position.y = 0.95 + Math.sin(m.t * 2.2) * 0.05;
+    this.grupo.position.set(this.x, this.y, this.z);
+    this.grupo.rotation.y = this.dir;
+    this.grupo.scale.lerp(new THREE.Vector3(1, 1, 1), 1 - Math.exp(-dt * 12));
+    this.ponerSombra(m, 1);
+  }
+
+  private disparar(m: Mundo) {
+    const j = m.jugador;
+    const T = 1.15;
+    // apunta adonde vas a estar (un poco)
+    const tx = j.pos.x + j.vel.x * 0.45,
+      tz = j.pos.z + j.vel.z * 0.45;
+    const sueloY = m.alturaSuelo(tx, tz, j.pos.y + 1) ?? j.ultimoSueloY;
+    const p = new THREE.Vector3(this.x + Math.sin(this.dir) * 0.8, this.y + 0.9, this.z + Math.cos(this.dir) * 0.8);
+    const g = 22;
+    const v = new THREE.Vector3((tx - p.x) / T, (sueloY + 0.3 - p.y + 0.5 * g * T * T) / T, (tz - p.z) / T);
+    const malla = new THREE.Mesh(geoGranizo!, toon(0xe8f6ff, { emisivo: 0xbfe6ff, brillo: 0.3 }));
+    malla.castShadow = true;
+    malla.position.copy(p);
+    const marca = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.62, 24), new THREE.MeshBasicMaterial({ color: 0xff5d8f, transparent: true, opacity: 0.6, depthWrite: false }));
+    marca.rotation.x = -Math.PI / 2;
+    marca.position.set(tx, sueloY + 0.04, tz);
+    m.escena.add(malla, marca);
+    this.granizos.push({ malla, marca, p, v, sueloY });
+    m.sonido.tocar("golpe");
+    m.particulas.emitir(p.x, p.y, p.z, { n: 8, color: 0xffffff, vel: 2, arriba: 1, tam: 0.3, vida: 0.4 });
+  }
+
+  private moverGranizos(dt: number, m: Mundo) {
+    const j = m.jugador;
+    for (let i = this.granizos.length - 1; i >= 0; i--) {
+      const g = this.granizos[i];
+      g.v.y -= 22 * dt;
+      g.p.addScaledVector(g.v, dt);
+      g.malla.position.copy(g.p);
+      g.malla.rotation.x += dt * 8;
+      const k = (Math.sin(m.t * 20) + 1) / 2;
+      g.marca.scale.setScalar(0.8 + k * 0.25);
+      let fin = false;
+      // ¿le pega a Cinnabot?
+      const dj = Math.hypot(g.p.x - j.pos.x, g.p.z - j.pos.z);
+      if (dj < 0.62 && g.p.y > j.pos.y - 0.2 && g.p.y < j.pos.y + ALTURA) {
+        if (j.atacando) {
+          // un golpe o giro bien puesto lo rompe
+          fin = true;
+        } else {
+          j.herir({ x: g.p.x, z: g.p.z });
+          fin = true;
+        }
+      }
+      if (g.p.y <= g.sueloY + 0.2 && g.v.y < 0) fin = true;
+      if (g.p.y < g.sueloY - 15) fin = true;
+      if (fin) {
+        m.particulas.emitir(g.p.x, g.p.y, g.p.z, { n: 12, color: [0xffffff, 0xd8f1ff], vel: 4, arriba: 3, tam: 0.22, vida: 0.45, gravedad: 14 });
+        m.escena.remove(g.malla, g.marca);
+        (g.marca.material as THREE.Material).dispose();
+        this.granizos.splice(i, 1);
+      }
+    }
+  }
+}
+
+/* ============================ Capitán Trueno (jefe) ============================ */
+type ModoJefe = "dormido" | "intro" | "espera" | "salto" | "cansado" | "herido" | "derrotado";
+export class CapitanTrueno extends Enemigo {
+  readonly nombre: string;
+  private centro: { x: number; z: number };
+  private arena: number;
+  vida = 3;
+  readonly max = 3;
+  private modo: ModoJefe = "dormido";
+  private tModo = 0;
+  private saltosHechos = 0;
+  private desde = new THREE.Vector3();
+  private hasta = new THREE.Vector3();
+  private cuerpo: THREE.Mesh;
+  private matCuerpo: THREE.MeshToonMaterial;
+  private estrellas = new THREE.Group();
+  private anillos: { malla: THREE.Mesh; r: number; tocado: boolean }[] = [];
+  private geoAnillo = new THREE.CylinderGeometry(1, 1, 0.55, 64, 1, true);
+  private yBase: number;
+
+  constructor(x: number, y: number, z: number, arena: number, nombre: string) {
+    super(x, y, z);
+    this.nombre = nombre;
+    this.centro = { x, z };
+    this.arena = arena;
+    this.yBase = y;
+    this.radio = 1.75;
+    this.altura = 3.6;
+    this.peligroso = true;
+    this.matCuerpo = toonUnico(0x8584b8);
+    this.cuerpo = new THREE.Mesh(geoBolaNube(1.45, 77), this.matCuerpo);
+    this.cuerpo.position.y = 1.75;
+    this.cuerpo.castShadow = true;
+    conContorno(this.cuerpo, 0x3c3a6b, 0.06);
+    this.grupo.add(this.cuerpo);
+    const o = planoOjos(2.1);
+    o.position.set(0, 0.1, 1.42);
+    this.cuerpo.add(o);
+    // bigote
+    for (const s of [-1, 1]) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), toon(0xffffff));
+      b.scale.set(1.5, 0.6, 0.8);
+      b.position.set(s * 0.42, -0.62, 1.32);
+      b.rotation.z = s * -0.35;
+      this.cuerpo.add(b);
+    }
+    // gorro de capitán con un rayo
+    const gorro = new THREE.Group();
+    const copa = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.8, 24), toon(0x2f3f7a));
+    copa.position.y = 0.4;
+    const ala = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.12, 24), toon(0x26336a));
+    const visera = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), toon(0x1c2756));
+    visera.scale.set(1, 0.25, 0.9);
+    visera.position.set(0, 0, 0.75);
+    const rayo = new THREE.Shape();
+    rayo.moveTo(0.05, 0.38);
+    rayo.lineTo(-0.2, -0.02);
+    rayo.lineTo(0.0, -0.02);
+    rayo.lineTo(-0.1, -0.38);
+    rayo.lineTo(0.22, 0.08);
+    rayo.lineTo(0.02, 0.08);
+    rayo.closePath();
+    const emblema = new THREE.Mesh(new THREE.ExtrudeGeometry(rayo, { depth: 0.08, bevelEnabled: false }), toon(0xffd84a, { emisivo: 0xffc21a, brillo: 0.5 }));
+    emblema.position.set(0, 0.42, 0.9);
+    gorro.add(copa, ala, visera, emblema);
+    for (const p of [copa, ala]) {
+      p.castShadow = true;
+      conContorno(p, 0x141a3a, 0.04);
+    }
+    gorro.position.set(0, 1.45, 0);
+    gorro.rotation.x = -0.12;
+    this.cuerpo.add(gorro);
+    for (const px of [-0.7, 0.7]) {
+      const p = pie(0.42, 0x434b7e);
+      p.position.set(px, 0.25, 0.2);
+      this.grupo.add(p);
+    }
+    // estrellitas de mareo
+    for (let i = 0; i < 4; i++) {
+      const e = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+      this.estrellas.add(e);
+    }
+    this.estrellas.position.y = 3.9;
+    this.estrellas.visible = false;
+    this.grupo.add(this.estrellas);
+  }
+
+  get despierto() {
+    return this.modo !== "dormido";
+  }
+  get mareado() {
+    return this.modo === "cansado";
+  }
+
+  despertar(m: Mundo) {
+    if (this.modo !== "dormido") return;
+    this.cambiar("intro");
+    m.sonido.tocar("trueno");
+    m.sacudir(0.5);
+    m.jefeVida(this.nombre, this.vida, this.max);
+  }
+
+  /** Vuelve al centro, dormido y con toda la vida (cuando Cinnabot pierde y reaparece). */
+  reiniciar(m: Mundo) {
+    this.vida = this.max;
+    this.x = this.centro.x;
+    this.z = this.centro.z;
+    this.y = this.yBase;
+    this.dir = 0;
+    this.saltosHechos = 0;
+    this.matCuerpo.emissiveIntensity = 0;
+    this.cuerpo.rotation.z = 0;
+    for (const a of this.anillos) {
+      m.escena.remove(a.malla);
+      (a.malla.material as THREE.Material).dispose();
+    }
+    this.anillos.length = 0;
+    this.cambiar("dormido");
+  }
+
+  private cambiar(mo: ModoJefe) {
+    this.modo = mo;
+    this.tModo = 0;
+  }
+
+  /** Velocidad según cuánto lleva peleando (se enoja más con cada golpe). */
+  private get furia() {
+    return this.max - this.vida; // 0, 1, 2
+  }
+
+  recibir(a: Ataque, m: Mundo) {
+    if (this.modo !== "cansado") {
+      // si no está mareado, los golpes rebotan
+      if (a.tipo !== "planeo") {
+        m.sonido.tocar("pisoton");
+        m.particulas.emitir(a.x, a.y, a.z, { n: 6, color: 0xffffff, vel: 3, tam: 0.25, vida: 0.3 });
+      }
+      return;
+    }
+    if (a.tipo === "planeo") return;
+    this.recibirGolpe(m);
+  }
+  pisado(m: Mundo) {
+    if (this.modo === "cansado") {
+      m.jugador.rebotar(15);
+      this.recibirGolpe(m);
+    } else {
+      m.jugador.rebotar(14);
+      m.sonido.tocar("rebote");
+      this.cuerpo.scale.set(1.25, 0.75, 1.25);
+    }
+  }
+  private recibirGolpe(m: Mundo) {
+    this.vida--;
+    m.sonido.tocar("jefeGolpe");
+    m.pausaGolpe(0.12);
+    m.sacudir(0.6);
+    m.particulas.emitir(this.x, this.y + 2, this.z, { n: 30, color: [0xffe066, 0xffffff, 0xb9a2ff], vel: 7, arriba: 4, tam: 0.4, vida: 0.7 });
+    m.jefeVida(this.nombre, this.vida, this.max);
+    if (this.vida <= 0) {
+      this.cambiar("derrotado");
+      this.peligroso = false;
+      m.sonido.tocar("trueno");
+    } else {
+      this.cambiar("herido");
+      this.saltosHechos = 0;
+    }
+  }
+
+  actualizar(dt: number, m: Mundo) {
+    this.moverAnillos(dt, m);
+    if (!this.vivo) return;
+    this.tModo += dt;
+    const j = m.jugador;
+    const t = m.t;
+    this.estrellas.visible = this.modo === "cansado";
+    this.peligroso = this.modo !== "cansado" && this.modo !== "derrotado" && this.modo !== "dormido";
+    let respiro = Math.sin(t * 2) * 0.04;
+
+    switch (this.modo) {
+      case "dormido": {
+        respiro = Math.sin(t * 1.2) * 0.08;
+        if (Math.random() < dt * 1.5) m.particulas.emitir(this.x + 0.8, this.y + 3.2, this.z + 0.5, { n: 1, color: 0xffffff, vel: 0.3, arriba: 1, tam: 0.5, vida: 1.2, gravedad: -0.5 });
+        break;
+      }
+      case "intro": {
+        // se despierta, se estira y sacude el gorro
+        respiro = Math.sin(this.tModo * 14) * 0.1;
+        this.mirar(j.pos.x, j.pos.z, dt);
+        if (this.tModo > 1.6) this.cambiar("espera");
+        break;
+      }
+      case "espera": {
+        this.mirar(j.pos.x, j.pos.z, dt);
+        const pausa = [0.85, 0.6, 0.42][this.furia];
+        // se agacha antes de saltar (aviso)
+        respiro = -Math.min(1, this.tModo / pausa) * 0.18;
+        if (this.tModo > pausa) {
+          this.desde.set(this.x, this.y, this.z);
+          let tx = j.pos.x,
+            tz = j.pos.z;
+          const dx = tx - this.centro.x,
+            dz = tz - this.centro.z;
+          const d = Math.hypot(dx, dz);
+          const lim = this.arena - 2.6;
+          if (d > lim) {
+            tx = this.centro.x + (dx / d) * lim;
+            tz = this.centro.z + (dz / d) * lim;
+          }
+          this.hasta.set(tx, this.yBase, tz);
+          this.cambiar("salto");
+        }
+        break;
+      }
+      case "salto": {
+        const dur = [1.0, 0.85, 0.72][this.furia];
+        const k = Math.min(1, this.tModo / dur);
+        this.x = THREE.MathUtils.lerp(this.desde.x, this.hasta.x, k);
+        this.z = THREE.MathUtils.lerp(this.desde.z, this.hasta.z, k);
+        this.y = this.yBase + 4 * 5.5 * k * (1 - k);
+        this.mirar(this.hasta.x, this.hasta.z, dt);
+        respiro = 0.12;
+        if (k >= 1) {
+          this.y = this.yBase;
+          this.aterrizar(m);
+          this.saltosHechos++;
+          const max = [3, 4, 5][this.furia];
+          if (this.saltosHechos >= max) this.cambiar("cansado");
+          else this.cambiar("espera");
+        }
+        break;
+      }
+      case "cansado": {
+        const dur = [3.4, 3.0, 2.6][this.furia];
+        respiro = Math.sin(t * 3) * 0.05 - 0.1;
+        this.estrellas.rotation.y += dt * 4;
+        this.estrellas.children.forEach((e, i) => {
+          const a = (i / 4) * Math.PI * 2;
+          e.position.set(Math.cos(a) * 1.1, Math.sin(t * 6 + i) * 0.12, Math.sin(a) * 1.1);
+          e.rotation.y += dt * 6;
+        });
+        this.cuerpo.rotation.z = Math.sin(t * 3) * 0.12;
+        if (this.tModo > dur) {
+          this.cuerpo.rotation.z = 0;
+          this.saltosHechos = 0;
+          this.cambiar("espera");
+        }
+        break;
+      }
+      case "herido": {
+        respiro = Math.sin(this.tModo * 40) * 0.12;
+        this.matCuerpo.emissive.setHex(0xffffff);
+        this.matCuerpo.emissiveIntensity = Math.max(0, 0.8 - this.tModo);
+        // retrocede al centro
+        this.x += (this.centro.x - this.x) * (1 - Math.exp(-dt * 2));
+        this.z += (this.centro.z - this.z) * (1 - Math.exp(-dt * 2));
+        this.cuerpo.rotation.z = 0;
+        if (this.tModo > 1.1) {
+          this.matCuerpo.emissiveIntensity = 0;
+          this.cambiar("espera");
+        }
+        break;
+      }
+      case "derrotado": {
+        respiro = 0;
+        this.grupo.rotation.y += dt * (4 + this.tModo * 10);
+        const k = Math.max(0, 1 - this.tModo / 1.4);
+        this.grupo.scale.setScalar(Math.max(0.01, k));
+        this.y = this.yBase + this.tModo * 2;
+        if (Math.random() < dt * 30) m.particulas.emitir(this.x, this.y + 2, this.z, { n: 3, color: [0xffffff, 0xffe066, 0xb9a2ff], vel: 6, arriba: 4, tam: 0.45, vida: 0.6 });
+        if (k <= 0) {
+          this.vivo = false;
+          this.grupo.visible = false;
+          this.sombra.visible = false;
+          m.particulas.emitir(this.x, this.yBase + 2, this.z, { n: 60, color: [0xffffff, 0xffe066, 0xff9fd0, 0x9ef0ff], vel: 9, arriba: 5, tam: 0.55, vida: 1 });
+          m.jefeDerrotado(this.centro.x, this.yBase, this.centro.z);
+        }
+        break;
+      }
+    }
+    this.cuerpo.position.y = 1.75 + respiro * 2;
+    this.cuerpo.scale.lerp(new THREE.Vector3(1 - respiro * 0.6, 1 + respiro, 1 - respiro * 0.6), 1 - Math.exp(-dt * 10));
+    this.grupo.position.set(this.x, this.y, this.z);
+    if (this.modo !== "derrotado") this.grupo.rotation.y = this.dir;
+    this.ponerSombra(m, 1.9);
+  }
+
+  private mirar(x: number, z: number, dt: number) {
+    const meta = Math.atan2(x - this.x, z - this.z);
+    let a = meta - this.dir;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    this.dir += a * (1 - Math.exp(-dt * 6));
+  }
+
+  private aterrizar(m: Mundo) {
+    m.sonido.tocar("bomba");
+    m.sacudir(0.9);
+    this.cuerpo.scale.set(1.35, 0.65, 1.35);
+    m.particulas.emitir(this.x, this.y + 0.2, this.z, { n: 30, color: [0xffffff, 0xe6ebff], vel: 8, arriba: 1, tam: 0.7, vida: 0.7, plano: true, radio: 1.5 });
+    const malla = new THREE.Mesh(this.geoAnillo, new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+    malla.position.set(this.x, this.y + 0.27, this.z);
+    m.escena.add(malla);
+    this.anillos.push({ malla, r: 1.6, tocado: false });
+    // si Cinnabot está pegado al jefe cuando cae, lo empuja
+    const j = m.jugador;
+    if (Math.hypot(j.pos.x - this.x, j.pos.z - this.z) < this.radio + RADIO + 0.2 && j.pos.y < this.y + 2) j.herir({ x: this.x, z: this.z });
+  }
+
+  private moverAnillos(dt: number, m: Mundo) {
+    const j = m.jugador;
+    const vel = [8.5, 9.5, 10.5][Math.min(2, this.furia)];
+    for (let i = this.anillos.length - 1; i >= 0; i--) {
+      const a = this.anillos[i];
+      a.r += vel * dt;
+      a.malla.scale.set(a.r, 1, a.r);
+      const mat = a.malla.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.8 * Math.max(0, 1 - a.r / (this.arena + 1));
+      const cx = a.malla.position.x,
+        cz = a.malla.position.z;
+      const d = Math.hypot(j.pos.x - cx, j.pos.z - cz);
+      // hay que saltarlo: solo pega si Cinnabot está en el suelo (o casi)
+      if (!a.tocado && Math.abs(d - a.r) < 0.55 && j.pos.y < a.malla.position.y + 0.35) {
+        a.tocado = true;
+        j.herir({ x: cx, z: cz });
+      }
+      if (a.r > this.arena + 1) {
+        m.escena.remove(a.malla);
+        mat.dispose();
+        this.anillos.splice(i, 1);
+      }
+    }
+  }
+}

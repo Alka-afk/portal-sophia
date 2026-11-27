@@ -1,0 +1,491 @@
+/**
+ * Física y movimientos de Cinnabot. Inspirado en lo que hace geniales a Astro Bot y Super Mario Odyssey:
+ *
+ *  De Astro Bot  → pocos botones y todo responde al instante: salto, PLANEO manteniendo el salto (aquí las
+ *                  orejas giran como hélice y sueltan chispas que dañan a los enemigos de abajo), golpe al
+ *                  tocar y GIRO al mantener y soltar.
+ *  De Odyssey    → movimiento con impulso: triple salto encadenado al correr, voltereta hacia atrás
+ *                  (agacharse + saltar), salto largo (correr + agacharse + saltar), Bomba de nube en el aire
+ *                  (agacharse) y salto bomba (saltar justo al caer de la bomba: el más alto).
+ *
+ * Unidades: Cinnabot mide ~1,35. La física corre en pasos fijos de 1/120 s (estable en cualquier pantalla).
+ */
+import * as THREE from "three";
+import type { EstadoAnim, Pose } from "./cinnabot";
+import type { Mandos } from "./entrada";
+import type { Ataque, Suelo } from "./tipos";
+
+export const RADIO = 0.42;
+export const ALTURA = 1.3;
+
+const G = 38;
+const CAIDA_MAX = 22;
+const VMAX = 7.6;
+const ACEL_SUELO = 60;
+const ACEL_AIRE = 28;
+const FRENO = 42;
+const SALTOS = [12.6, 14.6, 17.2]; // triple salto
+const VOLTERETA = 16.6;
+const SALTO_BOMBA = 17.6;
+const LARGO_V = 15;
+const LARGO_Y = 10.2;
+const REBOTE = 22;
+const PLANEO_MAX = 0.75;
+const VEL_PLANEO = 5;
+const BOMBA_PAUSA = 0.24;
+const BOMBA_V = 30;
+const COYOTE = 0.1;
+const BUFFER = 0.13;
+const VENTANA_COMBO = 0.2;
+const CARGA_GIRO = 0.42;
+
+export type EventoJugador =
+  | { tipo: "salto"; n: 1 | 2 | 3 }
+  | { tipo: "voltereta" }
+  | { tipo: "largo" }
+  | { tipo: "saltoBomba" }
+  | { tipo: "aterriza"; fuerza: number; suelo: Suelo }
+  | { tipo: "bomba"; x: number; y: number; z: number }
+  | { tipo: "rebote"; suelo: Suelo }
+  | { tipo: "golpe" }
+  | { tipo: "giro" }
+  | { tipo: "planeo" }
+  | { tipo: "herido" }
+  | { tipo: "paso"; x: number; y: number; z: number };
+
+export class Jugador {
+  readonly pos = new THREE.Vector3();
+  readonly vel = new THREE.Vector3();
+  dir = 0; // hacia dónde mira (0 = hacia la cámara, +z)
+  enSuelo = false;
+  suelo: Suelo | null = null;
+  /** Altura del último suelo pisado (la cámara y la «caída al vacío» se guían por ella). */
+  ultimoSueloY = 0;
+  estado: EstadoAnim = "quieto";
+  tEstado = 0;
+  vidas = 3;
+  vidasMax = 3;
+  invulnerable = 0;
+  /** Congelado (escenas, celebraciones). */
+  quieto = false;
+
+  private coyote = 0;
+  private buffer = 0;
+  private saltoPrev = false;
+  private golpePrev = false;
+  private agachaPrev = false;
+  private saltoSostenido = false;
+  private corteHecho = false;
+  private combo = 0;
+  private tDesdeAterrizaje = 9;
+  private planeoResta = PLANEO_MAX;
+  private tPlaneo = 0;
+  private velPlaneo = VEL_PLANEO;
+  private ventanaBomba = 0;
+  private tGolpe = 0;
+  private enfriaGolpe = 0;
+  private carga = 0;
+  private tGiro = 0;
+  private giroAireUsado = false;
+  private golpePendiente = false;
+  private giroPendiente = false;
+  private agachaPendiente = false;
+  private idAtaque = 1;
+  private idGolpe = 0;
+  private idGiro = 0;
+  private idBomba = 0;
+  private pasoT = 0;
+  readonly ataques: Ataque[] = [];
+  alEvento: (e: EventoJugador) => void = () => {};
+
+  colocar(x: number, y: number, z: number, dir = 0) {
+    this.pos.set(x, y, z);
+    this.vel.set(0, 0, 0);
+    this.dir = dir;
+    this.enSuelo = false;
+    this.suelo = null;
+    this.ultimoSueloY = y;
+    this.cambiar("aire");
+    this.planeoResta = PLANEO_MAX;
+    this.carga = 0;
+    this.tGiro = 0;
+  }
+
+  private cambiar(e: EstadoAnim) {
+    if (this.estado !== e) {
+      this.estado = e;
+      this.tEstado = 0;
+    }
+  }
+  private get frente() {
+    return { x: Math.sin(this.dir), z: Math.cos(this.dir) };
+  }
+  get rapidez() {
+    return Math.hypot(this.vel.x, this.vel.z);
+  }
+  get cargaGiro() {
+    return Math.min(1, this.carga / CARGA_GIRO);
+  }
+  get atacando() {
+    return this.ataques.length > 0;
+  }
+  /** ¿Está cayendo con la Bomba de nube? (rompe cajas grandes y aplasta lo que pise) */
+  get bombaCayendo() {
+    return this.estado === "bombaCae";
+  }
+
+  pose(): Pose {
+    return { estado: this.estado, t: this.tEstado, rapidez: this.rapidez, vy: this.vel.y, enSuelo: this.enSuelo, carga: this.cargaGiro, invulnerable: this.invulnerable > 0 };
+  }
+
+  /** Rebote al pisar un enemigo (o el sombrero del jefe). */
+  rebotar(v = 13) {
+    this.vel.y = v;
+    this.enSuelo = false;
+    this.planeoResta = PLANEO_MAX;
+    this.giroAireUsado = false;
+    this.cambiar(v > 15 ? "mortal" : "aire");
+    this.corteHecho = true;
+  }
+
+  /** Recibir daño. Devuelve true si de verdad dolió (no estaba protegido). */
+  herir(desde: { x: number; z: number }, dano = 1): boolean {
+    if (this.invulnerable > 0 || this.quieto) return false;
+    this.vidas = Math.max(0, this.vidas - dano);
+    this.invulnerable = 1.7;
+    const dx = this.pos.x - desde.x,
+      dz = this.pos.z - desde.z;
+    const m = Math.hypot(dx, dz) || 1;
+    this.vel.set((dx / m) * 7, 8.5, (dz / m) * 7);
+    this.enSuelo = false;
+    this.carga = 0;
+    this.tGiro = 0;
+    this.cambiar("herido");
+    this.alEvento({ tipo: "herido" });
+    return true;
+  }
+
+  /** Lee los botones una vez por cuadro (los «toques» se guardan para el primer paso de física). */
+  entrada(m: Mandos) {
+    if (m.salto && !this.saltoPrev) this.buffer = BUFFER;
+    if (m.golpe && !this.golpePrev) this.golpePendiente = true;
+    if (!m.golpe && this.golpePrev && this.carga >= CARGA_GIRO) this.giroPendiente = true;
+    if (!m.golpe) this.carga = 0;
+    if (m.agacha && !this.agachaPrev) this.agachaPendiente = true;
+    this.saltoPrev = m.salto;
+    this.golpePrev = m.golpe;
+    this.agachaPrev = m.agacha;
+  }
+
+  /** Un paso de física. `suelos` son las plataformas activas. */
+  paso(h: number, m: Mandos, suelos: Suelo[]) {
+    this.ataques.length = 0;
+    this.tEstado += h;
+    this.invulnerable = Math.max(0, this.invulnerable - h);
+    this.coyote -= h;
+    this.buffer -= h;
+    this.ventanaBomba -= h;
+    this.enfriaGolpe -= h;
+    this.tDesdeAterrizaje += h;
+    if (this.quieto) {
+      this.vel.x = this.vel.z = 0;
+      this.golpePendiente = this.giroPendiente = this.agachaPendiente = false;
+      this.buffer = 0;
+    }
+    const f = this.frente;
+    const e = this.estado;
+    const bloqueado = e === "herido" && this.tEstado < 0.45;
+    if (e === "herido" && this.tEstado >= 0.45) this.cambiar(this.enSuelo ? "quieto" : "aire");
+
+    /* ---------------- golpe y giro ---------------- */
+    if (this.golpePendiente && !bloqueado && e !== "bomba" && e !== "bombaCae" && this.enfriaGolpe <= 0 && this.tGiro <= 0) {
+      this.golpePendiente = false;
+      this.tGolpe = 0.26;
+      this.enfriaGolpe = 0.3;
+      this.idGolpe = this.idAtaque++;
+      if (this.enSuelo) {
+        this.vel.x += f.x * 3.5;
+        this.vel.z += f.z * 3.5;
+      }
+      if (e !== "largo" && e !== "planeo") this.cambiar("golpe");
+      this.alEvento({ tipo: "golpe" });
+    }
+    this.golpePendiente = false;
+    if (this.golpePrev && e !== "bomba" && e !== "bombaCae" && !bloqueado && this.tGiro <= 0) {
+      this.carga += h; // mantener el golpe carga el giro
+      if (this.carga > 0.2 && this.tGolpe <= 0 && this.estado !== "carga" && this.enSuelo) this.cambiar("carga");
+    }
+    if (this.giroPendiente && !bloqueado) {
+      this.giroPendiente = false;
+      this.tGiro = 0.55;
+      this.idGiro = this.idAtaque++;
+      this.carga = 0;
+      if (!this.enSuelo && !this.giroAireUsado) {
+        this.vel.y = Math.max(this.vel.y, 5.5); // un saltito en el aire, una vez por salto
+        this.giroAireUsado = true;
+      }
+      this.cambiar("giro");
+      this.alEvento({ tipo: "giro" });
+    }
+    if (this.estado === "carga" && !this.golpePrev) this.cambiar(this.enSuelo ? "quieto" : "aire");
+    if (this.tGolpe > 0) {
+      this.tGolpe -= h;
+      const t = 0.26 - this.tGolpe;
+      if (t > 0.03 && t < 0.2) this.ataques.push({ tipo: "golpe", x: this.pos.x + f.x * 0.75, y: this.pos.y + 0.65, z: this.pos.z + f.z * 0.75, radio: 0.8, id: this.idGolpe });
+      if (this.tGolpe <= 0 && this.estado === "golpe") this.cambiar(this.enSuelo ? "quieto" : "aire");
+    }
+    if (this.tGiro > 0) {
+      this.tGiro -= h;
+      this.ataques.push({ tipo: "giro", x: this.pos.x, y: this.pos.y + 0.6, z: this.pos.z, radio: 1.65, id: this.idGiro });
+      if (this.tGiro <= 0 && this.estado === "giro") this.cambiar(this.enSuelo ? "quieto" : "aire");
+    }
+
+    /* ---------------- control horizontal ---------------- */
+    let mx = m.x,
+      mz = m.z;
+    if (bloqueado || this.quieto) mx = mz = 0;
+    const mag = Math.min(1, Math.hypot(mx, mz));
+    let vmax = VMAX;
+    let acel = this.enSuelo ? ACEL_SUELO : ACEL_AIRE;
+    const est = this.estado;
+    if (est === "agachado") vmax = 2.4;
+    if (est === "carga") vmax = 3.2;
+    if (est === "golpe" && this.enSuelo) vmax = 4.5;
+    if (est === "aterriza") vmax = 2;
+    if (est === "planeo") {
+      // el planeo conserva el impulso que traía y lo va perdiendo de a poco
+      this.velPlaneo = Math.max(VEL_PLANEO, this.velPlaneo - 7 * h);
+      vmax = this.velPlaneo;
+    }
+    const enBomba = est === "bomba" || est === "bombaCae";
+    if (est === "largo") {
+      // en el salto largo solo se corrige un poco la dirección
+      const r = this.rapidez || 1;
+      const giro = mx * Math.cos(this.dir) - mz * Math.sin(this.dir);
+      const ang = Math.atan2(this.vel.x, this.vel.z) + giro * 1.2 * h;
+      this.vel.x = Math.sin(ang) * r;
+      this.vel.z = Math.cos(ang) * r;
+      this.dir = ang;
+    } else if (enBomba || bloqueado) {
+      if (enBomba) this.vel.x = this.vel.z = 0;
+    } else {
+      const dx = mx * vmax,
+        dz = mz * vmax;
+      if (mag > 0.05) {
+        const ax = dx - this.vel.x,
+          az = dz - this.vel.z;
+        const l = Math.hypot(ax, az);
+        const paso = acel * h;
+        if (l > paso) {
+          this.vel.x += (ax / l) * paso;
+          this.vel.z += (az / l) * paso;
+        } else {
+          this.vel.x = dx;
+          this.vel.z = dz;
+        }
+      } else if (this.enSuelo) {
+        const r = this.rapidez;
+        const nueva = Math.max(0, r - FRENO * h);
+        if (r > 0) {
+          this.vel.x *= nueva / r;
+          this.vel.z *= nueva / r;
+        }
+      }
+      // mirar hacia donde se mueve (en el aire gira más lento)
+      if (mag > 0.1 && est !== "golpe" && est !== "voltereta") {
+        const meta = Math.atan2(mx, mz);
+        let d = meta - this.dir;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        this.dir += d * (1 - Math.exp(-h * (this.enSuelo ? 20 : 9)));
+      }
+    }
+
+    /* ---------------- agacharse y Bomba de nube ---------------- */
+    if (this.agachaPendiente) {
+      this.agachaPendiente = false;
+      if (!this.enSuelo && !enBomba && !bloqueado && est !== "herido" && !this.quieto) {
+        this.cambiar("bomba");
+        this.vel.set(0, 0, 0);
+        this.tGiro = 0;
+        this.idBomba = this.idAtaque++;
+      }
+    }
+    if (this.enSuelo && !bloqueado) {
+      if (m.agacha && (est === "quieto" || est === "corre" || est === "aterriza") && this.rapidez < 4.2) this.cambiar("agachado");
+      if (!m.agacha && est === "agachado") this.cambiar("quieto");
+    }
+
+    /* ---------------- saltos ---------------- */
+    if (this.buffer > 0 && !bloqueado && !this.quieto) {
+      const puedeSaltar = this.enSuelo || this.coyote > 0;
+      if (this.enSuelo && this.ventanaBomba > 0) {
+        // salto bomba: saltar justo después de aterrizar con la bomba
+        this.vel.y = SALTO_BOMBA;
+        this.saltar("mortal");
+        this.alEvento({ tipo: "saltoBomba" });
+      } else if (puedeSaltar && m.agacha && this.rapidez > 4 && est !== "aterriza") {
+        // salto largo
+        this.vel.x = f.x * LARGO_V;
+        this.vel.z = f.z * LARGO_V;
+        this.vel.y = LARGO_Y;
+        this.saltar("largo");
+        this.alEvento({ tipo: "largo" });
+      } else if (puedeSaltar && (m.agacha || est === "agachado")) {
+        // voltereta hacia atrás: el salto alto desde quieto
+        this.vel.x = -f.x * 3.2;
+        this.vel.z = -f.z * 3.2;
+        this.vel.y = VOLTERETA;
+        this.saltar("voltereta");
+        this.alEvento({ tipo: "voltereta" });
+      } else if (puedeSaltar) {
+        // salto normal / triple salto (al encadenar saltos corriendo)
+        if (this.tDesdeAterrizaje < VENTANA_COMBO && this.rapidez > 3.5 && this.combo < 3 && this.combo > 0) this.combo++;
+        else this.combo = 1;
+        this.vel.y = SALTOS[this.combo - 1];
+        this.saltar(this.combo === 3 ? "mortal" : "aire");
+        this.alEvento({ tipo: "salto", n: this.combo as 1 | 2 | 3 });
+        if (this.combo === 3) this.combo = 0;
+      }
+    }
+    // salto variable: soltar el botón pronto corta la subida (solo en el salto normal)
+    if (!m.salto && this.saltoSostenido && !this.corteHecho && this.vel.y > 4 && this.estado === "aire") {
+      this.vel.y *= 0.5;
+      this.corteHecho = true;
+    }
+    if (!m.salto) this.saltoSostenido = false;
+
+    /* ---------------- planeo (mantener saltar en el aire) ---------------- */
+    const puedePlanear = !this.enSuelo && m.salto && this.planeoResta > 0 && this.vel.y < 1.5 && !bloqueado && !this.quieto;
+    const estadosPlaneo: EstadoAnim[] = ["aire", "mortal", "voltereta", "largo", "planeo", "golpe"];
+    if (puedePlanear && estadosPlaneo.includes(this.estado) && this.tGiro <= 0) {
+      if (this.estado !== "planeo") {
+        this.tPlaneo = 0;
+        this.velPlaneo = Math.max(VEL_PLANEO, this.rapidez);
+        this.cambiar("planeo");
+        this.alEvento({ tipo: "planeo" });
+      }
+    } else if (this.estado === "planeo") {
+      this.cambiar("aire");
+    }
+    if (this.estado === "planeo") {
+      this.tPlaneo += h;
+      this.planeoResta -= h;
+      const meta = this.tPlaneo < 0.3 ? 1.4 : -1.4;
+      this.vel.y += (meta - this.vel.y) * (1 - Math.exp(-h * 14));
+      this.ataques.push({ tipo: "planeo", x: this.pos.x, y: this.pos.y, z: this.pos.z, radio: 0.85, bajo: 2.6, id: this.idAtaque++ });
+    }
+
+    /* ---------------- gravedad ---------------- */
+    if (this.estado === "bomba") {
+      this.vel.y = 0;
+      if (this.tEstado >= BOMBA_PAUSA) {
+        this.cambiar("bombaCae");
+        this.vel.y = -BOMBA_V;
+      }
+    } else if (this.estado === "bombaCae") {
+      this.vel.y = -BOMBA_V;
+      this.ataques.push({ tipo: "bomba", x: this.pos.x, y: this.pos.y, z: this.pos.z, radio: 0.7, id: this.idBomba });
+    } else if (this.estado !== "planeo") {
+      const g = this.vel.y < 0 ? G * 1.12 : G;
+      this.vel.y = Math.max(-CAIDA_MAX, this.vel.y - g * h);
+    }
+
+    /* ---------------- moverse y chocar ---------------- */
+    const pies0 = this.pos.y;
+    const estabaEnSuelo = this.enSuelo;
+    // las plataformas móviles llevan a quien está encima (el desplazamiento del cuadro se reparte en pasos)
+    this.pos.x += this.vel.x * h;
+    this.pos.y += this.vel.y * h;
+    this.pos.z += this.vel.z * h;
+
+    let mejor: Suelo | null = null;
+    for (const s of suelos) {
+      if (!s.activa) continue;
+      // paredes: si los pies están bajo el borde, el lado de la isla empuja
+      if (this.pos.y < s.top - 0.35 && this.pos.y + ALTURA > s.bottom) s.empujar(this.pos, RADIO);
+      if (this.vel.y <= 0.001 && s.contiene(this.pos.x, this.pos.z, -0.08)) {
+        const cruzo = pies0 >= s.top - 0.06 && this.pos.y <= s.top + 0.001;
+        // escalón (caminando) o ayuda de borde (cayendo justo al lado de la orilla): sube a la isla
+        const escalon = this.pos.y < s.top && this.pos.y > s.top - (estabaEnSuelo ? 0.36 : 0.32);
+        if ((cruzo || escalon) && (!mejor || s.top > mejor.top)) mejor = s;
+      }
+    }
+    // seguir pegado al suelo si apenas se despegó (bajadas suaves, plataformas que bajan)
+    if (!mejor && estabaEnSuelo && this.vel.y <= 0 && this.suelo && this.suelo.activa && this.suelo.contiene(this.pos.x, this.pos.z, -0.08) && this.pos.y > this.suelo.top - 0.4) mejor = this.suelo;
+
+    if (mejor) {
+      const impacto = -Math.min(0, this.vel.y);
+      this.pos.y = mejor.top;
+      this.enSuelo = true;
+      this.suelo = mejor;
+      this.ultimoSueloY = mejor.top;
+      this.coyote = COYOTE;
+      if (!estabaEnSuelo) this.aterrizar(mejor, impacto);
+      else if (this.vel.y < 0) this.vel.y = 0;
+      if (mejor.tipo === "rebote" && this.enSuelo) {
+        mejor.pisar();
+        const v = this.estado === "aterriza" && this.tEstado < 0.05 ? REBOTE * 1.18 : REBOTE;
+        this.vel.y = v;
+        this.enSuelo = false;
+        this.suelo = null;
+        this.planeoResta = PLANEO_MAX;
+        this.giroAireUsado = false;
+        this.cambiar("mortal");
+        this.alEvento({ tipo: "rebote", suelo: mejor });
+      }
+    } else {
+      if (estabaEnSuelo && this.vel.y <= 0) this.vel.y = Math.min(this.vel.y, 0);
+      this.enSuelo = false;
+      this.suelo = null;
+      if (estabaEnSuelo && (this.estado === "quieto" || this.estado === "corre" || this.estado === "agachado" || this.estado === "aterriza")) this.cambiar("aire");
+    }
+
+    /* ---------------- estado de suelo ---------------- */
+    if (this.enSuelo) {
+      const r = this.rapidez;
+      const st = this.estado;
+      if (st === "aterriza" && this.tEstado > 0.16) this.cambiar("quieto");
+      if (st === "aire" || st === "planeo" || st === "mortal" || st === "voltereta" || st === "largo") this.cambiar(r > 0.4 ? "corre" : "quieto");
+      if (this.estado === "quieto" && r > 0.4) this.cambiar("corre");
+      if (this.estado === "corre" && r <= 0.4) this.cambiar("quieto");
+      if (this.estado === "corre") {
+        this.pasoT += h * r;
+        if (this.pasoT > 1.6) {
+          this.pasoT = 0;
+          this.alEvento({ tipo: "paso", x: this.pos.x, y: this.pos.y, z: this.pos.z });
+        }
+      }
+    }
+  }
+
+  private saltar(estado: EstadoAnim) {
+    this.enSuelo = false;
+    this.suelo = null;
+    this.coyote = 0;
+    this.buffer = 0;
+    this.ventanaBomba = 0;
+    this.saltoSostenido = true;
+    this.corteHecho = estado !== "aire";
+    this.planeoResta = PLANEO_MAX;
+    this.giroAireUsado = false;
+    this.cambiar(estado);
+  }
+
+  private aterrizar(s: Suelo, impacto: number) {
+    s.pisar();
+    this.tDesdeAterrizaje = 0;
+    this.planeoResta = PLANEO_MAX;
+    this.giroAireUsado = false;
+    if (this.estado === "bombaCae") {
+      this.ventanaBomba = 0.26;
+      this.cambiar("aterriza");
+      this.alEvento({ tipo: "bomba", x: this.pos.x, y: this.pos.y, z: this.pos.z });
+    } else {
+      // el triple salto solo sigue si se venía de un salto normal
+      if (this.estado !== "aire") this.combo = 0;
+      if (this.estado === "largo" || impacto > 16) this.cambiar("aterriza");
+    }
+    this.vel.y = 0;
+    this.alEvento({ tipo: "aterriza", fuerza: impacto, suelo: s });
+  }
+}

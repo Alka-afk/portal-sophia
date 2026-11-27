@@ -15,7 +15,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - Menú plegable, panel de publicación, cartas que se borran de verdad, lector compartido y aviso de versión nueva (6g) → [[Diseño, menú y atajos]] · [[Publicar y conectar apps]] · [[Cartas de Ale]] · [[Lector comparado]].
 
 ## Por tema
-### 🌐 Portal ([[Diseño, menú y atajos]] · [[Página de inicio (Hub)]] · [[Sorpresa en mantención]])
+### 🌐 Portal ([[Diseño, menú y atajos]] · [[Página de inicio (Hub)]] · [[Sorpresa en mantención]] · [[Cinnabot y el Reino Nublar (juego 3D)]])
 - [[PR 04 - Clases con Cinnabot 🎓|#4 Clases con Cinnabot 🎓]]
 - [[PR 18 - Clases más estables + arreglos de interfaz para tablet y PC|#18 Clases más estables + arreglos de interfaz para tablet y PC]]
 - [[PR 36 - Cinnabot con documentos razona, varios archivos, clase preparada y versión web|#36 Cinnabot con documentos: razona, varios archivos, clase preparada y versión web]]
@@ -25,6 +25,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]]
 - [[PR 54 - Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)|#54 Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)]]
 - [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|#55 Juego 3D de nubes (prototipo): islas, cámara inclinada fija y la Nubecita]]
+- [[PR 56 - Cinnabot y el Reino Nublar el juego 3D aparte, con Cinnabot, historia y capítulo 1|#56 Cinnabot y el Reino Nublar: el juego 3D aparte, con Cinnabot, historia y capítulo 1]]
 
 ### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Malla curricular]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
@@ -199,7 +200,8 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 27 de noviembre
-- [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|#55 Juego 3D de nubes (prototipo): islas, cámara inclinada fija y la Nubecita]] · abierto
+- [[PR 56 - Cinnabot y el Reino Nublar el juego 3D aparte, con Cinnabot, historia y capítulo 1|#56 Cinnabot y el Reino Nublar: el juego 3D aparte, con Cinnabot, historia y capítulo 1]] · abierto
+- [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|#55 Juego 3D de nubes (prototipo): islas, cámara inclinada fija y la Nubecita]] · publicado
 - [[PR 54 - Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)|#54 Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)]] · publicado
 
 ### 26 de noviembre (2)

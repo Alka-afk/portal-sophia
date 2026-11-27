@@ -32,6 +32,7 @@ tags: [portal-sophia, tecnico]
 | `apps/` | [[Apps]], publicadas por Cloudflare Pages. Todo es público |
 | `public/` | `horario.html`, `semestre.html`, `visor/` (generado), `offline.html`, imágenes |
 | `clase3d/` | [[Cinnabot 3D]] |
+| `juego3d/` | [[Cinnabot y el Reino Nublar (juego 3D)]]: proyecto Vite aparte (`npm run juego`), no se publica |
 | `voz-pc/` | [[Voz en llamadas de Discord]] |
 | `android-resources/` + `capacitor.config.json` | [[App Android (tablet)]] |
 | `scripts/` | `visor-desde-lector.mjs` |
