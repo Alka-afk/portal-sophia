@@ -54,7 +54,7 @@ function aiStatus() {
         keys: slots.length,
         configured: slots.length > 0,
         models: cfg.models[p2],
-        cooling: slots.filter((s3) => isCooling(s3.id)).map((s3) => ({ key: s3.label, seconds: Math.ceil((cooldown.get(s3.id).until - Date.now()) / 1e3), reason: cooldown.get(s3.id).reason })),
+        cooling: slots.filter((s4) => isCooling(s4.id)).map((s4) => ({ key: s4.label, seconds: Math.ceil((cooldown.get(s4.id).until - Date.now()) / 1e3), reason: cooldown.get(s4.id).reason })),
         usage: usage.get(p2) || { ok: 0, fail: 0 }
       };
     }),
@@ -539,7 +539,7 @@ ${req.reference}`.trim() : sys;
       }
     }
   }
-  const groqSlots = getSlots("groq").filter((s3) => !isCooling(s3.id));
+  const groqSlots = getSlots("groq").filter((s4) => !isCooling(s4.id));
   if (groqSlots.length && !hasPdf(req) && !images(req).length && estimateTokens({ ...req, system: req.systemCompact || req.system }) > cfg.groqMaxInputTokens) {
     const fitted = fitRequest({ ...req, reference: void 0 }, cfg.groqMaxInputTokens);
     for (const slot of groqSlots)
@@ -565,7 +565,7 @@ ${req.reference}`.trim() : sys;
 }
 async function transcribeAudio(bytes, mime = "audio/wav", opts = {}) {
   const cfg = config();
-  const slots = getSlots("groq").filter((s3) => !isCooling(s3.id));
+  const slots = getSlots("groq").filter((s4) => !isCooling(s4.id));
   const dkey = env("DEEPGRAM_API_KEY");
   if (!slots.length && !dkey) throw new AiUnavailableError("Para hablar con Cinnabot hace falta la clave de Groq (GROQ_API_KEY).", ["groq: sin clave"], 0);
   const models = modelList("GROQ_MODEL_STT", ["whisper-large-v3-turbo", "whisper-large-v3"]);
@@ -697,7 +697,7 @@ async function synthesizeSpeech(text, voice = "Leda", style = "", startSlot = 0,
       console.warn("Voz de Google Cloud no disponible:", st, e instanceof AiHttpError ? e.body.slice(0, 200) : e?.message);
     }
   }
-  const all = getSlots("gemini").filter((s3) => !isCooling(s3.id));
+  const all = getSlots("gemini").filter((s4) => !isCooling(s4.id));
   const k = all.length ? (startSlot % all.length + all.length) % all.length : 0;
   const slots = [...all.slice(k), ...all.slice(0, k)];
   if (!slots.length) throw new AiUnavailableError("Sin clave de Gemini para la voz.", ["gemini: sin clave"], 0);
@@ -805,14 +805,14 @@ var init_ai = __esm({
     envGetter = (k) => (typeof process !== "undefined" ? process.env?.[k] : "") || "";
     env = (k) => (envGetter(k) || "").trim();
     getEnv = (k) => env(k);
-    list = (k) => env(k).split(",").map((s3) => s3.trim()).filter(Boolean);
+    list = (k) => env(k).split(",").map((s4) => s4.trim()).filter(Boolean);
     modelList = (envName, defaults) => {
       const custom = list(envName);
       return custom.length ? custom : defaults;
     };
     config = () => ({
       // Claude (de pago, barato) va después de las gratis: responde cuando Groq y Gemini fallan.
-      order: (env("AI_PROVIDER_ORDER") || "groq,gemini,anthropic,openrouter").split(",").map((s3) => s3.trim().toLowerCase()).filter((s3) => PROVIDERS.includes(s3)),
+      order: (env("AI_PROVIDER_ORDER") || "groq,gemini,anthropic,openrouter").split(",").map((s4) => s4.trim().toLowerCase()).filter((s4) => PROVIDERS.includes(s4)),
       timeoutMs: Number(env("AI_TIMEOUT_MS")) || 45e3,
       groqMaxInputTokens: Number(env("GROQ_MAX_INPUT_TOKENS")) || 5e3,
       // Listas de candidatos por orden de preferencia: si uno fue retirado (404), se prueba el siguiente.
@@ -874,8 +874,8 @@ var init_ai = __esm({
 });
 
 // src/shared/search.ts
-function tokenize(s3) {
-  return normalize(s3).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
+function tokenize(s4) {
+  return normalize(s4).split(/[^a-z0-9₂₃⁺⁻αβγκ]+/i).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
 }
 var STOP, normalize, stem, SYN, expand, PERSONAL_BOOST, SourceIndex;
 var init_search = __esm({
@@ -885,7 +885,7 @@ var init_search = __esm({
         " "
       )
     );
-    normalize = (s3) => String(s3 || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    normalize = (s4) => String(s4 || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
     stem = (w) => w.length > 4 ? w.replace(/(es|s)$/, "") : w;
     SYN = {
       toll: ["tlr"],
@@ -937,31 +937,31 @@ var init_search = __esm({
         const scored = [];
         for (const d of this.docs) {
           if (opts.sources && !opts.sources.has(d.frag.sourceId)) continue;
-          let s3 = 0, matched = 0;
+          let s4 = 0, matched = 0;
           for (const t of q) {
             const f = d.tf.get(t);
             if (!f) continue;
             matched++;
             const df = this.df.get(t) || 0;
             const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
-            s3 += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
+            s4 += idf * (f * (k1 + 1) / (f + k1 * (1 - b + b * d.len / this.avg)));
           }
-          if (!s3) continue;
-          s3 *= (0.6 + 0.4 * Math.min(1, matched / base2.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
-          scored.push({ d, s: s3 });
+          if (!s4) continue;
+          s4 *= (0.6 + 0.4 * Math.min(1, matched / base2.length)) * (PERSONAL_BOOST[d.frag.sourceId] || 1);
+          scored.push({ d, s: s4 });
         }
         scored.sort((a, b2) => b2.s - a.s);
         const top = scored[0]?.s || 0;
         const k = opts.k ?? 6, perSource = opts.perSource ?? 3;
         const used = /* @__PURE__ */ new Map();
         const out = [];
-        for (const { d, s: s3 } of scored) {
+        for (const { d, s: s4 } of scored) {
           if (out.length >= k) break;
-          if (s3 < top * 0.28) break;
+          if (s4 < top * 0.28) break;
           const c = used.get(d.frag.sourceId) || 0;
           if (c >= perSource) continue;
           used.set(d.frag.sourceId, c + 1);
-          out.push({ ...d.frag, score: s3, n: out.length + 1 });
+          out.push({ ...d.frag, score: s4, n: out.length + 1 });
         }
         const mineIds = ["lector-notas", "apuntes"];
         if (!out.some((h) => mineIds.includes(h.sourceId))) {
@@ -2034,20 +2034,20 @@ async function lib() {
   };
   return {
     async getBytes(k, fast) {
-      const b = await retry((s3) => s3.get(k, fast ? { type: "arrayBuffer", consistency: "eventual" } : { type: "arrayBuffer" }));
+      const b = await retry((s4) => s4.get(k, fast ? { type: "arrayBuffer", consistency: "eventual" } : { type: "arrayBuffer" }));
       return b ? new Uint8Array(b) : null;
     },
     async getJSON(k) {
-      return await retry((s3) => s3.get(k, { type: "json" })) ?? null;
+      return await retry((s4) => s4.get(k, { type: "json" })) ?? null;
     },
     async setBytes(k, d) {
-      await retry((s3) => s3.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)));
+      await retry((s4) => s4.set(k, d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)));
     },
     async setJSON(k, d) {
-      await retry((s3) => s3.setJSON(k, d));
+      await retry((s4) => s4.setJSON(k, d));
     },
     async delete(k) {
-      await retry((s3) => s3.delete(k));
+      await retry((s4) => s4.delete(k));
     }
   };
 }
@@ -2075,10 +2075,10 @@ async function addDocument(bytes, info) {
   if (bytes.length > MAX_FILE) throw new LibraryError(`El archivo pesa ${(bytes.length / 1e6).toFixed(1)} MB; el m\xE1ximo es ${MAX_FILE / 1e6} MB.`);
   const docs = await listDocs();
   if (docs.reduce((a, d) => a + d.size, 0) + bytes.length > MAX_TOTAL) throw new LibraryError("La biblioteca est\xE1 llena (3 GB). Borra algo antes de guardar m\xE1s.", 507);
-  const s3 = await lib();
+  const s4 = await lib();
   const id = newId();
   const partes = Math.ceil(bytes.length / PART_BYTES);
-  for (let i = 0; i < partes; i++) await s3.setBytes(`f/${id}/${i}`, bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
+  for (let i = 0; i < partes; i++) await s4.setBytes(`f/${id}/${i}`, bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
   const nombre = cleanName(info.nombre);
   const meta = {
     id,
@@ -2100,13 +2100,13 @@ async function uploadPart(p2) {
   if (!(p2.total >= 1 && p2.parte >= 0 && p2.parte < p2.total && p2.total <= Math.ceil(MAX_FILE / PART_BYTES))) throw new LibraryError("Parte inv\xE1lida.");
   if (p2.size > MAX_FILE) throw new LibraryError(`El m\xE1ximo es ${MAX_FILE / 1e6} MB por archivo.`);
   if (!p2.bytes.length || p2.bytes.length > PART_BYTES) throw new LibraryError("Parte vac\xEDa o demasiado grande.");
-  const s3 = await lib();
+  const s4 = await lib();
   if (p2.parte === 0) {
     const docs = await listDocs();
     if (docs.some((d) => d.id === p2.id)) throw new LibraryError("Ese archivo ya existe.");
     if (docs.reduce((a, d) => a + d.size, 0) + p2.size > MAX_TOTAL) throw new LibraryError("La biblioteca est\xE1 llena (3 GB). Borra algo antes de subir m\xE1s.", 507);
   }
-  await s3.setBytes(`f/${p2.id}/${p2.parte}`, p2.bytes);
+  await s4.setBytes(`f/${p2.id}/${p2.parte}`, p2.bytes);
   if (p2.parte < p2.total - 1) return null;
   const nombre = cleanName(p2.nombre);
   const meta = { id: p2.id, nombre, tipo: mimeOf(nombre, p2.tipo), size: p2.size, materia: cleanName(p2.materia || "", "").slice(0, 60), creado: (/* @__PURE__ */ new Date()).toISOString(), origen: "portal", partes: p2.total };
@@ -2116,11 +2116,11 @@ async function uploadPart(p2) {
 async function readDocument(id) {
   const meta = await getDocMeta(id);
   if (!meta) return null;
-  const s3 = await lib();
+  const s4 = await lib();
   const out = new Uint8Array(meta.size);
   let off = 0;
   for (let i = 0; i < meta.partes; i++) {
-    const b = await s3.getBytes(`f/${id}/${i}`);
+    const b = await s4.getBytes(`f/${id}/${i}`);
     if (!b) throw new LibraryError("Falta una parte del archivo.", 500);
     out.set(b.subarray(0, Math.max(0, meta.size - off)), off);
     off += b.length;
@@ -2130,13 +2130,13 @@ async function readDocument(id) {
 async function streamDocument(id, range) {
   const meta = await getDocMeta(id);
   if (!meta) return null;
-  const s3 = await lib();
+  const s4 = await lib();
   const start = range ? Math.max(0, range.start) : 0;
   const end = range ? Math.min(meta.size - 1, range.end) : meta.size - 1;
   const partSize = PART_BYTES;
   let i = Math.floor(start / partSize);
   const last = Math.min(meta.partes - 1, Math.floor(end / partSize));
-  const fetchPart = (n) => s3.getBytes(`f/${id}/${n}`, true);
+  const fetchPart = (n) => s4.getBytes(`f/${id}/${n}`, true);
   let next = i <= last ? fetchPart(i) : null;
   const stream = new ReadableStream({
     async pull(ctrl) {
@@ -2205,7 +2205,7 @@ async function guardarVersionPdf(wordId, pdf) {
   return b || meta;
 }
 function plantillaWord(cuerpo, titulo) {
-  const esc2 = (s3) => s3.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const esc2 = (s4) => s4.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc2(titulo)}</title><style>
 @page{size:A4;margin:20mm 18mm}
 body{font-family:Calibri,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;font-size:11.5pt;line-height:1.45}
@@ -2259,11 +2259,11 @@ async function deleteDoc(id) {
   const w = d.desde ? docs.find((x) => x.id === d.desde) : null;
   if (w) delete w.pdf;
   await saveIndex(docs.filter((x) => x.id !== id && x.id !== v?.id));
-  const s3 = await lib();
+  const s4 = await lib();
   for (const x of [d, v].filter(Boolean)) {
-    for (let i = 0; i < x.partes; i++) await s3.delete(`f/${x.id}/${i}`).catch(() => {
+    for (let i = 0; i < x.partes; i++) await s4.delete(`f/${x.id}/${i}`).catch(() => {
     });
-    await s3.delete(`ficha/${x.id}`).catch(() => {
+    await s4.delete(`ficha/${x.id}`).catch(() => {
     });
   }
   return true;
@@ -2476,20 +2476,20 @@ var init_cuadernos = __esm({
 // src/shared/preguntas.ts
 function indiceDe(v, nOpciones) {
   if (typeof v === "number" && Number.isInteger(v)) return v >= 0 && v < nOpciones ? v : null;
-  const s3 = String(v ?? "").trim().toUpperCase().replace(/[).:\s]/g, "");
-  if (/^[A-H]$/.test(s3)) {
-    const i = L.indexOf(s3);
+  const s4 = String(v ?? "").trim().toUpperCase().replace(/[).:\s]/g, "");
+  if (/^[A-H]$/.test(s4)) {
+    const i = L.indexOf(s4);
     return i < nOpciones ? i : null;
   }
-  if (/^\d+$/.test(s3)) {
-    const i = Number(s3);
+  if (/^\d+$/.test(s4)) {
+    const i = Number(s4);
     return i >= 0 && i < nOpciones ? i : null;
   }
   return null;
 }
 function normalizarPregunta(x, n) {
   const q = txt(x?.q ?? x?.enunciado ?? x?.pregunta);
-  const o = (Array.isArray(x?.o ?? x?.alternativas ?? x?.opciones) ? x.o ?? x.alternativas ?? x.opciones : []).map((s3) => sinLetra(txt(s3, 800))).filter(Boolean).slice(0, 8);
+  const o = (Array.isArray(x?.o ?? x?.alternativas ?? x?.opciones) ? x.o ?? x.alternativas ?? x.opciones : []).map((s4) => sinLetra(txt(s4, 800))).filter(Boolean).slice(0, 8);
   if (!q || o.length < 2) return null;
   const rawC = Array.isArray(x?.c) ? x.c : x?.c != null ? [x.c] : x?.correcta != null ? [x.correcta] : [];
   const c = [...new Set(rawC.map((v) => indiceDe(v, o.length)).filter((v) => v != null))].sort((a, b) => a - b);
@@ -2557,7 +2557,7 @@ function estadoPorTema(r, bancos) {
   }
   return [...m.values()].map(({ okUlt, ...e }) => ({ ...e, dominio: e.respondidas ? okUlt / e.respondidas : 0 })).sort((a, b) => a.dominio - b.dominio || b.respondidas - a.respondidas);
 }
-var INDICE, RESULTADOS, bancoDoc, FLAGS, esDudosa, L, txt, sinLetra, FLAGS_OK, EMOJI_TEMAS, emojiTema, indiceLimpio, resultadosLimpios;
+var INDICE, RESULTADOS, bancoDoc, FLAGS, esDudosa, L, txt, sinLetra, FLAGS_OK, EMOJI_TEMAS, emojiTema, indiceLimpio, nuevoBanco, resultadosLimpios;
 var init_preguntas = __esm({
   "src/shared/preguntas.ts"() {
     init_cuadernos();
@@ -2576,7 +2576,7 @@ var init_preguntas = __esm({
     esDudosa = (q) => !q.c.length || q.flag === "sin" || q.flag === "ia" || q.flag === "revisar" || q.flag === "gen";
     L = "ABCDEFGH";
     txt = (v, max = 4e3) => String(v ?? "").replace(/\r/g, "").trim().slice(0, max);
-    sinLetra = (s3) => s3.replace(/^\s*\(?[A-Ha-h]\s*[).:-]\s+/, "").trim();
+    sinLetra = (s4) => s4.replace(/^\s*\(?[A-Ha-h]\s*[).:-]\s+/, "").trim();
     FLAGS_OK = new Set(Object.keys(FLAGS));
     EMOJI_TEMAS = [
       [/endocr|tiroid|diabet|hormon|suprarren/i, "\u{1F9EA}"],
@@ -2596,6 +2596,10 @@ var init_preguntas = __esm({
     ];
     emojiTema = (t) => EMOJI_TEMAS.find(([r]) => r.test(t))?.[1] || "\u{1F4CC}";
     indiceLimpio = (d) => ({ bancos: Array.isArray(d?.bancos) ? d.bancos.filter((b) => b?.id && b?.titulo) : [] });
+    nuevoBanco = (titulo, materia, icono = "\u2753", origen = "ia") => {
+      const ahora = (/* @__PURE__ */ new Date()).toISOString();
+      return { id: uid(), titulo: titulo.trim() || "Banco sin nombre", materia: materia.trim(), icono, preguntas: [], estado: "borrador", origen, creado: ahora, actualizado: ahora };
+    };
     resultadosLimpios = (d) => ({ porBanco: d?.porBanco && typeof d.porBanco === "object" ? d.porBanco : {}, historial: Array.isArray(d?.historial) ? d.historial : [] });
   }
 });
@@ -2704,6 +2708,9 @@ async function cargarSemestre() {
   const r = await readDoc(SEMESTRE_DOC);
   return { sem: limpiarSemestre(r?.data), existe: !!r?.data, version: r?.updatedAt || "" };
 }
+async function guardarSemestre(sem) {
+  return writeDoc(SEMESTRE_DOC, { ...sem, actualizado: (/* @__PURE__ */ new Date()).toISOString() });
+}
 function estadoMateria(sem, materiaId) {
   const materia = sem.materias.find((m) => m.id === materiaId);
   const evals = sem.evaluaciones.filter((e) => e.materiaId === materiaId);
@@ -2728,6 +2735,30 @@ function estadoMateria(sem, materiaId) {
   else estado = "posible";
   return { materia, evals, pesoTotal: total, pesoEvaluado: hecho, acumulado: acc, promedio, necesita, estado };
 }
+function tocaEn(r, dia) {
+  if (dia < r.fecha) return false;
+  if (r.repetir === "no") return dia === r.fecha;
+  if (r.repetir === "diario") return true;
+  if (r.repetir === "semanal") return diasEntre(r.fecha, dia) % 7 === 0;
+  return r.fecha.slice(8) === dia.slice(8);
+}
+function eventosDelDia(sem, dia) {
+  const out = [];
+  for (const e of sem.evaluaciones)
+    if (e.fecha === dia) {
+      const m = sem.materias.find((x) => x.id === e.materiaId);
+      out.push({ tipo: "examen", fecha: dia, hora: e.hora, texto: `${e.titulo} \xB7 ${m?.nombre || ""} (${e.peso} %)`, id: e.id, materiaId: e.materiaId, hecho: e.nota !== null });
+    }
+  for (const r of sem.recordatorios) if (tocaEn(r, dia)) out.push({ tipo: "recordatorio", fecha: dia, hora: r.hora, texto: r.texto, id: r.id, hecho: r.repetir === "no" ? r.hecho : false });
+  return out.sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99"));
+}
+function proximosExamenes(sem, hoy, dias = 60) {
+  return sem.evaluaciones.filter((e) => e.fecha && e.nota === null && e.fecha >= hoy && diasEntre(hoy, e.fecha) <= dias).map((e) => ({ ...e, faltan: diasEntre(hoy, e.fecha), materia: sem.materias.find((m) => m.id === e.materiaId) })).sort((a, b) => a.faltan - b.faltan);
+}
+function materiaParecida(materias, nombre) {
+  const q = nrm(nombre);
+  return materias.find((m) => nrm(m.nombre) === q) || materias.find((m) => q.startsWith(nrm(m.nombre)) || q.split(" ")[0].length > 4 && nrm(m.nombre).startsWith(q.split(" ")[0]));
+}
 function comoHorarioViejo(sem, hoy) {
   const lunes = lunesDe(hoy);
   const schedule = sem.clases.filter((c) => hayClase(c, lunes)).map((c) => ({ title: nombreClase(sem, c), day: c.dia, start: c.inicio, end: c.fin, location: c.lugar || "" })).sort((a, b) => aMin(a.start) - aMin(b.start));
@@ -2739,11 +2770,11 @@ function comoHorarioViejo(sem, hoy) {
 }
 function comoNotasViejas(sem) {
   return sem.materias.map((m) => {
-    const s3 = estadoMateria(sem, m.id);
-    return { materia: m.nombre, evals: s3.evals.map((e) => ({ titulo: e.titulo, peso: e.peso, nota: e.nota })), acumulado: s3.acumulado, pesoEvaluado: s3.pesoEvaluado, pesoTotal: s3.pesoTotal, promedio: s3.promedio, necesita: s3.necesita, estado: s3.estado };
+    const s4 = estadoMateria(sem, m.id);
+    return { materia: m.nombre, evals: s4.evals.map((e) => ({ titulo: e.titulo, peso: e.peso, nota: e.nota })), acumulado: s4.acumulado, pesoEvaluado: s4.pesoEvaluado, pesoTotal: s4.pesoTotal, promedio: s4.promedio, necesita: s4.necesita, estado: s4.estado };
   });
 }
-var SEMESTRE_DOC, ESTUDIO_DOC, COLORES, CLAVES_COLOR, TIPOS, aMin, aHora, iso, deIso, sumarDias, diasEntre, diaSemana, lunesDe, num, txt2, fecha, hora, hayClase, nombreClase;
+var SEMESTRE_DOC, ESTUDIO_DOC, COLORES, CLAVES_COLOR, ICONOS, ICONO_NOMBRE, iconoPara, TIPOS, DIAS, nuevoId, aMin, aHora, iso, deIso, sumarDias, diasEntre, diaSemana, lunesDe, num, txt2, fecha, hora, hayClase, nombreClase, nrm;
 var init_semestre = __esm({
   "src/shared/semestre.ts"() {
     init_cuadernos();
@@ -2762,7 +2793,28 @@ var init_semestre = __esm({
       indigo: { nombre: "\xCDndigo", bg: "#e0e7ff", borde: "#a5b4fc", texto: "#4338ca", oscuro: "rgba(129,140,248,.24)" }
     };
     CLAVES_COLOR = Object.keys(COLORES);
+    ICONOS = ["\u{1FA7A}", "\u{1F9EC}", "\u{1FAC0}", "\u{1F9E0}", "\u{1F48A}", "\u{1F9B4}", "\u{1F52C}", "\u{1F9EA}", "\u{1FA7B}", "\u{1F476}", "\u{1F4DA}", "\u{1F338}", "\u{1F4DD}", "\u{1FAC1}", "\u{1FA78}"];
+    ICONO_NOMBRE = [
+      [/fisio/, "\u{1FAC0}"],
+      [/farmac/, "\u{1F48A}"],
+      [/bioq|quimic/, "\u{1F9EA}"],
+      [/semio|clinic/, "\u{1FA7A}"],
+      [/anato/, "\u{1F9B4}"],
+      [/pato/, "\u{1F52C}"],
+      [/histo|embrio|celul/, "\u{1F52C}"],
+      [/pedia|neonat/, "\u{1F476}"],
+      [/molec|genet/, "\u{1F9EC}"],
+      [/neuro/, "\u{1F9E0}"],
+      [/micro|infect|inmuno/, "\u{1F9A0}"],
+      [/radio|imagen/, "\u{1FA7B}"],
+      [/hemat/, "\u{1FA78}"],
+      [/neumo|respir/, "\u{1FAC1}"],
+      [/lengua|cultura|ingles|etica/, "\u{1F4DA}"]
+    ];
+    iconoPara = (nombre, i = 0) => ICONO_NOMBRE.find(([r]) => r.test(normalize(nombre)))?.[1] || ICONOS[i % ICONOS.length];
     TIPOS = { clase: "Clase", laboratorio: "Laboratorio", practica: "Pr\xE1ctica cl\xEDnica", estudio: "Estudio", otro: "Otro" };
+    DIAS = ["Domingo", "Lunes", "Martes", "Mi\xE9rcoles", "Jueves", "Viernes", "S\xE1bado"];
+    nuevoId = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
     aMin = (t) => {
       const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ""));
       return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
@@ -2772,15 +2824,15 @@ var init_semestre = __esm({
       return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
     };
     iso = (d) => d.toISOString().slice(0, 10);
-    deIso = (s3) => /* @__PURE__ */ new Date(s3 + "T12:00:00Z");
-    sumarDias = (s3, n) => {
-      const d = deIso(s3);
+    deIso = (s4) => /* @__PURE__ */ new Date(s4 + "T12:00:00Z");
+    sumarDias = (s4, n) => {
+      const d = deIso(s4);
       d.setUTCDate(d.getUTCDate() + n);
       return iso(d);
     };
     diasEntre = (a, b) => Math.round((deIso(b).getTime() - deIso(a).getTime()) / 864e5);
-    diaSemana = (s3) => deIso(s3).getUTCDay();
-    lunesDe = (s3) => sumarDias(s3, -((diaSemana(s3) + 6) % 7));
+    diaSemana = (s4) => deIso(s4).getUTCDay();
+    lunesDe = (s4) => sumarDias(s4, -((diaSemana(s4) + 6) % 7));
     num = (x, d) => Number.isFinite(Number(x)) ? Number(x) : d;
     txt2 = (x, max = 120) => String(x ?? "").trim().slice(0, max);
     fecha = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x)) ? String(x) : "";
@@ -2790,6 +2842,7 @@ var init_semestre = __esm({
       const m = sem.materias.find((x) => x.id === c.materiaId);
       return c.titulo ? `${m?.nombre || "Clase"} \xB7 ${c.titulo}` : m?.nombre || "Clase";
     };
+    nrm = (s4) => normalize(s4).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
   }
 });
 
@@ -2883,11 +2936,11 @@ ${rec || "ninguno"}`;
 function pickProfile(perfiles, wanted = getEnv("SOPHIA_PERFIL")) {
   const list2 = [...perfiles].sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
   if (wanted) {
-    const w = nrm(wanted);
-    const hit = list2.find((p2) => p2.id === wanted || nrm(p2.nombre || "") === w) || list2.find((p2) => nrm(p2.nombre || "").includes(w));
+    const w = nrm2(wanted);
+    const hit = list2.find((p2) => p2.id === wanted || nrm2(p2.nombre || "") === w) || list2.find((p2) => nrm2(p2.nombre || "").includes(w));
     if (hit) return hit;
   }
-  return list2.find((p2) => /soph|sofi/.test(nrm(p2.nombre || ""))) || list2[0] || null;
+  return list2.find((p2) => /soph|sofi/.test(nrm2(p2.nombre || ""))) || list2[0] || null;
 }
 function computeGrades(data, profileId) {
   const mine = (arr) => (arr || []).filter((x) => x.profileId === profileId);
@@ -2924,20 +2977,20 @@ function computeGrades(data, profileId) {
     return { materia, evals, acumulado: acc, pesoEvaluado: wDone, pesoTotal: wTot, promedio, necesita, estado };
   });
 }
-function subjectLine(s3) {
-  const done = s3.evals.filter((e) => e.nota !== null);
-  const pend = s3.evals.filter((e) => e.nota === null);
-  const head = `**${s3.materia}**`;
-  if (s3.estado === "sin-notas") return `${head}: a\xFAn sin notas (${pend.length} evaluaciones por rendir).`;
+function subjectLine(s4) {
+  const done = s4.evals.filter((e) => e.nota !== null);
+  const pend = s4.evals.filter((e) => e.nota === null);
+  const head = `**${s4.materia}**`;
+  if (s4.estado === "sin-notas") return `${head}: a\xFAn sin notas (${pend.length} evaluaciones por rendir).`;
   const lines = [
-    `${head}: promedio de lo evaluado **${nota(s3.promedio)}** (${n2(s3.pesoEvaluado)}% evaluado, lleva ${nota(s3.acumulado)} puntos de la nota final).`,
+    `${head}: promedio de lo evaluado **${nota(s4.promedio)}** (${n2(s4.pesoEvaluado)}% evaluado, lleva ${nota(s4.acumulado)} puntos de la nota final).`,
     `Notas: ${done.map((e) => `${e.titulo} ${nota(e.nota)} (${n2(e.peso)}%)`).join(", ")}.`
   ];
   const pendTxt = pend.length ? pend.map((e) => `${e.titulo} (${n2(e.peso)}%)`).join(", ") : "";
-  if (s3.estado === "aprobada") lines.push(`\u2705 Ya tiene el ${PASS_GRADE.toFixed(1).replace(".", ",")} asegurado aunque saque la m\xEDnima en lo que falta${pendTxt ? ` (${pendTxt})` : ""}.`);
-  else if (s3.estado === "reprobada") lines.push(`\u274C Ya no quedan evaluaciones y la nota final es ${nota(s3.acumulado)}.`);
-  else if (s3.estado === "imposible") lines.push(`\u26A0\uFE0F Necesitar\xEDa ${nota(s3.necesita)} de promedio en lo que falta (${pendTxt}): m\xE1s que el ${MAX_GRADE.toFixed(1).replace(".", ",")}, as\xED que con estas evaluaciones no alcanza el ${PASS_GRADE.toFixed(1).replace(".", ",")}.`);
-  else lines.push(`${s3.estado === "dificil" ? "\u26A0\uFE0F" : "\u{1F3AF}"} Para pasar con ${PASS_GRADE.toFixed(1).replace(".", ",")} necesita promediar **${nota(Math.max(0, s3.necesita))}** en lo que falta: ${pendTxt}.`);
+  if (s4.estado === "aprobada") lines.push(`\u2705 Ya tiene el ${PASS_GRADE.toFixed(1).replace(".", ",")} asegurado aunque saque la m\xEDnima en lo que falta${pendTxt ? ` (${pendTxt})` : ""}.`);
+  else if (s4.estado === "reprobada") lines.push(`\u274C Ya no quedan evaluaciones y la nota final es ${nota(s4.acumulado)}.`);
+  else if (s4.estado === "imposible") lines.push(`\u26A0\uFE0F Necesitar\xEDa ${nota(s4.necesita)} de promedio en lo que falta (${pendTxt}): m\xE1s que el ${MAX_GRADE.toFixed(1).replace(".", ",")}, as\xED que con estas evaluaciones no alcanza el ${PASS_GRADE.toFixed(1).replace(".", ",")}.`);
+  else lines.push(`${s4.estado === "dificil" ? "\u26A0\uFE0F" : "\u{1F3AF}"} Para pasar con ${PASS_GRADE.toFixed(1).replace(".", ",")} necesita promediar **${nota(Math.max(0, s4.necesita))}** en lo que falta: ${pendTxt}.`);
   return lines.join("\n");
 }
 async function loadGrades(force = false) {
@@ -2953,20 +3006,20 @@ async function loadGrades(force = false) {
   return { perfil, materias: perfil ? computeGrades(gradeCache.data, perfil.id) : [] };
 }
 function findSubject(text, materias) {
-  const q = nrm(text);
+  const q = nrm2(text);
   if (!q) return null;
   let best = null, bestScore = 0;
   for (const m of materias) {
-    const name = nrm(m.materia);
-    let s3 = 0;
-    if (q.includes(name)) s3 = 100 + name.length;
+    const name = nrm2(m.materia);
+    let s4 = 0;
+    if (q.includes(name)) s4 = 100 + name.length;
     else
       for (const w of name.split(" ").filter((w2) => w2.length > 3)) {
-        if (q.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s3 += 20 + w.length;
+        if (q.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s4 += 20 + w.length;
       }
-    if (s3 > bestScore) {
+    if (s4 > bestScore) {
       best = m;
-      bestScore = s3;
+      bestScore = s4;
     }
   }
   return best;
@@ -3023,11 +3076,11 @@ async function searchStudy(query, k = 5) {
 }
 async function findAppByName(text) {
   const { names } = await loadStudyIndex();
-  const q = nrm(text);
+  const q = nrm2(text);
   let best = null, bestN = 0;
   for (const info of names.values()) {
     if (!info.slug) continue;
-    const words = nrm(info.nombre).split(" ").filter((w) => w.length > 2 && !["de", "del", "la", "las", "los", "con"].includes(w));
+    const words = nrm2(info.nombre).split(" ").filter((w) => w.length > 2 && !["de", "del", "la", "las", "los", "con"].includes(w));
     const n = words.filter((w) => q.includes(w)).length + (q.includes(info.slug.replace(/-/g, " ")) ? 2 : 0);
     if (n > bestN && n >= Math.min(2, words.length)) {
       bestN = n;
@@ -3036,7 +3089,7 @@ async function findAppByName(text) {
   }
   return best;
 }
-var PASS_GRADE, MAX_GRADE, DAYS, portalUrl, appsOrigin, tz, nrm, fieldsPlain, addDays, toMin, semCache, spaceCache, classLine, n2, nota, gradeCache, studyCache, appDirectUrl, portalAppUrl;
+var PASS_GRADE, MAX_GRADE, DAYS, portalUrl, appsOrigin, tz, nrm2, fieldsPlain, addDays, toMin, semCache, spaceCache, classLine, n2, nota, gradeCache, studyCache, appDirectUrl, portalAppUrl;
 var init_sophiaData = __esm({
   "src/shared/sophiaData.ts"() {
     init_ai();
@@ -3050,7 +3103,7 @@ var init_sophiaData = __esm({
     portalUrl = () => (getEnv("PORTAL_URL") || "https://sophii.netlify.app").replace(/\/+$/, "");
     appsOrigin = () => (getEnv("APPS_ORIGIN") || "https://hubsophh.pages.dev").replace(/\/+$/, "");
     tz = () => getEnv("PORTAL_TZ") || "America/Bogota";
-    nrm = (s3) => normalize(s3).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+    nrm2 = (s4) => normalize(s4).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
     fieldsPlain = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsPlain(v)]));
     addDays = (iso2, n) => {
       const d = /* @__PURE__ */ new Date(iso2 + "T12:00:00Z");
@@ -3091,7 +3144,7 @@ async function cargarConversaciones() {
 }
 function esSophia(quien = "", uid2 = "") {
   const ids = getEnv("DISCORD_SOPHIA_ID") || "";
-  if (uid2 && ids && ids.split(",").map((s3) => s3.trim()).includes(uid2)) return true;
+  if (uid2 && ids && ids.split(",").map((s4) => s4.trim()).includes(uid2)) return true;
   return /\bso(ph|f)i(a|i+|ta)?\b|\bsoph\b/i.test(normalize(quien)) || !quien;
 }
 async function aprender(canal, texto, quien = "Sophia", uid2 = "") {
@@ -3259,7 +3312,7 @@ var init_memoriaSophia = __esm({
     CONSOLIDAR_CADA_MS = 20 * 36e5;
     MIN_NUEVAS = 3;
     memoriaVacia = () => ({ hechos: [], preferencias: [], observaciones: [], actualizada: "", hasta: "" });
-    lista = (x, max = 10) => (Array.isArray(x) ? x : []).map((s3) => String(s3 ?? "").replace(/\s+/g, " ").trim().slice(0, 160)).filter(Boolean).slice(0, max);
+    lista = (x, max = 10) => (Array.isArray(x) ? x : []).map((s4) => String(s4 ?? "").replace(/\s+/g, " ").trim().slice(0, 160)).filter(Boolean).slice(0, max);
     conversacionesLimpias = (d) => Array.isArray(d?.lista) ? d.lista.filter((x) => x && typeof x.t === "string" && typeof x.f === "string") : [];
     RUIDO = /^(hola|holi|gracias|ok|oka|vale|si|no|ya|listo|chao|adios|buenas|jaja\w*|xd)[\s!.?]*$/;
     memoriaActiva = () => !/^(off|0|no|false)$/i.test(getEnv("CINNABOT_MEMORIA") || "");
@@ -3882,15 +3935,15 @@ var init_tasks = __esm({
         this.status = status;
       }
     };
-    hashText = (s3) => {
+    hashText = (s4) => {
       let h1 = 5381;
       let h2 = 52711;
-      for (let i = 0; i < s3.length; i++) {
-        const c = s3.charCodeAt(i);
+      for (let i = 0; i < s4.length; i++) {
+        const c = s4.charCodeAt(i);
         h1 = h1 * 33 ^ c;
         h2 = h2 * 33 ^ c;
       }
-      return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s3.length.toString(36);
+      return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s4.length.toString(36);
     };
     clamp = (n, min, max, def) => {
       const v = Number(n);
@@ -4162,10 +4215,10 @@ var init_library = __esm({
     };
     bool = (v, def = false) => v === void 0 || v === null || v === "" ? def : v === true || v === "true" || v === "1" || v === 1;
     ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "\u2013", mdash: "\u2014", rsquo: "\u2019", lsquo: "\u2018", ldquo: "\u201C", rdquo: "\u201D", hellip: "\u2026" };
-    decodeEntities = (s3) => s3.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10))).replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
-    stripTags = (s3) => {
+    decodeEntities = (s4) => s4.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10))).replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
+    stripTags = (s4) => {
       const once = (x) => decodeEntities(x.replace(/<\/(p|li|h\d|div|br)>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " "));
-      let out = once(String(s3 || ""));
+      let out = once(String(s4 || ""));
       if (/<\/?[a-z][^>]*>/i.test(out)) out = once(out);
       return out.replace(/\s+/g, " ").trim();
     };
@@ -4281,16 +4334,16 @@ async function cargarEstudio() {
   return d && typeof d === "object" ? d : {};
 }
 function docsDelExamen(docs, materia, ex) {
-  const mat = nrm3(materia.nombre);
+  const mat = nrm4(materia.nombre);
   const temas = palabras(ex.temas || "");
   return docs.filter((d) => !d.desde && d.estado === "listo").map((d) => {
-    const m = nrm3(d.materia || "");
-    const t = nrm3([...d.temas || [], ...d.claves || [], d.nombre, d.resumen || ""].join(" "));
-    let s3 = 0;
-    if (m && (m === mat || m.includes(mat) || mat.includes(m))) s3 += 10;
-    if (t.includes(mat)) s3 += 4;
-    for (const w of temas) if (t.includes(w)) s3 += 3;
-    return { d, s: s3 };
+    const m = nrm4(d.materia || "");
+    const t = nrm4([...d.temas || [], ...d.claves || [], d.nombre, d.resumen || ""].join(" "));
+    let s4 = 0;
+    if (m && (m === mat || m.includes(mat) || mat.includes(m))) s4 += 10;
+    if (t.includes(mat)) s4 += 4;
+    for (const w of temas) if (t.includes(w)) s4 += 3;
+    return { d, s: s4 };
   }).filter((x) => x.s >= 4).sort((a, b) => b.s - a.s || b.d.creado.localeCompare(a.d.creado)).slice(0, 5).map((x) => x.d);
 }
 async function prepararExamen(evalId, hoy, o = {}) {
@@ -4305,15 +4358,15 @@ async function prepararExamen(evalId, hoy, o = {}) {
   try {
     const docs = docsDelExamen(await listDocs().catch(() => []), materia, ex);
     const fichas = (await Promise.all(docs.map((d) => leerFicha(d.id).then((f) => f ? { d, f } : null).catch(() => null)))).filter(Boolean);
-    let material = fichas.map(({ d, f }) => `[${d.nombre}]
+    let material2 = fichas.map(({ d, f }) => `[${d.nombre}]
 ${f.resumenLargo || f.resumen}
 Conceptos: ${f.conceptos.map((c) => `${c.t}: ${c.idea}`).join(" \xB7 ")}`).join("\n\n").slice(0, 14e3);
     const fuentes = fichas.map(({ d }) => `biblioteca: ${d.nombre}`);
-    if (!material) {
+    if (!material2) {
       const r2 = await libraryTask({ query: `${materia.nombre} ${ex.temas || ""}`.trim().slice(0, 150), lang: "all" }).catch(() => null);
       const items = (r2?.items || []).filter((i) => i.abstract).slice(0, 5);
       if (items.length) {
-        material = items.map((i) => `[${i.title} (${i.year})]
+        material2 = items.map((i) => `[${i.title} (${i.year})]
 ${i.abstract.slice(0, 1800)}`).join("\n\n");
         fuentes.push(...items.slice(0, 3).map((i) => `Europe PMC: ${i.title.slice(0, 80)}`));
       } else fuentes.push("conocimiento general de Cinnabot");
@@ -4334,8 +4387,8 @@ ${i.abstract.slice(0, 1800)}`).join("\n\n");
 ` : `No hace falta gu\xEDa.
 `) + `Haz ${cuantas} preguntas nuevas.
 
-` + (material ? `[MATERIAL]
-${material}
+` + (material2 ? `[MATERIAL]
+${material2}
 [FIN DEL MATERIAL]
 
 ` : "") + (ya ? `[PREGUNTAS QUE YA TIENE]
@@ -4392,7 +4445,7 @@ async function prepararExamenTask(body) {
   if (r.error && !r.dias.includes(hoy)) throw Object.assign(new Error(r.error), { status: 502 });
   return r;
 }
-var nrm3, palabras, PROMPT_ESTUDIO;
+var nrm4, palabras, PROMPT_ESTUDIO;
 var init_semestreEstudio = __esm({
   "src/shared/semestreEstudio.ts"() {
     init_ai();
@@ -4404,8 +4457,8 @@ var init_semestreEstudio = __esm({
     init_search();
     init_sophiaData();
     init_semestre();
-    nrm3 = (s3) => normalize(s3 || "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
-    palabras = (s3) => nrm3(s3).split(" ").filter((w) => w.length > 3);
+    nrm4 = (s4) => normalize(s4 || "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+    palabras = (s4) => nrm4(s4).split(" ").filter((w) => w.length > 3);
     PROMPT_ESTUDIO = `Eres Cinnabot, tutor de medicina de Sophia. Prepara material para un examen que se viene.
 Devuelve SOLO JSON:
 {"guia": "markdown corto: qu\xE9 entra, lo m\xE1s preguntable y un plan d\xEDa a d\xEDa hasta el examen (si te lo piden)",
@@ -4531,7 +4584,7 @@ async function claseTurnTask(body) {
   const outline = Array.isArray(body?.outline) ? body.outline.map((x) => str2(x, "", 120)).filter(Boolean).slice(0, 8) : [];
   const step = Math.max(0, Math.min(outline.length, Number(body?.step) || 0));
   const history = (Array.isArray(body?.history) ? body.history : []).slice(-8).map((m) => `${m?.role === "user" ? "Sophia" : "Cinnabot"}: ${str2(m?.content, "", 600)}`).join("\n");
-  const material = str2(body?.context, "", body?.abrir ? 9e3 : 6e3);
+  const material2 = str2(body?.context, "", body?.abrir ? 9e3 : 6e3);
   let task = "";
   let maxTokens = 1300;
   if (mode === "start")
@@ -4563,9 +4616,9 @@ Devuelve {"say":"1 frase anim\xE1ndola a empezar","questions":[{"q":"enunciado c
           {
             text: `Materia: ${materia}
 Tema: ${tema}
-${material ? `
+${material2 ? `
 [MATERIAL DE ESTUDIO]
-${material}
+${material2}
 [FIN DEL MATERIAL]
 ` : ""}${history ? `
 Conversaci\xF3n reciente:
@@ -4800,8 +4853,8 @@ async function screenshotHtml(html, _selector, width = 1100) {
 async function htmlToPdf(html, o = {}) {
   return call("pdf", { html, pdfOptions: { format: o.a4 ? "a4" : "letter", printBackground: true, preferCSSPageSize: !!o.a4, margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" } } });
 }
-var esc = (s3) => s3.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-var inline = (s3) => esc(s3).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\(<?(https?:[^)>\s]+)>?\)/g, '<a href="$2">$1</a>');
+var esc = (s4) => s4.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var inline = (s4) => esc(s4).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\(<?(https?:[^)>\s]+)>?\)/g, '<a href="$2">$1</a>');
 function markdownToHtml(md, title) {
   const out = [];
   let list2 = null;
@@ -4864,14 +4917,14 @@ async function almacen() {
   if (store2) return store2;
   if (typeof globalThis.Netlify === "undefined" && !getEnv("NETLIFY_BLOBS_CONTEXT")) return store2 = memoryStore();
   const { getStore: getStore2 } = await Promise.resolve().then(() => (init_main3(), main_exports));
-  const s3 = () => getStore2({ name: "errores", consistency: "strong" });
+  const s4 = () => getStore2({ name: "errores", consistency: "strong" });
   return {
     getBytes: async () => null,
     setBytes: async () => {
     },
-    getJSON: async (k) => await s3().get(k, { type: "json" }) ?? null,
-    setJSON: async (k, d) => void await s3().setJSON(k, d),
-    delete: async (k) => void await s3().delete(k)
+    getJSON: async (k) => await s4().get(k, { type: "json" }) ?? null,
+    setJSON: async (k, d) => void await s4().setJSON(k, d),
+    delete: async (k) => void await s4().delete(k)
   };
 }
 async function leer() {
@@ -4881,7 +4934,7 @@ async function guardar(l) {
   l.sort((a, b) => (a.resuelto ? 1 : 0) - (b.resuelto ? 1 : 0) || b.ultima.localeCompare(a.ultima));
   await (await almacen()).setJSON(KEY, l.slice(0, MAX).sort((a, b) => b.ultima.localeCompare(a.ultima)));
 }
-var corta = (s3, n) => String(s3 ?? "").replace(/\s+$/g, "").slice(0, n);
+var corta = (s4, n) => String(s4 ?? "").replace(/\s+$/g, "").slice(0, n);
 function normalizar(m) {
   return m.toLowerCase().replace(/https?:\/\/\S+/g, "<url>").replace(/[0-9a-f]{8,}/g, "<id>").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 200);
 }
@@ -4889,9 +4942,9 @@ function primeraLinea(stack = "") {
   return (stack.split("\n").find((l) => /\bat\b|@/.test(l)) || "").replace(/\?[^:)]*/g, "").replace(/:\d+:\d+/g, "").trim().slice(0, 160);
 }
 function huella(r) {
-  const s3 = `${r.origen}|${normalizar(r.mensaje)}|${normalizar(r.donde || "").replace(/\/<id>.*/, "")}|${primeraLinea(r.detalle)}`;
+  const s4 = `${r.origen}|${normalizar(r.mensaje)}|${normalizar(r.donde || "").replace(/\/<id>.*/, "")}|${primeraLinea(r.detalle)}`;
   let h = 5381;
-  for (let i = 0; i < s3.length; i++) h = (h << 5) + h + s3.charCodeAt(i) | 0;
+  for (let i = 0; i < s4.length; i++) h = (h << 5) + h + s4.charCodeAt(i) | 0;
   return (h >>> 0).toString(36);
 }
 function limpiar(r) {
@@ -5166,8 +5219,8 @@ init_cuadernos();
 
 // src/lib/cuadernoDraw.ts
 function rotPt(x, y, cx, cy, deg) {
-  const a = deg * Math.PI / 180, c = Math.cos(a), s3 = Math.sin(a);
-  return { x: cx + (x - cx) * c - (y - cy) * s3, y: cy + (x - cx) * s3 + (y - cy) * c };
+  const a = deg * Math.PI / 180, c = Math.cos(a), s4 = Math.sin(a);
+  return { x: cx + (x - cx) * c - (y - cy) * s4, y: cy + (x - cx) * s4 + (y - cy) * c };
 }
 var centerOf = (i) => ({ x: i.x + i.w / 2, y: i.y + i.h / 2 });
 function boxOf(it, textH = () => 40) {
@@ -5194,9 +5247,9 @@ function boxOf(it, textH = () => 40) {
 }
 
 // src/shared/cuadernosBuscar.ts
-var norm = (s3) => s3.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ/ ]+/g, " ").replace(/\s+/g, " ").trim();
+var norm = (s4) => s4.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ/ ]+/g, " ").replace(/\s+/g, " ").trim();
 var MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-var DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+var DIAS2 = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 var tz2 = () => getEnv("PORTAL_TZ") || "America/Bogota";
 function localDate(d, zone = tz2()) {
   const p2 = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
@@ -5220,10 +5273,10 @@ function fechaPedida(q, now = /* @__PURE__ */ new Date()) {
   }
   m = new RegExp(`\\b(\\d{1,2}) de (${MESES.join("|")})(?: (?:de |del )?(\\d{4}))?`).exec(t);
   if (m) return { date: `${m[3] || today.slice(0, 4)}-${String(MESES.indexOf(m[2]) + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`, anyYear: !m[3] };
-  m = new RegExp(`\\b(${DIAS.join("|")})\\b`).exec(t);
+  m = new RegExp(`\\b(${DIAS2.join("|")})\\b`).exec(t);
   if (m) {
     const todayDow = (/* @__PURE__ */ new Date(today + "T12:00:00Z")).getUTCDay();
-    const back = (todayDow - DIAS.indexOf(m[1]) + 7) % 7;
+    const back = (todayDow - DIAS2.indexOf(m[1]) + 7) % 7;
     return { date: addDays2(today, -back), anyYear: false };
   }
   return null;
@@ -5240,12 +5293,12 @@ function materiaPedida(q, materias) {
   let best = null, score = 0;
   for (const m of materias) {
     const name = norm(m.nombre);
-    let s3 = 0;
-    if (t.includes(name)) s3 = 100 + name.length;
+    let s4 = 0;
+    if (t.includes(name)) s4 = 100 + name.length;
     else
       for (const w of name.split(" ").filter((w2) => w2.length > 3))
-        if (t.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s3 += 20 + w.length;
-    if (s3 > score) best = m, score = s3;
+        if (t.split(" ").some((qw) => qw.length > 3 && (w.startsWith(qw) || qw.startsWith(w.slice(0, 5))))) s4 += 20 + w.length;
+    if (s4 > score) best = m, score = s4;
   }
   return best;
 }
@@ -5255,7 +5308,7 @@ function buscarApunte(q, ix, now = /* @__PURE__ */ new Date()) {
   const byDate = (a) => !f || fechasDe(a).some((d) => f.anyYear ? d.slice(5) === f.date.slice(5) : d === f.date);
   let pool = ix.apuntes.filter((a) => !materia || a.materiaId === materia.id);
   const recent = (l) => [...l].sort((a, b) => b.actualizado.localeCompare(a.actualizado));
-  const words = norm(q).split(" ").filter((w) => w.length > 3 && !STOP2.has(w) && !(materia && norm(materia.nombre).includes(w)) && !MESES.includes(w) && !DIAS.includes(w) && !/^\d/.test(w));
+  const words = norm(q).split(" ").filter((w) => w.length > 3 && !STOP2.has(w) && !(materia && norm(materia.nombre).includes(w)) && !MESES.includes(w) && !DIAS2.includes(w) && !/^\d/.test(w));
   const topicScore = (a) => words.filter((w) => norm(`${a.titulo} ${a.vista || ""}`).includes(w)).length;
   if (f) {
     const hit = recent(pool.filter(byDate)).sort((a, b) => topicScore(b) - topicScore(a));
@@ -5263,7 +5316,7 @@ function buscarApunte(q, ix, now = /* @__PURE__ */ new Date()) {
     return { apunte: null, materia, fecha: f.date, otros: recent(pool).slice(0, 6), motivo: "sin-fecha" };
   }
   if (words.length) {
-    const scored = recent(pool).map((a) => [a, topicScore(a)]).filter(([, s3]) => s3 > 0).sort((a, b) => b[1] - a[1]);
+    const scored = recent(pool).map((a) => [a, topicScore(a)]).filter(([, s4]) => s4 > 0).sort((a, b) => b[1] - a[1]);
     if (scored.length) return { apunte: scored[0][0], materia, fecha: null, otros: scored.slice(1, 6).map(([a]) => a), motivo: "exacto" };
   }
   if (!pool.length) pool = materia ? [] : ix.apuntes;
@@ -5574,15 +5627,15 @@ function toBase64(buf) {
 }
 
 // src/lib/claseApps.ts
-var nrm2 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ]+/g, " ").trim();
+var nrm3 = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ]+/g, " ").trim();
 var STOP3 = /* @__PURE__ */ new Set(["de", "del", "la", "el", "las", "los", "y", "en", "con", "desde", "para", "una", "un", "app"]);
 var GENERIC_SLUGS = /* @__PURE__ */ new Set(["clase", "preguntas", "quiz", "parcial"]);
 var OPEN_VERB = /\b(abre|abrir|abreme|revisa|revisemos|revisar|muestra|muestrame|mira|miremos|veamos|ve a|vamos a|lee|leeme|leamos|explicame|explica|repasa|repasemos|en el|en la|del|de la)\b/;
 function findApp(text, apps) {
-  const t = ` ${nrm2(text)} `;
+  const t = ` ${nrm3(text)} `;
   let best = null;
   for (const a of apps) {
-    const name = nrm2(a.nombre);
+    const name = nrm3(a.nombre);
     if (!name) continue;
     let score = t.includes(` ${name} `) ? 1 : 0;
     if (!score) {
@@ -5590,31 +5643,31 @@ function findApp(text, apps) {
       if (!words.length) continue;
       score = words.filter((w) => t.includes(` ${w} `)).length / words.length;
     }
-    const slug = nrm2(a.slug || "");
-    if (slug.length >= 4 && !GENERIC_SLUGS.has(slug) && t.includes(` ${slug} `) && OPEN_VERB.test(nrm2(text))) score = Math.max(score, 0.8);
-    if (score > (best?.score || 0) || best && score === best.score && name.length > nrm2(best.app.nombre).length) best = { app: a, score };
+    const slug = nrm3(a.slug || "");
+    if (slug.length >= 4 && !GENERIC_SLUGS.has(slug) && t.includes(` ${slug} `) && OPEN_VERB.test(nrm3(text))) score = Math.max(score, 0.8);
+    if (score > (best?.score || 0) || best && score === best.score && name.length > nrm3(best.app.nombre).length) best = { app: a, score };
   }
   if (!best) return null;
-  return best.score >= 0.99 || best.score >= 0.66 || best.score >= 0.5 && OPEN_VERB.test(nrm2(text)) ? best.app : null;
+  return best.score >= 0.99 || best.score >= 0.66 || best.score >= 0.5 && OPEN_VERB.test(nrm3(text)) ? best.app : null;
 }
 function resolveSection(text, app, frags, retrieve) {
   const ids = [app.fuente, ...app.fuentesExtra || []].filter(Boolean);
   const mine = frags.filter((f) => ids.includes(f.sourceId));
   const primary = mine.filter((f) => f.sourceId === app.fuente);
-  const q = nrm2(text);
+  const q = nrm3(text);
   const wantsSummary = /\bresum/.test(q);
   const broad = wantsSummary || /\b(capitulo|cap|unidad|tema|documento|doc)\b/.test(q);
   const cap = /\b(?:capitulo|cap)\s*(\d{1,2})\b/.exec(q)?.[1];
   const docN = /\b(?:documento|doc)\s*(\d{1,2})\b/.exec(q)?.[1];
   let pool = primary.length ? primary : mine;
   if (docN) {
-    const byDoc = pool.filter((f) => new RegExp(`documento\\s*${docN}\\b`, "i").test(nrm2(f.section) + " " + nrm2(f.title)));
+    const byDoc = pool.filter((f) => new RegExp(`documento\\s*${docN}\\b`, "i").test(nrm3(f.section) + " " + nrm3(f.title)));
     if (byDoc.length) pool = byDoc;
   }
   let hit;
   if (cap) hit = pool.find((f) => new RegExp(`^cap[i\xED]tulo\\s*${cap}\\b`, "i").test(f.title.trim()) || new RegExp(`\\bcap[i\xED]tulo\\s*${cap}\\b`, "i").test(f.title));
   if (!hit) {
-    const nameWords = new Set(nrm2(app.nombre).split(" "));
+    const nameWords = new Set(nrm3(app.nombre).split(" "));
     const clean = q.split(" ").filter((w) => !nameWords.has(w) && !STOP3.has(w)).join(" ");
     const rf2 = clean.trim() ? retrieve(clean, { only: ids }) : null;
     const c = rf2?.citations?.[0];
@@ -6158,21 +6211,21 @@ async function quickAnswer(it) {
   if (d.name === "horario") {
     const cuando = String(opt("cuando") || "ahora");
     const now = localNow();
-    const s3 = scheduleSummary(await loadSpace(true), now);
+    const s4 = scheduleSummary(await loadSpace(true), now);
     const t = {
       ahora: `### \u{1F550} ${now.label}
-${s3.ahora}
+${s4.ahora}
 
 **Hoy:**
-${s3.hoy}`,
+${s4.hoy}`,
       hoy: `### \u{1F4C5} Hoy, ${now.label}
-${s3.hoy}`,
+${s4.hoy}`,
       manana: `### \u{1F4C5} Ma\xF1ana
-${s3.manana}`,
+${s4.manana}`,
       semana: `### \u{1F5D3}\uFE0F Semana de Sophia
-${s3.semana || "Sin clases cargadas."}`,
+${s4.semana || "Sin clases cargadas."}`,
       recordatorios: `### \u{1F4CC} Recordatorios pendientes (2 semanas)
-${s3.recordatorios || "Nada pendiente \u{1F389}"}`
+${s4.recordatorios || "Nada pendiente \u{1F389}"}`
     };
     return (t[cuando] || t.ahora) + `
 -# \u{1F338} Cinnabot \xB7 horario del portal`;
@@ -6803,6 +6856,471 @@ async function vozTask(body, onText) {
 init_memoriaSophia();
 init_semestreEstudio();
 
+// src/shared/agente.ts
+init_ai();
+init_tasks();
+init_search();
+init_cuadernos();
+init_biblioteca();
+init_library();
+init_preguntas();
+init_semestre();
+init_semestreEstudio();
+init_sophiaData();
+init_memoriaSophia();
+var HERRAMIENTAS = [
+  { id: "crear_apunte", donde: "servidor", paso: "Escribiendo el apunte en tu cuaderno", desc: 'Crea un apunte NUEVO en un cuaderno (los apuntes a mano del portal). a: {"cuaderno":"nombre del cuaderno/materia","titulo":"\u2026","tema":"de qu\xE9 trata","desde":"adjunto|conversacion|tema"}' },
+  { id: "agregar_a_apunte", donde: "servidor", paso: "Agregando al apunte", desc: 'Agrega texto al final de un apunte que YA existe. a: {"cuaderno":"\u2026","tema":"qu\xE9 agregar","desde":"adjunto|conversacion|tema"}' },
+  { id: "buscar_apunte", donde: "servidor", paso: "Buscando en tus cuadernos", desc: 'Busca apuntes de sus cuadernos (por materia, fecha o tema). a: {"consulta":"\u2026"}' },
+  { id: "crear_cuaderno", donde: "servidor", paso: "Creando el cuaderno", desc: 'Crea un cuaderno nuevo (una materia en Cuadernos). a: {"nombre":"\u2026"}' },
+  { id: "apunte_medico", donde: "servidor", paso: "Redactando el apunte para Apuntes M\xE9dicos", desc: 'Crea una nota escrita en la secci\xF3n Apuntes M\xE9dicos (texto, no cuaderno). a: {"titulo":"\u2026","materia":"\u2026","tema":"\u2026","desde":"adjunto|conversacion|tema"}' },
+  { id: "buscar_biblioteca", donde: "servidor", paso: "Buscando en tu biblioteca", desc: 'Trae archivos/PDF/Word que subi\xF3 a su Biblioteca. a: {"consulta":"\u2026"}' },
+  { id: "crear_preguntas", donde: "servidor", paso: "Armando las preguntas", desc: 'Crea preguntas de selecci\xF3n m\xFAltiple (quiz, test, examen de pr\xE1ctica, casos cl\xEDnicos) y las guarda como banco en Preguntas. a: {"tema":"\u2026","cantidad":8,"desde":"adjunto|conversacion|tema"}' },
+  { id: "flashcards", donde: "servidor", paso: "Haciendo flashcards", desc: 'Crea flashcards para memorizar. a: {"tema":"\u2026","cantidad":8,"desde":"adjunto|conversacion|tema"}' },
+  { id: "ver_horario", donde: "servidor", paso: "Mirando tu horario", desc: 'Muestra sus clases, ex\xE1menes y recordatorios. a: {"cuando":"hoy|manana|semana"}' },
+  { id: "ver_notas", donde: "servidor", paso: "Revisando tus notas", desc: 'Muestra notas y cu\xE1nto le falta para pasar. a: {"materia":"(opcional)"}' },
+  { id: "agregar_examen", donde: "servidor", paso: "Anotando el examen en Mi semestre", desc: 'Anota un examen/evaluaci\xF3n con fecha en Mi semestre. a: {"materia":"\u2026","titulo":"Parcial 1","fecha":"YYYY-MM-DD","peso":20,"temas":"qu\xE9 entra","hora":"HH:MM opcional"}' },
+  { id: "agregar_recordatorio", donde: "servidor", paso: "Guardando el recordatorio", desc: 'Recordatorio en Mi semestre (no examen). a: {"texto":"\u2026","fecha":"YYYY-MM-DD","hora":"HH:MM opcional"}' },
+  { id: "preparar_examen", donde: "servidor", paso: "Preparando material para tu examen", desc: 'Prepara gu\xEDa y preguntas para un examen ya anotado en Mi semestre. a: {"materia":"\u2026"}' },
+  { id: "articulos", donde: "servidor", paso: "Buscando art\xEDculos cient\xEDficos", desc: 'Busca art\xEDculos m\xE9dicos/cient\xEDficos (Europe PMC, PubMed). a: {"consulta":"en ingl\xE9s si se puede"}' },
+  { id: "generar_imagen", donde: "servidor", paso: "Dibujando la ilustraci\xF3n", desc: 'Genera una ilustraci\xF3n m\xE9dica nueva con IA. a: {"descripcion":"\u2026"}' },
+  { id: "memoria", donde: "servidor", paso: "Revisando lo que s\xE9 de ti", desc: 'Lo que Cinnabot recuerda de ella, u olvidar algo. a: {"accion":"ver|olvidar","que":"\u2026"}' },
+  { id: "convertir", donde: "cliente", paso: "Convirtiendo el archivo", desc: 'Convierte el ARCHIVO ADJUNTO a otro formato (pdf, png, jpg, webp, txt). Solo si hay adjunto. a: {"formato":"pdf|png|jpg|webp|txt"}' },
+  { id: "guardar_biblioteca", donde: "cliente", paso: "Guardando en tu biblioteca", desc: 'Guarda el ARCHIVO ADJUNTO en su Biblioteca. a: {"materia":"\u2026"}' },
+  { id: "buscar_imagenes", donde: "cliente", paso: "Buscando im\xE1genes", desc: 'Busca fotos/diagramas reales ya existentes (Wikimedia). a: {"consulta":"en ingl\xE9s"}' },
+  { id: "abrir", donde: "cliente", paso: "Abriendo la secci\xF3n", desc: 'Abre una secci\xF3n del portal. a: {"seccion":"semestre|cuadernos|apuntes|biblioteca|preguntas|apps|hub|perfil"}' }
+];
+var POR_ID = new Map(HERRAMIENTAS.map((h) => [h.id, h]));
+var PIDE_ACCION = /\b(crea\w*|haz\w*|hace\w*|hacer|genera\w*|arma\w*|prepar\w*|agreg\w*|anad\w*|anot\w*|apunt\w*|guard\w*|sub(?:ir|elo|ela|ilo|ila)|busc\w*|encuentr\w*|tra[ei]\w*|muestr\w*|mostr\w*|abr[ei]\w*|abre|convier\w*|convert\w*|pasa\w*\s+a|transform\w*|exporta\w*|cuaderno\w*|apunte\w*|flash\s?cards?|tarjetas|quiz\w*|preguntas|test|simulacro|examen\w*|parcial\w*|certamen\w*|recordatorio\w*|recuerdame|horario|clases?|notas?|promedio|cuanto me falta|articulo\w*|paper\w*|pubmed|imagen\w*|ilustra\w*|dibuj\w*|foto\w*|biblioteca|archivo\w*|pdf|word|docx|olvida\w*|que sabes)\b/;
+var s2 = (v, max = 200) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+var entero = (v, min, max, def) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+};
+var fechaOk = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : "";
+var horaOk = (v) => /^\d{1,2}:\d{2}$/.test(String(v)) ? String(v).padStart(5, "0") : void 0;
+var ultimoUsuario = (b) => [...b.messages || []].reverse().find((m) => m?.role !== "assistant");
+var ultimaRespuesta = (b) => [...b.messages || []].slice(0, -1).reverse().find((m) => m?.role === "assistant");
+function material(b, desde, tema) {
+  const u = ultimoUsuario(b);
+  const adj = (u?.extractedText || "").trim();
+  const conv = (ultimaRespuesta(b)?.content || "").trim();
+  const d = String(desde || "");
+  if ((d === "adjunto" || !d && adj) && adj) return { texto: adj.slice(0, 24e3), origen: `el archivo \xAB${u?.fileName || b.adjunto?.nombre || "adjunto"}\xBB` };
+  if ((d === "conversacion" || !d && !tema) && conv) return { texto: conv.slice(0, 12e3), origen: "lo que conversamos" };
+  const fuentes = (u?.sourcesContext || "").trim();
+  return { texto: fuentes.slice(0, 7e3), origen: fuentes ? "tus fuentes del portal" : "conocimiento m\xE9dico de Cinnabot" };
+}
+var PROMPT_REDACTAR = `Eres Cinnabot, el tutor de medicina de Sophia (estudiante de medicina en Colombia).
+Escribe material de estudio en espa\xF1ol, claro y bonito, en Markdown: t\xEDtulos con ##, vi\xF1etas cortas, **negritas** para lo clave,
+una tabla si compara cosas, y al final "## Perlas cl\xEDnicas" con 3-5 puntos para el examen.
+Sin saludos ni despedidas: solo el contenido. Si te dan MATERIAL, b\xE1sate en \xE9l (no inventes datos que contradigan el material).`;
+async function redactar(tema, mat, largo = "normal") {
+  const r = await generate({
+    system: PROMPT_REDACTAR,
+    messages: [{ role: "user", parts: [{ text: `TEMA: ${tema || "lo m\xE1s importante del material"}
+Largo: ${largo === "corto" ? "breve (media p\xE1gina)" : "1-2 p\xE1ginas"}
+${mat.texto ? `
+[MATERIAL: ${mat.origen}]
+${mat.texto}
+[FIN DEL MATERIAL]` : ""}` }] }],
+    tier: "smart",
+    maxTokens: largo === "corto" ? 1200 : 3e3,
+    temperature: 0.4,
+    timeoutMs: 45e3
+  });
+  const t = (r.text || "").trim();
+  if (t.length < 40) throw new Error("La IA no alcanz\xF3 a escribir el contenido.");
+  return t;
+}
+var PROMPT_PLAN = `Eres el planificador del chat de Cinnabot, el asistente de estudio de Sophia (estudiante de medicina).
+Decides si su \xDALTIMO mensaje pide HACER algo en el portal y con qu\xE9 herramientas. Responde SOLO JSON:
+{"acciones":[{"h":"id_herramienta","a":{...}}]}
+Reglas:
+- Si solo pregunta, conversa o pide una explicaci\xF3n, responde {"acciones":[]} (Cinnabot contesta solo).
+- "Expl\xEDcame X" NO es crear apunte. Crear apunte/flashcards/preguntas solo si lo pide.
+- M\xE1ximo 3 acciones, en orden. No inventes herramientas.
+- Si hay ADJUNTO y pide "hazme un resumen/apunte/preguntas de esto", usa "desde":"adjunto". Si dice "de esto/lo que me explicaste" sin adjunto, "desde":"conversacion".
+- Fechas en formato YYYY-MM-DD, calculadas desde HOY. "el martes" = el pr\xF3ximo martes.
+- Para cuadernos y materias usa el nombre m\xE1s parecido de las listas; si nombra uno que no existe, usa su nombre tal cual.
+HERRAMIENTAS:
+`;
+async function planificar(b, ctx) {
+  const u = ultimoUsuario(b);
+  const texto = s2(u?.content, 1500);
+  const forzada = b.herramienta && POR_ID.has(b.herramienta) ? b.herramienta : "";
+  if (!forzada && !PIDE_ACCION.test(normalize(texto)) && !b.adjunto) return [];
+  const previo = (b.messages || []).slice(-5, -1).map((m) => `${m.role === "assistant" ? "Cinnabot" : "Sophia"}: ${s2(m.content, 220)}`).join("\n");
+  const r = await generate({
+    system: PROMPT_PLAN + HERRAMIENTAS.map((h) => `- ${h.id}: ${h.desc}`).join("\n"),
+    messages: [
+      {
+        role: "user",
+        parts: [
+          {
+            text: `HOY: ${ctx.hoy} (${ctx.dia})
+CUADERNOS: ${ctx.cuadernos.join(", ") || "(ninguno)"}
+MATERIAS DEL SEMESTRE: ${ctx.materias.join(", ") || "(ninguna)"}
+` + (b.adjunto ? `ADJUNTO: ${b.adjunto.nombre} (${b.adjunto.tipo || "?"})
+` : "ADJUNTO: no hay\n") + (previo ? `
+CONVERSACI\xD3N RECIENTE:
+${previo}
+` : "") + (forzada ? `
+Sophia eligi\xF3 la acci\xF3n "${forzada}" en el men\xFA: \xFAsala s\xED o s\xED (completa sus argumentos).
+` : "") + `
+\xDALTIMO MENSAJE DE SOPHIA:
+${texto || "(solo mand\xF3 el adjunto)"}`
+          }
+        ]
+      }
+    ],
+    json: true,
+    tier: "fast",
+    maxTokens: 500,
+    temperature: 0.1,
+    timeoutMs: 15e3
+  });
+  const j = parseJsonLoose(r.text || "", {});
+  let acciones = (Array.isArray(j?.acciones) ? j.acciones : []).map((x) => ({ h: String(x?.h || x?.herramienta || ""), a: x?.a && typeof x.a === "object" ? x.a : {} })).filter((x) => POR_ID.has(x.h)).slice(0, 3);
+  if (forzada && !acciones.some((x) => x.h === forzada)) acciones = [{ h: forzada, a: { tema: texto, consulta: texto, nombre: texto, descripcion: texto } }, ...acciones].slice(0, 3);
+  if (!b.adjunto) acciones = acciones.filter((x) => x.h !== "convertir" && x.h !== "guardar_biblioteca");
+  return acciones;
+}
+var COLORES_CUADERNO = ["#4db6f2", "#ff8fc3", "#a78bfa", "#34d399", "#fbbf24", "#fb7185", "#22d3ee", "#f97316"];
+async function cuadernoPara(nombre, crear2) {
+  const ix = await loadIndice();
+  const n = s2(nombre, 60);
+  const c = n && (ix.materias.find((m) => normalize(m.nombre) === normalize(n)) || materiaPedida(n, ix.materias)) || null;
+  if (c || !crear2 || !n) return { c, nuevo: false, todos: ix.materias };
+  const nuevo = { id: uid(), nombre: n.charAt(0).toUpperCase() + n.slice(1), icono: iconoPara(n, ix.materias.length), color: COLORES_CUADERNO[ix.materias.length % COLORES_CUADERNO.length] };
+  const out = await mutateIndice((i) => void i.materias.push(nuevo));
+  return { c: nuevo, nuevo: true, todos: out.materias };
+}
+var elegirCuaderno = (todos, pedido, que) => ({
+  ok: false,
+  resultado: todos.length ? `Falta saber en qu\xE9 cuaderno. Sus cuadernos: ${todos.map((m) => m.nombre).join(", ")}. Preg\xFAntale cu\xE1l.` : "No tiene cuadernos todav\xEDa; ofr\xE9cele crear uno.",
+  tarjeta: {
+    tipo: "elegir",
+    pregunta: todos.length ? `\xBFEn qu\xE9 cuaderno guardo ${que}?` : "Todav\xEDa no tienes cuadernos. \xBFCreo uno?",
+    opciones: (todos.length ? todos.slice(0, 8).map((m) => ({ etiqueta: `${m.icono} ${m.nombre}`, enviar: `${pedido} en el cuaderno ${m.nombre}` })) : []).concat([{ etiqueta: "\u2795 Cuaderno nuevo\u2026", enviar: "/cuaderno " }])
+  }
+});
+async function hCrearApunte({ b, a }, anexar) {
+  const tema = s2(a.tema || a.titulo, 200);
+  const { c, nuevo, todos } = await cuadernoPara(a.cuaderno, !anexar);
+  if (!c) return elegirCuaderno(todos, anexar ? `Agrega ${tema || "esto"} a mi apunte` : `Crea un apunte de ${tema || "esto"}`, "el apunte");
+  const mat = material(b, a.desde, tema);
+  const texto = await redactar(tema, mat);
+  const r = anexar ? await anexarTexto({ cuaderno: c.id, texto, autor: "Cinnabot" }) : await crearApunte({ cuaderno: c.id, titulo: s2(a.titulo, 80) || tema.slice(0, 80) || void 0, texto, autor: "Cinnabot", origen: "\u2601\uFE0F Escrito por Cinnabot en el chat" });
+  return {
+    ok: true,
+    resultado: `${r.creado ? "Cre\xE9 el apunte" : "Agregu\xE9 al apunte"} \xAB${r.apunte.titulo}\xBB en el cuaderno ${c.nombre}${nuevo ? " (cuaderno nuevo)" : ""}, basado en ${mat.origen}. Tiene ${r.apunte.paginas.length} p\xE1gina(s).`,
+    tarjeta: { tipo: "apunte", id: r.apunte.id, titulo: r.apunte.titulo, cuaderno: c.nombre, icono: c.icono, color: c.color, nuevoCuaderno: nuevo, creado: r.creado, paginas: r.apunte.paginas.length, url: r.url, vista: texto.slice(0, 600), origen: mat.origen }
+  };
+}
+async function hBuscarApunte({ a }) {
+  const ix = await loadIndice();
+  const q = s2(a.consulta || a.tema, 200);
+  const f = buscarApunte(q, ix);
+  const lista2 = (f.apunte ? [f.apunte, ...f.otros] : f.otros).slice(0, 8);
+  const items = lista2.map((x) => {
+    const m = ix.materias.find((y) => y.id === x.materiaId);
+    return { id: x.id, titulo: x.titulo, cuaderno: m?.nombre || "", icono: m?.icono || "\u{1F4D3}", fecha: x.actualizado || x.creado, url: apunteUrl(x) };
+  });
+  return {
+    ok: true,
+    resultado: items.length ? `${f.motivo === "exacto" ? "Encontr\xE9" : f.motivo === "sin-fecha" ? "No hay apuntes de esa fecha; los m\xE1s recientes son" : "No calz\xF3 exacto; los m\xE1s recientes son"} ${items.length} apunte(s): ${items.map((i) => `\xAB${i.titulo}\xBB (${i.cuaderno})`).join(", ")}.` : `No encontr\xE9 apuntes para \xAB${q}\xBB. Cuadernos: ${ix.materias.map((m) => m.nombre).join(", ") || "ninguno"}.`,
+    tarjeta: { tipo: "apuntes", consulta: q, items }
+  };
+}
+async function hCrearCuaderno({ a }) {
+  const nombre = s2(a.nombre || a.tema, 50);
+  if (!nombre) return { ok: false, resultado: "Falta el nombre del cuaderno: preg\xFAntaselo." };
+  const { c, nuevo } = await cuadernoPara(nombre, true);
+  return {
+    ok: true,
+    resultado: nuevo ? `Cre\xE9 el cuaderno \xAB${c.nombre}\xBB.` : `El cuaderno \xAB${c.nombre}\xBB ya exist\xEDa; no hice otro.`,
+    tarjeta: { tipo: "cuaderno", nombre: c.nombre, icono: c.icono, color: c.color, nuevo }
+  };
+}
+async function hApunteMedico({ b, a }) {
+  const tema = s2(a.tema || a.titulo, 200);
+  const mat = material(b, a.desde, tema);
+  const contenido = await redactar(tema, mat);
+  const titulo = s2(a.titulo, 90) || tema.slice(0, 90) || "Apunte de Cinnabot";
+  return {
+    ok: true,
+    resultado: `Escrib\xED la nota \xAB${titulo}\xBB y qued\xF3 guardada en Apuntes M\xE9dicos (basada en ${mat.origen}).`,
+    tarjeta: { tipo: "apunte_medico", id: "am-" + uid(), titulo, materia: s2(a.materia, 60) || s2(b.topic, 60) || "General", tags: ["Cinnabot"], contenido: contenido.slice(0, 16e3) }
+  };
+}
+async function hBiblioteca({ a }) {
+  const q = s2(a.consulta || a.tema, 160);
+  const docs = (await searchDocs(q, 8)).filter((d) => !d.desde);
+  const items = docs.map((d) => ({ id: d.id, nombre: d.nombre, tipo: d.tipo, size: d.size, materia: d.materia, resumen: s2(d.resumen, 220), pdf: d.pdf }));
+  return {
+    ok: true,
+    resultado: items.length ? `En su biblioteca hay ${items.length} archivo(s) para \xAB${q}\xBB: ${items.map((i) => `${i.nombre}${i.resumen ? ` (${i.resumen.slice(0, 90)})` : ""}`).join("; ")}.` : `No hay archivos para \xAB${q}\xBB en su biblioteca.`,
+    tarjeta: { tipo: "archivos", consulta: q, items }
+  };
+}
+var PROMPT_PREGUNTAS = `Eres Cinnabot, examinador de medicina de Sophia. Crea preguntas de selecci\xF3n m\xFAltiple estilo examen (casos cl\xEDnicos cortos cuando sirva).
+Responde SOLO JSON: {"preguntas":[{"q":"enunciado","o":["A) \u2026","B) \u2026","C) \u2026","D) \u2026"],"c":["B"],"t":"subtema","p":"pista corta","m":"por qu\xE9 es la correcta y por qu\xE9 no las otras (2-3 l\xEDneas)"}]}
+4 opciones, una correcta, en espa\xF1ol. Si hay MATERIAL, pregunta sobre \xE9l.`;
+async function hPreguntas({ b, a }) {
+  const tema = s2(a.tema, 160) || s2(b.topic, 120) || "Medicina general";
+  const n = entero(a.cantidad, 3, 20, 8);
+  const mat = material(b, a.desde, tema);
+  const r = await generate({
+    system: PROMPT_PREGUNTAS,
+    messages: [{ role: "user", parts: [{ text: `TEMA: ${tema}
+CANTIDAD: ${n}
+${mat.texto ? `
+[MATERIAL: ${mat.origen}]
+${mat.texto}
+[FIN]` : ""}` }] }],
+    json: true,
+    tier: "smart",
+    maxTokens: Math.min(8e3, 450 * n + 600),
+    temperature: 0.5,
+    timeoutMs: 5e4
+  });
+  const j = parseJsonLoose(r.text || "", {});
+  const qs = (Array.isArray(j?.preguntas) ? j.preguntas : []).map((x, i) => normalizarPregunta({ ...x, t: x?.t || tema, flag: void 0 }, i + 1)).filter((x) => !!x && x.c.length > 0).map((q) => ({ ...q, flag: void 0 }));
+  if (!qs.length) throw new Error("La IA no devolvi\xF3 preguntas.");
+  const banco = nuevoBanco(`\u2601\uFE0F ${tema.slice(0, 60)}`, s2(b.topic, 60) || tema.slice(0, 60), "\u2601\uFE0F", "ia");
+  banco.preguntas = qs;
+  banco.estado = "publicado";
+  await guardarBanco(banco);
+  return {
+    ok: true,
+    resultado: `Arm\xE9 ${qs.length} preguntas sobre ${tema} (basadas en ${mat.origen}) y las guard\xE9 como banco en Preguntas. Las puede responder aqu\xED mismo en la tarjeta.`,
+    tarjeta: { tipo: "banco", id: banco.id, titulo: banco.titulo, n: qs.length, preguntas: qs.slice(0, 20).map((q) => ({ q: q.q, o: q.o, c: q.c, m: q.m, p: q.p, t: q.t })) }
+  };
+}
+async function hFlashcards({ b, a }) {
+  const tema = s2(a.tema, 160) || s2(b.topic, 120) || "Medicina general";
+  const n = entero(a.cantidad, 3, 20, 8);
+  const mat = material(b, a.desde, tema);
+  const r = await generate({
+    system: `Eres Cinnabot. Crea flashcards de alto rendimiento para una estudiante de medicina. Responde SOLO JSON: {"flashcards":[{"f":"frente: pregunta o concepto","a":"reverso: respuesta precisa y corta","m":"mnemotecnia (opcional)"}]} En espa\xF1ol.`,
+    messages: [{ role: "user", parts: [{ text: `TEMA: ${tema}
+CANTIDAD: ${n}
+${mat.texto ? `
+[MATERIAL: ${mat.origen}]
+${mat.texto}
+[FIN]` : ""}` }] }],
+    json: true,
+    tier: "smart",
+    maxTokens: Math.min(5e3, 220 * n + 400),
+    temperature: 0.5,
+    timeoutMs: 4e4
+  });
+  const j = parseJsonLoose(r.text || "", {});
+  const items = (Array.isArray(j?.flashcards) ? j.flashcards : Array.isArray(j) ? j : []).map((x) => ({ f: s2(x?.f || x?.question || x?.frente, 400), a: s2(x?.a || x?.answer || x?.reverso, 700), m: s2(x?.m || x?.mnemonic, 200) || void 0 })).filter((x) => x.f && x.a).slice(0, 20);
+  if (!items.length) throw new Error("La IA no devolvi\xF3 flashcards.");
+  return { ok: true, resultado: `Hice ${items.length} flashcards de ${tema}; est\xE1n en la tarjeta para girarlas.`, tarjeta: { tipo: "flashcards", tema, items } };
+}
+async function hHorario({ a, hoy }) {
+  const cuando = /seman/.test(String(a.cuando)) ? "semana" : /mana/.test(normalize(String(a.cuando || ""))) ? "manana" : "hoy";
+  const { sem } = await cargarSemestre().catch(() => ({ sem: null }));
+  const texto = await loadSpace().then((d) => scheduleSummary(d, localNow())).catch(() => null);
+  const resumen = texto ? (cuando === "semana" ? texto.semana : cuando === "manana" ? texto.manana : `${texto.ahora}
+${texto.hoy}`) + (texto.recordatorios ? `
+${texto.recordatorios}` : "") : "";
+  let dias = [];
+  if (sem && sem.materias.length) {
+    const fechas = cuando === "semana" ? Array.from({ length: 7 }, (_, i) => sumarDias(hoy, i)) : [cuando === "manana" ? sumarDias(hoy, 1) : hoy];
+    dias = fechas.map((f) => {
+      const d = (/* @__PURE__ */ new Date(f + "T12:00:00Z")).getUTCDay();
+      const clases = sem.clases.filter((c) => c.dia === d).map((c) => {
+        const m = sem.materias.find((x) => x.id === c.materiaId);
+        return { hora: c.inicio, fin: c.fin, texto: `${m?.nombre || "Clase"}${c.titulo ? ` \xB7 ${c.titulo}` : ""}`, lugar: c.lugar, tipo: "clase", color: COLORES[c.color || m?.color || "cielo"]?.texto || "#0369a1" };
+      });
+      const ev = eventosDelDia(sem, f).map((e) => ({ hora: e.hora, texto: e.texto, tipo: e.tipo, color: e.tipo === "examen" ? "#e11d48" : "#7c3aed" }));
+      return { fecha: f, etiqueta: `${DIAS[d]} ${Number(f.slice(8))}`, eventos: [...clases, ...ev].sort((x, y) => (x.hora || "99").localeCompare(y.hora || "99")) };
+    });
+  }
+  return { ok: true, resultado: resumen || "No encontr\xE9 horario cargado.", tarjeta: { tipo: "horario", cuando, dias, texto: dias.length ? "" : resumen.slice(0, 1500) } };
+}
+async function hNotas({ a }) {
+  const { materias } = await loadGrades();
+  const q = normalize(s2(a.materia, 60));
+  const lista2 = q ? materias.filter((m) => normalize(m.materia).includes(q) || q.includes(normalize(m.materia).split(" ")[0])) : materias;
+  const usar = lista2.length ? lista2 : materias;
+  return {
+    ok: true,
+    resultado: usar.length ? usar.map(subjectLine).join("\n\n") : "No hay notas cargadas.",
+    tarjeta: { tipo: "notas", items: usar.slice(0, 12).map((m) => ({ materia: m.materia, promedio: m.promedio, necesita: m.necesita, estado: m.estado, pesoEvaluado: m.pesoEvaluado, pendientes: m.evals.filter((e) => e.nota === null).length })) }
+  };
+}
+async function hExamen({ a, hoy }) {
+  const fecha2 = fechaOk(a.fecha);
+  const nombre = s2(a.materia, 60);
+  if (!fecha2 || !nombre) return { ok: false, resultado: `Para anotar el examen falta ${!nombre ? "la materia" : "la fecha"}: preg\xFAntaselo.` };
+  const { sem } = await cargarSemestre();
+  let m = materiaParecida(sem.materias, nombre);
+  const nueva = !m;
+  if (!m) {
+    m = { id: nuevoId(), nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1), color: CLAVES_COLOR[sem.materias.length % CLAVES_COLOR.length], icono: iconoPara(nombre, sem.materias.length) };
+    sem.materias.push(m);
+  }
+  const ev = { id: nuevoId(), materiaId: m.id, titulo: s2(a.titulo, 60) || "Examen", peso: entero(a.peso, 0, 100, 0), nota: null, fecha: fecha2, hora: horaOk(a.hora), temas: s2(a.temas, 400) || void 0 };
+  sem.evaluaciones.push(ev);
+  await guardarSemestre(sem);
+  const faltan = diasEntre(hoy, fecha2);
+  return {
+    ok: true,
+    resultado: `Anot\xE9 \xAB${ev.titulo}\xBB de ${m.nombre}${nueva ? " (materia nueva)" : ""} el ${fecha2}${ev.hora ? ` a las ${ev.hora}` : ""}, vale ${ev.peso} %${ev.peso ? "" : " (no dijo cu\xE1nto vale: preg\xFAntale)"}. Faltan ${faltan} d\xEDas; desde 7 d\xEDas antes Cinnabot le prepara preguntas solo.`,
+    tarjeta: { tipo: "examen", titulo: ev.titulo, materia: m.nombre, icono: m.icono, color: COLORES[m.color]?.texto, fecha: fecha2, hora: ev.hora, peso: ev.peso, temas: ev.temas, faltan, materiaNueva: nueva }
+  };
+}
+async function hRecordatorio({ a }) {
+  const fecha2 = fechaOk(a.fecha);
+  const texto = s2(a.texto || a.tema, 200);
+  if (!fecha2 || !texto) return { ok: false, resultado: `Para el recordatorio falta ${!texto ? "qu\xE9 recordar" : "la fecha"}: preg\xFAntaselo.` };
+  const { sem } = await cargarSemestre();
+  const r = { id: nuevoId(), fecha: fecha2, hora: horaOk(a.hora), texto, hecho: false, repetir: "no" };
+  sem.recordatorios.push(r);
+  await guardarSemestre(sem);
+  return { ok: true, resultado: `Guard\xE9 el recordatorio \xAB${texto}\xBB para el ${fecha2}${r.hora ? ` a las ${r.hora}` : ""} en Mi semestre.`, tarjeta: { tipo: "recordatorio", texto, fecha: fecha2, hora: r.hora } };
+}
+async function hPreparar({ a, hoy }) {
+  const { sem } = await cargarSemestre();
+  const prox = proximosExamenes(sem, hoy, 120);
+  const q = normalize(s2(a.materia || a.tema, 60));
+  const ex = q && prox.find((e) => normalize(`${e.materia?.nombre} ${e.titulo}`).includes(q) || q.includes(normalize(e.materia?.nombre || "~"))) || (!q ? prox[0] : void 0);
+  if (!ex)
+    return {
+      ok: false,
+      resultado: prox.length ? `No encontr\xE9 ese examen. Pr\xF3ximos: ${prox.map((e) => `${e.titulo} de ${e.materia?.nombre} (${e.fecha})`).join(", ")}.` : "No tiene ex\xE1menes con fecha en Mi semestre. Ofr\xE9cele anotarlo (materia, fecha y %)."
+    };
+  const r = await prepararExamen(ex.id, hoy, { sem });
+  if (r.error && !r.dias.includes(hoy)) throw new Error(r.error);
+  return {
+    ok: true,
+    resultado: `Prepar\xE9 material para ${ex.titulo} de ${ex.materia?.nombre} (faltan ${ex.faltan} d\xEDas): gu\xEDa de estudio y ${r.preguntas} preguntas en el banco \xAB\u{1F4C5} Prep\xBB. Fuentes: ${r.fuentes.join(", ")}.`,
+    tarjeta: { tipo: "prep", examen: ex.titulo, materia: ex.materia?.nombre, faltan: ex.faltan, bancoId: r.bancoId, preguntas: r.preguntas, guia: (r.guia || "").slice(0, 4e3), fuentes: r.fuentes }
+  };
+}
+async function hArticulos({ a }) {
+  const q = s2(a.consulta || a.tema, 150);
+  const r = await libraryTask({ query: q, lang: "all" });
+  const items = (r.items || []).slice(0, 6).map((i) => ({ title: i.title, year: i.year, journal: i.journal, url: i.url, pdf: i.pdfUrl || i.fullTextUrl, abierto: i.isOpenAccess, abstract: s2(i.abstract, 600) }));
+  return {
+    ok: true,
+    resultado: items.length ? `Art\xEDculos encontrados:
+${items.map((i, n) => `${n + 1}. ${i.title} (${i.journal}, ${i.year}): ${i.abstract.slice(0, 300)}`).join("\n")}` : `No encontr\xE9 art\xEDculos para \xAB${q}\xBB.`,
+    tarjeta: { tipo: "articulos", consulta: q, items }
+  };
+}
+async function hImagen({ a, b }) {
+  const desc = s2(a.descripcion || a.tema, 400);
+  const r = await generateImageTask({ prompt: desc, topic: s2(b.topic, 80) || "Medicina" });
+  return { ok: true, resultado: `Gener\xE9 una ilustraci\xF3n de \xAB${desc}\xBB (est\xE1 en la tarjeta). Recu\xE9rdale que es una ilustraci\xF3n de IA: puede tener detalles anat\xF3micos imprecisos.`, tarjeta: { tipo: "imagen", url: r.url, prompt: desc } };
+}
+async function hMemoria({ a }) {
+  if (/olvid|borr/.test(normalize(String(a.accion || "")))) {
+    const que = s2(a.que, 200);
+    if (!que) return { ok: false, resultado: "Preg\xFAntale qu\xE9 quiere que olvides." };
+    const quitados = await olvidar(que);
+    return { ok: true, resultado: quitados.length ? `Olvid\xE9: ${quitados.join("; ")}.` : `No ten\xEDa nada guardado sobre \xAB${que}\xBB.`, tarjeta: { tipo: "memoria", texto: quitados.length ? `\u{1F9F9} Olvid\xE9:
+${quitados.map((q) => `\u2022 ${q}`).join("\n")}` : `No ten\xEDa nada sobre \xAB${que}\xBB.` } };
+  }
+  const t = await queSabes();
+  return { ok: true, resultado: t, tarjeta: { tipo: "memoria", texto: t } };
+}
+var EJECUTAR = {
+  crear_apunte: (c) => hCrearApunte(c, false),
+  agregar_a_apunte: (c) => hCrearApunte(c, true),
+  buscar_apunte: hBuscarApunte,
+  crear_cuaderno: hCrearCuaderno,
+  apunte_medico: hApunteMedico,
+  buscar_biblioteca: hBiblioteca,
+  crear_preguntas: hPreguntas,
+  flashcards: hFlashcards,
+  ver_horario: hHorario,
+  ver_notas: hNotas,
+  agregar_examen: hExamen,
+  agregar_recordatorio: hRecordatorio,
+  preparar_examen: hPreparar,
+  articulos: hArticulos,
+  generar_imagen: hImagen,
+  memoria: hMemoria
+};
+var PROMPT_ACCIONES = `
+[CHAT DE CINNABOT CON ACCIONES]
+Est\xE1s en el chat del portal. Ya ejecutaste estas acciones por Sophia (las tarjetas con el detalle aparecen en el chat, encima de tu respuesta).
+Responde breve y c\xE1lida (2-5 l\xEDneas): confirma qu\xE9 qued\xF3 hecho y d\xF3nde, menciona lo que fall\xF3 o falta (si falta un dato, preg\xFAntalo),
+y sugiere UN siguiente paso \xFAtil para su estudio. No repitas el contenido de las tarjetas (ni las preguntas, ni las flashcards, ni el apunte entero).`;
+async function agenteTask(body, enviar, o = {}) {
+  const b = {
+    messages: Array.isArray(body?.messages) ? body.messages.slice(-24) : [],
+    topic: s2(body?.topic, 120) || "Medicina General",
+    highThinking: !!body?.highThinking,
+    reference: typeof body?.reference === "string" ? body.reference : void 0,
+    herramienta: s2(body?.herramienta, 40) || void 0,
+    adjunto: body?.adjunto?.nombre ? { nombre: s2(body.adjunto.nombre, 160), tipo: s2(body.adjunto.tipo, 100), size: Number(body.adjunto.size) || void 0 } : void 0
+  };
+  if (!b.messages.length) throw Object.assign(new Error("Falta el mensaje."), { status: 400 });
+  const ahora = localNow(o.now);
+  const hoy = ahora.date;
+  let acciones = [];
+  try {
+    const u = ultimoUsuario(b);
+    const necesita = !!b.herramienta || !!b.adjunto || PIDE_ACCION.test(normalize(s2(u?.content, 1500)));
+    if (necesita) {
+      const [ix, sem] = await Promise.all([loadIndice().catch(() => ({ materias: [], apuntes: [] })), cargarSemestre().then((r2) => r2.sem).catch(() => null)]);
+      acciones = await planificar(b, { hoy, dia: DIAS[ahora.day], cuadernos: ix.materias.map((m) => m.nombre), materias: (sem?.materias || []).map((m) => m.nombre) });
+    }
+  } catch {
+    acciones = [];
+  }
+  const informes = [];
+  for (const [i, ac] of acciones.entries()) {
+    const h = POR_ID.get(ac.h);
+    const id = `p${i}`;
+    if (h.donde === "cliente") {
+      enviar({ cliente: { h: ac.h, a: ac.a } });
+      informes.push(`- ${ac.h}: lo hace el portal en el navegador de Sophia ahora mismo (aparece una tarjeta con el resultado).`);
+      continue;
+    }
+    enviar({ paso: { id, texto: h.paso, estado: "haciendo" } });
+    try {
+      const r2 = await EJECUTAR[ac.h]({ b, a: ac.a || {}, hoy, enviar });
+      if (r2.tarjeta) enviar({ tarjeta: r2.tarjeta });
+      enviar({ paso: { id, texto: h.paso, estado: r2.ok ? "listo" : "falta" } });
+      informes.push(`- ${ac.h}: ${r2.resultado}`);
+    } catch (e) {
+      const msg = s2(e?.message || e, 200) || "error";
+      enviar({ paso: { id, texto: h.paso, estado: "error", detalle: msg } });
+      informes.push(`- ${ac.h}: FALL\xD3 (${msg}).`);
+    }
+  }
+  const req = chatRequest({ ...b, messages: b.messages });
+  if (informes.length) {
+    req.system = `${req.system}
+${PROMPT_ACCIONES}
+
+ACCIONES:
+${informes.join("\n")}`;
+    req.systemCompact = `${req.systemCompact || ""}
+${PROMPT_ACCIONES}
+
+ACCIONES:
+${informes.join("\n")}`;
+    if (!b.highThinking) {
+      req.maxTokens = 700;
+      req.prefer = "groq";
+    }
+  }
+  req.system = `${req.system}
+
+Ahora: ${ahora.label}.`;
+  const r = await generateStream(await conMemoria(req), (d) => enviar({ d }));
+  return { provider: r.provider, model: r.model, acciones: acciones.map((x) => x.h) };
+}
+
 // src/shared/vozClase.ts
 init_ai();
 init_tasks();
@@ -7076,43 +7594,43 @@ function referenciaDocs(docs, max = 15e4) {
 }
 var GESTOS2 = ["explica", "feliz", "piensa", "sorprendido", "celebra", "confundido", "preocupado"];
 var MOVS = ["saltar", "girar", "acercarse", "aplaudir", "pensar", "abrir", "preguntar", "celebrar", "nada"];
-var s2 = (v, max = 400) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
+var s3 = (v, max = 400) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
 function limpiarPasos(r, ids) {
   return (Array.isArray(r?.pasos) ? r.pasos : []).map((p2) => {
-    const decir = s2(p2?.decir, 700);
+    const decir = s3(p2?.decir, 700);
     if (!decir) return null;
     const out = { decir };
-    const b = s2(p2?.bloque, 16);
+    const b = s3(p2?.bloque, 16);
     if (b && ids.has(b)) out.bloque = b;
     if (GESTOS2.includes(p2?.gesto)) out.gesto = p2.gesto;
     if (MOVS.includes(p2?.mov) && p2.mov !== "nada") out.mov = p2.mov;
-    const claves = (Array.isArray(p2?.claves) ? p2.claves : []).map((c) => s2(c, 40)).filter(Boolean).slice(0, 3);
+    const claves = (Array.isArray(p2?.claves) ? p2.claves : []).map((c) => s3(c, 40)).filter(Boolean).slice(0, 3);
     if (claves.length) out.claves = claves;
     const e = p2?.esquema ? limpiarEsquema(p2.esquema) : null;
     if (e) out.esquema = e;
-    const q = s2(p2?.imagen?.query, 120);
-    if (q) out.imagen = { query: q, caption: s2(p2?.imagen?.pie || p2?.imagen?.caption, 120) };
-    const pt = s2(p2?.pregunta?.texto, 300);
-    if (pt) out.pregunta = { texto: pt, respuesta: s2(p2?.pregunta?.respuesta, 400) };
+    const q = s3(p2?.imagen?.query, 120);
+    if (q) out.imagen = { query: q, caption: s3(p2?.imagen?.pie || p2?.imagen?.caption, 120) };
+    const pt = s3(p2?.pregunta?.texto, 300);
+    if (pt) out.pregunta = { texto: pt, respuesta: s3(p2?.pregunta?.respuesta, 400) };
     return out;
   }).filter(Boolean).slice(0, 14);
 }
 function limpiarMapa(r, ids, docs) {
-  const lista2 = (v, n, max = 120) => (Array.isArray(v) ? v : []).map((x) => s2(x, max)).filter(Boolean).slice(0, n);
+  const lista2 = (v, n, max = 120) => (Array.isArray(v) ? v : []).map((x) => s3(x, max)).filter(Boolean).slice(0, n);
   const bloques = (v) => lista2(v, 24, 16).filter((x) => ids.has(x));
   const tipos = ["banco", "apunte", "diapositivas", "guia", "paper", "libro", "caso", "otro"];
   return {
-    tema: s2(r?.tema, 120) || docs[0]?.nombre || "tus documentos",
-    saludo: s2(r?.saludo, 600),
+    tema: s3(r?.tema, 120) || docs[0]?.nombre || "tus documentos",
+    saludo: s3(r?.saludo, 600),
     documentos: docs.map((d) => {
       const x = (Array.isArray(r?.documentos) ? r.documentos : []).find((y) => y?.id === d.id) || {};
-      return { id: d.id, tipo: tipos.includes(x.tipo) ? x.tipo : "otro", resumen: s2(x.resumen, 400), temas: lista2(x.temas, 8, 60), preguntas: Number(x.preguntas) || void 0 };
+      return { id: d.id, tipo: tipos.includes(x.tipo) ? x.tipo : "otro", resumen: s3(x.resumen, 400), temas: lista2(x.temas, 8, 60), preguntas: Number(x.preguntas) || void 0 };
     }),
-    conceptos: (Array.isArray(r?.conceptos) ? r.conceptos : []).slice(0, 14).map((c) => ({ nombre: s2(c?.nombre, 80), idea: s2(c?.idea, 240), bloques: bloques(c?.bloques) })).filter((c) => c.nombre),
-    relaciones: s2(r?.relaciones, 400),
+    conceptos: (Array.isArray(r?.conceptos) ? r.conceptos : []).slice(0, 14).map((c) => ({ nombre: s3(c?.nombre, 80), idea: s3(c?.idea, 240), bloques: bloques(c?.bloques) })).filter((c) => c.nombre),
+    relaciones: s3(r?.relaciones, 400),
     clase: {
-      titulo: s2(r?.clase?.titulo, 120) || s2(r?.tema, 120) || "Clase",
-      secciones: (Array.isArray(r?.clase?.secciones) ? r.clase.secciones : []).slice(0, 8).map((x) => ({ titulo: s2(x?.titulo, 100), objetivo: s2(x?.objetivo, 240), bloques: bloques(x?.bloques), ideas: lista2(x?.ideas, 6, 160), visual: s2(x?.visual, 200) || void 0 })).filter((x) => x.titulo)
+      titulo: s3(r?.clase?.titulo, 120) || s3(r?.tema, 120) || "Clase",
+      secciones: (Array.isArray(r?.clase?.secciones) ? r.clase.secciones : []).slice(0, 8).map((x) => ({ titulo: s3(x?.titulo, 100), objetivo: s3(x?.objetivo, 240), bloques: bloques(x?.bloques), ideas: lista2(x?.ideas, 6, 160), visual: s3(x?.visual, 200) || void 0 })).filter((x) => x.titulo)
     }
   };
 }
@@ -7365,6 +7883,34 @@ async function handler(req, context) {
           const vivo = setInterval(() => send({ k: 1 }), 8e3);
           try {
             send({ done: true, ...await vozClaseTask(body, send) });
+          } catch (e) {
+            anotar2(path, e, later);
+            send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });
+          } finally {
+            clearInterval(vivo);
+          }
+          ctl.close();
+        }
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+    }
+    if (path === "/api/cinnabot" && req.method === "POST") {
+      const wait = limited(ip + ":cinnabot", 1);
+      if (wait) return json2({ error: "Demasiados mensajes seguidos; espera un poquito.", retryAfterSec: wait }, 429);
+      let body = {};
+      try {
+        body = await req.json();
+      } catch {
+        return json2({ error: "Pedido inv\xE1lido" }, 400);
+      }
+      later(aprender("chat", ultimoTexto(body)));
+      const enc2 = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const send = (o) => ctl.enqueue(enc2.encode(JSON.stringify(o) + "\n"));
+          const vivo = setInterval(() => send({ k: 1 }), 8e3);
+          try {
+            send({ done: true, ...await agenteTask(body, send) });
           } catch (e) {
             anotar2(path, e, later);
             send({ error: e?.message || "Cinnabot no pudo responder", retryAfterSec: e?.retryAfterSec });

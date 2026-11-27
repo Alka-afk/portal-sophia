@@ -20,7 +20,7 @@ const loaders = {
   semestre: () => import("./components/semestre/MiSemestre").then((m) => ({ default: m.MiSemestre })),
   horario: () => import("./components/HorarioEscolar").then((m) => ({ default: m.HorarioEscolar })),
   calculadora: () => import("./components/CalculadoraNotas").then((m) => ({ default: m.CalculadoraNotas })),
-  cinnabot: () => import("./components/AsistenteCinnabot").then((m) => ({ default: m.AsistenteCinnabot })),
+  cinnabot: () => import("./components/cinnabot/ChatCinnabot").then((m) => ({ default: m.AsistenteCinnabot })),
   biblioteca: () => import("./components/BibliotecaMaterial").then((m) => ({ default: m.BibliotecaMaterial })),
   apuntes: () => import("./components/ApuntesMedicos").then((m) => ({ default: m.ApuntesMedicos })),
   cuadernos: () => import("./components/Cuadernos").then((m) => ({ default: m.Cuadernos })),

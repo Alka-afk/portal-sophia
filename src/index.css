@@ -971,3 +971,54 @@ html.liviano .liquid-glass,
 html.liviano .liquid-glass-interactive,
 html.liviano .materia-card { transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.3s ease; }
 html.liviano [data-clase] { transition-property: transform, opacity !important; }
+
+/* ============================================================
+ * 10. CHAT DE CINNABOT (cinnabot/ChatCinnabot.tsx)
+ * Paleta de Cinnabot: celeste #6a9fe3, cian #93ecfb, blanco nube.
+ * ========================================================== */
+.cb-asistente {
+  border-radius: 20px;
+  border-top-left-radius: 6px;
+  border: 1px solid #e0efff;
+  background: #ffffff;
+  padding: 0.7rem 1rem 0.35rem;
+  box-shadow: 0 8px 26px -18px rgba(56, 120, 200, 0.55);
+}
+.dark .cb-asistente {
+  border-color: rgba(125, 211, 252, 0.12);
+  background: #12223a;
+}
+.cb-asistente.cb-error {
+  border-color: #fecdd3;
+  background: #fff7f8;
+}
+.dark .cb-asistente.cb-error {
+  border-color: rgba(251, 113, 133, 0.3);
+  background: rgba(251, 113, 133, 0.08);
+}
+.cb-punto {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #6a9fe3;
+  animation: cb-salto 1s ease-in-out infinite;
+}
+@keyframes cb-salto {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+.cb-girando { animation: cb-giro 0.8s linear infinite; }
+@keyframes cb-giro { to { transform: rotate(360deg); } }
+.cb-scroll { scrollbar-width: thin; scrollbar-color: #bfdbfe transparent; }
+.dark .cb-scroll { scrollbar-color: rgba(125, 211, 252, 0.2) transparent; }
+.cb-desvanecer::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2.5rem;
+  background: linear-gradient(to bottom, transparent, #fbfdff);
+  pointer-events: none;
+}
+.dark .cb-desvanecer::after { background: linear-gradient(to bottom, transparent, #14253e); }
+/* modo liviano: sin sombras grandes que el procesador tenga que redibujar */
+html.liviano .cb-chat, html.liviano .cb-asistente, html.liviano .cb-tarjeta { box-shadow: none; }

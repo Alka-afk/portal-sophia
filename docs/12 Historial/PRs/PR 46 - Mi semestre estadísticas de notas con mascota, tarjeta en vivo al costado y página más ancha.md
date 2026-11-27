@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 46
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: semestre-estadisticas
 ---
 ↑ [[Historial completo]] · **Temas:** [[Mi semestre]] · [[Diseño, menú y atajos]]
 # PR #46: Mi semestre: estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha
 
-> [!info] 2026-11-26 · abierto · rama `semestre-estadisticas` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/46)
+> [!info] 2026-11-26 · publicado · rama `semestre-estadisticas` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/46)
 
 - **Tarjeta «Tus notas»** en el costado de Mi semestre:
   - mascota con un mensaje según cómo va;

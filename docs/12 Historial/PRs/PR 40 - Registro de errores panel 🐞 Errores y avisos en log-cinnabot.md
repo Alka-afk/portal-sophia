@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 40
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: registro-errores
 ---
 ↑ [[Historial completo]] · **Temas:** [[Registro de errores]] · [[Panel de Ale y actividad compartida]] · [[Cinnabot en Discord]]
 # PR #40: Registro de errores: panel 🐞 Errores y avisos en #log-cinnabot
 
-> [!info] 2026-11-26 · abierto · rama `registro-errores` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/40)
+> [!info] 2026-11-26 · publicado · rama `registro-errores` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/40)
 
 Ale se entera de lo que falla antes que Sophia: los errores se ven en el **panel de admin → 🐞 Errores** y llegan al canal **#log-cinnabot** de Discord.
 

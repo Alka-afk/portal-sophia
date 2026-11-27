@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 45
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: encabezado-y-horario
 ---
 ↑ [[Historial completo]] · **Temas:** [[Diseño, menú y atajos]] · [[Mi semestre]] · [[Panel de Ale y actividad compartida]]
 # PR #45: Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel
 
-> [!info] 2026-11-26 · abierto · rama `encabezado-y-horario` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/45)
+> [!info] 2026-11-26 · publicado · rama `encabezado-y-horario` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/45)
 
 **Encabezado automático** (`EncabezadoAuto.tsx`)
 - La barra de arriba (Portal Médico Sophia, Buscar, Pomodoro…) se desliza hacia arriba sola.

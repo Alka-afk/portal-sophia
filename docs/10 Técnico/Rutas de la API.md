@@ -10,6 +10,7 @@ Todas viven en `/api/*`. Publicado: Edge Function (`netlify/edge-src/ai.ts`) y, 
 |---|---|
 | `/api/biblioteca/procesar/<id>` | Cinnabot lee un documento y arma su ficha (NDJSON con latidos) |
 | `/api/biblioteca/ficha/<id>` | Ver la ficha de un documento |
+| `/api/cinnabot` | Chat de Cinnabot con acciones: planifica, ejecuta herramientas (apuntes, preguntas, exámenes, biblioteca…) y responde en vivo (NDJSON) ([[Chat de Cinnabot]], PR #50) |
 | `/api/semestre/preparar` | Cinnabot prepara un examen de Mi semestre: guía y preguntas (NDJSON) |
 | `/api/preguntas/extraer` | Leer un lote de páginas de un banco y sacar las preguntas (NDJSON) |
 | `/api/errores` | Registro de errores (POST reportar; GET/PATCH/DELETE con PIN) |

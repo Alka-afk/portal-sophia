@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 39
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: respaldo-externo
 ---
 ↑ [[Historial completo]] · **Temas:** [[Respaldos]] · [[Despliegue y variables]]
 # PR #39: Respaldo externo diario en Cloudflare R2 (Firestore + biblioteca)
 
-> [!info] 2026-11-26 · abierto · rama `respaldo-externo` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/39)
+> [!info] 2026-11-26 · publicado · rama `respaldo-externo` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/39)
 
 **Va encima del #38**: conviene hacer merge de #38 primero.
 

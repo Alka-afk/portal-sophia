@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 44
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: mi-semestre
 ---
 ↑ [[Historial completo]] · **Temas:** [[Mi semestre]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]] · [[Sección Preguntas]] · [[Cinnabot en Discord]]
 # PR #44: Mi semestre: horario, notas y calendario juntos, con exámenes que Cinnabot prepara
 
-> [!info] 2026-11-26 · abierto · rama `mi-semestre` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/44)
+> [!info] 2026-11-26 · publicado · rama `mi-semestre` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/44)
 
 Sección nueva **🗓️ Mi semestre** (en prueba, al lado de lo viejo). Junta el horario, la calculadora y el calendario en un solo documento, con las materias como hilo.
 

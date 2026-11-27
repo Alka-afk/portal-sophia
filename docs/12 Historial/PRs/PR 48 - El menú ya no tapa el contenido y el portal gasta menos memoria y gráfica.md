@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 48
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: optimizar-y-menu
 ---
 ↑ [[Historial completo]] · **Temas:** [[Rendimiento]] · [[Diseño, menú y atajos]] · [[Mi semestre]]
 # PR #48: El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica
 
-> [!info] 2026-11-26 · abierto · rama `optimizar-y-menu` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/48)
+> [!info] 2026-11-26 · publicado · rama `optimizar-y-menu` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/48)
 
 **Antes de empezar** se guardó la rama `respaldo-antes-de-optimizar` en GitHub, con el código tal cual estaba.
 

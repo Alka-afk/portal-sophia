@@ -99,124 +99,12 @@ Ciclo card\xEDaco (diagrama de Wiggers)
   );
 }
 
-export const ChatMessage = React.memo(
-  ({
-    msg,
-    activeQuizAnswer,
-    setActiveQuizAnswer,
-    revealedQuiz,
-    setRevealedQuiz,
-  }) => {
-    var s, o, l, c, h;
-    const a = msg.role === "user";
-    return (
-      <div className={`flex gap-3 ${a ? "justify-end" : "justify-start"}`}>
-        {!a && (
-          <CinnabotAvatar size={34} />
-        )}
-        <div
-          className={`max-w-[92%] sm:max-w-[85%] rounded-3xl p-4 sm:p-6 text-xs sm:text-sm ${a ? "bg-[color:var(--b-x0369a1)] text-white font-bold rounded-tr-xs shadow-md shadow-[#0369a1]/20" : "bg-[color:var(--b-xf0f9ff)] text-[color:var(--t-x181c1f)] border-2 border-[color:var(--o-xbae6fd)] rounded-tl-xs shadow-xs"}`}
-        >
-          {!a && msg.thinkingMode && (
-            <div className="flex items-center gap-1.5 text-[10px] font-black text-[color:var(--t-x0369a1)] uppercase mb-3 bg-[color:var(--b-white)]/90 px-3 py-1 rounded-full w-max border border-[color:var(--o-xbae6fd)] shadow-2xs">
-              <span className="material-symbols-outlined text-sm text-[color:var(--t-xf472b6)]">psychology</span>
-              <span>Razonamiento clínico avanzado</span>
-            </div>
-          )}
-          {msg.fileType === "docx" || ((s = msg.fileName) != null && s.toLowerCase().endsWith(".docx")) ? (
-            <div className="mb-3 p-3.5 rounded-2xl bg-[color:var(--b-white)]/20 backdrop-blur-md border border-[color:var(--o-white)]/40 shadow-sm max-w-sm flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[color:var(--b-x2563eb)] text-white flex items-center justify-center text-xl shrink-0 shadow-xs">
-                📝
-              </div>
-              <div className="min-w-0 flex-1">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[color:var(--t-blue-100)] block">
-                  Documento Word (.docx)
-                </span>
-                <p className="text-xs font-bold text-white truncate" title={msg.fileName || "Documento.docx"}>
-                  {msg.fileName || "Gu\xEDa / Apunte Word.docx"}
-                </p>
-                {msg.extractedText && (
-                  <span className="text-[9px] font-semibold text-[color:var(--t-blue-100)]/90 block truncate">
-                    {msg.extractedText.length}
-                    {" caracteres de texto clínico listos"}
-                  </span>
-                )}
-              </div>
-            </div>
-          ) : msg.fileType === "text" || ((o = msg.fileName) != null && o.match(/\.(txt|md|csv|json|rtf)$/i)) ? (
-            <div className="mb-3 p-3.5 rounded-2xl bg-[color:var(--b-white)]/20 backdrop-blur-md border border-[color:var(--o-white)]/40 shadow-sm max-w-sm flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[color:var(--b-x0284c7)] text-white flex items-center justify-center text-xl shrink-0 shadow-xs">
-                📑
-              </div>
-              <div className="min-w-0 flex-1">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[color:var(--t-sky-100)] block">
-                  Documento de Texto (
-                  {((c = (l = msg.fileName) == null ? void 0 : l.split(".").pop()) == null ? void 0 : c.toUpperCase()) || "TXT"})
-                </span>
-                <p className="text-xs font-bold text-white truncate" title={msg.fileName || "Documento.txt"}>
-                  {msg.fileName || "Archivo de Texto"}
-                </p>
-              </div>
-            </div>
-          ) : msg.imageMime === "application/pdf" ||
-            msg.fileType === "pdf" ||
-            ((h = msg.fileName) != null && h.toLowerCase().endsWith(".pdf")) ? (
-            <div className="mb-3 p-3.5 rounded-2xl bg-[color:var(--b-white)]/20 backdrop-blur-md border border-[color:var(--o-white)]/40 shadow-sm max-w-sm flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[color:var(--b-xef4444)] text-white flex items-center justify-center text-xl shrink-0 shadow-xs">
-                📄
-              </div>
-              <div className="min-w-0 flex-1">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[color:var(--t-pink-100)] block">Documento Clínico PDF</span>
-                <p className="text-xs font-bold text-white truncate" title={msg.fileName || "Documento.pdf"}>
-                  {msg.fileName || "Gu\xEDa / Documento PDF"}
-                </p>
-              </div>
-            </div>
-          ) : msg.imageUrl ? (
-            <div className="mb-3 rounded-2xl overflow-hidden border-2 border-[color:var(--o-white)]/80 shadow-md max-w-sm">
-              <img
-                src={msg.imageUrl}
-                alt="Imagen médica adjunta"
-                className="w-full max-h-64 object-cover cursor-pointer hover:scale-105 transition-transform"
-                onClick={() => window.open(msg.imageUrl, "_blank")}
-              />
-              <div className="bg-black/70 text-white text-[10px] py-1 px-2.5 flex items-center justify-between font-bold">
-                <span>🔍 Imagen Clínica Adjunta</span>
-                <span>(Clic para ampliar)</span>
-              </div>
-            </div>
-          ) : null}
-          {false && msg.generatedImageUrl && (
-            <div className="mb-4 rounded-2xl overflow-hidden border-2 border-[color:var(--o-xbae6fd)] shadow-md max-w-md bg-[color:var(--b-white)]">
-              <div className="bg-gradient-to-r from-[var(--b-xe0f2fe)] to-[var(--b-xfdf2f8)] px-3.5 py-2 border-b border-[color:var(--o-xbae6fd)] flex items-center justify-between">
-                <span className="text-[11px] font-black text-[color:var(--t-x0369a1)] flex items-center gap-1.5">
-                  <span>🎨</span>
-                  <span>Ilustración / Esquema Visual con IA</span>
-                </span>
-                <span className="text-[9px] font-extrabold bg-[color:var(--b-xdb2777)] text-white px-2 py-0.5 rounded-full shadow-2xs">HD</span>
-              </div>
-              <div className="relative group overflow-hidden bg-[color:var(--b-slate-50)] p-1">
-                <img
-                  src={msg.generatedImageUrl}
-                  alt="Ilustración médica generada"
-                  className="w-full max-h-80 object-contain mx-auto rounded-xl cursor-pointer group-hover:scale-102 transition-transform"
-                  onClick={() => window.open(msg.generatedImageUrl, "_blank")}
-                />
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => window.open(msg.generatedImageUrl, "_blank")}
-                    className="px-3.5 py-2 rounded-xl bg-[color:var(--b-white)] text-[color:var(--t-x0369a1)] text-xs font-black flex items-center gap-1.5 shadow-lg hover:bg-[color:var(--b-xe0f2fe)] cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-base">open_in_new</span>
-                    <span>Ver Completa en HD</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+/** El texto de un mensaje de Cinnabot (Markdown, fórmulas, tablas, diagramas mermaid e imágenes buscadas). */
+export const MarkdownMensaje = React.memo(({ content, streaming = false, user = false, className = "" }: { content: string; streaming?: boolean; user?: boolean; className?: string }) => {
+  const a = user;
+  return (
           <div
-            className={`prose prose-sm sm:prose-base max-w-none leading-relaxed break-words space-y-3 ${a ? "text-white prose-invert" : "text-[color:var(--t-x181c1f)]"}`}
+            className={`${className} prose prose-sm sm:prose-base max-w-none leading-relaxed break-words space-y-3 ${a ? "text-white prose-invert" : "text-[color:var(--t-x181c1f)]"}`}
           >
             <ReactMarkdown
               remarkPlugins={[remarkGfm, remarkMath]}
@@ -343,7 +231,7 @@ export const ChatMessage = React.memo(
                   const C = /language-(\w+)/.exec(className || ""),
                     B = C ? C[1] : "",
                     w = String(children).replace(/\n$/, "");
-                  if (msg.streaming && (B === "mermaid" || B === "imagen"))
+                  if (streaming && (B === "mermaid" || B === "imagen"))
                     return (
                       <div className="my-3 rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/60 p-4 text-center text-xs font-bold text-sky-700 animate-pulse dark:border-sky-400/30 dark:bg-white/5 dark:text-sky-200">
                         {B === "mermaid" ? "🌸 Dibujando el diagrama…" : "🔎 Preparando una imagen…"}
@@ -387,9 +275,129 @@ export const ChatMessage = React.memo(
                 },
               }}
             >
-              {preprocessChatMarkdown(msg.content)}
+              {preprocessChatMarkdown(content)}
             </ReactMarkdown>
           </div>
+  );
+});
+
+export const ChatMessage = React.memo(
+  ({
+    msg,
+    activeQuizAnswer,
+    setActiveQuizAnswer,
+    revealedQuiz,
+    setRevealedQuiz,
+  }) => {
+    var s, o, l, c, h;
+    const a = msg.role === "user";
+    return (
+      <div className={`flex gap-3 ${a ? "justify-end" : "justify-start"}`}>
+        {!a && (
+          <CinnabotAvatar size={34} />
+        )}
+        <div
+          className={`max-w-[92%] sm:max-w-[85%] rounded-3xl p-4 sm:p-6 text-xs sm:text-sm ${a ? "bg-[color:var(--b-x0369a1)] text-white font-bold rounded-tr-xs shadow-md shadow-[#0369a1]/20" : "bg-[color:var(--b-xf0f9ff)] text-[color:var(--t-x181c1f)] border-2 border-[color:var(--o-xbae6fd)] rounded-tl-xs shadow-xs"}`}
+        >
+          {!a && msg.thinkingMode && (
+            <div className="flex items-center gap-1.5 text-[10px] font-black text-[color:var(--t-x0369a1)] uppercase mb-3 bg-[color:var(--b-white)]/90 px-3 py-1 rounded-full w-max border border-[color:var(--o-xbae6fd)] shadow-2xs">
+              <span className="material-symbols-outlined text-sm text-[color:var(--t-xf472b6)]">psychology</span>
+              <span>Razonamiento clínico avanzado</span>
+            </div>
+          )}
+          {msg.fileType === "docx" || ((s = msg.fileName) != null && s.toLowerCase().endsWith(".docx")) ? (
+            <div className="mb-3 p-3.5 rounded-2xl bg-[color:var(--b-white)]/20 backdrop-blur-md border border-[color:var(--o-white)]/40 shadow-sm max-w-sm flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[color:var(--b-x2563eb)] text-white flex items-center justify-center text-xl shrink-0 shadow-xs">
+                📝
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[color:var(--t-blue-100)] block">
+                  Documento Word (.docx)
+                </span>
+                <p className="text-xs font-bold text-white truncate" title={msg.fileName || "Documento.docx"}>
+                  {msg.fileName || "Gu\xEDa / Apunte Word.docx"}
+                </p>
+                {msg.extractedText && (
+                  <span className="text-[9px] font-semibold text-[color:var(--t-blue-100)]/90 block truncate">
+                    {msg.extractedText.length}
+                    {" caracteres de texto clínico listos"}
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : msg.fileType === "text" || ((o = msg.fileName) != null && o.match(/\.(txt|md|csv|json|rtf)$/i)) ? (
+            <div className="mb-3 p-3.5 rounded-2xl bg-[color:var(--b-white)]/20 backdrop-blur-md border border-[color:var(--o-white)]/40 shadow-sm max-w-sm flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[color:var(--b-x0284c7)] text-white flex items-center justify-center text-xl shrink-0 shadow-xs">
+                📑
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[color:var(--t-sky-100)] block">
+                  Documento de Texto (
+                  {((c = (l = msg.fileName) == null ? void 0 : l.split(".").pop()) == null ? void 0 : c.toUpperCase()) || "TXT"})
+                </span>
+                <p className="text-xs font-bold text-white truncate" title={msg.fileName || "Documento.txt"}>
+                  {msg.fileName || "Archivo de Texto"}
+                </p>
+              </div>
+            </div>
+          ) : msg.imageMime === "application/pdf" ||
+            msg.fileType === "pdf" ||
+            ((h = msg.fileName) != null && h.toLowerCase().endsWith(".pdf")) ? (
+            <div className="mb-3 p-3.5 rounded-2xl bg-[color:var(--b-white)]/20 backdrop-blur-md border border-[color:var(--o-white)]/40 shadow-sm max-w-sm flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[color:var(--b-xef4444)] text-white flex items-center justify-center text-xl shrink-0 shadow-xs">
+                📄
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[color:var(--t-pink-100)] block">Documento Clínico PDF</span>
+                <p className="text-xs font-bold text-white truncate" title={msg.fileName || "Documento.pdf"}>
+                  {msg.fileName || "Gu\xEDa / Documento PDF"}
+                </p>
+              </div>
+            </div>
+          ) : msg.imageUrl ? (
+            <div className="mb-3 rounded-2xl overflow-hidden border-2 border-[color:var(--o-white)]/80 shadow-md max-w-sm">
+              <img
+                src={msg.imageUrl}
+                alt="Imagen médica adjunta"
+                className="w-full max-h-64 object-cover cursor-pointer hover:scale-105 transition-transform"
+                onClick={() => window.open(msg.imageUrl, "_blank")}
+              />
+              <div className="bg-black/70 text-white text-[10px] py-1 px-2.5 flex items-center justify-between font-bold">
+                <span>🔍 Imagen Clínica Adjunta</span>
+                <span>(Clic para ampliar)</span>
+              </div>
+            </div>
+          ) : null}
+          {false && msg.generatedImageUrl && (
+            <div className="mb-4 rounded-2xl overflow-hidden border-2 border-[color:var(--o-xbae6fd)] shadow-md max-w-md bg-[color:var(--b-white)]">
+              <div className="bg-gradient-to-r from-[var(--b-xe0f2fe)] to-[var(--b-xfdf2f8)] px-3.5 py-2 border-b border-[color:var(--o-xbae6fd)] flex items-center justify-between">
+                <span className="text-[11px] font-black text-[color:var(--t-x0369a1)] flex items-center gap-1.5">
+                  <span>🎨</span>
+                  <span>Ilustración / Esquema Visual con IA</span>
+                </span>
+                <span className="text-[9px] font-extrabold bg-[color:var(--b-xdb2777)] text-white px-2 py-0.5 rounded-full shadow-2xs">HD</span>
+              </div>
+              <div className="relative group overflow-hidden bg-[color:var(--b-slate-50)] p-1">
+                <img
+                  src={msg.generatedImageUrl}
+                  alt="Ilustración médica generada"
+                  className="w-full max-h-80 object-contain mx-auto rounded-xl cursor-pointer group-hover:scale-102 transition-transform"
+                  onClick={() => window.open(msg.generatedImageUrl, "_blank")}
+                />
+                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => window.open(msg.generatedImageUrl, "_blank")}
+                    className="px-3.5 py-2 rounded-xl bg-[color:var(--b-white)] text-[color:var(--t-x0369a1)] text-xs font-black flex items-center gap-1.5 shadow-lg hover:bg-[color:var(--b-xe0f2fe)] cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-base">open_in_new</span>
+                    <span>Ver Completa en HD</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          <MarkdownMensaje content={msg.content} streaming={!!msg.streaming} user={a} />
           {msg.flashcards && msg.flashcards.length > 0 && (
             <div className="mt-4 space-y-3">
               {msg.flashcards.map((d, p) => (

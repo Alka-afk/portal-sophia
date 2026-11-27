@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 43
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: cinnabot-aprende
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot aprende de Sophia]] · [[Sección Preguntas]] · [[Cinnabot en Discord]] · [[Fuentes de Cinnabot]] · [[Cerebro de Cinnabot (IA)]]
 # PR #43: Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche
 
-> [!info] 2026-11-26 · abierto · rama `cinnabot-aprende` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/43)
+> [!info] 2026-11-26 · publicado · rama `cinnabot-aprende` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/43)
 
 Fase 3 de la [[Hoja de ruta]]. Cinnabot sabe qué estudia Sophia, cómo le va, en qué falla y cuándo estudia, y lo usa al responder en el chat, Discord, la voz de la página, el 3D y el programa del PC. Sin página de perfil.
 

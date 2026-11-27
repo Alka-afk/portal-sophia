@@ -250,7 +250,7 @@ export function FuentesBar({ api, input, onPickMention }: { api: FuentesApi; inp
             expand_more
           </span>
         </button>
-        <span className="text-[10.5px] font-semibold opacity-60">
+        <span className="hidden text-[10.5px] font-semibold opacity-60 sm:inline">
           Escribe <b>@</b> para preguntar a una fuente: <code className="font-bold">@apuntes</code>, <code className="font-bold">@lector</code>, <code className="font-bold">@clase</code>…
         </span>
       </div>
