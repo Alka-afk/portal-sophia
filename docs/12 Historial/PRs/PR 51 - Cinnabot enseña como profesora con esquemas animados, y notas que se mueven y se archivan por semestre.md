@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 51
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: chat-profesora-y-archivo
 ---
 ↑ [[Historial completo]] · **Temas:** [[Chat de Cinnabot]] · [[Mi semestre]]
 # PR #51: Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre
 
-> [!info] 2026-11-26 · abierto · rama `chat-profesora-y-archivo` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/51)
+> [!info] 2026-11-26 · publicado · rama `chat-profesora-y-archivo` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/51)
 
 Ale pidió los mensajes más pegados a los lados, respuestas de Cinnabot mejor organizadas y un fondo más lindo. También pidió que Cinnabot enseñe como una doctora o profesora, paso a paso, con imágenes, esquemas y representaciones animadas. En las notas, pidió poder mover cada nota y cada materia a gusto, y archivar el semestre con su número.
 

@@ -1056,3 +1056,9 @@ html.liviano .cb-chat, html.liviano .cb-asistente, html.liviano .cb-tarjeta { bo
 .dark .cb-hoja ol > li::marker { color: #7dd3fc; }
 .cb-hoja ul > li::marker { color: #93c5fd; }
 html.liviano .cb-hoja { box-shadow: none; }
+
+/* malla curricular: cada asignatura con el color suave de su área */
+.malla-asig { background: var(--a-suave); }
+.dark .malla-asig { background: var(--a-osc); }
+.malla-riel { scrollbar-width: thin; scroll-snap-type: x proximity; }
+.malla-riel [data-semestre-malla] { scroll-snap-align: start; }
