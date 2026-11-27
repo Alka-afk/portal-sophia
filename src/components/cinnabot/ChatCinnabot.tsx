@@ -775,10 +775,10 @@ export function AsistenteCinnabot() {
             const el = e.currentTarget;
             pegado.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
           }}
-          className="cb-scroll min-h-0 flex-1 overflow-y-auto"
+          className="cb-scroll cb-fondo min-h-0 flex-1 overflow-y-auto"
         >
           {vacio ? (
-            <div className="mx-auto flex max-w-[860px] flex-col items-center px-4 pt-8 pb-6 sm:pt-12">
+            <div className="mx-auto flex max-w-[980px] flex-col items-center px-4 pt-8 pb-6 sm:pt-12">
               <div className="w-[150px] sm:w-[170px]">
                 <CinnabotLogo mood={humor} />
               </div>
@@ -815,7 +815,7 @@ export function AsistenteCinnabot() {
               </div>
             </div>
           ) : (
-            <div className="mx-auto max-w-[860px] space-y-5 px-3 py-5 sm:px-5">
+            <div className="mx-auto max-w-[1280px] space-y-6 px-2.5 py-5 sm:px-5">
               {mensajes.map((m, k) => (
                 <Burbuja
                   key={m.id || k}
@@ -832,9 +832,8 @@ export function AsistenteCinnabot() {
                 />
               ))}
               {vivo && (
-                <div className="flex gap-2.5">
-                  <CinnabotAvatar size={32} mood={humor} className="mt-0.5 shrink-0" />
-                  <div className="min-w-0 flex-1">
+                <Hoja mood={humor} derecha={<span className="text-[11px] font-bold text-sky-500">{vivo.estado === "escribiendo" ? "escribiendo…" : vivo.estado === "haciendo" ? "trabajando…" : "pensando…"}</span>}>
+                  <div className="min-w-0">
                     <Pasos pasos={vivo.pasos} />
                     {vivo.tarjetas.length > 0 && (
                       <div className="mb-2 space-y-2">
@@ -844,12 +843,10 @@ export function AsistenteCinnabot() {
                       </div>
                     )}
                     {vivo.texto ? (
-                      <div className="cb-asistente">
-                        <MarkdownMensaje content={vivo.texto} streaming />
-                      </div>
+                      <MarkdownMensaje content={vivo.texto} streaming leccion />
                     ) : (
                       vivo.estado !== "haciendo" && (
-                        <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-tl-md border border-sky-100 bg-white px-4 py-3 dark:border-white/10 dark:bg-white/5">
+                        <div className="inline-flex items-center gap-1.5 py-2">
                           <span className="cb-punto" />
                           <span className="cb-punto" style={{ animationDelay: ".15s" }} />
                           <span className="cb-punto" style={{ animationDelay: ".3s" }} />
@@ -857,7 +854,7 @@ export function AsistenteCinnabot() {
                       )
                     )}
                   </div>
-                </div>
+                </Hoja>
               )}
             </div>
           )}
@@ -865,9 +862,9 @@ export function AsistenteCinnabot() {
 
         {/* compositor */}
         <div className="relative px-2.5 pt-1 pb-2.5 sm:px-4 sm:pb-3.5">
-          <div className="mx-auto max-w-[860px]">
+          <div className="mx-auto max-w-[1280px]">
             {opcionesSlash.length > 0 && (
-              <div className="cb-scroll absolute right-3 bottom-full left-3 z-30 mx-auto mb-1 max-h-[46vh] max-w-[840px] overflow-y-auto rounded-2xl border border-sky-100 bg-white p-1.5 shadow-[0_18px_50px_-20px_rgba(30,64,120,0.45)] dark:border-white/10 dark:bg-[#11203a]" role="listbox">
+              <div className="cb-scroll absolute right-3 bottom-full left-3 z-30 mx-auto mb-1 max-h-[46vh] max-w-[1260px] overflow-y-auto rounded-2xl border border-sky-100 bg-white p-1.5 shadow-[0_18px_50px_-20px_rgba(30,64,120,0.45)] dark:border-white/10 dark:bg-[#11203a]" role="listbox">
                 <div className="px-2.5 pt-1 pb-1.5 text-[10.5px] font-black tracking-wider text-slate-400 uppercase">Lo que puedo hacer</div>
                 {opcionesSlash.map((c, i) => (
                   <button
@@ -1026,7 +1023,7 @@ const Burbuja = React.memo(function Burbuja({
     const herr = m.herramienta ? POR_H.get(m.herramienta) : null;
     return (
       <div className="flex justify-end">
-        <div className="flex max-w-[86%] flex-col items-end gap-1 sm:max-w-[75%]">
+        <div className="flex max-w-[88%] flex-col items-end gap-1 sm:max-w-[70%]">
           {(adj || herr) && (
             <div className="flex flex-wrap justify-end gap-1">
               {herr && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10.5px] font-extrabold text-sky-700 dark:bg-white/10 dark:text-sky-200">{herr.icono} {herr.nombre}</span>}
@@ -1052,9 +1049,31 @@ const Burbuja = React.memo(function Burbuja({
   const tarjetas = [...(m.tarjetas || []), ...viejas];
   const prov = m.provider === "anthropic" ? "🧠 Haiku" : m.provider === "groq" ? "⚡ Groq" : m.provider === "gemini" ? "✨ Gemini" : m.provider ? `🤖 ${m.provider}` : "";
   return (
-    <div className="group flex gap-2.5">
-      <CinnabotAvatar size={32} className="mt-0.5 shrink-0" />
-      <div className="min-w-0 flex-1">
+    <Hoja
+      error={m.error}
+      derecha={
+        <span className="flex items-center gap-1.5">
+          {m.thinkingMode && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-700 dark:bg-violet-400/15 dark:text-violet-200">🧠 a fondo</span>}
+          <span className="text-[10.5px] font-semibold text-slate-400">
+            {m.timestamp}
+            {prov ? ` · ${prov}` : ""}
+          </span>
+        </span>
+      }
+      pie={
+        m.content ? (
+          <>
+            <Accion icono="content_copy" titulo="Copiar" onClick={onCopiar} />
+            <Accion icono="draw" titulo="Guardar en un cuaderno" onClick={onCuaderno} />
+            <Accion icono="edit_note" titulo="Guardar en Apuntes Médicos" onClick={onApuntes} />
+            <Accion icono="picture_as_pdf" titulo="Descargar en PDF" onClick={onPdf} />
+            <Accion icono="volume_up" titulo="Leer en voz alta" onClick={onLeer} />
+            {ultimo && <Accion icono="refresh" titulo="Responder de nuevo" onClick={onRegenerar} />}
+          </>
+        ) : undefined
+      }
+    >
+      <div className="min-w-0">
         {m.pasos?.length ? <Pasos pasos={m.pasos} /> : null}
         {tarjetas.length > 0 && (
           <div className="mb-2 space-y-2">
@@ -1064,30 +1083,32 @@ const Burbuja = React.memo(function Burbuja({
           </div>
         )}
         {m.content && (
-          <div ref={refEl} className={`cb-asistente ${m.error ? "cb-error" : ""}`}>
-            {m.thinkingMode && <div className="mb-1 inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-700 dark:bg-violet-400/15 dark:text-violet-200">🧠 Pensado a fondo</div>}
-            <MarkdownMensaje content={m.content} />
+          <div ref={refEl}>
+            <MarkdownMensaje content={m.content} leccion />
           </div>
         )}
         {m.citations?.length ? <CitationChips citations={m.citations} searched={m.searched} /> : null}
-        {m.content && (
-          <div className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity ${ultimo ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100"}`}>
-            <Accion icono="content_copy" titulo="Copiar" onClick={onCopiar} />
-            <Accion icono="draw" titulo="Guardar en un cuaderno" onClick={onCuaderno} />
-            <Accion icono="edit_note" titulo="Guardar en Apuntes Médicos" onClick={onApuntes} />
-            <Accion icono="picture_as_pdf" titulo="Descargar en PDF" onClick={onPdf} />
-            <Accion icono="volume_up" titulo="Leer en voz alta" onClick={onLeer} />
-            {ultimo && <Accion icono="refresh" titulo="Responder de nuevo" onClick={onRegenerar} />}
-            <span className="ml-1.5 text-[10px] font-semibold text-slate-400">
-              {m.timestamp}
-              {prov ? ` · ${prov}` : ""}
-            </span>
-          </div>
-        )}
       </div>
-    </div>
+    </Hoja>
   );
 });
+
+/** La «hoja» de cada respuesta de Cinnabot: encabezado con su nombre, el contenido a todo el ancho y las acciones abajo. */
+function Hoja({ children, derecha, pie, mood = "idle", error }: { children: React.ReactNode; derecha?: React.ReactNode; pie?: React.ReactNode; mood?: LogoMood; error?: boolean }) {
+  return (
+    <article className={`cb-hoja group ${error ? "cb-error" : ""}`}>
+      <header className="flex items-center gap-2 border-b border-sky-100/80 px-3.5 py-2 sm:px-5 dark:border-white/5">
+        <CinnabotAvatar size={26} mood={mood} />
+        <span className="text-[13px] font-extrabold text-slate-800 dark:text-sky-50">Cinnabot</span>
+        <span className="hidden rounded-full bg-gradient-to-r from-sky-100 to-cyan-50 px-2 py-0.5 text-[10px] font-black tracking-wide text-sky-700 sm:inline dark:from-sky-400/15 dark:to-cyan-300/10 dark:text-sky-200">PROFE DE MEDICINA</span>
+        <span className="flex-1" />
+        {derecha}
+      </header>
+      <div className="px-3.5 pt-3 pb-2 sm:px-6 sm:pt-4">{children}</div>
+      {pie && <footer className="flex flex-wrap items-center gap-0.5 border-t border-sky-50 px-2 py-1 sm:px-4 dark:border-white/5">{pie}</footer>}
+    </article>
+  );
+}
 
 function Accion({ icono, titulo, onClick }: { icono: string; titulo: string; onClick: () => void }) {
   return (

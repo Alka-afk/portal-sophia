@@ -18,6 +18,7 @@ import { normalize } from "./search";
 
 export const SEMESTRE_DOC = "sophia-semestre-v1";
 export const ESTUDIO_DOC = "sophia-semestre-estudio-v1";
+export const ARCHIVO_DOC = "sophia-semestre-archivo-v1";
 
 export type TipoClase = "clase" | "laboratorio" | "practica" | "estudio" | "otro";
 export interface Materia {
@@ -63,6 +64,7 @@ export interface Semestre {
   fin: string;
   escala: { min: number; max: number; aprobar: number };
   mascota?: string; // imagen de la tarjeta de estadísticas (por defecto /cinna.gif)
+  numero?: number; // qué semestre de la carrera es (1, 2, 3…), para archivarlo con ese número
   oficial: boolean; // si es true, Cinnabot, Discord y el resumen leen esto en vez del horario y la calculadora viejos
   materias: Materia[];
   clases: Clase[];
@@ -175,6 +177,7 @@ export function limpiarSemestre(d: any): Semestre {
     fin: fecha(d.fin) || base.fin,
     escala: { min: num(esc.min, 1), max: num(esc.max, 5), aprobar: num(esc.aprobar, 3) },
     oficial: !!d.oficial,
+    numero: Number.isInteger(Number(d.numero)) && Number(d.numero) > 0 && Number(d.numero) < 40 ? Number(d.numero) : undefined,
     mascota: /^(\/[\w./-]+|\/api\/biblioteca\/imagen\/[a-z0-9]+|https:\/\/[^\s"']+)$/i.test(String(d.mascota || "")) ? String(d.mascota) : undefined,
     materias,
     clases,
@@ -260,6 +263,109 @@ export function estadisticas(sem: Semestre, hoy: string) {
 export function promedioGeneral(sem: Semestre): number | null {
   const ps = sem.materias.map((m) => estadoMateria(sem, m.id).promedio).filter((x): x is number => x !== null);
   return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null;
+}
+
+/* ------------------------------ archivo de semestres ------------------------------ */
+/** Un semestre terminado: sus materias con notas (y el horario que tuvo), guardado con su número. */
+export interface SemestreArchivado {
+  numero: number;
+  nombre: string;
+  archivado: string; // fecha
+  escala: Semestre["escala"];
+  materias: Materia[];
+  evaluaciones: Evaluacion[];
+  clases: Clase[];
+}
+export interface Archivo {
+  semestres: SemestreArchivado[];
+}
+export function limpiarArchivo(d: any): Archivo {
+  const semestres = (Array.isArray(d?.semestres) ? d.semestres : [])
+    .map((x: any) => {
+      const s = limpiarSemestre({ materias: x?.materias, evaluaciones: x?.evaluaciones, clases: x?.clases, escala: x?.escala });
+      const numero = Math.round(Number(x?.numero));
+      if (!(numero > 0)) return null;
+      return { numero, nombre: txt(x?.nombre, 60) || `Semestre ${numero}`, archivado: fecha(x?.archivado) || "", escala: s.escala, materias: s.materias, evaluaciones: s.evaluaciones, clases: s.clases };
+    })
+    .filter(Boolean) as SemestreArchivado[];
+  return { semestres: semestres.sort((a, b) => a.numero - b.numero) };
+}
+export async function cargarArchivo(): Promise<Archivo> {
+  return limpiarArchivo((await readDoc(ARCHIVO_DOC))?.data);
+}
+export const guardarArchivo = (a: Archivo) => writeDoc(ARCHIVO_DOC, a);
+/** Número que se propone al archivar: el del semestre, si no el siguiente al último archivado. */
+export const numeroSugerido = (sem: Semestre, a: Archivo) => sem.numero || (a.semestres.length ? Math.max(...a.semestres.map((s) => s.numero)) + 1 : 1);
+
+/** Pasa materias (con sus notas y clases) al archivo, dentro del semestre `numero` (lo crea o lo completa). */
+export function archivarMaterias(sem: Semestre, a: Archivo, materiaIds: string[], numero: number, hoy: string, nombre = ""): { sem: Semestre; archivo: Archivo } {
+  const ids = new Set(materiaIds);
+  const previo = a.semestres.find((s) => s.numero === numero);
+  const entra: SemestreArchivado = {
+    numero,
+    nombre: nombre || previo?.nombre || `Semestre ${numero}`,
+    archivado: hoy,
+    escala: previo?.escala || sem.escala,
+    materias: [...(previo?.materias || []), ...sem.materias.filter((m) => ids.has(m.id) && !previo?.materias.some((x) => x.id === m.id))],
+    evaluaciones: [...(previo?.evaluaciones || []), ...sem.evaluaciones.filter((e) => ids.has(e.materiaId))],
+    clases: [...(previo?.clases || []), ...sem.clases.filter((c) => ids.has(c.materiaId))],
+  };
+  return {
+    archivo: { semestres: [...a.semestres.filter((s) => s.numero !== numero), entra].sort((x, y) => x.numero - y.numero) },
+    sem: { ...sem, materias: sem.materias.filter((m) => !ids.has(m.id)), evaluaciones: sem.evaluaciones.filter((e) => !ids.has(e.materiaId)), clases: sem.clases.filter((c) => !ids.has(c.materiaId)) },
+  };
+}
+/** Termina el semestre: todo va al archivo con su número y «Mi semestre» queda listo para el siguiente
+ *  (se guardan los recordatorios que todavía no pasan). */
+export function archivarSemestre(sem: Semestre, a: Archivo, numero: number, hoy: string, nombre = ""): { sem: Semestre; archivo: Archivo } {
+  const r = archivarMaterias(sem, a, sem.materias.map((m) => m.id), numero, hoy, nombre || (/^mi semestre$/i.test(sem.nombre) ? "" : sem.nombre));
+  return {
+    archivo: r.archivo,
+    sem: { ...r.sem, numero: numero + 1, nombre: `Semestre ${numero + 1}`, recordatorios: sem.recordatorios.filter((x) => x.repetir !== "no" || x.fecha >= hoy) },
+  };
+}
+/** Trae de vuelta un semestre archivado (sus materias se suman a las de ahora). */
+export function restaurarSemestre(sem: Semestre, a: Archivo, numero: number): { sem: Semestre; archivo: Archivo } {
+  const s = a.semestres.find((x) => x.numero === numero);
+  if (!s) return { sem, archivo: a };
+  const ya = new Set(sem.materias.map((m) => m.id));
+  return {
+    archivo: { semestres: a.semestres.filter((x) => x.numero !== numero) },
+    sem: { ...sem, materias: [...sem.materias, ...s.materias.filter((m) => !ya.has(m.id))], evaluaciones: [...sem.evaluaciones, ...s.evaluaciones], clases: [...sem.clases, ...s.clases] },
+  };
+}
+/** Nota final de cada materia archivada y el promedio del semestre. */
+export function resumenArchivado(s: SemestreArchivado) {
+  const como: Semestre = { ...semestreVacio(), escala: s.escala, materias: s.materias, evaluaciones: s.evaluaciones };
+  const materias = s.materias.map((m) => estadoMateria(como, m.id));
+  return { materias, promedio: promedioGeneral(como) };
+}
+
+/* ------------------------------ mover (orden propio) ------------------------------ */
+/** Mueve un elemento de una lista para dejarlo antes o después de otro. */
+export function moverEn<T extends { id: string }>(lista: T[], id: string, destino: string, despues: boolean): T[] {
+  if (id === destino) return lista;
+  const item = lista.find((x) => x.id === id);
+  if (!item) return lista;
+  const resto = lista.filter((x) => x.id !== id);
+  const i = resto.findIndex((x) => x.id === destino);
+  if (i < 0) return lista;
+  resto.splice(despues ? i + 1 : i, 0, item);
+  return resto;
+}
+/** Mueve una evaluación: antes o después de otra (puede ser de otra materia) o al final de una materia. */
+export function moverEvaluacion(sem: Semestre, id: string, destino: { evalId?: string; materiaId: string; despues?: boolean }): Semestre {
+  const e = sem.evaluaciones.find((x) => x.id === id);
+  if (!e) return sem;
+  const movida = { ...e, materiaId: destino.materiaId };
+  let lista = sem.evaluaciones.map((x) => (x.id === id ? movida : x));
+  if (destino.evalId && destino.evalId !== id) lista = moverEn(lista, id, destino.evalId, !!destino.despues);
+  else if (!destino.evalId) {
+    lista = lista.filter((x) => x.id !== id);
+    const ult = lista.map((x) => x.materiaId).lastIndexOf(destino.materiaId);
+    lista.splice(ult + 1, 0, movida);
+  }
+  return { ...sem, evaluaciones: lista };
 }
 
 /* ------------------------------ horario ------------------------------ */

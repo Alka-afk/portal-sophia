@@ -262,6 +262,41 @@ assert.equal((await loadGrades(true).catch(() => ({ materias: [] as any[] }))).m
 delete process.env.PORTAL_SEMESTRE;
 ok("Discord y Cinnabot usan «Mi semestre» solo cuando está marcado como oficial");
 
+// archivar: semestre completo con su número, materia suelta, traer de vuelta; y mover a mano
+{
+  const { archivarSemestre, archivarMaterias, restaurarSemestre, resumenArchivado, numeroSugerido, cargarArchivo, guardarArchivo, moverEvaluacion, moverEn } = await import("../src/shared/semestre.ts");
+  const s0 = { ...base(), numero: 4 };
+  const vacio = { semestres: [] };
+  assert.equal(numeroSugerido(s0, vacio), 4);
+  assert.equal(numeroSugerido({ ...s0, numero: undefined }, { semestres: [{ numero: 2 } as any] }), 3);
+  const r1 = archivarMaterias(s0, vacio, ["fis"], 4, "2026-11-26");
+  assert.deepEqual(r1.sem.materias.map((m) => m.id), ["far"]);
+  assert.ok(!r1.sem.clases.some((c) => c.materiaId === "fis") && !r1.sem.evaluaciones.some((e) => e.materiaId === "fis"));
+  assert.equal(r1.archivo.semestres[0].materias[0].nombre, "Fisiología");
+  const r2 = archivarSemestre(r1.sem, r1.archivo, 4, "2026-11-26");
+  assert.equal(r2.archivo.semestres.length, 1); // se suma al semestre 4
+  assert.deepEqual(r2.archivo.semestres[0].materias.map((m) => m.id).sort(), ["far", "fis"]);
+  assert.equal(r2.sem.materias.length + r2.sem.clases.length + r2.sem.evaluaciones.length, 0);
+  assert.equal(r2.sem.numero, 5);
+  assert.equal(r2.sem.recordatorios.length, 1); // el semanal se queda
+  const res = resumenArchivado(r2.archivo.semestres[0]);
+  assert.equal(res.materias.length, 2);
+  assert.ok(res.promedio !== null);
+  await guardarArchivo(r2.archivo);
+  assert.equal((await cargarArchivo()).semestres[0].evaluaciones.length, 4);
+  const r3 = restaurarSemestre(r2.sem, r2.archivo, 4);
+  assert.equal(r3.archivo.semestres.length, 0);
+  assert.equal(r3.sem.materias.length, 2);
+  // mover
+  assert.deepEqual(moverEn([{ id: "a" }, { id: "b" }, { id: "c" }], "a", "c", true).map((x) => x.id), ["b", "c", "a"]);
+  const m1 = moverEvaluacion(s0, "e3", { evalId: "e1", materiaId: "far", despues: false });
+  assert.deepEqual(m1.evaluaciones.filter((e) => e.materiaId === "far").map((e) => e.id), ["e3", "e1", "e2"]);
+  const m2 = moverEvaluacion(s0, "e1", { materiaId: "fis" });
+  assert.deepEqual(m2.evaluaciones.filter((e) => e.materiaId === "fis").map((e) => e.id), ["e4", "e1"]);
+  assert.equal(limpiarSemestre({ ...s0, numero: "7" }).numero, 7);
+  ok("archiva el semestre con su número (o materias sueltas), lo trae de vuelta, y mueve materias y notas a mano");
+}
+
 nube.close();
 ia.close();
 console.log("✔ Mi semestre: todo OK");

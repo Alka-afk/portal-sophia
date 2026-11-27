@@ -1022,3 +1022,37 @@ html.liviano [data-clase] { transition-property: transform, opacity !important; 
 .dark .cb-desvanecer::after { background: linear-gradient(to bottom, transparent, #14253e); }
 /* modo liviano: sin sombras grandes que el procesador tenga que redibujar */
 html.liviano .cb-chat, html.liviano .cb-asistente, html.liviano .cb-tarjeta { box-shadow: none; }
+/* fondo del chat: papel celeste con puntitos (estático, no cuesta nada dibujarlo) */
+.cb-fondo {
+  background-color: #f2f7fe;
+  background-image: radial-gradient(rgba(106, 159, 227, 0.16) 1.2px, transparent 1.2px), linear-gradient(180deg, rgba(147, 236, 251, 0.12), transparent 320px);
+  background-size: 22px 22px, 100% 100%;
+}
+.dark .cb-fondo {
+  background-color: #0b1627;
+  background-image: radial-gradient(rgba(125, 211, 252, 0.07) 1.2px, transparent 1.2px), linear-gradient(180deg, rgba(56, 189, 248, 0.06), transparent 320px);
+}
+/* cada respuesta: una hoja de clase */
+.cb-hoja {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  border: 1px solid #dceafc;
+  background: #ffffff;
+  box-shadow: 0 10px 30px -22px rgba(40, 100, 180, 0.55);
+}
+.cb-hoja::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: linear-gradient(180deg, #6a9fe3, #93ecfb);
+}
+.dark .cb-hoja { border-color: rgba(125, 211, 252, 0.12); background: #10203a; }
+.cb-hoja.cb-error { border-color: #fecdd3; }
+.cb-hoja.cb-error::before { background: #fb7185; }
+.cb-hoja h1, .cb-hoja h2 { scroll-margin-top: 1rem; }
+.cb-hoja ol > li::marker { color: #4f8ad6; font-weight: 800; }
+.dark .cb-hoja ol > li::marker { color: #7dd3fc; }
+.cb-hoja ul > li::marker { color: #93c5fd; }
+html.liviano .cb-hoja { box-shadow: none; }

@@ -52,6 +52,11 @@ Tarjetas anchas (mínimo 440 px, dos o tres por fila según la pantalla), ordena
 - **Lista para editar**: nombre, peso (%) y nota, que se pinta según su valor. Muestra cuánto **aporta** cada nota, y con 📅 se le pone fecha (pasa a ser examen). La ✕ aparece al pasar el mouse.
 - Al final: «＋ Evaluación», editar materia (🎨) y quitar materia.
 - Escala configurable en Ajustes (por defecto, de 1,0 a 5,0, y se aprueba con 3,0).
+- **Mover a gusto** (PR #51): con el asa ⠿ se arrastran las materias (queda el orden «Mi orden») y cada evaluación, con mouse o con el dedo. Una evaluación también se puede soltar en otra materia.
+- **Archivar** (PR #51):
+  - «Archivar semestre» guarda todas las materias con sus notas y su horario con el **número de semestre** (lo propone según Ajustes → N.º semestre o el último archivado). «Mi semestre» queda vacío para el siguiente, que se llama «Semestre N+1»; se quedan los recordatorios que vienen.
+  - En cada materia, 📦 la archiva sola en el semestre que elijas.
+  - Abajo, «Semestres archivados» muestra cada uno con su promedio y la nota de cada materia. «Traer de vuelta» lo restaura.
 ## Calendario y exámenes
 - Mes con los exámenes (del color de su materia) y los recordatorios. Al tocar un día se ve su lista.
 - **Agregar a este día** pregunta primero: **🔔 Recordatorio** o **📝 Examen o evaluación**.
@@ -92,8 +97,9 @@ Desde **7 días antes** de cada examen (sin nota todavía):
 En Firestore (proyecto del horario, `spaces`):
 - `sophia-semestre-v1`: todo el semestre, con `materias`, `clases`, `evaluaciones` (con `fecha`, son exámenes), `recordatorios`, `escala` y `oficial`. Se guarda solo, 0,7 s después de cada cambio, y se vuelve a leer al volver a la pestaña.
 - `sophia-semestre-estudio-v1`: lo que preparó Cinnabot por examen (banco, guía, días, fuentes). Va aparte para que el servidor no pise lo que Sophia está editando.
+- `sophia-semestre-archivo-v1`: los semestres archivados (`numero`, `nombre`, `materias`, `evaluaciones`, `clases`, `escala`).
 
-Ambos entran en los [[Respaldos]] (grupo 🗓️). La variable `PORTAL_SEMESTRE=off` hace que Discord y Cinnabot ignoren «Mi semestre» (las pruebas la usan).
+Los tres entran en los [[Respaldos]] (grupo 🗓️). La variable `PORTAL_SEMESTRE=off` hace que Discord y Cinnabot ignoren «Mi semestre» (las pruebas la usan).
 
 ## Pendiente
 - Recordatorios con notificación aunque el portal esté cerrado: va con el APK ([[Hoja de ruta]], fase 4).
@@ -106,6 +112,7 @@ Ambos entran en los [[Respaldos]] (grupo 🗓️). La variable `PORTAL_SEMESTRE=
 - [[PR 45 - Encabezado que se esconde, horario más lindo con hora de Colombia y botones del menú desde el panel|PR #45]]: tarjeta en vivo con la hora de Colombia, sábado fijo, diseño nuevo de la grilla y clases que se cruzan lado a lado.
 - [[PR 46 - Mi semestre estadísticas de notas con mascota, tarjeta en vivo al costado y página más ancha|PR #46]]: tarjeta «Tus notas» con mascota y estadísticas; la tarjeta en vivo pasa al costado y el horario sube.
 - [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|PR #47]]: notas con diseño nuevo (anillo, barra por evaluación, notas de colores, ordenar), leyenda de materias en el horario.
+- [[PR 51 - Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre|PR #51]]: mover materias y notas arrastrando, archivar el semestre (o una materia) con su número y verlo después.
 
 ## Código
 - `src/shared/semestre.ts`: modelo, cálculos, calendario, importar y vista para Discord.

@@ -11,6 +11,7 @@ import remarkMath from "remark-math";
 import { cleanNoteContent } from "../lib/geminiClient";
 import { parseImageBlock } from "../lib/imageSearch";
 import { ImageSearchCard } from "./ImageSearchCard";
+import { EsquemaChat } from "./cinnabot/EsquemaChat";
 
 let mermaidPromise = null;
 /** Mermaid pesa bastante: se descarga solo la primera vez que aparece un diagrama. */
@@ -100,8 +101,9 @@ Ciclo card\xEDaco (diagrama de Wiggers)
 }
 
 /** El texto de un mensaje de Cinnabot (Markdown, fórmulas, tablas, diagramas mermaid e imágenes buscadas). */
-export const MarkdownMensaje = React.memo(({ content, streaming = false, user = false, className = "" }: { content: string; streaming?: boolean; user?: boolean; className?: string }) => {
+export const MarkdownMensaje = React.memo(({ content, streaming = false, user = false, className = "", leccion = false }: { content: string; streaming?: boolean; user?: boolean; className?: string; leccion?: boolean }) => {
   const a = user;
+  const tx = leccion ? "text-[14.5px] leading-[1.75]" : "text-xs sm:text-[14px]";
   return (
           <div
             className={`${className} prose prose-sm sm:prose-base max-w-none leading-relaxed break-words space-y-3 ${a ? "text-white prose-invert" : "text-[color:var(--t-x181c1f)]"}`}
@@ -114,7 +116,7 @@ export const MarkdownMensaje = React.memo(({ content, streaming = false, user = 
                 pre: ({ node, children }) => {
                   const cls = node?.children?.[0]?.properties?.className;
                   const lang = Array.isArray(cls) ? cls.join(" ") : String(cls || "");
-                  if (/language-(mermaid|imagen)\b/.test(lang)) return <>{children}</>;
+                  if (/language-(mermaid|imagen|esquema)\b/.test(lang)) return <>{children}</>;
                   return <pre>{children}</pre>;
                 },
                 h1: ({ children }) => (
@@ -142,21 +144,21 @@ export const MarkdownMensaje = React.memo(({ content, streaming = false, user = 
                 ),
                 p: ({ children }) => (
                   <div
-                    className={`text-xs sm:text-[14px] leading-relaxed mb-2.5 ${a ? "text-white font-semibold" : "text-[color:var(--t-x334155)] font-medium"}`}
+                    className={`${tx} leading-relaxed mb-2.5 ${a ? "text-white font-semibold" : "text-[color:var(--t-x334155)] font-medium"}`}
                   >
                     {children}
                   </div>
                 ),
                 ul: ({ children }) => (
                   <ul
-                    className={`list-disc pl-5 space-y-1.5 my-2.5 text-xs sm:text-[14px] ${a ? "text-white" : "text-[color:var(--t-x334155)] font-medium"}`}
+                    className={`list-disc pl-5 space-y-1.5 my-2.5 ${tx} ${a ? "text-white" : "text-[color:var(--t-x334155)] font-medium"}`}
                   >
                     {children}
                   </ul>
                 ),
                 ol: ({ children }) => (
                   <ol
-                    className={`list-decimal pl-5 space-y-1.5 my-2.5 text-xs sm:text-[14px] ${a ? "text-white" : "text-[color:var(--t-x334155)] font-medium"}`}
+                    className={`list-decimal pl-5 space-y-1.5 my-2.5 ${tx} ${a ? "text-white" : "text-[color:var(--t-x334155)] font-medium"}`}
                   >
                     {children}
                   </ol>
@@ -231,13 +233,14 @@ export const MarkdownMensaje = React.memo(({ content, streaming = false, user = 
                   const C = /language-(\w+)/.exec(className || ""),
                     B = C ? C[1] : "",
                     w = String(children).replace(/\n$/, "");
-                  if (streaming && (B === "mermaid" || B === "imagen"))
+                  if (streaming && (B === "mermaid" || B === "imagen" || B === "esquema"))
                     return (
                       <div className="my-3 rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/60 p-4 text-center text-xs font-bold text-sky-700 animate-pulse dark:border-sky-400/30 dark:bg-white/5 dark:text-sky-200">
-                        {B === "mermaid" ? "🌸 Dibujando el diagrama…" : "🔎 Preparando una imagen…"}
+                        {B === "mermaid" ? "🌸 Dibujando el diagrama…" : B === "esquema" ? "✏️ Preparando la pizarra…" : "🔎 Preparando una imagen…"}
                       </div>
                     );
                   if (!inline && B === "mermaid") return <MermaidChart chart={w} />;
+                  if (!inline && B === "esquema") return <EsquemaChat texto={w} />;
                   if (!inline && B === "imagen") {
                     const im = parseImageBlock(w);
                     return im.query ? <ImageSearchCard query={im.query} caption={im.caption} /> : null;
