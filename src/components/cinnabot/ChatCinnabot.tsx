@@ -86,6 +86,7 @@ const COMANDOS: Comando[] = [
   { cmd: "prep", h: "preparar_examen", icono: "🎯", nombre: "Preparar un examen", ayuda: "Guía y preguntas para un examen anotado", plantilla: "Prepárame para el examen de " },
   { cmd: "biblioteca", h: "buscar_biblioteca", icono: "📁", nombre: "Traer de la Biblioteca", ayuda: "PDF y Word que subiste", plantilla: "Tráeme los archivos de " },
   { cmd: "buscar", h: "buscar_apunte", icono: "🔎", nombre: "Buscar en mis cuadernos", ayuda: "Por materia, fecha o tema", plantilla: "Busca mi apunte de " },
+  { cmd: "malla", h: "ver_malla", icono: "🎓", nombre: "Mi carrera (malla)", ayuda: "En qué semestre vas, créditos y lo que se viene", enviar: "¿Qué se me viene el próximo semestre?" },
   { cmd: "articulos", h: "articulos", icono: "🔬", nombre: "Artículos científicos", ayuda: "Europe PMC y PubMed", plantilla: "Busca artículos sobre " },
   { cmd: "imagen", h: "generar_imagen", icono: "🎨", nombre: "Ilustración con IA", ayuda: "Un dibujo nuevo para entender algo", plantilla: "Dibuja " },
   { cmd: "fotos", h: "buscar_imagenes", icono: "🖼️", nombre: "Fotos y diagramas reales", ayuda: "Imágenes de Wikimedia", plantilla: "Muéstrame imágenes de " },
@@ -269,6 +270,18 @@ export function AsistenteCinnabot() {
       if (el) (el.focus(), el.setSelectionRange(t.length, t.length));
     });
   }, []);
+
+  // texto que dejó otra sección para preguntarle a Cinnabot (ej. «Preguntarle por esta materia» en la malla)
+  React.useEffect(() => {
+    try {
+      const b = localStorage.getItem("cinnabot:borrador");
+      if (b) {
+        localStorage.removeItem("cinnabot:borrador");
+        setNueva(true);
+        escribir(b);
+      }
+    } catch {}
+  }, [escribir]);
 
   /* ---------- navegar a otra sección ---------- */
   const abrir = React.useCallback(

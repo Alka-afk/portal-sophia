@@ -1057,8 +1057,37 @@ html.liviano .cb-chat, html.liviano .cb-asistente, html.liviano .cb-tarjeta { bo
 .cb-hoja ul > li::marker { color: #93c5fd; }
 html.liviano .cb-hoja { box-shadow: none; }
 
-/* malla curricular: cada asignatura con el color suave de su área */
-.malla-asig { background: var(--a-suave); }
-.dark .malla-asig { background: var(--a-osc); }
-.malla-riel { scrollbar-width: thin; scroll-snap-type: x proximity; }
-.malla-riel [data-semestre-malla] { scroll-snap-align: start; }
+/* malla curricular (MallaCurricular.tsx) */
+.malla-portada {
+  background: linear-gradient(135deg, rgba(224, 242, 254, 0.95), rgba(255, 255, 255, 0.92) 45%, rgba(252, 231, 243, 0.95));
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 24px 60px -36px rgba(56, 120, 200, 0.55);
+}
+.dark .malla-portada {
+  background: linear-gradient(135deg, rgba(14, 40, 70, 0.92), rgba(17, 27, 51, 0.92) 50%, rgba(60, 20, 55, 0.7));
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.malla-semestre {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 14px 34px -26px rgba(40, 100, 180, 0.6);
+}
+.dark .malla-semestre { background: rgba(18, 32, 56, 0.85); border-color: rgba(255, 255, 255, 0.07); }
+.malla-actual {
+  background: linear-gradient(180deg, rgba(224, 242, 254, 0.95), rgba(252, 231, 243, 0.85));
+  box-shadow: 0 0 0 3px #7dd3fc, 0 20px 44px -22px rgba(56, 140, 220, 0.75);
+}
+.dark .malla-actual { background: linear-gradient(180deg, rgba(30, 64, 110, 0.9), rgba(70, 28, 66, 0.75)); }
+.malla-fila { transition: background-color 0.2s; }
+.malla-fila:hover { background: rgba(241, 245, 249, 0.9); }
+.dark .malla-fila:hover { background: rgba(255, 255, 255, 0.05); }
+.malla-aprobada { background: rgba(209, 250, 229, 0.55); }
+.dark .malla-aprobada { background: rgba(16, 185, 129, 0.1); }
+.malla-cursando { background: rgba(224, 242, 254, 0.75); }
+.dark .malla-cursando { background: rgba(56, 189, 248, 0.1); }
+.malla-latido { animation: malla-latido 2.4s ease-in-out infinite; }
+@keyframes malla-latido {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(125, 211, 252, 0.55); }
+  50% { box-shadow: 0 0 0 9px rgba(125, 211, 252, 0); }
+}
+html.liviano .malla-portada, html.liviano .malla-semestre { box-shadow: none; }

@@ -163,7 +163,7 @@ export async function takeSnapshot(extraSpaces: string[] = []): Promise<Snapshot
       );
   }
   // preguntas (el índice dice qué bancos existen, si la nube no deja listar) y lo que Cinnabot aprendió de Sophia
-  for (const id of ["sophia-preguntas-indice-v1", "sophia-preguntas-resultados-v1", "sophia-cinnabot-memoria-v1", "sophia-cinnabot-conversaciones-v1", "sophia-semestre-v1", "sophia-semestre-estudio-v1", "sophia-semestre-archivo-v1", "sophia-portal-ajustes-v1"])
+  for (const id of ["sophia-preguntas-indice-v1", "sophia-preguntas-resultados-v1", "sophia-cinnabot-memoria-v1", "sophia-cinnabot-conversaciones-v1", "sophia-semestre-v1", "sophia-semestre-estudio-v1", "sophia-semestre-archivo-v1", "sophia-malla-v1", "sophia-portal-ajustes-v1"])
     if (!docs[`horario/spaces/${id}`]) {
       const f = await getDoc("horario", "spaces", id).catch(() => null);
       if (f && Object.keys(f).length) docs[`horario/spaces/${id}`] = f;
@@ -232,6 +232,9 @@ export function describe(s: Snapshot) {
     } else if (id === "sophia-semestre-v1") {
       const d = parseArr(f, "data") || {};
       add("semestre", "Mi semestre: horario, notas y calendario", "🗓️", key, { materias: (d.materias || []).length, clases: (d.clases || []).length, evaluaciones: (d.evaluaciones || []).length });
+    } else if (id === "sophia-malla-v1") {
+      const d = parseArr(f, "data") || {};
+      add("semestre", "Mi semestre: horario, notas y calendario", "🗓️", key, { "malla: asignaturas marcadas": Object.keys(d.estados || {}).length });
     } else if (id === "sophia-semestre-archivo-v1") {
       add("semestre", "Mi semestre: horario, notas y calendario", "🗓️", key, { "semestres archivados": (parseArr(f, "data")?.semestres || []).length });
     } else if (id === "sophia-semestre-estudio-v1") {

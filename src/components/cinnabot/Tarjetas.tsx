@@ -546,6 +546,25 @@ export function TarjetaChat({ t, acc }: { t: Tarjeta; acc: AccionesTarjeta }) {
           {t.estado === "error" && <div className="text-[12px] font-semibold text-rose-600 dark:text-rose-300">{t.error}</div>}
         </Marco>
       );
+    case "malla":
+      return (
+        <Marco icono="🎓" color="#4f8ad6" titulo={`Semestre ${t.numero}${t.actual === t.numero ? " · el tuyo" : t.actual && t.numero === t.actual + 1 ? " · el que viene" : ""}`} sub={`${t.creditos} créditos · llevas ${t.aprobados} de ${t.total} en la carrera`}
+          acciones={<Boton fuerte icono="school" onClick={() => acc.abrir("malla")}>Ver mi malla</Boton>}
+        >
+          <div className="space-y-1">
+            {(t.items || []).map((x: any, k: number) => (
+              <div key={k} className="flex items-center gap-2 rounded-xl px-2 py-1.5 text-[12.5px]" style={{ background: `${x.color}12` }}>
+                <span>{x.icono}</span>
+                <span className="min-w-0 flex-1 truncate font-bold text-slate-700 dark:text-sky-50">{x.nombre}</span>
+                <span className="text-[11px] font-semibold text-slate-400">{x.creditos} cr</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-black ${x.estado === "aprobada" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-200" : x.estado === "cursando" ? "bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-200" : "bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-300"}`}>
+                  {x.estado === "aprobada" ? `✓${x.nota !== undefined ? ` ${String(x.nota).replace(".", ",")}` : ""}` : x.estado === "cursando" ? "cursando" : "pendiente"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Marco>
+      );
     case "abrir":
       return null;
     default:

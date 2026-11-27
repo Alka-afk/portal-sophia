@@ -196,6 +196,19 @@ const r8 = await chat("ciclo cardíaco", { herramienta: "flashcards" });
 assert.equal(r8.tarjetas[0].tipo, "flashcards");
 ok("el menú «/» fuerza la acción elegida");
 
+// 8b. la malla: en qué va y qué se le viene
+{
+  const { guardarProgreso, marcarHasta, progresoVacio } = await import("../src/shared/malla.ts");
+  await guardarProgreso(marcarHasta(progresoVacio(), 4));
+  plan = { acciones: [{ h: "ver_malla", a: { semestre: "siguiente" } }] };
+  const rm = await chat("¿qué se me viene el próximo semestre?");
+  assert.equal(rm.tarjetas[0].tipo, "malla");
+  assert.equal(rm.tarjetas[0].numero, 5);
+  assert.equal(rm.tarjetas[0].aprobados, 64);
+  assert.match(String(pedidos.filter((p) => p.stream).pop().messages[0].content), /Semestre 5 \(16 créditos\): Línea de Formación Humanista/);
+  ok("lee la malla: el semestre que se le viene y cuánto lleva");
+}
+
 // 9. si el planificador falla, Cinnabot igual responde
 planFalla = true;
 const r9 = await chat("crea un apunte de algo");

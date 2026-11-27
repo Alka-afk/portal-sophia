@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 52
 fecha: 2026-11-26
-estado: abierto
+estado: publicado
 rama: malla-curricular
 ---
 ↑ [[Historial completo]] · **Temas:** [[Malla curricular]]
 # PR #52: Malla curricular de Medicina UPB en su propia sección
 
-> [!info] 2026-11-26 · abierto · rama `malla-curricular` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/52)
+> [!info] 2026-11-26 · publicado · rama `malla-curricular` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/52)
 
 Ale pidió traer la malla curricular de la página de la UPB (Medicina, Medellín) a una sección del portal, con diseño bonito, para después hacer cosas con ella.
 

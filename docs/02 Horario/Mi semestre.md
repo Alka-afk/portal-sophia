@@ -97,6 +97,7 @@ Desde **7 días antes** de cada examen (sin nota todavía):
 En Firestore (proyecto del horario, `spaces`):
 - `sophia-semestre-v1`: todo el semestre, con `materias`, `clases`, `evaluaciones` (con `fecha`, son exámenes), `recordatorios`, `escala` y `oficial`. Se guarda solo, 0,7 s después de cada cambio, y se vuelve a leer al volver a la pestaña.
 - `sophia-semestre-estudio-v1`: lo que preparó Cinnabot por examen (banco, guía, días, fuentes). Va aparte para que el servidor no pise lo que Sophia está editando.
+- Desde la [[Malla curricular]], «Llevar a Mi semestre» agrega las materias de un semestre de la carrera (PR #53).
 - `sophia-semestre-archivo-v1`: los semestres archivados (`numero`, `nombre`, `materias`, `evaluaciones`, `clases`, `escala`).
 
 Los tres entran en los [[Respaldos]] (grupo 🗓️). La variable `PORTAL_SEMESTRE=off` hace que Discord y Cinnabot ignoren «Mi semestre» (las pruebas la usan).

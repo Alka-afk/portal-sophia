@@ -14,6 +14,7 @@ estado: hecho
 | [[Sección Preguntas]] | Temas que le cuestan y temas que domina, fallas recientes, última vez que practicó | Directo de `sophia-preguntas-resultados-v1` (`estadoPorTema`), sin IA |
 | [[Biblioteca de documentos]] (fichas) | Lo último que subió y sus temas | Del índice de la biblioteca, sin IA |
 | [[Horario, calendario y recordatorios|Horario]] | Pruebas de los próximos 14 días (prueba, certamen, examen, parcial, quiz, control…) | De los recordatorios, sin IA |
+| [[Malla curricular]] | En qué semestre va, créditos aprobados, promedio de carrera, qué cursa, qué le quedó pendiente y qué se le viene | De `sophia-malla-v1` (`contextoMalla`), sin IA (PR #53) |
 | Horas de las preguntas y respuestas | Hábito: «suele estudiar en la noche» | Se cuenta, sin IA |
 
 **Solo aprende de Sophia.** En Discord también escribe Ale: se reconoce a Sophia por su nombre (Sophia, Sofía, Sofi…) o por su id (`DISCORD_SOPHIA_ID`, opcional). Lo que se pregunta en el portal cuenta como de ella. No anota saludos ni mensajes muy cortos.
@@ -68,6 +69,7 @@ La función programada `cinnabot-nocturno` corre a las **21:13 de Colombia** (02
 - [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|PR #43]]: memoria, contexto, «qué sabes de mí» y «olvida», repaso inteligente y resumen de la noche.
 - Se apoya en [[PR 41 - Sección Preguntas subir un banco, Cinnabot arma las preguntas, revisar y jugar|#41]] (resultados por tema) y [[PR 42 - Biblioteca automática Cinnabot lee cada documento y arma su ficha|#42]] (fichas con temas).
 - [[PR 44 - Mi semestre horario, notas y calendario juntos, con exámenes que Cinnabot prepara|PR #44]]: el resumen de la noche avisa del material que Cinnabot preparó para los exámenes ([[Mi semestre]]).
+- [[PR 53 - Malla con avance, Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre|PR #53 Malla con avance: Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre]]: también sabe en qué va de la carrera ([[Malla curricular]]).
 
 ## Código
 `src/shared/memoriaSophia.ts` (todo lo de arriba), `src/shared/ai/tasks.ts` (`conMemoria`), `src/shared/discord.ts` (`portalContext`, «qué sabes de mí» y «olvida»), `src/shared/preguntas.ts` (`porRepasar`, `armarRepaso`), `src/components/Preguntas.tsx`, `src/components/preguntas/Jugar.tsx`, `netlify/functions/cinnabot-nocturno.mts`. Se anota en `netlify/edge-src/ai.ts` y `server/app.ts`. Pruebas: `test/memoriaSophia.test.ts`.
