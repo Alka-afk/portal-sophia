@@ -1143,3 +1143,75 @@ html.liviano .malla-portada, html.liviano .malla-semestre { box-shadow: none; }
 .mant-luz { animation: mant-luz 0.9s steps(1) infinite; }
 .mant-luz-2 { animation-delay: 0.45s; }
 @keyframes mant-luz { 50% { fill: #fde68a; opacity: 0.25; } }
+.mant-entrar {
+  color: #111827;
+  background: repeating-linear-gradient(-45deg, #facc15 0 16px, #fde047 16px 32px);
+  border: 3px solid #1f2937;
+  box-shadow: 0 6px 0 #1f2937;
+  animation: mant-cae 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.mant-entrar:active { transform: translateY(4px); box-shadow: 0 2px 0 #1f2937; }
+
+/* juego de nubes (sorpresa/juego) */
+.juego-chip {
+  border-radius: 9999px;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #1e293b;
+  box-shadow: 0 6px 18px -10px rgba(30, 80, 160, 0.5);
+}
+.juego-panel {
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 30px 70px -30px rgba(30, 80, 160, 0.6), 0 0 0 6px rgba(255, 255, 255, 0.5);
+}
+.juego-ayuda { border-radius: 14px; background: #f0f7ff; padding: 7px 10px; }
+.juego-boton {
+  cursor: pointer;
+  width: 100%;
+  border-radius: 9999px;
+  padding: 13px 0;
+  font-size: 18px;
+  font-weight: 900;
+  color: white;
+  background: linear-gradient(90deg, #4db6f2, #ff8fc3);
+  box-shadow: 0 6px 0 #3b82c4;
+}
+.juego-boton:active { transform: translateY(4px); box-shadow: 0 2px 0 #3b82c4; }
+.juego-boton-suave { cursor: pointer; width: 100%; border-radius: 9999px; padding: 11px 0; font-size: 15px; font-weight: 900; color: #0369a1; background: #e0f2fe; }
+.juego-tecla {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 9999px;
+  font-size: 26px;
+  font-weight: 900;
+  color: #0c4a6e;
+  background: rgba(255, 255, 255, 0.75);
+  border: 3px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 8px 20px -8px rgba(30, 80, 160, 0.55);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.juego-tecla:active { background: rgba(186, 230, 253, 0.95); transform: scale(0.94); }
+.juego-tecla-salto { width: 92px; height: 92px; font-size: 34px; color: white; background: linear-gradient(135deg, #ff9ec7, #f472b6); }
+.juego-joystick {
+  width: 132px;
+  height: 132px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.45);
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 22px -10px rgba(30, 80, 160, 0.55);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.juego-perilla {
+  width: 58px;
+  height: 58px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #bfe4ff);
+  box-shadow: 0 6px 14px -6px rgba(30, 80, 160, 0.7);
+  pointer-events: none;
+}
