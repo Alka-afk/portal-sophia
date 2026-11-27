@@ -33,6 +33,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 47 - Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho|#47 Notas con diseño nuevo, leyenda en el horario y página que usa todo el ancho]]
 - [[PR 51 - Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre|#51 Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre]]
 - [[PR 52 - Malla curricular de Medicina UPB en su propia sección|#52 Malla curricular de Medicina UPB en su propia sección]]
+- [[PR 53 - Malla con avance, Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre|#53 Malla con avance: Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre]]
 
 ### 📝 Apuntes ([[Cuadernos (tablero)]] · [[Apuntes por Discord y voz]])
 - [[PR 19 - Cuadernos apuntes por materia con tablero para escribir y dibujar|#19 Cuadernos: apuntes por materia con tablero para escribir y dibujar]]
@@ -76,6 +77,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 43 - Cinnabot aprende de Sophia memoria, contexto en todos lados, repaso inteligente y resumen de la noche|#43 Cinnabot aprende de Sophia: memoria, contexto en todos lados, repaso inteligente y resumen de la noche]]
 - [[PR 50 - Chat de Cinnabot nuevo un chatbot de verdad que hace cosas en el portal|#50 Chat de Cinnabot nuevo: un chatbot de verdad que hace cosas en el portal]]
 - [[PR 51 - Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre|#51 Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre]]
+- [[PR 53 - Malla con avance, Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre|#53 Malla con avance: Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre]]
 
 ### 🎙️ Voz en la página ([[Modo voz en la página]] · [[Voces y gasto de créditos]])
 - [[PR 01 - Modo voz de Cinnabot (experimental)|#1 Modo voz de Cinnabot (experimental)]]
@@ -195,7 +197,8 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 26 de noviembre (2)
-- [[PR 52 - Malla curricular de Medicina UPB en su propia sección|#52 Malla curricular de Medicina UPB en su propia sección]] · abierto
+- [[PR 53 - Malla con avance, Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre|#53 Malla con avance: Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre]] · abierto
+- [[PR 52 - Malla curricular de Medicina UPB en su propia sección|#52 Malla curricular de Medicina UPB en su propia sección]] · publicado
 - [[PR 51 - Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre|#51 Cinnabot enseña como profesora con esquemas animados, y notas que se mueven y se archivan por semestre]] · publicado
 - [[PR 50 - Chat de Cinnabot nuevo un chatbot de verdad que hace cosas en el portal|#50 Chat de Cinnabot nuevo: un chatbot de verdad que hace cosas en el portal]] · publicado
 - [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]] · publicado

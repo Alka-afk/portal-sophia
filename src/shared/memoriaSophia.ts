@@ -15,6 +15,7 @@
  * Solo cosas de estudio: nada de salud, relaciones ni datos personales sensibles.
  * Sophia puede preguntar «qué sabes de mí» y pedir «olvida …» (en Discord).
  */
+import { cargarProgreso, contextoMalla } from "./malla";
 import { generate, getEnv, parseJsonLoose } from "./ai/ai";
 import { listDocs } from "./biblioteca";
 import { readDoc, writeDoc } from "./cuadernos";
@@ -223,11 +224,13 @@ export interface DatosContexto {
   recordatorios: Reminder[];
   hoy: string;
   preparados?: string[]; // exámenes para los que Cinnabot armó material hoy
+  carrera?: string; // en qué va de la malla curricular y qué se le viene (malla.ts)
 }
 
 /** Arma el bloque de texto (sin IA, ≤ 1.500 caracteres). Se exporta para probarlo. */
 export function armarContexto(d: DatosContexto): string {
   const l: string[] = [];
+  if (d.carrera) l.push(d.carrera.slice(0, 520));
   if (d.resultados) {
     const temas = estadoPorTema(d.resultados).filter((t) => t.respondidas >= 3);
     const flojos = temas.filter((t) => t.dominio < 0.6).slice(0, 4);
@@ -269,14 +272,15 @@ const conTiempo = <T>(p: Promise<T>, ms: number, d: T) => Promise.race([p.catch(
 export async function contextoSophia(): Promise<string> {
   if (!memoriaActiva()) return "";
   if (cache && Date.now() - cache.at < 5 * 60_000) return cache.text;
-  const [resultados, memoria, conversaciones, docs, space] = await Promise.all([
+  const [resultados, memoria, conversaciones, docs, space, progreso] = await Promise.all([
     conTiempo(cargarResultados(), 2500, null),
     conTiempo(cargarMemoria(), 2500, null),
     conTiempo(cargarConversaciones(), 2500, [] as Conversacion[]),
     conTiempo(listDocs(), 2500, []),
     conTiempo(loadSpace(), 2500, null),
+    conTiempo(cargarProgreso(), 2500, null),
   ]);
-  const text = armarContexto({ resultados, memoria, conversaciones, docs: docs.filter((x) => !x.desde), recordatorios: space?.reminders || [], hoy: localNow().date });
+  const text = armarContexto({ resultados, memoria, conversaciones, docs: docs.filter((x) => !x.desde), recordatorios: space?.reminders || [], hoy: localNow().date, carrera: progreso ? contextoMalla(progreso) : "" });
   cache = { at: Date.now(), text };
   return text;
 }

@@ -59,6 +59,7 @@ Sophia escribe normal («hazme un apunte de esto en Fisiología», «tengo parci
 | Preparar un examen (`/prep`) | servidor | Guía y preguntas (lo mismo que hace Mi semestre 7 días antes) |
 | Traer de la biblioteca (`/biblioteca`) | servidor | Archivos para abrir o descargar ([[Biblioteca de documentos]]) |
 | Buscar en mis cuadernos (`/buscar`) | servidor | Apuntes que calzan, con botón para abrirlos |
+| Mi carrera (`/malla`) | servidor | En qué semestre va, créditos y las materias del semestre que pide (o el que viene), con su estado ([[Malla curricular]]) |
 | Artículos (`/articulos`) | servidor | Europe PMC y PubMed con resumen |
 | Ilustración con IA (`/imagen`) | servidor | Imagen de Pollinations (con aviso de que puede tener errores) |
 | Fotos reales (`/fotos`) | navegador | Wikimedia (`ImageSearchCard`) |

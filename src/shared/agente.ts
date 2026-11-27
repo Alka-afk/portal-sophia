@@ -27,6 +27,7 @@ import { cargarSemestre, guardarSemestre, CLAVES_COLOR, COLORES, eventosDelDia, 
 import { prepararExamen } from "./semestreEstudio";
 import { loadGrades, loadSpace, localNow, scheduleSummary, subjectLine } from "./sophiaData";
 import { olvidar, queSabes } from "./memoriaSophia";
+import { AREAS, MALLA, cargarProgreso, contextoMalla, creditosDe, estadoDe, resumenCarrera } from "./malla";
 
 /* ------------------------------ catálogo ------------------------------ */
 export type Donde = "servidor" | "cliente";
@@ -52,6 +53,7 @@ export const HERRAMIENTAS: Herramienta[] = [
   { id: "agregar_examen", donde: "servidor", paso: "Anotando el examen en Mi semestre", desc: 'Anota un examen/evaluación con fecha en Mi semestre. a: {"materia":"…","titulo":"Parcial 1","fecha":"YYYY-MM-DD","peso":20,"temas":"qué entra","hora":"HH:MM opcional"}' },
   { id: "agregar_recordatorio", donde: "servidor", paso: "Guardando el recordatorio", desc: 'Recordatorio en Mi semestre (no examen). a: {"texto":"…","fecha":"YYYY-MM-DD","hora":"HH:MM opcional"}' },
   { id: "preparar_examen", donde: "servidor", paso: "Preparando material para tu examen", desc: 'Prepara guía y preguntas para un examen ya anotado en Mi semestre. a: {"materia":"…"}' },
+  { id: "ver_malla", donde: "servidor", paso: "Mirando tu malla curricular", desc: 'Su carrera (malla de Medicina UPB, 13 semestres): en qué semestre va, créditos aprobados, qué materias tiene un semestre y qué se le viene. a: {"semestre":"actual|siguiente|<número>"}' },
   { id: "articulos", donde: "servidor", paso: "Buscando artículos científicos", desc: 'Busca artículos médicos/científicos (Europe PMC, PubMed). a: {"consulta":"en inglés si se puede"}' },
   { id: "generar_imagen", donde: "servidor", paso: "Dibujando la ilustración", desc: 'Genera una ilustración médica nueva con IA. a: {"descripcion":"…"}' },
   { id: "memoria", donde: "servidor", paso: "Revisando lo que sé de ti", desc: 'Lo que Cinnabot recuerda de ella, u olvidar algo. a: {"accion":"ver|olvidar","que":"…"}' },
@@ -65,7 +67,7 @@ export const esHerramienta = (id: string) => POR_ID.has(id);
 
 /** ¿El mensaje parece pedir una acción? (si no, se responde directo, sin gastar el planificador) */
 export const PIDE_ACCION =
-  /\b(crea\w*|haz\w*|hace\w*|hacer|genera\w*|arma\w*|prepar\w*|agreg\w*|anad\w*|anot\w*|apunt\w*|guard\w*|sub(?:ir|elo|ela|ilo|ila)|busc\w*|encuentr\w*|tra[ei]\w*|muestr\w*|mostr\w*|abr[ei]\w*|abre|convier\w*|convert\w*|pasa\w*\s+a|transform\w*|exporta\w*|cuaderno\w*|apunte\w*|flash\s?cards?|tarjetas|quiz\w*|preguntas|test|simulacro|examen\w*|parcial\w*|certamen\w*|recordatorio\w*|recuerdame|horario|clases?|notas?|promedio|cuanto me falta|articulo\w*|paper\w*|pubmed|imagen\w*|ilustra\w*|dibuj\w*|foto\w*|biblioteca|archivo\w*|pdf|word|docx|olvida\w*|que sabes)\b/;
+  /\b(crea\w*|haz\w*|hace\w*|hacer|genera\w*|arma\w*|prepar\w*|agreg\w*|anad\w*|anot\w*|apunt\w*|guard\w*|sub(?:ir|elo|ela|ilo|ila)|busc\w*|encuentr\w*|tra[ei]\w*|muestr\w*|mostr\w*|abr[ei]\w*|abre|convier\w*|convert\w*|pasa\w*\s+a|transform\w*|exporta\w*|cuaderno\w*|apunte\w*|flash\s?cards?|tarjetas|quiz\w*|preguntas|test|simulacro|examen\w*|parcial\w*|certamen\w*|recordatorio\w*|recuerdame|horario|clases?|notas?|promedio|cuanto me falta|articulo\w*|paper\w*|pubmed|imagen\w*|ilustra\w*|dibuj\w*|foto\w*|biblioteca|archivo\w*|pdf|word|docx|olvida\w*|que sabes|malla|carrera|creditos?|se me viene|que me falta|semestres?)\b/;
 
 /* ------------------------------ utilidades ------------------------------ */
 const s = (v: unknown, max = 200) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -465,7 +467,22 @@ async function hMemoria({ a }: { a: any }): Promise<Hecho> {
   return { ok: true, resultado: t, tarjeta: { tipo: "memoria", texto: t } };
 }
 
+async function hMalla({ a }: { a: any }): Promise<Hecho> {
+  const p = await cargarProgreso();
+  const r = resumenCarrera(p);
+  const pedido = String(a.semestre ?? "").toLowerCase();
+  const n = /sig|prox|viene/.test(pedido) ? (p.actual || 0) + 1 : /^\d+$/.test(pedido) ? Number(pedido) : p.actual || 1;
+  const s = MALLA.find((x) => x.numero === Math.min(13, Math.max(1, n)))!;
+  const items = s.asignaturas.map((x) => ({ nombre: x.nombre, creditos: x.creditos, area: x.area, icono: AREAS[x.area].icono, color: AREAS[x.area].color, estado: estadoDe(p, x.id), nota: p.estados[x.id]?.nota }));
+  return {
+    ok: true,
+    resultado: `${contextoMalla(p) || "Todavía no marcó en qué semestre va (sección Malla curricular)."}\nSemestre ${s.numero} (${creditosDe(s)} créditos): ${items.map((i) => `${i.nombre} (${i.creditos} cr, ${i.estado})`).join("; ")}.`,
+    tarjeta: { tipo: "malla", numero: s.numero, actual: p.actual, creditos: creditosDe(s), items, aprobados: r.aprobados, total: r.total },
+  };
+}
+
 const EJECUTAR: Record<string, (c: Ctx & { a: any }) => Promise<Hecho>> = {
+  ver_malla: hMalla,
   crear_apunte: (c) => hCrearApunte(c, false),
   agregar_a_apunte: (c) => hCrearApunte(c, true),
   buscar_apunte: hBuscarApunte,
