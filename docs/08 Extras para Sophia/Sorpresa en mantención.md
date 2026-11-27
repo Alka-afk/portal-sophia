@@ -12,12 +12,43 @@ Al tocarlo se abre una **pantalla blanca «EN MANTENCIÓN»**, encima de todo el
 - conos y una barrera con luces que caen desde arriba; dos conos se bambolean.
 - Se cierra con «← Volver» o con Escape.
 
-Es la entrada del **juego 3D sorpresa**, que Ale va a explicar después: el juego va a vivir aquí.
+La barra «cargando» llega al 100 % y aparece **«🔨 Entrar de todos modos»**, que abre el juego.
+
+## El juego: «Valle de Nubes» (prototipo, PR #55)
+Plataformas en **3D con three.js**. La cámara mira desde arriba e inclinada, **siempre con el mismo ángulo** (no gira); solo sigue a la protagonista.
+- **La Nubecita**: personaje original, una bolita celeste con copete de nube, mejillas rosadas y patitas blancas.
+  - Corre en todas direcciones y salta; en el aire puede saltar otra vez.
+  - Si mantiene el salto mientras cae, planea.
+  - Se estira al saltar y se aplasta al caer.
+  - Una sombra redonda marca dónde va a caer.
+- **El mundo**: islas de nubes (una almohada lisa arriba con bolitas en el borde) sobre un mar de nubes lila. Tiene nubes a los lados, un arcoíris al fondo y cielo celeste a rosado.
+- **Tipos de isla**:
+  - blancas, normales;
+  - celestes, que se mueven;
+  - amarillas, que tiemblan y se caen al pisarlas (vuelven después);
+  - rosadas, que hacen rebotar muy alto.
+- **Nubarrones**: nubes grises enojadas que patrullan. Pisarlos los hace desaparecer; tocarlos de lado quita un corazón.
+- **Meta**: 43 estrellas para juntar y un corazón grande al final.
+  - Hay 3 corazones de vida y 3 puntos de guardado.
+  - Al caer o al perder los corazones, vuelve al último punto con los corazones llenos (sin castigo duro).
+- **Pantallas**: marcador con corazones, estrellas, tiempo y barra de avance, más inicio con las instrucciones, pausa y «¡Llegaste!».
+- **Controles**:
+  - **PC**: flechas o WASD para moverse, Espacio para saltar y Esc para pausa;
+  - **celular y tablet**: joystick a la izquierda y botón rosado de salto a la derecha.
+- **Rendimiento**:
+  - la física va en pasos chicos, así que en equipos lentos el juego no se pone en cámara lenta;
+  - las islas son una sola geometría cada una y no hay sombras reales;
+  - en modo liviano se dibuja sin antialias y a resolución 1×;
+  - el juego (con three.js, unos 150 KB comprimido) se descarga solo al entrar.
 
 ## Código
+- : el nivel 1 (islas, estrellas, Nubarrones, puntos de guardado, meta).
+- : el motor three.js (mundo, física, cámara, animaciones).
+- : lienzo, marcador, joystick, inicio, pausa y meta. En desarrollo deja  para las pruebas.
 - `src/components/sorpresa/Mantencion.tsx`: la pantalla. Los conos, la barrera y el casco son dibujos SVG propios. Se carga solo al tocar el botón.
 - `src/App.tsx`: el botón (`data-boton-sorpresa`) y el estado `sorpresa`.
 - `src/index.css`, sección 11: parpadeo del botón y animaciones de la obra.
 
 ## Cómo llegó a ser así
 - [[PR 54 - Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)|PR #54]]: botón y pantalla.
+- [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|PR #55 Juego 3D de nubes (prototipo): islas, cámara inclinada fija y la Nubecita]]: prototipo del juego 3D (primero se hizo de lado, como los clásicos 2D; Ale pidió un escenario 3D con cámara arriba e inclinada, y quedó así).

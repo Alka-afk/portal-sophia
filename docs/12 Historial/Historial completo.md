@@ -24,6 +24,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 48 - El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica|#48 El menú ya no tapa el contenido y el portal gasta menos memoria y gráfica]]
 - [[PR 49 - Modo liviano para navegadores sin aceleración gráfica|#49 Modo liviano para navegadores sin aceleración gráfica]]
 - [[PR 54 - Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)|#54 Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)]]
+- [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|#55 Juego 3D de nubes (prototipo): islas, cámara inclinada fija y la Nubecita]]
 
 ### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Malla curricular]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
@@ -198,7 +199,8 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 27 de noviembre
-- [[PR 54 - Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)|#54 Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)]] · abierto
+- [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|#55 Juego 3D de nubes (prototipo): islas, cámara inclinada fija y la Nubecita]] · abierto
+- [[PR 54 - Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)|#54 Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)]] · publicado
 
 ### 26 de noviembre (2)
 - [[PR 53 - Malla con avance, Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre|#53 Malla con avance: Cinnabot sabe en qué va y qué se le viene, y semestres que pasan a Mi semestre]] · publicado
