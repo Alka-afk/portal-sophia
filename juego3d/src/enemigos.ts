@@ -10,7 +10,7 @@
 import * as THREE from "three";
 import type { Sonido } from "./audio";
 import type { Ondas, Particulas } from "./efectos";
-import { conContorno, geoBolaNube, geoNube, texturaOjosEnojados, toon, toonUnico } from "./geometrias";
+import { geoBolaNube, geoNube, plastico, plasticoUnico, texturaOjosEnojados } from "./geometrias";
 import { ALTURA, RADIO, type Jugador } from "./jugador";
 import type { Ataque } from "./tipos";
 
@@ -63,7 +63,7 @@ function planoOjos(ancho: number, guardar?: (o: Ojos) => void): THREE.Mesh {
   return o.malla;
 }
 function pie(r: number, color = 0x56618f): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), toon(color));
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), plastico(color));
   m.scale.set(1, 0.7, 1.25);
   m.castShadow = true;
   return m;
@@ -212,10 +212,9 @@ export class Nubarron extends Enemigo {
     this.meta = { x, z };
     this.radio = 0.68;
     this.altura = 1.3;
-    this.cuerpo = new THREE.Mesh(geoBolaNube(0.58, semilla), toon(0xa9b1d6));
+    this.cuerpo = new THREE.Mesh(geoBolaNube(0.58, semilla), plastico(0xa9b1d6));
     this.cuerpo.position.y = 0.72;
     this.cuerpo.castShadow = true;
-    conContorno(this.cuerpo, 0x575c92, 0.045);
     const o = planoOjos(0.92, (k) => (this.ojos = k));
     o.position.set(0, 0.05, 0.6);
     this.cuerpo.add(o);
@@ -227,11 +226,10 @@ export class Nubarron extends Enemigo {
     }
     // bracitos de nube
     for (const s of [-1, 1]) {
-      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 2), toon(0xa9b1d6));
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 2), plastico(0xa9b1d6));
       b.scale.set(1, 0.8, 0.9);
       b.position.set(s * 0.66, -0.12, 0.05);
       b.castShadow = true;
-      conContorno(b, 0x575c92, 0.035);
       this.brazos.push(b);
       this.cuerpo.add(b);
     }
@@ -244,7 +242,7 @@ export class Nubarron extends Enemigo {
     forma.lineTo(0.12, 0.05);
     forma.lineTo(0.02, 0.05);
     forma.closePath();
-    this.rayito = new THREE.Mesh(new THREE.ExtrudeGeometry(forma, { depth: 0.05, bevelEnabled: false }), toon(0xffe066, { emisivo: 0xffc21a, brillo: 0.5 }));
+    this.rayito = new THREE.Mesh(new THREE.ExtrudeGeometry(forma, { depth: 0.05, bevelEnabled: false }), plastico(0xffe066, { emisivo: 0xffc21a, brillo: 0.5 }));
     this.rayito.position.set(0.08, 0.62, 0);
     this.cuerpo.add(this.rayito);
     this.grupo.add(this.cuerpo);
@@ -434,12 +432,11 @@ export class Chispin extends Enemigo {
     this.altura = 1.1;
     this.pinchudo = true;
     this.nucleo = new THREE.Group();
-    const bola = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), toonUnico(0xffde59));
-    (bola.material as THREE.MeshToonMaterial).emissive.setHex(0xffc21a);
-    (bola.material as THREE.MeshToonMaterial).emissiveIntensity = 0.45;
+    const bola = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), plasticoUnico(0xffde59));
+    (bola.material as THREE.MeshStandardMaterial).emissive.setHex(0xffc21a);
+    (bola.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.45;
     this.bola = bola;
     bola.castShadow = true;
-    conContorno(bola, 0xc9761a, 0.04);
     this.nucleo.add(bola);
     if (!geoPinchos) {
       const dirs = new THREE.IcosahedronGeometry(1, 0).getAttribute("position");
@@ -465,7 +462,7 @@ export class Chispin extends Enemigo {
         return r;
       });
     }
-    const pinchos = new THREE.Mesh(geoPinchos, toon(0xff9f1c, { emisivo: 0xff7b00, brillo: 0.3 }));
+    const pinchos = new THREE.Mesh(geoPinchos, plastico(0xff9f1c, { emisivo: 0xff7b00, brillo: 0.3 }));
     pinchos.castShadow = true;
     this.nucleo.add(pinchos);
     const o = planoOjos(0.62, (k) => (this.ojos = k));
@@ -498,7 +495,7 @@ export class Chispin extends Enemigo {
     if (Math.random() < dt * 3) m.particulas.emitir(this.x, this.y + this.nucleo.position.y, this.z, { n: 2, color: [0xfff27a, 0x9ef0ff], vel: 3, arriba: 1, tam: 0.18, vida: 0.25, gravedad: 0 });
     // descarga eléctrica: avisa brillando y temblando, y suelta un anillo que hay que esquivar
     this.tDescarga -= dt;
-    const mat = this.bola.material as THREE.MeshToonMaterial;
+    const mat = this.bola.material as THREE.MeshStandardMaterial;
     const cargando = this.tDescarga < 0.75 && this.veA(m.jugador, 9);
     mat.emissiveIntensity = cargando ? 0.6 + Math.sin(m.t * 50) * 0.35 : 0.45;
     if (cargando) {
@@ -542,15 +539,14 @@ export class Granicero extends Enemigo {
     super(x, y, z);
     this.radio = 0.85;
     this.altura = 1.7;
-    this.cuerpo = new THREE.Mesh(geoNube(1.9, 0.75, semilla), toon(0x8e97c4));
+    this.cuerpo = new THREE.Mesh(geoNube(1.9, 0.75, semilla), plastico(0x8e97c4));
     this.cuerpo.position.y = 0.95;
     this.cuerpo.castShadow = true;
-    conContorno(this.cuerpo, 0x4b4f86, 0.04);
     this.grupo.add(this.cuerpo);
     const o = planoOjos(1.0, (k) => (this.ojos = k));
     o.position.set(0, 0.15, 0.62);
     this.cuerpo.add(o);
-    this.canon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.55, 14, 1, true), toon(0x5d6596));
+    this.canon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.55, 14, 1, true), plastico(0x5d6596));
     this.canon.rotation.x = Math.PI / 2;
     this.canon.position.set(0, -0.2, 0.7);
     this.cuerpo.add(this.canon);
@@ -607,7 +603,7 @@ export class Granicero extends Enemigo {
     const p = new THREE.Vector3(this.x + Math.sin(this.dir) * 0.8, this.y + 0.9, this.z + Math.cos(this.dir) * 0.8);
     const g = 22;
     const v = new THREE.Vector3((tx - p.x) / T, (sueloY + 0.3 - p.y + 0.5 * g * T * T) / T, (tz - p.z) / T);
-    const malla = new THREE.Mesh(geoGranizo!, toon(0xe8f6ff, { emisivo: 0xbfe6ff, brillo: 0.3 }));
+    const malla = new THREE.Mesh(geoGranizo!, plastico(0xe8f6ff, { emisivo: 0xbfe6ff, brillo: 0.3 }));
     malla.castShadow = true;
     malla.position.copy(p);
     const marca = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.62, 24), new THREE.MeshBasicMaterial({ color: 0xff5d8f, transparent: true, opacity: 0.6, depthWrite: false }));
@@ -695,7 +691,7 @@ export class CapitanTrueno extends Enemigo {
   private desde = new THREE.Vector3();
   private hasta = new THREE.Vector3();
   private cuerpo: THREE.Mesh;
-  private matCuerpo: THREE.MeshToonMaterial;
+  private matCuerpo: THREE.MeshStandardMaterial;
   private estrellas = new THREE.Group();
   private anillos: { malla: THREE.Mesh; r: number; tocado: boolean }[] = [];
   private geoAnillo = new THREE.CylinderGeometry(1, 1, 0.55, 64, 1, true);
@@ -713,18 +709,17 @@ export class CapitanTrueno extends Enemigo {
     this.radio = 1.75;
     this.altura = 3.6;
     this.peligroso = true;
-    this.matCuerpo = toonUnico(0x8584b8);
+    this.matCuerpo = plasticoUnico(0x8584b8);
     this.cuerpo = new THREE.Mesh(geoBolaNube(1.45, 77), this.matCuerpo);
     this.cuerpo.position.y = 1.75;
     this.cuerpo.castShadow = true;
-    conContorno(this.cuerpo, 0x3c3a6b, 0.06);
     this.grupo.add(this.cuerpo);
     const o = planoOjos(2.1, (k) => (this.ojos = k));
     o.position.set(0, 0.1, 1.42);
     this.cuerpo.add(o);
     // bigote
     for (const s of [-1, 1]) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), toon(0xffffff));
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), plastico(0xffffff));
       b.scale.set(1.5, 0.6, 0.8);
       b.position.set(s * 0.42, -0.62, 1.32);
       b.rotation.z = s * -0.35;
@@ -733,10 +728,10 @@ export class CapitanTrueno extends Enemigo {
     }
     // gorro de capitán con un rayo
     const gorro = new THREE.Group();
-    const copa = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.8, 24), toon(0x2f3f7a));
+    const copa = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.8, 24), plastico(0x2f3f7a));
     copa.position.y = 0.4;
-    const ala = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.12, 24), toon(0x26336a));
-    const visera = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), toon(0x1c2756));
+    const ala = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.12, 24), plastico(0x26336a));
+    const visera = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), plastico(0x1c2756));
     visera.scale.set(1, 0.25, 0.9);
     visera.position.set(0, 0, 0.75);
     const rayo = new THREE.Shape();
@@ -747,12 +742,11 @@ export class CapitanTrueno extends Enemigo {
     rayo.lineTo(0.22, 0.08);
     rayo.lineTo(0.02, 0.08);
     rayo.closePath();
-    const emblema = new THREE.Mesh(new THREE.ExtrudeGeometry(rayo, { depth: 0.08, bevelEnabled: false }), toon(0xffd84a, { emisivo: 0xffc21a, brillo: 0.5 }));
+    const emblema = new THREE.Mesh(new THREE.ExtrudeGeometry(rayo, { depth: 0.08, bevelEnabled: false }), plastico(0xffd84a, { emisivo: 0xffc21a, brillo: 0.5 }));
     emblema.position.set(0, 0.42, 0.9);
     gorro.add(copa, ala, visera, emblema);
     for (const p of [copa, ala]) {
       p.castShadow = true;
-      conContorno(p, 0x141a3a, 0.04);
     }
     gorro.position.set(0, 1.45, 0);
     gorro.rotation.x = -0.12;

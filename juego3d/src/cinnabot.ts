@@ -12,7 +12,6 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import urlModelo from "../../clase3d/public/cinnabot.glb?url";
 import { Cara, type Expresion } from "./cara";
-import { gradiente, materialContorno } from "./geometrias";
 
 export type EstadoAnim =
   | "quieto"
@@ -31,7 +30,9 @@ export type EstadoAnim =
   | "voltereta"
   | "agachado"
   | "herido"
-  | "celebra";
+  | "celebra"
+  | "rueda"
+  | "enganche";
 
 export interface Pose {
   estado: EstadoAnim;
@@ -98,7 +99,7 @@ export class Cinnabot {
   private partes: Record<string, Parte> = {};
   private piernaL = new THREE.Group();
   private piernaR = new THREE.Group();
-  private materiales: THREE.MeshToonMaterial[] = [];
+  private materiales: THREE.MeshPhysicalMaterial[] = [];
   private foco: THREE.MeshBasicMaterial | null = null;
   private t = 0;
   private fasePaso = 0;
@@ -132,17 +133,21 @@ export class Cinnabot {
     escena.position.y = SUBIR;
     this.modelo.add(escena);
 
-    const g = gradiente();
-    const conBorde = new Set(["Cabeza", "Oreja_L", "Oreja_R", "Cuerpo", "Brazo_L", "Brazo_R"]);
+    // plástico blanco brillante (como un juguete nuevo), visor de vidrio negro que refleja el cielo
+    const plastico = (color: THREE.Color | number, o: Partial<THREE.MeshPhysicalMaterialParameters> = {}) => {
+      const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0, clearcoat: 0.7, clearcoatRoughness: 0.18, sheen: 0.35, sheenColor: new THREE.Color(0xcfe2ff), emissive: new THREE.Color(0), ...o });
+      this.materiales.push(m);
+      return m;
+    };
     let colorCuerpo = new THREE.Color(0xeaf0ff);
-    // (primero se juntan las mallas: si no, el recorrido entraría a los contornos recién agregados)
+    // (primero se juntan las mallas para no recorrer lo que se va agregando)
     const mallas: THREE.Mesh[] = [];
     escena.traverse((o) => (o as THREE.Mesh).isMesh && mallas.push(o as THREE.Mesh));
     mallas.forEach((m) => {
       const viejo = m.material as THREE.MeshStandardMaterial;
       const nombre = viejo.name;
       m.castShadow = true;
-      m.receiveShadow = false;
+      m.receiveShadow = true;
       // más redondito: la cabeza (un cubo redondeado) se acerca a una esfera y la panza engorda
       if (m.name === "Cabeza") {
         m.geometry = m.geometry.clone();
@@ -154,27 +159,19 @@ export class Cinnabot {
       }
       if (nombre === "Pantalla") {
         m.material = new THREE.MeshBasicMaterial({ map: this.cara.textura, toneMapped: false });
+        m.castShadow = false;
       } else if (nombre === "Foco") {
         this.foco = new THREE.MeshBasicMaterial({ color: 0x9fe6ff, toneMapped: false });
         m.material = this.foco;
       } else if (nombre === "Visor") {
-        const mt = new THREE.MeshToonMaterial({ color: 0x0b1430, gradientMap: g, emissive: new THREE.Color(0) });
-        this.materiales.push(mt);
-        m.material = mt;
+        m.material = plastico(0x060a1c, { roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.02, metalness: 0.3, sheen: 0 });
+      } else if (nombre === "Linea") {
+        m.material = plastico(viejo.color.clone(), { roughness: 0.25 });
       } else {
-        const mt = new THREE.MeshToonMaterial({ color: viejo.color.clone(), gradientMap: g, emissive: new THREE.Color(0) });
         if (nombre === "Cuerpo") colorCuerpo = viejo.color.clone();
-        this.materiales.push(mt);
-        m.material = mt;
+        m.material = plastico(viejo.color.clone());
       }
       viejo.dispose();
-      // contorno solo en las piezas «gorditas» (como en clase3d): en las láminas finas (visor, pantalla,
-      // panza) la malla inflada taparía la cara
-      if (conBorde.has(m.name)) {
-        const borde = new THREE.Mesh(m.geometry, materialContorno(0x4a68c8, 0.03));
-        borde.userData.contorno = true;
-        m.add(borde);
-      }
     });
     for (const n of ["Cuerpo", "Cabeza", "Brazo_L", "Brazo_R", "Oreja_L", "Oreja_R", "Antena"]) {
       const nodo = escena.getObjectByName(n);
@@ -182,12 +179,11 @@ export class Cinnabot {
     }
 
     // ---- patitas nuevas (cortas y gorditas, en unidades del modelo) ----
-    const matPata = new THREE.MeshToonMaterial({ color: colorCuerpo, gradientMap: g, emissive: new THREE.Color(0) });
-    const matPie = new THREE.MeshToonMaterial({ color: 0x9cc0ff, gradientMap: g, emissive: new THREE.Color(0) });
-    this.materiales.push(matPata, matPie);
-    const geoPata = new THREE.CapsuleGeometry(0.13, 0.12, 4, 12);
+    const matPata = plastico(colorCuerpo);
+    const matPie = plastico(0x8fb6ff, { roughness: 0.25 });
+    const geoPata = new THREE.CapsuleGeometry(0.13, 0.12, 6, 16);
     geoPata.translate(0, -0.17, 0);
-    const geoPie = new THREE.SphereGeometry(1, 18, 12);
+    const geoPie = new THREE.SphereGeometry(1, 24, 16);
     geoPie.scale(0.19, 0.11, 0.24);
     geoPie.translate(0, -0.37, 0.07);
     for (const [pierna, x] of [
@@ -195,17 +191,48 @@ export class Cinnabot {
       [this.piernaR, 0.23],
     ] as const) {
       pierna.position.set(x, 0.35 + SUBIR, 0);
-      const pata = new THREE.Mesh(geoPata, matPata);
-      const pie = new THREE.Mesh(geoPie, matPie);
-      for (const m of [pata, pie]) {
+      for (const m of [new THREE.Mesh(geoPata, matPata), new THREE.Mesh(geoPie, matPie)]) {
         m.castShadow = true;
-        const borde = new THREE.Mesh(m.geometry, materialContorno(0x4a68c8, 0.03));
-        borde.userData.contorno = true;
-        m.add(borde);
+        m.receiveShadow = true;
         pierna.add(m);
       }
       this.modelo.add(pierna);
     }
+  }
+
+  private guantes: THREE.Mesh[] = [];
+  /** Pone o saca los Guantes Resorte (dos guantes rosados en las manos). */
+  ponerGuantes(si: boolean) {
+    if (si && !this.guantes.length) {
+      const geo = new THREE.SphereGeometry(0.2, 20, 14);
+      geo.scale(1.05, 1, 1.15);
+      const mat = new THREE.MeshPhysicalMaterial({ color: 0xff6fa8, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15 });
+      for (const n of ["Brazo_L", "Brazo_R"]) {
+        const b = this.partes[n]?.nodo;
+        if (!b) continue;
+        const g = new THREE.Mesh(geo, mat);
+        g.position.set(0, -0.4, 0.02);
+        g.castShadow = true;
+        const puno = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.05, 8, 20), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.4 }));
+        puno.rotation.x = Math.PI / 2;
+        puno.position.y = 0.14;
+        g.add(puno);
+        b.add(g);
+        this.guantes.push(g);
+      }
+    }
+    this.guantes.forEach((g) => (g.visible = si));
+  }
+  /** Dónde está la mano derecha (de donde sale el puño a distancia). */
+  manoDerecha(v = new THREE.Vector3()) {
+    const b = this.partes.Brazo_R?.nodo;
+    if (b) b.localToWorld(v.set(0, -0.4, 0));
+    else v.copy(this.raiz.position).y += 0.6;
+    return v;
+  }
+  /** Oculta el guante derecho mientras viaja el puño (se ve el que va volando). */
+  guanteDerechoVisible(si: boolean) {
+    if (this.guantes[1]) this.guantes[1].visible = si;
   }
 
   /** Muestra una expresión por un rato (al recibir un golpe, al tomar un cristal…). */
@@ -276,6 +303,7 @@ export class Cinnabot {
       ry = this.giroAcum;
     } else this.giroAcum = 0;
     let instante = false;
+    if (estado === "enganche") rx = 0.9;
     if (estado === "mortal" || estado === "voltereta" || estado === "bomba") {
       const dur = estado === "bomba" ? 0.24 : estado === "voltereta" ? 0.62 : 0.55;
       const sentido = estado === "voltereta" ? -1 : 1;
@@ -523,6 +551,34 @@ export class Cinnabot {
         piernaR = -0.5;
         cabeza.x = -0.25;
         expresion = "preocupado";
+        break;
+      }
+      case "rueda": {
+        // hecho bolita, rodando
+        rx = pose.t * 22;
+        instante = true;
+        bajar = 0.1;
+        piernaL = piernaR = -1.4;
+        brazoL.z = -0.3;
+        brazoR.z = 0.3;
+        brazoL.x = brazoR.x = -1.2;
+        orejaL = 0.6;
+        orejaR = -0.6;
+        expresion = "feliz";
+        break;
+      }
+      case "enganche": {
+        // tirado por el guante: brazo estirado hacia adelante, patitas atrás
+        rx = 0.9;
+        instante = false;
+        brazoR.x = -2.9;
+        brazoR.z = 0.1;
+        brazoL.x = -1;
+        brazoL.z = -0.6;
+        piernaL = 0.7;
+        piernaR = 0.5;
+        orejaX = -0.7;
+        expresion = "explica";
         break;
       }
       case "celebra": {

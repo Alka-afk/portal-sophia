@@ -7,64 +7,46 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /* ------------------------------ materiales ------------------------------ */
-let gradienteCache: THREE.DataTexture | null = null;
-/** Escalones de luz del sombreado toon (4 tonos). */
-export function gradiente(): THREE.DataTexture {
-  if (gradienteCache) return gradienteCache;
-  const tonos = [118, 178, 222, 255];
-  const datos = new Uint8Array(tonos.length * 4);
-  tonos.forEach((v, i) => datos.set([v, v, v, 255], i * 4));
-  const t = new THREE.DataTexture(datos, tonos.length, 1, THREE.RGBAFormat);
-  t.minFilter = THREE.NearestFilter;
-  t.magFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
-  t.needsUpdate = true;
-  gradienteCache = t;
-  return t;
+/*
+ * Estilo «juguete»: plástico suave con reflejos del cielo (el mapa de entorno lo pone el motor), sin
+ * contornos de dibujo animado. Las nubes usan «sheen» (brillo aterciopelado en los bordes), que las hace
+ * ver esponjosas.
+ */
+export interface OpcMat {
+  emisivo?: number;
+  brillo?: number;
+  /** 0 = espejo, 1 = mate. */
+  rugosidad?: number;
+  metal?: number;
 }
-
-const cacheToon = new Map<string, THREE.MeshToonMaterial>();
-/** Material toon compartido por color (barato: se reutiliza). */
-export function toon(color: number, opciones: { emisivo?: number; brillo?: number } = {}): THREE.MeshToonMaterial {
-  const clave = `${color}-${opciones.emisivo ?? 0}-${opciones.brillo ?? 0}`;
-  let m = cacheToon.get(clave);
+const cachePlastico = new Map<string, THREE.MeshStandardMaterial>();
+/** Material de plástico compartido por color (barato: se reutiliza). */
+export function plastico(color: number, o: OpcMat = {}): THREE.MeshStandardMaterial {
+  const clave = `${color}-${o.emisivo ?? 0}-${o.brillo ?? 0}-${o.rugosidad ?? 0.45}-${o.metal ?? 0}`;
+  let m = cachePlastico.get(clave);
   if (!m) {
-    m = new THREE.MeshToonMaterial({ color, gradientMap: gradiente() });
-    if (opciones.emisivo != null) {
-      m.emissive = new THREE.Color(opciones.emisivo);
-      m.emissiveIntensity = opciones.brillo ?? 0.35;
+    m = new THREE.MeshStandardMaterial({ color, roughness: o.rugosidad ?? 0.45, metalness: o.metal ?? 0 });
+    if (o.emisivo != null) {
+      m.emissive = new THREE.Color(o.emisivo);
+      m.emissiveIntensity = o.brillo ?? 0.35;
     }
-    cacheToon.set(clave, m);
+    cachePlastico.set(clave, m);
   }
   return m;
 }
-/** Material toon propio (para lo que cambia de color, como el destello al recibir un golpe). */
-export function toonUnico(color: number): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color, gradientMap: gradiente(), emissive: new THREE.Color(0x000000) });
+/** Material propio (para lo que cambia de brillo, como el destello al recibir un golpe). */
+export function plasticoUnico(color: number, o: OpcMat = {}): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness: o.rugosidad ?? 0.45, metalness: o.metal ?? 0, emissive: new THREE.Color(0x000000) });
 }
-
-const cacheContorno = new Map<string, THREE.MeshBasicMaterial>();
-/** Contorno de dibujo animado: la misma malla, inflada hacia afuera y dibujada por dentro. */
-export function materialContorno(color = 0x5470c6, grosor = 0.03): THREE.MeshBasicMaterial {
-  const clave = `${color}-${grosor}`;
-  let m = cacheContorno.get(clave);
+const cacheNube = new Map<number, THREE.MeshPhysicalMaterial>();
+/** Nube esponjosa: mate, con brillo aterciopelado rosado en los bordes. */
+export function nubeMat(color = 0xffffff): THREE.MeshPhysicalMaterial {
+  let m = cacheNube.get(color);
   if (!m) {
-    m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
-    m.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", `vec3 transformed = vec3(position) + normalize(normal) * ${grosor.toFixed(4)};`);
-    };
-    m.customProgramCacheKey = () => `contorno-${grosor}`;
-    cacheContorno.set(clave, m);
+    m = new THREE.MeshPhysicalMaterial({ color, roughness: 1, metalness: 0, sheen: 0.75, sheenColor: new THREE.Color(0xffeaf6), sheenRoughness: 0.5 });
+    cacheNube.set(color, m);
   }
   return m;
-}
-export function conContorno(malla: THREE.Mesh, color?: number, grosor?: number): THREE.Mesh {
-  const c = new THREE.Mesh(malla.geometry, materialContorno(color, grosor));
-  c.castShadow = false;
-  c.receiveShadow = false;
-  c.userData.contorno = true;
-  malla.add(c);
-  return c;
 }
 
 /* ------------------------------ azar con semilla ------------------------------ */
@@ -218,7 +200,7 @@ const COPAS = [0xffc4e1, 0xc9f2d8, 0xe2d4ff, 0xffe3b8];
 export function arbol(semilla: number): THREE.Group {
   const rnd = azar(semilla);
   const g = new THREE.Group();
-  const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 1.5, 8), toon(0xc9a7c7));
+  const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 1.5, 8), plastico(0xc9a7c7));
   tronco.position.y = 0.75;
   tronco.castShadow = true;
   g.add(tronco);
@@ -231,9 +213,8 @@ export function arbol(semilla: number): THREE.Group {
     b.translate(i === 0 ? 0 : Math.cos(a) * 0.55, i === 0 ? 2.55 : 1.9 + rnd() * 0.5, i === 0 ? 0 : Math.sin(a) * 0.55);
     partes.push(b);
   }
-  const copa = new THREE.Mesh(unir(partes), toon(color));
+  const copa = new THREE.Mesh(unir(partes), plastico(color));
   copa.castShadow = true;
-  conContorno(copa, 0x9a86c9, 0.04);
   g.add(copa);
   g.scale.setScalar(0.85 + rnd() * 0.35);
   g.userData.copa = copa;
@@ -243,22 +224,20 @@ export function arbol(semilla: number): THREE.Group {
 /** Casita de nube con techo redondo, puerta y ventanas. Radio ~1.6. */
 export function casa(techo: number): THREE.Group {
   const g = new THREE.Group();
-  const cuerpo = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 2.1, 24), toon(0xfdfcff));
+  const cuerpo = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 2.1, 24), plastico(0xfdfcff));
   cuerpo.position.y = 1.05;
   cuerpo.castShadow = true;
   cuerpo.receiveShadow = true;
-  conContorno(cuerpo, 0x8aa0d8, 0.035);
   g.add(cuerpo);
-  const cupula = new THREE.Mesh(new THREE.SphereGeometry(1.75, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), toon(techo));
+  const cupula = new THREE.Mesh(new THREE.SphereGeometry(1.75, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), plastico(techo));
   cupula.scale.y = 0.85;
   cupula.position.y = 2.05;
   cupula.castShadow = true;
-  conContorno(cupula, 0x6b7fc0, 0.035);
   g.add(cupula);
-  const copete = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), toon(0xffe08a, { emisivo: 0xffd25a, brillo: 0.4 }));
+  const copete = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), plastico(0xffe08a, { emisivo: 0xffd25a, brillo: 0.4 }));
   copete.position.y = 3.6;
   g.add(copete);
-  const puerta = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.55, 4, 12), toon(0x7e92d6));
+  const puerta = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.55, 4, 12), plastico(0x7e92d6));
   puerta.position.set(0, 0.62, 1.5);
   puerta.scale.z = 0.35;
   g.add(puerta);

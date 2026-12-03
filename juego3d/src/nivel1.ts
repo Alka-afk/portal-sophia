@@ -4,11 +4,13 @@
  * encerrado al final de la pradera, vigilado por el Capitán Trueno.
  *
  * Recorrido (de abajo hacia arriba en la pantalla = hacia −z):
- *   A. Pueblo Pompón (inicio): moverse, saltar, golpear la primera jaula.
+ *   A. Pueblo Pompón (inicio): moverse, saltar, golpear la primera jaula, rodar, pelotas y el BOTÓN AZUL
+ *      (monedas azules contra el reloj → cristal).
  *   B. Islitas: saltos cortos y el primer hueco que pide PLANEAR.
- *   C. Prado de los Nubarrones (bandera 1). A un lado, terrazas altas (VOLTERETA) con un Nubotín.
+ *   C. Prado de los Nubarrones (bandera 1). A un lado, terrazas altas (VOLTERETA) con un Nubotín, y una
+ *      CORRIENTE DE AIRE que sube planeando a la islita del Cristal del viento.
  *   E. Puente de los Chispines → claro del GIRO. Al este, el cristal del SALTO LARGO.
- *   F. Plataforma que va y viene.
+ *   F. Barranco de las argollas: la cápsula de los GUANTES RESORTE y dos argollas para cruzar enganchado.
  *   G. Campo de los Graniceros (bandera 2): la BOMBA DE NUBE rompe la caja grande y la marca X (cristal).
  *   H. Nube rebote y nubes que se caen; a un lado, el SALTO BOMBA lleva a un Nubotín escondido.
  *   I. Mirador (bandera 3) y puente a la arena del Capitán Trueno, donde espera Copito.
@@ -60,8 +62,8 @@ export const NIVEL_1: NivelDef = {
     { x: 4, y: 1.5, z: -73, w: 14, d: 12, tipo: "pasto", alto: 2.4 },
     // islita del cristal del salto largo
     { x: 25, y: 0.6, z: -73, w: 4.5, d: 4.5, tipo: "nube" },
-    // F. plataforma que va y viene
-    { x: 4, y: 1.5, z: -83.5, w: 3.6, d: 3.6, forma: "caja", tipo: "movil", alto: 0.8, mueve: { dz: -6, vel: 0.22 } },
+    // C'. islita alta del viento (se llega planeando en la corriente del prado)
+    { x: 11, y: 9.8, z: -49, w: 4.6, d: 4.6, tipo: "pasto" },
     // G. campo de los Graniceros
     { x: 0, y: 2, z: -100, w: 20, d: 16, tipo: "pasto", alto: 3 },
     // H. nube rebote, nubes que se caen y el mirador lateral
@@ -88,7 +90,8 @@ export const NIVEL_1: NivelDef = {
     ...linea({ x: -14, y: 5.4, z: -56 }, { x: -11, y: 5.4, z: -56 }, 3),
     ...anillo({ x: 4, y: 1.5, z: -73 }, 3, 8),
     ...arco({ x: 12, y: 1.5, z: -73 }, { x: 22.5, y: 0.6, z: -73 }, 6, 2.6),
-    ...linea({ x: 4, y: 1.5, z: -82 }, { x: 4, y: 1.5, z: -89 }, 4),
+    ...arco({ x: 4, y: 3, z: -80.5 }, { x: 3, y: 3.6, z: -87.5 }, 4, 1.2),
+    ...linea({ x: 11, y: 9.8, z: -48 }, { x: 11, y: 9.8, z: -50 }, 2),
     ...linea({ x: -6, y: 2, z: -96 }, { x: 6, y: 2, z: -96 }, 5),
     ...linea({ x: 0, y: 2.3, z: -111 }, { x: 0, y: 6.5, z: -111 }, 4),
     ...linea({ x: 6.5, y: 7.5, z: -120 }, { x: 6.5, y: 7.5, z: -122 }, 2),
@@ -99,6 +102,8 @@ export const NIVEL_1: NivelDef = {
     { x: 25, y: 1.8, z: -73, nombre: "Cristal del salto largo" },
     { x: 5, y: 2, z: -102, nombre: "Cristal escondido", oculto: "marca" },
     { x: 0, y: 8, z: -164, nombre: "Cristal del Capitán", oculto: "jefe" },
+    { x: 2.6, y: 0, z: 6.2, nombre: "Cristal de las monedas azules", oculto: "boton" },
+    { x: 11, y: 9.8, z: -49.6, nombre: "Cristal del viento" },
   ],
   nubotines: [
     { x: 7.5, y: 0, z: -5.5, nombre: "Pipo" },
@@ -135,6 +140,10 @@ export const NIVEL_1: NivelDef = {
     { x: 3.8, y: 1.2, z: -45.8, titulo: "Chispines", texto: "¡Pinchan! No los pises: golpéalos, gíralos o planea encima de ellos.", teclas: ["E = golpe"] },
     { x: -0.8, y: 1.5, z: -69.4, titulo: "Giro", texto: "Mantén GOLPE y suelta: Cinnabot gira y barre todo a su alrededor. En el aire te eleva un poquito.", teclas: ["Mantén E y suelta"] },
     { x: 9.6, y: 1.5, z: -70.2, titulo: "Salto largo", texto: "Corre, agáchate y salta para llegar lejísimos. Esa islita del este tiene un Cristal Arcoíris…", teclas: ["Correr + Shift + Espacio"] },
+    { x: 6.6, y: 1.5, z: -77.2, titulo: "Guantes Resorte", texto: "Toca la cápsula: tus golpes salen volando y apuntan solos. ¡Golpea las argollas doradas para engancharte y cruzar!", teclas: ["E = puño resorte"] },
+    { x: 5, y: 1.2, z: -42.6, titulo: "Corriente de aire", texto: "Salta dentro del viento y mantén SALTAR: tus orejas te suben muy alto. Allá arriba brilla algo…", teclas: ["Mantén Espacio"] },
+    { x: 0.4, y: 0, z: 6.8, titulo: "Botón azul", texto: "Písalo y junta todas las monedas azules antes de que se acabe el tiempo.", teclas: ["Saltar encima"] },
+    { x: -1.6, y: 0, z: 1.8, titulo: "Rodar", texto: "Agáchate y golpea: Cinnabot rueda rapidísimo y arrolla lo que encuentre. ¡Las pelotas se pueden patear!", teclas: ["Shift + E"] },
     { x: 2.2, y: 2, z: -94.6, titulo: "Bomba de nube", texto: "En el aire, agáchate: caes con fuerza. Rompe cajas grandes, aplasta enemigos y revela las marcas X.", teclas: ["En el aire: Shift"] },
     { x: 5.6, y: 7.5, z: -120, titulo: "Salto bomba", texto: "Haz una Bomba de nube y salta justo al caer: ¡el salto más alto de todos!", teclas: ["Bomba → Espacio al caer"] },
     { x: -1.6, y: 8, z: -139.6, titulo: "¡Cuidado!", texto: "Adelante duerme el Capitán Trueno. Salta sus ondas y pégale cuando quede mareado.", teclas: ["Saltar las ondas", "Golpe / bomba"] },
@@ -157,9 +166,9 @@ export const NIVEL_1: NivelDef = {
     { x: 8.4, y: 0, z: 4.6 },
     { x: -2.2, y: 0, z: -6.4 },
     { x: 1.2, y: 1.2, z: -24.6 },
-    { x: 7.5, y: 1.2, z: -43 },
+    { x: -2.5, y: 1.2, z: -46 },
     { x: -5.5, y: 1.2, z: -38.6 },
-    { x: 6.2, y: 1.2, z: -45.2 },
+    { x: 8.3, y: 1.2, z: -39.5 },
     { x: -11.5, y: 2.2, z: -51.4 },
     { x: 0.2, y: 1.5, z: -68.8 },
     { x: 9.2, y: 1.5, z: -75.6 },
@@ -181,4 +190,35 @@ export const NIVEL_1: NivelDef = {
   ],
   arena: { x: 0, y: 8, z: -164, radio: 13, jefe: "Capitán Trueno" },
   amigo: { x: 0, y: 8, z: -175, nombre: "Copito" },
+  potenciadores: [{ x: 4, y: 1.5, z: -77.6, poder: "guantes", hasta: 2 }],
+  argollas: [
+    { x: 4, y: 4.4, z: -84.5 },
+    { x: 1.5, y: 4.8, z: -90.5 },
+  ],
+  corrientes: [{ x: 6.5, y: 1.2, z: -44.5, radio: 1.2, alto: 11 }],
+  botones: [
+    {
+      x: 2.6,
+      y: 0,
+      z: 6.2,
+      tiempo: 12,
+      cristal: 3,
+      monedas: [
+        { x: 5.5, y: 0.9, z: 6.5 },
+        { x: 8.8, y: 0.9, z: 1.5 },
+        { x: 7.8, y: 0.9, z: -4.5 },
+        { x: 3, y: 0.9, z: -7.8 },
+        { x: -2, y: 0.9, z: -8.2 },
+        { x: -7.5, y: 0.9, z: -6 },
+        { x: -9.5, y: 0.9, z: 1.5 },
+        { x: -3.5, y: 0.9, z: 7.8 },
+      ],
+    },
+  ],
+  pelotas: [
+    { x: -1.5, y: 0, z: -1.5 },
+    { x: 3.5, y: 0, z: -2, color: 0xffeef6 },
+    { x: -1, y: 1.2, z: -38.5 },
+    { x: 1.5, y: 1.5, z: -71, color: 0xeaf6ff },
+  ],
 };

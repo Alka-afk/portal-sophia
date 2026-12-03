@@ -28,6 +28,10 @@ const SALTOS = [12.6, 14.6, 17.2]; // triple salto
 const VOLTERETA = 16.6;
 const SALTO_BOMBA = 17.6;
 const SALTO_LATERAL = 15.6;
+const RUEDA = 11.5;
+const TIRON = 24;
+const SUELTA_H = 10.5;
+const SUELTA_Y = 8.5;
 const LARGO_V = 15;
 const LARGO_Y = 10.2;
 const REBOTE = 22;
@@ -52,7 +56,9 @@ export type EventoJugador =
   | { tipo: "giro" }
   | { tipo: "planeo" }
   | { tipo: "herido" }
-  | { tipo: "paso"; x: number; y: number; z: number };
+  | { tipo: "paso"; x: number; y: number; z: number }
+  | { tipo: "rueda" }
+  | { tipo: "suelta" };
 
 export class Jugador {
   readonly pos = new THREE.Vector3();
@@ -98,6 +104,13 @@ export class Jugador {
   private pasoT = 0;
   /** Cuántos golpes lleva (se alternan los brazos). */
   golpes = 0;
+  /** Con los Guantes Resorte el golpe lo lanza el juego (puño a distancia): aquí no hay golpe cuerpo a cuerpo. */
+  conGuantes = false;
+  /** Punto al que lo tira el guante enganchado a una argolla. */
+  private enganche: THREE.Vector3 | null = null;
+  private idRueda = 0;
+  /** Corriente de aire de este cuadro (0 = nada): sube mucho si planea dentro. */
+  viento = 0;
   readonly ataques: Ataque[] = [];
   alEvento: (e: EventoJugador) => void = () => {};
 
@@ -146,6 +159,17 @@ export class Jugador {
 
   pose(): Pose {
     return { estado: this.estado, t: this.tEstado, rapidez: this.rapidez, vy: this.vel.y, enSuelo: this.enSuelo, carga: this.cargaGiro, invulnerable: this.invulnerable > 0, alBorde: this.alBorde, lado: this.golpes };
+  }
+
+  /** El Guante Resorte se agarró de una argolla: Cinnabot sale tirado hacia ella. */
+  engancharA(p: THREE.Vector3) {
+    this.enganche = p.clone();
+    this.enSuelo = false;
+    this.suelo = null;
+    this.cambiar("enganche");
+  }
+  get enganchado() {
+    return this.estado === "enganche";
   }
 
   /** Rebote al pisar un enemigo (o el sombrero del jefe). */
@@ -207,8 +231,48 @@ export class Jugador {
     const bloqueado = e === "herido" && this.tEstado < 0.45;
     if (e === "herido" && this.tEstado >= 0.45) this.cambiar(this.enSuelo ? "quieto" : "aire");
 
+    /* ---------------- rodar: agachado + golpe en el suelo ---------------- */
+    if (this.golpePendiente && !bloqueado && this.enSuelo && (e === "agachado" || (m.agacha && e === "corre")) && this.enfriaGolpe <= 0) {
+      this.golpePendiente = false;
+      this.enfriaGolpe = 0.2;
+      this.idRueda = this.idAtaque++;
+      const r = Math.max(RUEDA, this.rapidez + 2);
+      this.vel.x = f.x * r;
+      this.vel.z = f.z * r;
+      this.cambiar("rueda");
+      this.alEvento({ tipo: "rueda" });
+    }
+    if (this.estado === "rueda") {
+      this.ataques.push({ tipo: "golpe", x: this.pos.x, y: this.pos.y + 0.4, z: this.pos.z, radio: 0.75, id: this.idRueda });
+      if (this.tEstado > 0.5) this.cambiar(this.enSuelo ? (m.agacha ? "agachado" : "corre") : "aire");
+    }
+
+    /* ---------------- enganche: el guante lo tira hacia la argolla ---------------- */
+    if (this.estado === "enganche" && this.enganche) {
+      const d = new THREE.Vector3().subVectors(this.enganche, this.pos);
+      d.y -= 0.6; // las manos, no los pies, llegan a la argolla
+      const l = d.length();
+      if (l < 0.6 || this.tEstado > 1.2) {
+        // se suelta con impulso hacia adelante y hacia arriba
+        const hx = this.vel.x,
+          hz = this.vel.z;
+        const hl = Math.hypot(hx, hz) || 1;
+        this.vel.set((hx / hl) * SUELTA_H, SUELTA_Y, (hz / hl) * SUELTA_H);
+        this.enganche = null;
+        this.planeoResta = PLANEO_MAX;
+        this.giroAireUsado = false;
+        this.saltoSostenido = false;
+        this.cambiar("mortal");
+        this.alEvento({ tipo: "suelta" });
+      } else {
+        const v = Math.min(TIRON, l / h);
+        this.vel.set((d.x / l) * v, (d.y / l) * v, (d.z / l) * v);
+        this.dir = Math.atan2(d.x, d.z);
+      }
+    }
+
     /* ---------------- golpe y giro ---------------- */
-    if (this.golpePendiente && !bloqueado && e !== "bomba" && e !== "bombaCae" && this.enfriaGolpe <= 0 && this.tGiro <= 0) {
+    if (this.golpePendiente && !bloqueado && e !== "bomba" && e !== "bombaCae" && e !== "enganche" && this.enfriaGolpe <= 0 && this.tGiro <= 0) {
       this.golpePendiente = false;
       this.tGolpe = 0.26;
       this.enfriaGolpe = 0.3;
@@ -220,6 +284,7 @@ export class Jugador {
       }
       if (e !== "largo" && e !== "planeo") this.cambiar("golpe");
       this.alEvento({ tipo: "golpe" });
+      if (this.conGuantes) this.tGolpe = 0.2;
     }
     this.golpePendiente = false;
     if (this.golpePrev && e !== "bomba" && e !== "bombaCae" && !bloqueado && this.tGiro <= 0) {
@@ -242,7 +307,7 @@ export class Jugador {
     if (this.tGolpe > 0) {
       this.tGolpe -= h;
       const t = 0.26 - this.tGolpe;
-      if (t > 0.03 && t < 0.2) this.ataques.push({ tipo: "golpe", x: this.pos.x + f.x * 0.75, y: this.pos.y + 0.65, z: this.pos.z + f.z * 0.75, radio: 0.8, id: this.idGolpe });
+      if (t > 0.03 && t < 0.2 && !this.conGuantes) this.ataques.push({ tipo: "golpe", x: this.pos.x + f.x * 0.75, y: this.pos.y + 0.65, z: this.pos.z + f.z * 0.75, radio: 0.8, id: this.idGolpe });
       if (this.tGolpe <= 0 && this.estado === "golpe") this.cambiar(this.enSuelo ? "quieto" : "aire");
     }
     if (this.tGiro > 0) {
@@ -282,8 +347,15 @@ export class Jugador {
       this.vel.x = Math.sin(ang) * r;
       this.vel.z = Math.cos(ang) * r;
       this.dir = ang;
-    } else if (enBomba || bloqueado) {
+    } else if (enBomba || bloqueado || est === "enganche") {
       if (enBomba) this.vel.x = this.vel.z = 0;
+    } else if (est === "rueda") {
+      // rodando: se dobla un poco hacia donde apunta la palanca, sin frenar
+      const r = this.rapidez || 1;
+      const giro = mx * Math.cos(this.dir) - mz * Math.sin(this.dir);
+      this.dir = Math.atan2(this.vel.x, this.vel.z) + giro * 2.2 * h;
+      this.vel.x = Math.sin(this.dir) * r;
+      this.vel.z = Math.cos(this.dir) * r;
     } else {
       const dx = mx * vmax,
         dz = mz * vmax;
@@ -394,7 +466,8 @@ export class Jugador {
     if (this.estado === "planeo") {
       this.tPlaneo += h;
       this.planeoResta -= h;
-      const meta = this.tPlaneo < 0.3 ? 1.4 : -1.4;
+      if (this.viento > 0) this.planeoResta = Math.max(this.planeoResta, 0.25); // en la corriente no se cansa
+      const meta = this.viento > 0 ? 8 * this.viento : this.tPlaneo < 0.3 ? 1.4 : -1.4;
       this.vel.y += (meta - this.vel.y) * (1 - Math.exp(-h * 14));
       this.ataques.push({ tipo: "planeo", x: this.pos.x, y: this.pos.y, z: this.pos.z, radio: 0.85, bajo: 2.6, id: this.idAtaque++ });
     }
@@ -409,9 +482,11 @@ export class Jugador {
     } else if (this.estado === "bombaCae") {
       this.vel.y = -BOMBA_V;
       this.ataques.push({ tipo: "bomba", x: this.pos.x, y: this.pos.y, z: this.pos.z, radio: 0.7, id: this.idBomba });
-    } else if (this.estado !== "planeo") {
+    } else if (this.estado !== "planeo" && this.estado !== "enganche") {
       const g = this.vel.y < 0 ? G * 1.12 : G;
       this.vel.y = Math.max(-CAIDA_MAX, this.vel.y - g * h);
+      // la corriente de aire frena la caída aunque no planee
+      if (this.viento > 0 && !this.enSuelo && this.vel.y < -2) this.vel.y += G * 0.85 * this.viento * h;
     }
 
     /* ---------------- moverse y chocar ---------------- */
@@ -461,7 +536,7 @@ export class Jugador {
       if (estabaEnSuelo && this.vel.y <= 0) this.vel.y = Math.min(this.vel.y, 0);
       this.enSuelo = false;
       this.suelo = null;
-      if (estabaEnSuelo && (this.estado === "quieto" || this.estado === "corre" || this.estado === "agachado" || this.estado === "aterriza" || this.estado === "derrape")) this.cambiar("aire");
+      if (estabaEnSuelo && (this.estado === "quieto" || this.estado === "corre" || this.estado === "agachado" || this.estado === "aterriza" || this.estado === "derrape" || this.estado === "rueda")) this.cambiar("aire");
     }
 
     /* ---------------- estado de suelo ---------------- */
@@ -470,7 +545,7 @@ export class Jugador {
       const st = this.estado;
       if (st === "aterriza" && this.tEstado > 0.16) this.cambiar("quieto");
       if (st === "derrape" && this.tEstado > 0.24) this.cambiar(r > 0.4 ? "corre" : "quieto");
-      if (st === "aire" || st === "planeo" || st === "mortal" || st === "voltereta" || st === "largo") this.cambiar(r > 0.4 ? "corre" : "quieto");
+      if (st === "aire" || st === "planeo" || st === "mortal" || st === "voltereta" || st === "largo" || st === "enganche") this.cambiar(r > 0.4 ? "corre" : "quieto");
       if (this.estado === "quieto" && r > 0.4) this.cambiar("corre");
       if (this.estado === "corre" && r <= 0.4) this.cambiar("quieto");
       if (this.estado === "corre") {

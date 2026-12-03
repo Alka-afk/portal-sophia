@@ -27,6 +27,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|#55 Juego 3D de nubes (prototipo): islas, cámara inclinada fija y la Nubecita]]
 - [[PR 56 - Cinnabot y el Reino Nublar el juego 3D aparte, con Cinnabot, historia y capítulo 1|#56 Cinnabot y el Reino Nublar: el juego 3D aparte, con Cinnabot, historia y capítulo 1]]
 - [[PR 57 - Juego más lindo Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida|#57 Juego más lindo: Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida]]
+- [[PR 58 - Juego estilo Astro Bot gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales|#58 Juego estilo Astro Bot: gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales]]
 
 ### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Malla curricular]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
@@ -200,8 +201,11 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 ### 26 de noviembre
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
+### 3 de diciembre
+- [[PR 58 - Juego estilo Astro Bot gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales|#58 Juego estilo Astro Bot: gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales]] · abierto
+
 ### 27 de noviembre
-- [[PR 57 - Juego más lindo Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida|#57 Juego más lindo: Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida]] · abierto
+- [[PR 57 - Juego más lindo Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida|#57 Juego más lindo: Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida]] · publicado
 - [[PR 56 - Cinnabot y el Reino Nublar el juego 3D aparte, con Cinnabot, historia y capítulo 1|#56 Cinnabot y el Reino Nublar: el juego 3D aparte, con Cinnabot, historia y capítulo 1]] · publicado
 - [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|#55 Juego 3D de nubes (prototipo): islas, cámara inclinada fija y la Nubecita]] · publicado
 - [[PR 54 - Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)|#54 Botón sorpresa rojo y pantalla «En mantención» (antesala del juego 3D)]] · publicado

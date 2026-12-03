@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 57
 fecha: 2026-11-27
-estado: abierto
+estado: publicado
 rama: juego-pulido
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]]
 # PR #57: Juego más lindo: Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida
 
-> [!info] 2026-11-27 · abierto · rama `juego-pulido` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/57)
+> [!info] 2026-11-27 · publicado · rama `juego-pulido` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/57)
 
 Pedido de Ale para el juego 3D (sigue aparte del portal, en `juego3d/`):
 - **Cinnabot más redondo**: la cabeza se acerca a una esfera, la panza engorda y las patitas son cortas y gorditas.
