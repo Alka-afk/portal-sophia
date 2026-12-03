@@ -17,9 +17,9 @@ import { Post, type Calidad } from "./post";
 import { Cinematica, type UICine } from "./cinematica";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Pradera, type IslaVerde } from "./pradera";
-import { Argolla, Bandera, Boton, Caja, Canon, Cascada, Corriente, crearArcoiris, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
+import { Arco, Argolla, Baldosas, Bandera, Boton, Caja, Canon, Cascada, Corriente, crearArcoiris, crearEnredadera, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
 import { PunoResorte } from "./guantes";
-import type { Ataque, LetreroDef, NivelDef, P3, Suelo } from "./tipos";
+import { puntoDeBandera, type Ataque, type LetreroDef, type NivelDef, type P3, type Suelo } from "./tipos";
 
 export interface Hud {
   vidas: number;
@@ -173,6 +173,9 @@ export class Juego implements Mundo {
   private botones: { obj: Boton; tiempo: number; cristal: number; monedas: { malla: THREE.Mesh; x: number; y: number; z: number; tomada: boolean }[]; activo: boolean; resta: number; logrado: boolean }[] = [];
   private pelotas: Pelota[] = [];
   private canones: { obj: Canon; hacia: P3; alto: number; dur: number }[] = [];
+  private arcos: { obj: Arco; cristal: number }[] = [];
+  /** Baldosas musicales: secuencia a repetir, ronda y en qué parte del juego van. */
+  private baldosas: { obj: Baldosas; cristal: number; fase: "espera" | "muestra" | "turno" | "hecho"; seq: number[]; ronda: number; i: number; t: number; pisada: number }[] = [];
   /** Cañón con Cinnabot adentro (cargando el disparo). */
   private enCanon: { c: Juego["canones"][number]; t: number } | null = null;
   /** Enemigos pisados sin tocar el suelo (combo). */
@@ -438,6 +441,25 @@ export class Juego implements Mundo {
       this.botones.push(reg);
       this.suelos.push(b);
     }
+    // enredaderas (se trepan empujando hacia el muro)
+    for (const d of n.enredaderas ?? []) {
+      const ancho = d.ancho ?? 1.6;
+      const g = crearEnredadera(d.alto, ancho);
+      g.position.set(d.x, d.y, d.z);
+      g.rotation.y = d.giro;
+      e.add(g);
+      this.jugador.trepables.push({ x: d.x, z: d.z, y0: d.y, y1: d.y + d.alto, nx: Math.sin(d.giro), nz: Math.cos(d.giro), ancho });
+    }
+    for (const d of n.arcos ?? []) {
+      const a = new Arco(d.x, d.y, d.z, d.giro);
+      e.add(a.grupo);
+      this.arcos.push({ obj: a, cristal: d.cristal });
+    }
+    for (const d of n.baldosas ?? []) {
+      const b = new Baldosas(d.x, d.y, d.z);
+      e.add(b.grupo);
+      this.baldosas.push({ obj: b, cristal: d.cristal, fase: "espera", seq: [], ronda: 0, i: 0, t: 0, pisada: -1 });
+    }
     for (const d of n.canones ?? []) {
       const c = new Canon(d.x, d.y, d.z, d.hacia, d.alto);
       e.add(c.grupo);
@@ -473,7 +495,7 @@ export class Juego implements Mundo {
       this.enemigos.push(en);
       e.add(en.grupo, en.sombra);
     });
-    this.jefe = new CapitanTrueno(n.arena.x, n.arena.y, n.arena.z, n.arena.radio, n.arena.jefe);
+    this.jefe = new CapitanTrueno(n.arena.x, n.arena.y, n.arena.z, n.arena.radio, n.arena.jefe, n.arena.estilo ?? 1);
     this.jefe.dir = 0;
     this.enemigos.push(this.jefe);
     e.add(this.jefe.grupo, this.jefe.sombra);
@@ -604,6 +626,19 @@ export class Juego implements Mundo {
   jefeVida(nombre: string, vida: number, max: number) {
     this.ui.jefe(nombre, vida, max);
   }
+  texto3D(texto: string, x: number, y: number, z: number, color = "#ff6fae", tam = 1) {
+    this.textos.mostrar(texto, x, y, z, color, tam);
+  }
+  private rayosVivos: { m: THREE.Mesh; vida: number }[] = [];
+  rayo(x: number, y: number, z: number) {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector3(x + (i > 0 && i < 8 ? (Math.random() - 0.5) * 1.2 : 0), y + 14 - (i / 8) * 14, z + (i > 0 && i < 8 ? (Math.random() - 0.5) * 1.2 : 0)));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0), 32, 0.13, 5, false), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.8, 1.6), transparent: true, toneMapped: false }));
+    this.escena.add(m);
+    this.rayosVivos.push({ m, vida: 0.3 });
+    this.ondas.lanzar(x, y, z, 1.6, 0xfff27a, 0.3);
+    this.particulas.emitir(x, y + 0.2, z, { n: 16, color: [0xffffff, 0xfff27a, 0x9ef0ff], vel: 6, arriba: 4, tam: 0.3, vida: 0.45, gravedad: 10 });
+  }
   jefeDerrotado(x: number, y: number, z: number) {
     // el golpe final en cámara lenta, de cerca
     this.lento = 1.1;
@@ -612,7 +647,7 @@ export class Juego implements Mundo {
     this.textos.mostrar("¡KO!", x, y + 4.8, z, "#7f6bff", 1.4);
     this.ui.jefeFin();
     this.sonido.cancion("pradera");
-    this.ui.aviso("¡Capitán Trueno derrotado!", "El candado de la jaula de Copito se soltó.", "info");
+    this.ui.aviso(`¡${this.nivel.arena.jefe} derrotado!`, `El candado de la jaula de ${this.nivel.amigo.nombre} se soltó.`, "info");
     this.amigo.quitarCandado();
     const c = this.cristales.findIndex((k, i) => this.nivel.cristales[i].oculto === "jefe" && !k.visible);
     if (c >= 0) {
@@ -704,6 +739,14 @@ export class Juego implements Mundo {
       case "rueda":
         this.sonido.tocar("derrape");
         this.polvo(0.8, 8);
+        break;
+      case "agarra":
+        this.sonido.tocar("salto");
+        this.particulas.emitir(p.x, p.y + 0.8, p.z, { n: 6, color: [0x8edc6c, 0xffffff], vel: 1.5, arriba: 1, tam: 0.22, vida: 0.4 });
+        break;
+      case "cima":
+        this.sonido.tocar("salto2");
+        this.polvo(0.5, 6);
         break;
       case "llega":
         this.particulas.emitir(p.x, p.y + 0.5, p.z, { n: 18, color: [0xff9fd0, 0xffe27a, 0x9ef0ff, 0xffffff], vel: 4, arriba: 3, tam: 0.3, vida: 0.6, gravedad: 6 });
@@ -850,6 +893,7 @@ export class Juego implements Mundo {
     if (pasos >= 12) this.acumulado = 0;
 
     this.actualizarCanones(dt);
+    this.actualizarMinijuegos(dt);
     if (j.enSuelo) this.combo = 0;
     // pétalos: rodar o girar sobre el pasto levanta florcitas
     if (j.enSuelo && j.suelo?.tipo === "pasto" && (j.estado === "rueda" || j.estado === "giro") && Math.random() < 0.7)
@@ -969,7 +1013,7 @@ export class Juego implements Mundo {
     if (jl.cerrada) {
       jl.golpear();
       this.sonido.tocar("pisoton");
-      this.ui.aviso("Está cerrada", "El candado del Capitán Trueno no se rompe… ¡derrótalo primero!", "info");
+      this.ui.aviso("Está cerrada", `El candado de ${this.nivel.arena.jefe} no se rompe… ¡derrótalo primero!`, "info");
       return;
     }
     const rota = jl.golpear();
@@ -1007,15 +1051,16 @@ export class Juego implements Mundo {
     const a = this.amigo;
     // Cinnabot mira a Copito
     j.dir = Math.atan2(a.x - j.pos.x, a.z - j.pos.z);
-    if (antes < 0.3 && t >= 0.3) this.ui.dialogo(this.nivel.amigo.nombre, "¡Cinnabot! ¡Sabía que vendrías a buscarme!");
+    const lineas = this.nivel.final ?? ["¡Cinnabot! ¡Sabía que vendrías a buscarme!", "El Barón Granizo se llevó a los demás a su Fortaleza Tormenta…", "¡Vamos juntos! Yo te sigo."];
+    if (antes < 0.3 && t >= 0.3) this.ui.dialogo(this.nivel.amigo.nombre, lineas[0]);
     if (antes < 3.2 && t >= 3.2) {
       this.cinnabot.expresar("celebra", 2.5);
       this.sonido.tocar("cristal");
-      this.ui.dialogo(this.nivel.amigo.nombre, "El Barón Granizo se llevó a Brisa, Gotita, Pompón y Lucero a su Fortaleza Tormenta…");
+      this.ui.dialogo(this.nivel.amigo.nombre, lineas[1]);
     }
     if (antes < 7 && t >= 7) {
       this.cinnabot.expresar("feliz", 3);
-      this.ui.dialogo(this.nivel.amigo.nombre, "¡Vamos juntos! Yo te sigo. ¡Al Bosque de Algodón!");
+      this.ui.dialogo(this.nivel.amigo.nombre, lineas[2]);
     }
     if (antes < 10.2 && t >= 10.2 && !this.pendienteFin) {
       this.pendienteFin = true;
@@ -1043,7 +1088,7 @@ export class Juego implements Mundo {
     if (!this.jefe.despierto && Math.hypot(j.pos.x - ar.x, j.pos.z - ar.z) < ar.radio - 1.5 && Math.abs(j.pos.y - ar.y) < 2 && j.enSuelo) {
       this.jefe.despertar(this);
       this.sonido.cancion("jefe");
-      this.ui.aviso(ar.jefe, "¡El guardián de Copito despertó!", "info");
+      this.ui.aviso(ar.jefe, `¡El guardián de ${this.nivel.amigo.nombre} despertó!`, "info");
     }
     for (const e of this.enemigos) {
       if (!e.vivo) continue;
@@ -1169,7 +1214,8 @@ export class Juego implements Mundo {
         b.activar();
         const ib = this.banderas.indexOf(b);
         if (this.poderHasta >= 0 && ib >= this.poderHasta) this.quitarPoder();
-        this.checkpoint.set(b.x + 0.9, b.y, b.z + 0.9);
+        const r = puntoDeBandera(b, this.nivel.plataformas);
+        this.checkpoint.set(r.x, r.y, r.z);
         this.sonido.tocar("bandera");
         this.particulas.emitir(b.x, b.y + 2.4, b.z, { n: 30, color: [0xff8fab, 0xffc46b, 0xfff07a, 0x8ee6a8, 0x7cc8ff, 0xb9a2ff], vel: 5, arriba: 4, tam: 0.35, vida: 0.9 });
         this.ui.aviso("¡Bandera arcoíris!", "Si te caes, vuelves aquí.", "bandera");
@@ -1402,6 +1448,92 @@ export class Juego implements Mundo {
     this.soltarMonedas(e.x, e.y + e.altura + 0.5, e.z, this.combo - 1);
   }
 
+  /** Un cristal escondido aparece en (x, y, z) con festejo. */
+  private revelarCristal(i: number, x: number, y: number, z: number, titulo: string) {
+    const c = this.cristales[i];
+    if (!c || c.visible) return;
+    c.x = x;
+    c.y = y;
+    c.z = z;
+    c.aparecer();
+    this.sonido.tocar("cristal");
+    this.particulas.emitir(x, y + 1, z, { n: 40, color: [0xff8fab, 0xffc46b, 0xfff07a, 0x8ee6a8, 0x7cc8ff, 0xb9a2ff], vel: 6, arriba: 5, tam: 0.35, vida: 1 });
+    this.ui.aviso(titulo, "¡Apareció un Cristal Arcoíris!", "cristal");
+  }
+
+  /** Minijuegos: el arco de fútbol y las baldosas musicales. */
+  private actualizarMinijuegos(dt: number) {
+    const j = this.jugador;
+    for (const a of this.arcos) {
+      a.obj.actualizar(dt);
+      if (a.obj.hecho) continue;
+      for (const p of this.pelotas)
+        if (a.obj.adentro(p.p)) {
+          a.obj.festejar();
+          this.textos.mostrar("¡GOOOL!", a.obj.x, a.obj.y + 3, a.obj.z, "#ff6fae", 1.3);
+          this.sacudir(0.3);
+          this.revelarCristal(a.cristal, a.obj.x - Math.sin(a.obj.giro) * -2.5, a.obj.y + 0.4, a.obj.z - Math.cos(a.obj.giro) * -2.5, "¡Gol!");
+          break;
+        }
+    }
+    for (const b of this.baldosas) {
+      b.obj.actualizar(dt);
+      b.t += dt;
+      const aca = j.enSuelo && Math.abs(j.pos.y - b.obj.y) < 0.6 ? b.obj.cual(j.pos.x, j.pos.z) : -1;
+      const nueva = aca >= 0 && aca !== b.pisada;
+      b.pisada = aca;
+      if (b.fase === "espera") {
+        if (nueva && b.t > 1) {
+          // empieza: ronda 1 (3 notas), luego 4 y 5
+          b.ronda = 0;
+          b.seq = Array.from({ length: 5 }, () => Math.floor(Math.random() * 4));
+          b.fase = "muestra";
+          b.t = -0.6;
+          b.i = 0;
+          this.textos.mostrar("¡Mira!", b.obj.x, b.obj.y + 2.6, b.obj.z, "#6f8cff", 0.9);
+        }
+      } else if (b.fase === "muestra") {
+        const largo = 3 + b.ronda;
+        const k = Math.floor(b.t / 0.6);
+        if (b.t >= 0 && k >= b.i && b.i < largo) {
+          b.obj.encender(b.seq[b.i]);
+          this.sonido.tocar("nota", [1, 1.26, 1.5, 2][b.seq[b.i]]);
+          b.i++;
+        }
+        if (b.t > largo * 0.6 + 0.3) {
+          b.fase = "turno";
+          b.i = 0;
+          this.textos.mostrar("¡Tu turno!", b.obj.x, b.obj.y + 2.6, b.obj.z, "#ff6fae", 0.9);
+        }
+      } else if (b.fase === "turno" && nueva) {
+        b.obj.encender(aca);
+        if (aca === b.seq[b.i]) {
+          this.sonido.tocar("nota", [1, 1.26, 1.5, 2][aca]);
+          b.i++;
+          if (b.i >= 3 + b.ronda) {
+            b.ronda++;
+            if (b.ronda >= 3) {
+              b.fase = "hecho";
+              this.textos.mostrar("¡Perfecto!", b.obj.x, b.obj.y + 2.6, b.obj.z, "#ffb21a", 1.1);
+              for (let i = 0; i < 4; i++) b.obj.encender(i);
+              this.revelarCristal(b.cristal, b.obj.x, b.obj.y + 0.4, b.obj.z, "¡Baldosas musicales!");
+            } else {
+              b.fase = "muestra";
+              b.t = -0.9;
+              b.i = 0;
+              this.textos.mostrar(`¡Bien! Ronda ${b.ronda + 1}`, b.obj.x, b.obj.y + 2.6, b.obj.z, "#7fdc7a", 0.8);
+            }
+          }
+        } else {
+          this.sonido.tocar("error");
+          this.textos.mostrar("¡Uy! Otra vez", b.obj.x, b.obj.y + 2.6, b.obj.z, "#ff6f6f", 0.8);
+          b.fase = "espera";
+          b.t = 0;
+        }
+      }
+    }
+  }
+
   /** Cañones de nube: meterse, cargar y ¡pum! a volar. */
   private actualizarCanones(dt: number) {
     const j = this.jugador;
@@ -1514,6 +1646,17 @@ export class Juego implements Mundo {
       });
     }
     this.animarDecoracion(dt);
+    for (let i = this.rayosVivos.length - 1; i >= 0; i--) {
+      const r = this.rayosVivos[i];
+      r.vida -= dt;
+      (r.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, r.vida / 0.3) * (0.6 + 0.4 * Math.abs(Math.sin(this.t * 50)));
+      if (r.vida <= 0) {
+        this.escena.remove(r.m);
+        r.m.geometry.dispose();
+        (r.m.material as THREE.Material).dispose();
+        this.rayosVivos.splice(i, 1);
+      }
+    }
     this.particulas.actualizar(dt);
     this.ondas.actualizar(dt);
     this.textos.actualizar(dt);
@@ -1589,6 +1732,11 @@ export class Juego implements Mundo {
     // mira un poco hacia donde va
     this.mirarAdelante.lerp(new THREE.Vector3(j.vel.x * 0.3, 0, j.vel.z * 0.22), 1 - Math.exp(-dt * 2.5));
     const meta = new THREE.Vector3(j.pos.x + this.mirarAdelante.x, this.camY, j.pos.z + this.mirarAdelante.z - 1);
+    // en la pelea, la cámara encuadra a los dos (un poco corrida hacia el jefe)
+    if (this.jefe.despierto && this.jefe.vivo) {
+      meta.x += (this.jefe.x - meta.x) * 0.3;
+      meta.z += (this.jefe.z - meta.z) * 0.3;
+    }
     this.camFoco.lerp(meta, 1 - Math.exp(-dt * 6));
     const angosto = this.camara.aspect < 0.8;
     const off = (angosto ? OFFSET_ANGOSTO : OFFSET).clone();

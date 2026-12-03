@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { geoEstrella, geoIsla, geoIslaRoca, nubeMat, plastico, texturaArcoiris, texturaCaritaBot, texturaLetrero } from "./geometrias";
-import { texAgua, texPasto, texRoca, texRocaRelieve } from "./texturas";
+import { texAgua } from "./texturas";
 import { ALTURA_BOCA, type P3, type PlataformaDef, type Suelo, type TipoSuelo } from "./tipos";
 
 const COLOR_TAPA: Record<TipoSuelo, number> = {
@@ -22,8 +22,8 @@ let matPasto: THREE.MeshStandardMaterial | null = null;
 let matRoca: THREE.MeshStandardMaterial | null = null;
 let matPiedra: THREE.MeshStandardMaterial | null = null;
 function materialesRoca() {
-  matPasto ??= new THREE.MeshStandardMaterial({ map: texPasto(), roughness: 0.95, color: 0xffffff });
-  matRoca ??= new THREE.MeshStandardMaterial({ map: texRoca(), bumpMap: texRocaRelieve(), bumpScale: 3, roughness: 0.95, vertexColors: true });
+  matPasto ??= new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, vertexColors: true });
+  matRoca ??= new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, vertexColors: true });
   return { matPasto, matRoca };
 }
 
@@ -77,7 +77,7 @@ export class PlatViva implements Suelo {
     mNube.receiveShadow = true;
     if (this.tipo === "puente") {
       // bordillos de piedra a los lados del puente
-      matPiedra ??= new THREE.MeshStandardMaterial({ color: 0xd9cdc4, map: texRoca(), bumpMap: texRocaRelieve(), bumpScale: 2, roughness: 0.9 });
+      matPiedra ??= plastico(0xf0dccd, { rugosidad: 0.5 });
       const largo = this.forma === "caja" ? def.d : def.d;
       const n = Math.max(2, Math.round(largo / 0.85));
       const rnd = (k: number) => {
@@ -1049,5 +1049,180 @@ export class Cascada {
   actualizar(dt: number) {
     this.t += dt;
     this.alfa.offset.y = this.t * 0.9;
+  }
+}
+
+/* ============================ enredadera para trepar ============================ */
+/** Pilar de roca con una enredadera de hojas y florcitas: se trepa empujando hacia el muro. */
+export function crearEnredadera(alto: number, ancho = 1.6): THREE.Group {
+  const g = new THREE.Group();
+  // el pilar (queda medio metido en la isla de arriba)
+  const pilar = new THREE.Mesh(new THREE.CylinderGeometry(ancho * 0.62, ancho * 0.72, alto + 0.6, 20), plastico(0xf3d9c6, { rugosidad: 0.6 }));
+  pilar.position.set(0, alto / 2 - 0.4, -ancho * 0.55);
+  pilar.castShadow = pilar.receiveShadow = true;
+  g.add(pilar);
+  const verde = plastico(0x5fbf5a, { rugosidad: 0.5 });
+  const hoja = plastico(0x8edc6c, { rugosidad: 0.45 });
+  const geoHoja = new THREE.SphereGeometry(0.17, 10, 6);
+  geoHoja.scale(1.3, 0.5, 1);
+  // tallos que suben serpenteando
+  for (let k = 0; k < 3; k++) {
+    const x0 = (k - 1) * ancho * 0.3;
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 12; i++) {
+      const y = (i / 12) * alto;
+      pts.push(new THREE.Vector3(x0 + Math.sin(y * 1.6 + k * 2) * 0.16, y, 0.08 + Math.cos(y * 1.3 + k) * 0.04));
+    }
+    const curva = new THREE.CatmullRomCurve3(pts);
+    const tallo = new THREE.Mesh(new THREE.TubeGeometry(curva, 40, 0.05, 6, false), verde);
+    g.add(tallo);
+    for (let i = 0; i < Math.round(alto * 3.2); i++) {
+      const p = curva.getPoint((i + 0.5) / Math.round(alto * 3.2));
+      const h = new THREE.Mesh(geoHoja, hoja);
+      h.position.set(p.x + (i % 2 ? 0.14 : -0.14), p.y, p.z + 0.05);
+      h.rotation.set(Math.PI / 2 - 0.4, 0, (i % 2 ? -1 : 1) * 0.6);
+      g.add(h);
+      if (i % 5 === 2) {
+        const flor = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), plastico([0xff9fc7, 0xfff07a, 0xffffff][i % 3], { emisivo: 0xffffff, brillo: 0.1 }));
+        flor.position.set(p.x, p.y + 0.08, p.z + 0.16);
+        g.add(flor);
+      }
+    }
+  }
+  return g;
+}
+
+/* ============================ arco de fútbol ============================ */
+/** Arco con red: la boca mira hacia +z local. */
+export class Arco {
+  readonly grupo = new THREE.Group();
+  readonly ancho = 3;
+  readonly fondo = 1.3;
+  readonly alto = 1.9;
+  hecho = false;
+  private red: THREE.Mesh;
+  private t = 0;
+  constructor(
+    readonly x: number,
+    readonly y: number,
+    readonly z: number,
+    readonly giro: number,
+  ) {
+    const blanco = plastico(0xffffff, { rugosidad: 0.3 });
+    const rosado = plastico(0xff8fbe, { rugosidad: 0.3 });
+    const palo = (a: number, largo: number, mat: THREE.Material) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, largo, 12), mat);
+      m.castShadow = true;
+      return m;
+    };
+    for (const s of [-1, 1]) {
+      const p = palo(0, this.alto, s > 0 ? rosado : blanco);
+      p.position.set((s * this.ancho) / 2, this.alto / 2, 0);
+      this.grupo.add(p);
+      const atras = palo(0, this.alto, blanco);
+      atras.position.set((s * this.ancho) / 2, this.alto / 2, -this.fondo);
+      atras.scale.y = 0.6;
+      atras.position.y = this.alto * 0.3;
+      this.grupo.add(atras);
+    }
+    const travesano = palo(0, this.ancho, rosado);
+    travesano.rotation.z = Math.PI / 2;
+    travesano.position.y = this.alto;
+    this.grupo.add(travesano);
+    // la red: cuadriculado dibujado
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const k = c.getContext("2d")!;
+    k.strokeStyle = "rgba(255,255,255,0.9)";
+    k.lineWidth = 3;
+    for (let i = 0; i <= 128; i += 16) {
+      k.beginPath();
+      k.moveTo(i, 0);
+      k.lineTo(i, 128);
+      k.moveTo(0, i);
+      k.lineTo(128, i);
+      k.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 2);
+    const geoRed = new THREE.PlaneGeometry(this.ancho, this.alto * 1.05, 8, 6);
+    this.red = new THREE.Mesh(geoRed, new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    this.red.position.set(0, this.alto / 2, -this.fondo * 0.7);
+    this.red.rotation.x = -0.35;
+    this.red.userData.sinAO = true;
+    this.grupo.add(this.red);
+    this.grupo.position.set(x, y, z);
+    this.grupo.rotation.y = giro;
+  }
+  /** ¿La pelota entró? (posición en el mundo). */
+  adentro(p: THREE.Vector3): boolean {
+    const dx = p.x - this.x,
+      dz = p.z - this.z;
+    const c = Math.cos(this.giro),
+      s = Math.sin(this.giro);
+    const lx = dx * c - dz * s,
+      lz = dx * s + dz * c;
+    return Math.abs(lx) < this.ancho / 2 - 0.15 && lz < -0.1 && lz > -this.fondo - 0.2 && p.y < this.y + this.alto;
+  }
+  festejar() {
+    this.hecho = true;
+    this.t = 1;
+  }
+  actualizar(dt: number) {
+    this.t = Math.max(0, this.t - dt);
+    // la red se infla al recibir el gol
+    this.red.scale.set(1, 1, 1);
+    this.red.position.z = -this.fondo * 0.7 - Math.sin(this.t * 20) * this.t * 0.4;
+  }
+}
+
+/* ============================ baldosas musicales ============================ */
+const COLORES_BALDOSA = [0xff7fae, 0xffd24a, 0x6fc3ff, 0x7fdc7a];
+/** Cuatro baldosas de colores (2×2) que se encienden y suenan: el juego de «Simón dice». */
+export class Baldosas {
+  readonly grupo = new THREE.Group();
+  readonly centros: THREE.Vector3[] = [];
+  readonly radio = 1.05;
+  private mats: THREE.MeshStandardMaterial[] = [];
+  private luz = [0, 0, 0, 0];
+  constructor(
+    readonly x: number,
+    readonly y: number,
+    readonly z: number,
+  ) {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.4, 0.12, 40), plastico(0xffffff, { rugosidad: 0.3 }));
+    base.position.y = 0.05;
+    base.receiveShadow = true;
+    this.grupo.add(base);
+    COLORES_BALDOSA.forEach((col, i) => {
+      const dx = i % 2 ? 1.35 : -1.35,
+        dz = i < 2 ? -1.35 : 1.35;
+      const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.3, emissive: new THREE.Color(col), emissiveIntensity: 0.05 });
+      this.mats.push(mat);
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(this.radio, this.radio + 0.05, 0.16, 32), mat);
+      b.position.set(dx, 0.13, dz);
+      b.receiveShadow = true;
+      this.grupo.add(b);
+      this.centros.push(new THREE.Vector3(x + dx, y, z + dz));
+    });
+    const estrella = new THREE.Mesh(geoEstrella(0.35, 0.08), plastico(0xffffff, { emisivo: 0xfff2b0, brillo: 0.5 }));
+    estrella.rotation.x = -Math.PI / 2;
+    estrella.position.y = 0.2;
+    this.grupo.add(estrella);
+    this.grupo.position.set(x, y, z);
+  }
+  /** ¿Sobre qué baldosa está (x, z)? (-1 = ninguna). */
+  cual(x: number, z: number): number {
+    return this.centros.findIndex((c) => Math.hypot(c.x - x, c.z - z) < this.radio);
+  }
+  encender(i: number) {
+    this.luz[i] = 1;
+  }
+  actualizar(dt: number) {
+    this.luz.forEach((l, i) => {
+      this.luz[i] = Math.max(0, l - dt * 2.2);
+      this.mats[i].emissiveIntensity = 0.05 + this.luz[i] * 1.4;
+    });
   }
 }

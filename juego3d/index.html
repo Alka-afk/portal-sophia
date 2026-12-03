@@ -59,9 +59,10 @@
         <div class="logo grande"><span>Cinnabot</span><small>y el Reino Nublar</small></div>
         <div class="menu">
           <button class="boton" id="btn-comenzar">Comenzar</button>
+          <button class="boton suave" id="btn-capitulos">Capítulos</button>
           <button class="boton suave" id="btn-controles">Controles</button>
         </div>
-        <p class="pie">Versión <span class="version"></span> · Capítulo 1</p>
+        <p class="pie">Versión <span class="version"></span> · <span id="pie-capitulo">Capítulo 1</span></p>
       </div>
 
       <!-- cinemática de la introducción: franjas de cine, subtítulo y botón para saltar -->
@@ -71,6 +72,14 @@
         <div class="franja abajo"></div>
         <p id="cine-texto"></p>
         <button class="boton suave chico" id="btn-saltar-cine">Saltar ⏭</button>
+      </div>
+
+      <div id="capitulos" class="pantalla oculto">
+        <div class="panel">
+          <h2>Capítulos</h2>
+          <div class="menu" id="lista-capitulos"></div>
+          <button class="boton suave chico" id="btn-cerrar-capitulos">Volver</button>
+        </div>
       </div>
 
       <div id="capitulo" class="oculto">
@@ -121,7 +130,7 @@
       <div id="fin" class="pantalla oculto">
         <div class="panel ancho">
           <div class="fin-estrella">✦</div>
-          <h2>¡Capítulo 1 completado!</h2>
+          <h2 id="fin-titulo">¡Capítulo completado!</h2>
           <p id="fin-amigo"></p>
           <div class="fin-datos">
             <div><b id="fin-cristales"></b><small>Cristales</small></div>
@@ -129,8 +138,9 @@
             <div><b id="fin-monedas"></b><small>Monedas</small></div>
             <div><b id="fin-tiempo"></b><small>Tiempo</small></div>
           </div>
-          <p class="nota">Próximamente: Capítulo 2 · Bosque de Algodón, donde espera Brisa.</p>
-          <button class="boton" id="btn-otra-vez">Jugar otra vez</button>
+          <p class="nota" id="fin-nota"></p>
+          <button class="boton" id="btn-siguiente-cap">Siguiente capítulo ➜</button>
+          <button class="boton suave" id="btn-otra-vez">Jugar otra vez</button>
         </div>
       </div>
     </div>

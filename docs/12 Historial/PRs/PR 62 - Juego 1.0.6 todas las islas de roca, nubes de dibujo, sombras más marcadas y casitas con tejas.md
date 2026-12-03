@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 62
 fecha: 2026-12-03
-estado: abierto
+estado: publicado
 rama: juego-arte
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]]
 # PR #62: Juego 1.0.6: todas las islas de roca, nubes de dibujo, sombras más marcadas y casitas con tejas
 
-> [!info] 2026-12-03 · abierto · rama `juego-arte` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/62)
+> [!info] 2026-12-03 · publicado · rama `juego-arte` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/62)
 
 Después del [[PR 61 - Juego 1.0.5 gráficos como la ilustración islas de roca, pasto con textura, árboles y cascadas|PR #61]], Ale mandó una captura del mirador: todavía se veía raro comparado con la ilustración (las nubes de fondo, el sol, las sombras, la decoración, el pasto, «el arte en sí»). Lo que más desentonaba era la arena del jefe, una nube blanca enorme detrás.
 

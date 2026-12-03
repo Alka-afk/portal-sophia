@@ -6,7 +6,7 @@ tags: [portal-sophia, extras, sorpresa, juego]
 
 El juego sorpresa para Sophia: un plataformas 3D con **Cinnabot de protagonista**. Por ahora está **en obra y aparte del portal**. Vive en `juego3d/`, no se publica en sophii.netlify.app y el botón rojo «?» sigue mostrando solo la pantalla [[Sorpresa en mantención]]. Cuando esté terminado, se conecta a ese botón.
 
-**Versión actual: 1.0.6.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61, 1.0.6 = #62.
+**Versión actual: 1.0.7.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61, 1.0.6 = #62, 1.0.7 = #63.
 
 ## Cómo probarlo (en el PC de Ale)
 - `npm run juego` y abrir http://localhost:5180.
@@ -39,8 +39,8 @@ Cinnabot despierta solo… pero con un **propulsor** nuevo que lo lleva flotando
 | Capítulo | Lugar | Amigo | Guardián | Estado |
 |---|---|---|---|---|
 | 1 | Pradera Pompón | Copito | Capitán Trueno | ✅ hecho |
-| 2 | Bosque de Algodón | Brisa | (por diseñar) | idea |
-| 3 | Lago del Rocío | Gotita | (por diseñar) | idea |
+| 2 | Bosque de Algodón | Brisa | Sargento Ventisca | ✅ hecho |
+| 3 | Lago del Rocío | Gotita | Comandante Granizo | ✅ hecho |
 | 4 | Montañas Merengue | Pompón | (por diseñar) | idea |
 | 5 | Torre de las Auroras | Lucero | (por diseñar) | idea |
 | Final | Fortaleza Tormenta | — | **Barón Granizo** | idea |
@@ -56,7 +56,7 @@ Se revisaron reseñas y análisis de **Astro Bot** (2024) y **Super Mario Odysse
 - **De Super Mario Odyssey**:
   - un **movimiento con impulso** que premia la habilidad: triple salto, voltereta hacia atrás, salto largo, Bomba de nube y salto bomba;
   - los **cristales** son las «lunas»: varios por capítulo, algunos escondidos (marca X en el suelo), otros detrás de un movimiento avanzado;
-  - perder no castiga duro: se vuelve a la última **bandera** y se pierden 10 monedas;
+  - perder no castiga duro: se vuelve a la última **bandera** (al lado del mástil, corrido hacia el centro de su isla) y se pierden 10 monedas;
   - el camino principal se hace con lo básico, y **los secretos piden los movimientos avanzados**.
 - **Propio**: las **orejas de Cinnabot son la hélice** del planeo.
 
@@ -77,6 +77,7 @@ Se revisaron reseñas y análisis de **Astro Bot** (2024) y **Super Mario Odysse
 | Salto bomba | saltar justo al caer de la bomba | — | el salto más alto (≈ 4) |
 | Rodar | agachado (o corriendo agachado) + E | — | sale disparado hecho bolita y arrolla enemigos y pelotas |
 | Cañón de nube | caminar hasta la boca | — | sale disparado en arco «de superhéroe» a otra isla |
+| Trepar | caminar contra una enredadera | — | se agarra; hacia el muro sube, alejarse baja, a los lados se mueve; saltar lo suelta hacia atrás; arriba se impulsa sobre la isla |
 
 **Poderes y juguetes** (al estilo de Astro Bot):
 - **Guantes Resorte** (cápsula rosada en el claro del giro):
@@ -111,9 +112,9 @@ Medidas (Cinnabot mide ~1,35):
    - la **marca X** esconde el **Cristal escondido**.
 7. **Nube rebote** y **nubes que se caen**. Al lado, el **salto bomba** lleva a la Nubotina Lunita.
 8. **Mirador** (bandera 3), Nubotín Tofu escondido detrás de una casa y el puente a la arena.
-9. **Arena del Capitán Trueno**:
-   - salta hacia Cinnabot y, al caer, suelta **ondas** que hay que saltar;
-   - tras varios saltos queda **mareado** (estrellitas): ese es el momento de pegarle;
+9. **Arena del Capitán Trueno** (ver «Los guardianes» más abajo):
+   - salta hacia Cinnabot (una **marca** en el suelo avisa dónde cae) y, al caer, suelta **ondas** que hay que saltar;
+   - tras su plan de ataques queda **mareado** (estrellitas y «¡AHORA!»): ese es el momento de pegarle;
    - con 3 golpes cae y deja el **Cristal del Capitán**;
    - se suelta el candado de la jaula de **Copito**, que cuenta lo que pasó y se une a la aventura.
 
@@ -134,22 +135,58 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
   - mientras está mareado brilla (aviso de «¡ahora!»);
   - cuando despierta cambia la música.
 
+## Capítulo 2 · Bosque de Algodón (meta: rescatar a Brisa)
+Terrazas altas donde se aprende a **trepar**. Recorrido:
+1. **Claro del bosque** (inicio, dos casitas) y la primera **enredadera** hasta la terraza alta (6 de alto: saltando no se llega).
+2. Islitas y una **plataforma viajera** que va y viene.
+3. **Prado de la pelota** (bandera 1): el **arco de fútbol**. Meter un gol hace aparecer el Cristal del gol.
+4. Puente de los Chispines → isla de las **baldosas musicales**: pisar una para empezar, mirar las luces y repetir la melodía (3, 4 y 5 notas). Al terminar aparece el Cristal de la melodía; si te equivocas, vuelve a empezar.
+5. **La torre**: dos enredaderas seguidas con Nubarrones en el medio. Arriba, la bandera 2 y un **cañón** a la copa del Árbol Gigante (secreta, con el Nubotín Bellota, un cristal y otro cañón para volver).
+6. Nubes que se caen, el **mirador** (bandera 3), la nube rebote hacia una islita alta con un cristal, y la arena del **Sargento Ventisca**.
+
+5 cristales, 5 Nubotines (Ramita, Musgo, Piña, Bellota y Hojita).
+
+## Capítulo 3 · Lago del Rocío (meta: rescatar a Gotita)
+1. **Orilla** (inicio) con el **botón azul**: juntar las 8 monedas azules a tiempo da un cristal.
+2. Una islita y un **ascensor** que sube a la isla alta; puente con Chispín.
+3. **Isla del Lago** (bandera 1): **baldosas musicales**, una **corriente de aire** a la islita del Cristal del viento (con arcoíris) y una **cadena de cañones**: un cañón deja en otro cañón, y ese en el pie de la torre.
+4. **Torre** con enredadera (bandera 2), una islita y un **ascensor que baja** al prado del **arco** (otro gol, otro cristal).
+5. **Mirador** (bandera 3) y la arena del **Comandante Granizo**.
+
+5 cristales, 5 Nubotines (Gotín, Rocío, Burbuja, Charquito y Llovizna).
+
+**Capítulos y avance**: en el título, «Capítulos» muestra los capítulos; los que no se han abierto tienen candado. Al terminar uno se guarda el avance en el navegador y aparece «Siguiente capítulo ➜». La cinemática de la historia sale solo antes del capítulo 1.
+
+## Los guardianes
+Una sola clase (`CapitanTrueno` en `enemigos.ts`) con tres estilos (color, vida y plan de ataques). Cada guardián sigue un **plan** de ataques según cuántos golpes lleva; al terminarlo queda **mareado** («¡AHORA!») y ahí se le puede pegar o pisar. Los ataques siempre **avisan** antes:
+- **Salto**: se agacha, salta alto y cae sobre una **marca rosada** que aparece donde está Cinnabot; al caer suelta ondas (dobles o triples cuando está enojado).
+- **Embestida**: escarba el suelo brillando rosado y corre en línea recta. Si choca con la orilla de la arena queda mareado («¡PLAF!»): esquivarlo es la forma de ganarle.
+- **Rayos**: levanta los brazos brillando amarillo y aparecen **marcas amarillas** alrededor de Cinnabot; después caen rayos ahí (dos tandas).
+- Al recibir un golpe parpadea, dice algo («¡AUCH!», «¡Ya verás!») y vuelve al centro de un salto. Cada golpe lo hace más rápido.
+- La cámara encuadra a Cinnabot y al guardián.
+
+| Guardián | Capítulo | Vida | Estilo |
+|---|---|---|---|
+| Capitán Trueno | 1 | 3 | saltos; luego embestida; al final rayos |
+| Sargento Ventisca | 2 | 3 | embiste mucho (celeste) |
+| Comandante Granizo | 3 | 4 | de todo: saltos, embestidas y rayos (morado) |
+
 ## Cómo se ve
 - **Cámara** alejada e inclinada, desde unos 39° (antes ~47°): más baja, con más horizonte y profundidad. Sigue la altura del suelo, no cada salto (así se leen mejor los saltos), y mira un poco hacia donde vas. En la pelea con el jefe se aleja un poco más.
   - Gira hacia donde mira Cinnabot (hasta ±12°, un poco más si corre) y baja un poco al mirar al fondo. Los controles giran con ella, así que «arriba» sigue siendo adelante.
   - Se mece apenas, como cámara en mano, y abre el lente con la velocidad (salto largo, cañón, rodar).
-- **Islas como en una ilustración** (desde el PR #61, siguiendo una imagen de referencia de Ale):
-  - las islas de pasto flotan sobre una **roca** en capas que termina en punta, con salientes y piedras que sobresalen, musgo verde arriba y más oscura hacia abajo (textura de piedras pintada por código, con relieve);
-  - el suelo es una **alfombra de pasto con textura** (miles de hojitas de muchos verdes) y un borde redondeado, con **flecos de pasto** que cuelgan por la orilla;
+- **Islas tiernas** (desde el PR #63, sin texturas «realistas»: colores pastel con degradados en los vértices):
+  - las islas de pasto flotan sobre una **roca de caramelo** en capas (musgo menta arriba, franjas durazno y crema, lila hacia la punta), con piedras redondas que sobresalen;
+  - el suelo es **pasto liso** más claro al centro y más oscuro en la orilla, con borde redondeado y **flecos de pasto** que cuelgan por la orilla;
   - **cascadas** salen por debajo del pasto de las islas grandes, con agua que baja, espuma arriba y bruma abajo;
   - los **puentes** tienen tablas de madera y bordillos de piedra;
   - desde el PR #62 **todas** las islas son de roca con pasto (también las islitas, la del cañón y la arena del jefe); solo las nubes que se caen y la nube rebote siguen siendo de nube;
-  - las **casitas** tienen paredes de estuco y techos de tejas en escamas;
+  - las **casitas** tienen paredes lisas y techos brillantes como de caramelo;
 - **Vegetación** (`pradera.ts`, todo instanciado):
   - pasto tupido de hojas curvas, verde intenso con puntas amarillentas, más alto en la orilla;
   - flores en **ramitos** (canteros de margaritas o tulipanes de un color) y otras sueltas;
-  - **arbustos** redondos de muchas bolitas de hojas (con textura y relieve), lejos del camino del medio, más piedritas y hongos;
-  - **árboles de algodón**: tronco café con vetas y raíces, y copa tipo coliflor de muchas bolitas de hojas (lila, rosada, amarilla o verde), más oscura abajo;
+  - **arbustos** redondos de muchas bolitas lisas, lejos del camino del medio, más piedritas y hongos;
+  - **árboles de algodón**: tronco café claro con raíces y copa tipo coliflor de muchas bolitas aterciopeladas (lila, rosada, amarilla o verde), más oscura abajo;
   - mariposas que se apartan al pasar.
   - El pasto y las flores se mecen con ráfagas de viento que recorren la pradera como olas, y se apartan bajo Cinnabot.
 - **Ambiente**: polen y brillitos que titilan en el aire, y una viñeta lila suave en los bordes.
@@ -212,14 +249,15 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
 - `src/jugador.ts`: física y movimientos.
 - `src/cinnabot.ts`: modelo, propulsor y animación.
 - `src/cara.ts`: cara (copia de clase3d).
-- `src/enemigos.ts`: Nubarrón, Chispín, Granicero y Capitán Trueno.
-- `src/objetos.ts`: plataformas vivas (islas de roca, nubes y puentes), cajas, jaulas, cristales, banderas, letreros, cañones de nube, arcoíris y cascadas.
+- `src/enemigos.ts`: Nubarrón, Chispín, Granicero y los guardianes (una sola clase con tres estilos).
+- `src/objetos.ts`: plataformas vivas (islas de roca, nubes y puentes), cajas, jaulas, cristales, banderas, letreros, cañones de nube, arcoíris, cascadas, enredaderas, el arco de fútbol y las baldosas musicales.
 - `src/mundo.ts`: cielo, luces y fortaleza.
 - `src/post.ts`: postprocesado y niveles de calidad.
 - `src/guantes.ts`: el puño de los Guantes Resorte.
 - `src/musica.ts`: la orquesta de muestras y las canciones.
 - `src/pradera.ts`: pasto, flecos de la orilla, flores, arbustos, piedras, hongos y mariposas, con shader de viento.
-- `src/texturas.ts`: texturas pintadas por código (pasto, roca y su relieve, follaje, corteza y agua).
+- `src/texturas.ts`: la textura pintada por código del agua de las cascadas.
+- `src/nivel2.ts`, `src/nivel3.ts`: los capítulos 2 y 3; `src/niveles.ts`: la lista de capítulos; `src/ayudasNivel.ts`: ayudas para escribirlos (filas y arcos de monedas, orilla de una isla para las enredaderas).
 - `src/efectos.ts`: partículas, ondas y textos que flotan («¡x2!», «¡KO!»).
 - `src/audio.ts`, `src/entrada.ts` (teclado, táctil y Gamepad), `src/geometrias.ts` (materiales de plástico y nube, islas).
 - `src/nivel1.ts`: el capítulo 1 en datos.
@@ -235,8 +273,7 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
   - que la islita del cañón se alcance saltando, que cada cañón deje a Cinnabot en su isla pasando por sus monedas, y que la Isla Arcoíris no se alcance saltando (ni con salto largo, voltereta o bomba).
 
 ## Pendiente
-- Capítulos 2 a 5 y la Fortaleza Tormenta (con sus jefes y amigos).
-- Guardar el avance entre partidas.
+- Capítulos 4 y 5 y la Fortaleza Tormenta (con sus jefes y amigos).
 - Que Copito acompañe a Cinnabot en los capítulos siguientes.
 - Conectarlo al botón «?» del portal cuando esté listo.
 
@@ -249,3 +286,4 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
 - [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|PR #60]]: Ale pidió la versión en el menú, una cámara más baja y con giros, gráficos con más vida (se veían apagados), otras nubes con neblina alrededor de las islas, animaciones en todo y la intro como cinemática en vez de texto.
 - [[PR 61 - Juego 1.0.5 gráficos como la ilustración islas de roca, pasto con textura, árboles y cascadas|PR #61]]: Ale mandó una imagen de referencia y aclaró que quería los gráficos así (antes solo habían cambiado las nubes): islas de roca, pasto con textura, árboles tipo algodón, arbustos, flores, cascadas y cielo azul. Después pidió la iluminación de la imagen: sol, sombras y rayos de sol en las nubes.
 - [[PR 62 - Juego 1.0.6 todas las islas de roca, nubes de dibujo, sombras más marcadas y casitas con tejas|PR #62]]: Ale dijo que todavía se veía raro (las nubes de fondo, el sol, las sombras, la decoración, el pasto): todas las islas pasan a roca, nubes de borde definido, sombras más marcadas, menos velo del sol y casitas con tejas.
+- [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|PR #63]]: Ale pidió quitar las texturas y hacerlo más tierno sin perder lo lindo, arreglar la última bandera del capítulo 1 (te tiraba al vacío), una pelea con el jefe menos tosca, y más capítulos, más largos, con cosas de escalar y minijuegos.

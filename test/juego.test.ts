@@ -9,7 +9,10 @@ import type { Mandos } from "../juego3d/src/entrada.ts";
 import { PlatViva } from "../juego3d/src/objetos.ts";
 import * as THREE from "three";
 import { NIVEL_1 } from "../juego3d/src/nivel1.ts";
-import { ALTURA_BOCA } from "../juego3d/src/tipos.ts";
+import { ALTURA_BOCA, dentroDe, puntoDeBandera, type NivelDef } from "../juego3d/src/tipos.ts";
+import { NIVEL_2 } from "../juego3d/src/nivel2.ts";
+import { NIVEL_3 } from "../juego3d/src/nivel3.ts";
+import { NIVELES } from "../juego3d/src/niveles.ts";
 
 let n = 0;
 const ok = (m: string) => console.log(`  ✅ ${++n}. ${m}`);
@@ -24,7 +27,8 @@ type Plan = "planeo" | "salto" | "largo" | "largo+planeo" | "voltereta" | "bomba
  * Pone a Cinnabot en la isla A (a `atras` del borde que mira a B), corre hacia el centro de B, salta en la
  * orilla y mantiene el salto (planeo). Devuelve el índice de la plataforma donde cae (o −1 si cae al vacío).
  */
-function intentar(a: number, b: number, plan: Plan = "planeo"): number {
+function intentar(a: number, b: number, plan: Plan = "planeo", lista: PlatViva[] = plats): number {
+  const plats = lista;
   const A = plats[a];
   const B = plats[b];
   const j = new Jugador();
@@ -322,4 +326,147 @@ ok("el Nubotín Lunita se alcanza con salto bomba");
   const arcoiris = indice(-27, 11, -50);
   for (const desde of [prado, indice(-10, 2.2, -50), indice(-12.5, 5.4, -57), islita]) for (const plan of ["planeo", "largo+planeo", "voltereta", "bomba"] as Plan[]) assert.notEqual(intentar(desde, arcoiris, plan), arcoiris, `la isla secreta se alcanza con ${plan}`);
   ok("los cañones de nube vuelan a su isla (con monedas en el camino) y la Isla Arcoíris solo se alcanza con el cañón");
+}
+
+// 13. las banderas: al reaparecer, Cinnabot queda adentro de su isla (antes la última del capítulo 1 lo tiraba al vacío)
+for (const n of NIVELES) {
+  for (const b of n.banderas) {
+    const r = puntoDeBandera(b, n.plataformas);
+    assert.ok(
+      n.plataformas.some((p) => Math.abs(p.y - r.y) < 0.05 && dentroDe(p, r.x, r.z, -0.6)),
+      `capítulo ${n.numero}: la bandera ${JSON.stringify(b)} hace reaparecer fuera de la isla (${JSON.stringify(r)})`,
+    );
+  }
+}
+ok("en todos los capítulos, cada bandera hace reaparecer a Cinnabot adentro de su isla");
+
+/** Comprueba un capítulo completo: objetos sobre sus islas, camino principal, enredaderas y cañones. */
+function revisarCapitulo(n: NivelDef, camino: [number, number, Plan?, { dx?: number; dy?: number; dz?: number }?][]) {
+  const lista = n.plataformas.map((p, i) => new PlatViva(p, i));
+  // 1) todo sobre su isla
+  const sobre = (p: { x: number; y: number; z: number }) => lista.some((s) => Math.abs(s.top - p.y) < 0.01 && s.contiene(p.x, p.z, -0.2));
+  for (const c of [...n.nubotines, ...n.cajas, ...n.banderas, ...n.letreros, ...n.arboles, ...n.casas, ...n.corazones, ...(n.pelotas ?? []), ...(n.canones ?? []), ...(n.canones ?? []).map((c) => c.hacia), ...(n.arcos ?? []), ...(n.baldosas ?? []), ...(n.botones ?? []), ...(n.corrientes ?? [])])
+    assert.ok(sobre(c), `capítulo ${n.numero}: fuera de su isla: ${JSON.stringify(c)}`);
+  for (const e of n.enemigos) assert.ok(sobre(e), `capítulo ${n.numero}: enemigo fuera: ${JSON.stringify(e)}`);
+  assert.ok(sobre(n.amigo) && sobre(n.inicio), `capítulo ${n.numero}: amigo o inicio fuera`);
+  // 2) cada salto del camino principal (las plataformas que se mueven, en la punta que toca)
+  for (const [a, b, plan, mover] of camino) {
+    const copia = mover
+      ? lista.map((p, i) => {
+          if (i !== a && i !== b) return p;
+          const d = n.plataformas[i];
+          if (!d.mueve) return p;
+          return new PlatViva({ ...d, x: d.x + (mover.dx ?? 0), y: d.y + (mover.dy ?? 0), z: d.z + (mover.dz ?? 0), mueve: undefined }, i);
+        })
+      : lista;
+    assert.equal(intentar(a, b, plan ?? "planeo", copia), b, `capítulo ${n.numero}: no se llega de ${a} a ${b} (${plan ?? "planeo"})`);
+  }
+  // 3) cada enredadera se trepa de abajo hasta la isla de arriba
+  for (const e of n.enredaderas ?? []) {
+    const j = new Jugador();
+    const nx = Math.sin(e.giro),
+      nz = Math.cos(e.giro);
+    j.trepables = [{ x: e.x, z: e.z, y0: e.y, y1: e.y + e.alto, nx, nz, ancho: e.ancho ?? 1.6 }];
+    j.colocar(e.x + nx * 1.6, e.y, e.z + nz * 1.6, Math.atan2(-nx, -nz));
+    const hacia = { ...nada, x: -nx, z: -nz };
+    let t = 0;
+    let trepo = false;
+    while (t < 8) {
+      t += H;
+      j.entrada(hacia);
+      j.paso(H, hacia, lista);
+      if (j.trepando) trepo = true;
+      if (trepo && j.enSuelo && j.pos.y > e.y + e.alto - 0.1) break;
+    }
+    assert.ok(trepo, `capítulo ${n.numero}: no se agarra a la enredadera en ${e.x}, ${e.z}`);
+    assert.ok(j.enSuelo && Math.abs(j.pos.y - (e.y + e.alto)) < 0.05, `capítulo ${n.numero}: la enredadera en ${e.x}, ${e.z} no deja arriba (${j.pos.toArray()})`);
+    // y sin trepar no se llega: ni con el salto más alto
+    const k = new Jugador();
+    k.colocar(e.x + nx * 1.2, e.y, e.z + nz * 1.2);
+    k.paso(H, nada, lista);
+    let maxY = 0;
+    for (let i = 0; i < 240; i++) {
+      const m = { ...nada, salto: true, agacha: i < 3 };
+      k.entrada(m);
+      k.paso(H, m, lista);
+      maxY = Math.max(maxY, k.pos.y);
+    }
+    assert.ok(maxY < e.y + e.alto - 0.5, `capítulo ${n.numero}: la terraza de ${e.x}, ${e.z} se alcanza saltando`);
+  }
+  // 4) los cañones dejan sobre su isla
+  for (const c of n.canones ?? []) {
+    const j = new Jugador();
+    j.colocar(c.x, c.y, c.z);
+    j.paso(H, nada, lista);
+    j.lanzar({ x: c.x, y: c.y + ALTURA_BOCA, z: c.z }, { x: c.hacia.x, y: c.hacia.y + 0.5, z: c.hacia.z }, c.alto, c.dur ?? 1.7);
+    let t = 0;
+    while (t < 5 && (j.volando || !j.enSuelo)) {
+      t += H;
+      j.entrada(nada);
+      j.paso(H, nada, lista);
+    }
+    assert.ok(j.enSuelo && Math.abs(j.pos.y - c.hacia.y) < 0.05, `capítulo ${n.numero}: el cañón en ${c.x}, ${c.z} no deja en su isla`);
+  }
+}
+
+// 14. capítulo 2: claro → (trepar) terraza → islita → viajera → islita → prado de la pelota → puente → baldosas
+//     → (trepar dos veces) torre → islita → nubes que caen → mirador → puente → arena
+revisarCapitulo(NIVEL_2, [
+  [1, 2],
+  [2, 3],
+  [3, 4, "planeo", { dx: 7 }],
+  [4, 5],
+  [5, 6],
+  [6, 7],
+  [9, 10],
+  [10, 11],
+  [11, 12],
+  [12, 13],
+  [13, 14],
+  [14, 15],
+  [13, 17],
+]);
+ok("capítulo 2 (Bosque de Algodón): todo sobre su isla, el camino se hace, las tres enredaderas se trepan (y saltando no se llega) y los cañones aterrizan");
+
+// 15. capítulo 3: orilla → islita → ascensor (abajo) → (arriba) isla alta → puente → lago; torre → islita → ascensor que baja → prado → mirador → arena
+revisarCapitulo(NIVEL_3, [
+  [0, 1],
+  [1, 2],
+  [2, 3, "planeo", { dy: 6 }],
+  [3, 4],
+  [4, 5],
+  [9, 10],
+  [10, 11],
+  [11, 12, "planeo", { dy: -6 }],
+  [12, 13],
+  [13, 14],
+  [14, 15],
+  [15, 16],
+]);
+ok("capítulo 3 (Lago del Rocío): todo sobre su isla, el camino se hace (con los ascensores en su punta), la enredadera se trepa y la cadena de cañones aterriza");
+
+// 16. capítulo 3: la corriente de aire del lago sube planeando a la islita del Cristal del viento
+{
+  const lista = NIVEL_3.plataformas.map((p, i) => new PlatViva(p, i));
+  const c = NIVEL_3.corrientes![0];
+  const alta = lista[6];
+  const j = new Jugador();
+  j.colocar(c.x, c.y, c.z);
+  j.paso(H, nada, lista);
+  let llego = false;
+  for (let t = 0; t < 8 && !llego; t += H) {
+    const arriba = j.pos.y > alta.top + 1;
+    const dx = alta.x - j.pos.x,
+      dz = alta.z - j.pos.z;
+    const l = Math.hypot(dx, dz) || 1;
+    const m = { ...nada, salto: t < 0.05 || !arriba || !j.enSuelo, x: arriba ? dx / l : 0, z: arriba ? dz / l : 0 };
+    if (arriba && alta.contiene(j.pos.x, j.pos.z, -0.5)) (m.x = 0), (m.z = 0), (m.salto = false);
+    const d = Math.hypot(j.pos.x - c.x, j.pos.z - c.z);
+    j.viento = d < c.radio && j.pos.y < c.y + c.alto + 0.5 ? 0.9 : 0;
+    j.entrada(m);
+    j.paso(H, m, lista);
+    if (t > 0.5 && j.enSuelo && j.suelo === alta) llego = true;
+  }
+  assert.ok(llego, "la corriente del capítulo 3 no lleva a la islita");
+  ok("capítulo 3: la corriente de aire lleva planeando a la islita del Cristal del viento");
 }

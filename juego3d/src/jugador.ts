@@ -59,7 +59,20 @@ export type EventoJugador =
   | { tipo: "paso"; x: number; y: number; z: number }
   | { tipo: "rueda" }
   | { tipo: "suelta" }
-  | { tipo: "llega" };
+  | { tipo: "llega" }
+  | { tipo: "agarra" }
+  | { tipo: "cima" };
+
+/** Una enredadera para trepar: plano vertical en (x, z) que mira hacia afuera (nx, nz), de y0 a y1. */
+export interface Trepable {
+  x: number;
+  z: number;
+  y0: number;
+  y1: number;
+  nx: number;
+  nz: number;
+  ancho: number;
+}
 
 export class Jugador {
   readonly pos = new THREE.Vector3();
@@ -123,6 +136,7 @@ export class Jugador {
     this.suelo = null;
     this.ultimoSueloY = y;
     this.vuelo = null;
+    this.trepa = null;
     this.cambiar("aire");
     this.planeoResta = PLANEO_MAX;
     this.carga = 0;
@@ -174,6 +188,15 @@ export class Jugador {
     return this.estado === "enganche";
   }
 
+  /** Enredaderas del nivel (las pone el juego). */
+  trepables: Trepable[] = [];
+  /** La enredadera de la que está colgado (null = no trepa). */
+  private trepa: Trepable | null = null;
+  private enfriaTrepa = 0;
+  get trepando() {
+    return this.trepa !== null;
+  }
+
   /** Vuelo de cañón en curso (sin control hasta llegar). */
   private vuelo: { a: P3; b: P3; alto: number; dur: number; t: number } | null = null;
   get volando() {
@@ -207,6 +230,7 @@ export class Jugador {
   /** Recibir daño. Devuelve true si de verdad dolió (no estaba protegido). */
   herir(desde: { x: number; z: number }, dano = 1): boolean {
     if (this.invulnerable > 0 || this.quieto || this.vuelo) return false;
+    this.trepa = null;
     this.vidas = Math.max(0, this.vidas - dano);
     this.invulnerable = 1.7;
     const dx = this.pos.x - desde.x,
@@ -248,6 +272,72 @@ export class Jugador {
       this.golpePendiente = this.giroPendiente = this.agachaPendiente = false;
       this.buffer = 0;
     }
+    /* ---------------- trepar enredaderas ---------------- */
+    this.enfriaTrepa -= h;
+    if (this.trepa) {
+      const t = this.trepa;
+      // hacia el muro = subir; alejarse = bajar; a los lados = moverse por la enredadera
+      const sube = m.x * -t.nx + m.z * -t.nz;
+      const lat = m.x * -t.nz + m.z * t.nx;
+      const tx = -t.nz,
+        tz = t.nx;
+      let lado = (this.pos.x - t.x) * tx + (this.pos.z - t.z) * tz;
+      lado = THREE.MathUtils.clamp(lado + lat * 2.4 * h, -t.ancho / 2 + 0.2, t.ancho / 2 - 0.2);
+      this.vel.set(0, Math.abs(sube) > 0.2 ? sube * 3.6 : 0, 0);
+      this.pos.y += this.vel.y * h;
+      this.pos.x = t.x + t.nx * 0.45 + tx * lado;
+      this.pos.z = t.z + t.nz * 0.45 + tz * lado;
+      this.dir = Math.atan2(-t.nx, -t.nz);
+      this.ultimoSueloY = this.pos.y - 1;
+      this.golpePendiente = this.giroPendiente = this.agachaPendiente = false;
+      if (this.buffer > 0) {
+        // salto hacia atrás, separándose del muro
+        this.buffer = 0;
+        this.trepa = null;
+        this.enfriaTrepa = 0.35;
+        this.vel.set(t.nx * 6.5, 11, t.nz * 6.5);
+        this.dir = Math.atan2(t.nx, t.nz);
+        this.planeoResta = PLANEO_MAX;
+        this.saltoSostenido = true;
+        this.cambiar("aire");
+        this.alEvento({ tipo: "salto", n: 1 });
+      } else if (this.pos.y >= t.y1 - 0.5) {
+        // llegó arriba: se impulsa y queda parado sobre la isla de arriba
+        this.trepa = null;
+        this.enfriaTrepa = 0.4;
+        this.pos.set(this.pos.x - t.nx * 0.95, t.y1 + 0.05, this.pos.z - t.nz * 0.95);
+        this.vel.set(-t.nx * 1.5, 4.5, -t.nz * 1.5);
+        this.planeoResta = PLANEO_MAX;
+        this.cambiar("aire");
+        this.alEvento({ tipo: "cima" });
+      } else if (this.pos.y < t.y0) {
+        this.pos.y = t.y0;
+        this.trepa = null;
+        this.enfriaTrepa = 0.5;
+        this.cambiar("aire");
+      }
+      return;
+    }
+    if (this.enfriaTrepa <= 0 && this.estado !== "herido" && !this.vuelo)
+      for (const t of this.trepables) {
+        const dx = this.pos.x - t.x,
+          dz = this.pos.z - t.z;
+        const fuera = dx * t.nx + dz * t.nz;
+        const lado = dx * -t.nz + dz * t.nx;
+        if (fuera < -0.2 || fuera > 0.8 || Math.abs(lado) > t.ancho / 2 || this.pos.y < t.y0 - 0.2 || this.pos.y > t.y1 - 0.7) continue;
+        const empuja = m.x * -t.nx + m.z * -t.nz;
+        if (empuja < 0.45) continue;
+        this.trepa = t;
+        this.enSuelo = false;
+        this.suelo = null;
+        this.vel.set(0, 0, 0);
+        this.carga = 0;
+        this.tGiro = 0;
+        this.cambiar("trepa");
+        this.alEvento({ tipo: "agarra" });
+        return;
+      }
+
     /* ---------------- vuelo de cañón: sigue el arco, sin control ---------------- */
     if (this.vuelo) {
       const v = this.vuelo;

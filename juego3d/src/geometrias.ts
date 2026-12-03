@@ -4,7 +4,6 @@
  * Todo es geometría hecha aquí (sin modelos externos), salvo Cinnabot.
  */
 import * as THREE from "three";
-import { texCorteza, texEstuco, texFollaje, texTejas } from "./texturas";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /* ------------------------------ materiales ------------------------------ */
@@ -217,6 +216,22 @@ export function geoIslaRoca(w: number, d: number, semilla: number, alto: number)
   uvPlanas(disco, 3);
   const borde = tuboElipse(a - 0.28, b - 0.28, 0.28, -0.25, 72, 10, Math.PI * (a + b) / 3);
   const tapa = mergeGeometries([disco.toNonIndexed(), borde.toNonIndexed()])!;
+  // pasto con degradado: más claro al centro, un poco más oscuro en el borde (sin texturas)
+  {
+    const p = tapa.getAttribute("position");
+    const col = new Float32Array(p.count * 3);
+    const centro = new THREE.Color(0xb6ee8e),
+      orilla = new THREE.Color(0x84d06a),
+      lado = new THREE.Color(0x6cbf5a);
+    const c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const r = Math.hypot(p.getX(i) / a, p.getZ(i) / b);
+      c.copy(centro).lerp(orilla, Math.min(1, Math.max(0, (r - 0.3) / 0.7)));
+      if (p.getY(i) < -0.05) c.lerp(lado, Math.min(1, -p.getY(i) / 0.5));
+      col.set([c.r, c.g, c.b], i * 3);
+    }
+    tapa.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  }
 
   // roca: cono invertido con capas, deformado con ruido
   const prof = Math.max(alto * 1.5, Math.min(w, d) * 0.6) + 1;
@@ -228,7 +243,7 @@ export function geoIslaRoca(w: number, d: number, semilla: number, alto: number)
     // capas (escalones) y bultos
     const capa = (t * 4.5 + ruido(ang * 2, 0, semilla) * 0.4) % 1;
     r *= 1 - 0.06 * (capa > 0.78 ? (capa - 0.78) / 0.22 : 0);
-    r *= 1 + 0.1 * ruido(ang * 4 + semilla, t * 6, semilla) + 0.05 * ruido(ang * 11, t * 14, semilla + 3);
+    r *= 1 + 0.07 * ruido(ang * 3 + semilla, t * 4, semilla) + 0.02 * ruido(ang * 8, t * 9, semilla + 3);
     return Math.max(0.02, r);
   };
   const desvio = { x: (rnd() - 0.5) * 0.25 * a, z: (rnd() - 0.5) * 0.25 * b };
@@ -248,16 +263,17 @@ export function geoIslaRoca(w: number, d: number, semilla: number, alto: number)
     const ang = rnd() * Math.PI * 2;
     const t = 0.06 + rnd() * 0.5;
     const r = (0.6 + rnd() * 0.9) * Math.min(1.8, Math.min(w, d) / 7);
-    const g = new THREE.IcosahedronGeometry(r, 1);
+    // esfera indexada (normales suaves: piedras redondas, no facetadas)
+    const g = new THREE.SphereGeometry(r, 20, 14);
     const q = g.getAttribute("position");
     for (let k = 0; k < q.count; k++) {
-      const f = 1 + ruido(q.getX(k) * 3, q.getZ(k) * 3 + q.getY(k), semilla + i) * 0.18;
+      const f = 1 + ruido(q.getX(k) * 2, q.getZ(k) * 2 + q.getY(k), semilla + i) * 0.08;
       q.setXYZ(k, q.getX(k) * f, q.getY(k) * f * 0.75, q.getZ(k) * f);
     }
     g.computeVertexNormals();
     const rr = radio(t, ang) * 0.95;
     g.translate(Math.cos(ang) * rr * (a - 0.1), -0.42 - t * prof, Math.sin(ang) * rr * (b - 0.1));
-    piezas.push(g.toNonIndexed());
+    piezas.push(g.index ? g.toNonIndexed() : g);
   }
   for (const g of piezas) if (!g.getAttribute("uv")) g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute("position").count * 2), 2));
   const roca = mergeGeometries(piezas)!;
@@ -266,9 +282,11 @@ export function geoIslaRoca(w: number, d: number, semilla: number, alto: number)
   const uv = roca.getAttribute("uv") as THREE.BufferAttribute;
   const col = new Float32Array(pr.count * 3);
   const per = Math.max(5, Math.round((Math.PI * (a + b)) / 5) * 5); // vueltas enteras de textura: sin costura
-  const musgo = new THREE.Color(0x6fb848),
-    piedra = new THREE.Color(0xffffff),
-    hondo = new THREE.Color(0x8c86a8);
+  // roca de caramelo: musgo menta arriba, capas durazno y crema, y lila hacia la punta
+  const musgo = new THREE.Color(0x9ee08a),
+    piedra = new THREE.Color(0xf6d9c6),
+    crema = new THREE.Color(0xfbe9d8),
+    hondo = new THREE.Color(0xc4b2ea);
   const c = new THREE.Color();
   for (let i = 0; i < pr.count; i++) {
     const x = pr.getX(i),
@@ -277,8 +295,11 @@ export function geoIslaRoca(w: number, d: number, semilla: number, alto: number)
     const ang = Math.atan2(z, x);
     uv.setXY(i, ((ang / (Math.PI * 2)) * per) / 5, y / 5);
     const t = Math.min(1, Math.max(0, (-0.42 - y) / prof));
-    c.copy(musgo).lerp(piedra, Math.min(1, t / 0.09));
-    if (t > 0.25) c.lerp(hondo, Math.min(1, (t - 0.25) / 0.75));
+    c.copy(musgo).lerp(piedra, Math.min(1, t / 0.08));
+    // capas: franjas suaves que alternan durazno y crema
+    const capa = 0.5 + 0.5 * Math.sin(t * 22 + ruido(ang * 2, 0, semilla) * 1.5);
+    if (t > 0.08) c.lerp(crema, capa * 0.6);
+    if (t > 0.3) c.lerp(hondo, Math.min(1, (t - 0.3) / 0.7));
     col.set([c.r, c.g, c.b], i * 3);
   }
   // costura: los triángulos que cruzan ±180° tendrían la textura estirada; se corrigen
@@ -357,15 +378,14 @@ export function geoCorazon(tam = 0.5): THREE.BufferGeometry {
 }
 
 /* ------------------------------ decoración ------------------------------ */
-const COPAS = [0xcaa6f7, 0xff9ccb, 0xffd95a, 0xffb3d6, 0xb8e07a];
+const COPAS = [0xd3b4ff, 0xffb0d4, 0xffe27a, 0xffc4dd, 0xb9eb94];
 const matsCopa = new Map<number, THREE.MeshStandardMaterial>();
 let matTronco: THREE.MeshStandardMaterial | null = null;
-/** Material de follaje (bolitas de hojas con relieve), compartido por color. */
+/** Material de las copas: liso y aterciopelado (brillo «sheen» en los bordes), compartido por color. */
 export function materialFollaje(color: number): THREE.MeshStandardMaterial {
   let m = matsCopa.get(color);
   if (!m) {
-    const t = texFollaje();
-    m = new THREE.MeshStandardMaterial({ color, map: t, bumpMap: t, bumpScale: 2.5, roughness: 0.85, vertexColors: true });
+    m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.55, sheen: 0.7, sheenColor: new THREE.Color(0xffffff), sheenRoughness: 0.4, vertexColors: true });
     matsCopa.set(color, m);
   }
   return m;
@@ -389,7 +409,7 @@ export function sombrearPorAltura(g: THREE.BufferGeometry, y0: number, y1: numbe
 export function arbol(semilla: number): THREE.Group {
   const rnd = azar(semilla);
   const g = new THREE.Group();
-  matTronco ??= new THREE.MeshStandardMaterial({ map: texCorteza(), roughness: 0.9 });
+  matTronco ??= new THREE.MeshStandardMaterial({ color: 0xc89a7c, roughness: 0.6 });
   // tronco un poco curvo
   const tg = new THREE.CylinderGeometry(0.15, 0.27, 2, 10, 6);
   const tp = tg.getAttribute("position");
@@ -448,12 +468,7 @@ const matsTecho = new Map<number, THREE.MeshStandardMaterial>();
 /** Casita de nube con techo redondo, puerta y ventanas. Radio ~1.6. */
 export function casa(techo: number): THREE.Group {
   const g = new THREE.Group();
-  if (!matPared) {
-    const t = texEstuco().clone();
-    t.needsUpdate = true;
-    t.repeat.set(4, 1.2);
-    matPared = new THREE.MeshStandardMaterial({ color: 0xfffaf2, map: t, bumpMap: t, bumpScale: 0.6, roughness: 0.85 });
-  }
+  matPared ??= plastico(0xfffaf4, { rugosidad: 0.5 });
   const cuerpo = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 2.1, 32), matPared);
   cuerpo.position.y = 1.05;
   cuerpo.castShadow = true;
@@ -461,10 +476,7 @@ export function casa(techo: number): THREE.Group {
   g.add(cuerpo);
   let mt = matsTecho.get(techo);
   if (!mt) {
-    const t = texTejas().clone();
-    t.needsUpdate = true;
-    t.repeat.set(6, 2);
-    mt = new THREE.MeshStandardMaterial({ color: techo, map: t, bumpMap: t, bumpScale: 3, roughness: 0.6 });
+    mt = new THREE.MeshPhysicalMaterial({ color: techo, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.3 });
     matsTecho.set(techo, mt);
   }
   const cupula = new THREE.Mesh(new THREE.SphereGeometry(1.75, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), mt);
