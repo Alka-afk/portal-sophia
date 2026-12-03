@@ -30,6 +30,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 58 - Juego estilo Astro Bot gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales|#58 Juego estilo Astro Bot: gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales]]
 - [[PR 59 - Juego AAA Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris|#59 Juego AAA: Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris]]
 - [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|#60 Juego 1.0.4: intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo]]
+- [[PR 61 - Juego 1.0.5 gráficos como la ilustración islas de roca, pasto con textura, árboles y cascadas|#61 Juego 1.0.5: gráficos como la ilustración (islas de roca, pasto con textura, árboles y cascadas)]]
 
 ### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Malla curricular]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
@@ -204,8 +205,9 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 3 de diciembre
-- [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|#60 Juego 1.0.4: intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo]] · abierto
-- [[PR 59 - Juego AAA Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris|#59 Juego AAA: Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris]] · abierto
+- [[PR 61 - Juego 1.0.5 gráficos como la ilustración islas de roca, pasto con textura, árboles y cascadas|#61 Juego 1.0.5: gráficos como la ilustración (islas de roca, pasto con textura, árboles y cascadas)]] · abierto
+- [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|#60 Juego 1.0.4: intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo]] · publicado
+- [[PR 59 - Juego AAA Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris|#59 Juego AAA: Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris]] · publicado
 - [[PR 58 - Juego estilo Astro Bot gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales|#58 Juego estilo Astro Bot: gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales]] · publicado
 
 ### 27 de noviembre

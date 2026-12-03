@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { geoNube } from "./geometrias";
 
-export const COLOR_NIEBLA = 0xdcdcff;
+export const COLOR_NIEBLA = 0xcfe0ff;
 
 export function crearCielo(): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
@@ -14,10 +14,10 @@ export function crearCielo(): THREE.Mesh {
     depthWrite: false,
     fog: false,
     uniforms: {
-      arriba: { value: new THREE.Color(0x4a97ff) },
-      medio: { value: new THREE.Color(0xa3d2ff) },
-      horizonte: { value: new THREE.Color(0xffd9ec) },
-      abajo: { value: new THREE.Color(0x9fa8f0) },
+      arriba: { value: new THREE.Color(0x3a86f5) },
+      medio: { value: new THREE.Color(0x8cc4ff) },
+      horizonte: { value: new THREE.Color(0xdcecff) },
+      abajo: { value: new THREE.Color(0x7fb0f2) },
     },
     vertexShader: /* glsl */ `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: /* glsl */ `
@@ -41,9 +41,9 @@ export interface Luces {
   borde: THREE.DirectionalLight;
 }
 export function crearLuces(escena: THREE.Scene, sombras: boolean, tamSombra = 4096): Luces {
-  const ambiente = new THREE.HemisphereLight(0xcfe2ff, 0xffc9e6, 0.62);
+  const ambiente = new THREE.HemisphereLight(0xd2e6ff, 0x7fa860, 0.55);
   escena.add(ambiente);
-  const sol = new THREE.DirectionalLight(0xfff0d8, 1.75);
+  const sol = new THREE.DirectionalLight(0xffe6bf, 2.7);
   sol.position.set(-9, 22, 12);
   if (sombras) {
     sol.castShadow = true;
@@ -57,7 +57,7 @@ export function crearLuces(escena: THREE.Scene, sombras: boolean, tamSombra = 40
     c.far = 70;
     sol.shadow.bias = -0.0005;
     sol.shadow.normalBias = 0.035;
-    sol.shadow.radius = 3;
+    sol.shadow.radius = 2.2;
   }
   escena.add(sol, sol.target);
   // luz de borde (fría, desde atrás): dibuja el contorno de los personajes como en las películas

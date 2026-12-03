@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 
-const N = 900;
+const N = 1600;
 
 export interface Emision {
   n?: number;
@@ -19,6 +19,8 @@ export interface Emision {
   radio?: number;
   /** Solo hacia los lados (anillo de polvo). */
   plano?: boolean;
+  /** Deriva constante hacia +x que no se frena (pétalos llevados por el viento), con aleteo. */
+  viento?: number;
 }
 
 export class Particulas {
@@ -32,6 +34,7 @@ export class Particulas {
   private vidaMax = new Float32Array(N);
   private tam0 = new Float32Array(N);
   private grav = new Float32Array(N);
+  private viento = new Float32Array(N);
   private i = 0;
   private geo = new THREE.BufferGeometry();
   private c = new THREE.Color();
@@ -98,6 +101,7 @@ export class Particulas {
       this.vidaMax[i] = vida;
       this.tam0[i] = (o.tam ?? 0.25) * (0.7 + Math.random() * 0.6);
       this.grav[i] = o.gravedad ?? 6;
+      this.viento[i] = o.viento ?? 0;
     }
   }
 
@@ -114,6 +118,11 @@ export class Particulas {
       this.vel[i * 3] *= fr;
       this.vel[i * 3 + 2] *= fr;
       this.pos[i * 3] += this.vel[i * 3] * dt;
+      if (this.viento[i]) {
+        this.pos[i * 3] += this.viento[i] * dt;
+        this.pos[i * 3 + 1] += Math.sin(this.vida[i] * 3 + i) * 0.4 * dt;
+        this.pos[i * 3 + 2] += Math.cos(this.vida[i] * 2.3 + i) * 0.5 * dt;
+      }
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
       this.alfa[i] = Math.min(1, k * 1.6);

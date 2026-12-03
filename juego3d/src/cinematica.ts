@@ -34,6 +34,8 @@ export interface EscenarioCine {
   nubes: NubesSuaves;
   /** Donde está Cinnabot (el inicio del capítulo). */
   centro: P3;
+  /** Cuánto sol se ve (el resplandor del postprocesado). */
+  sol(k: number): void;
   /** Lo que se esconde mientras dura (letreros, monedas…). */
   ocultar: THREE.Object3D[];
   sacudir(f: number): void;
@@ -64,7 +66,7 @@ const suave = (x: number) => x * x * (3 - 2 * x);
 const tramo = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)));
 
 /** Colores del cielo, la niebla y las luces: de día y en la tormenta. */
-const DIA = { arriba: 0x4a97ff, medio: 0xa3d2ff, horizonte: 0xffd9ec, abajo: 0x9fa8f0 };
+const DIA = { arriba: 0x3a86f5, medio: 0x8cc4ff, horizonte: 0xdcecff, abajo: 0x7fb0f2 };
 const TORMENTA = { arriba: 0x1f1c46, medio: 0x3a3670, horizonte: 0x6e5f93, abajo: 0x2e2b58, niebla: 0x5c5786 };
 
 function jaulita(): THREE.Group {
@@ -250,6 +252,7 @@ export class Cinematica {
     this.e.luces.ambiente.intensity = this.original.amb * (1 - k * 0.45);
     this.e.luces.borde.intensity = this.original.borde * (1 + k * 0.6);
     this.e.nubes.oscurecer(k);
+    this.e.sol(1 - k);
   }
 
   private rayo(desde: THREE.Vector3, hasta: THREE.Vector3) {

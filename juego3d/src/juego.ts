@@ -17,7 +17,7 @@ import { Post, type Calidad } from "./post";
 import { Cinematica, type UICine } from "./cinematica";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Pradera, type IslaVerde } from "./pradera";
-import { Argolla, Bandera, Boton, Caja, Canon, Corriente, crearArcoiris, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
+import { Argolla, Bandera, Boton, Caja, Canon, Cascada, Corriente, crearArcoiris, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
 import { PunoResorte } from "./guantes";
 import type { Ataque, LetreroDef, NivelDef, P3, Suelo } from "./tipos";
 
@@ -135,6 +135,7 @@ export class Juego implements Mundo {
   private nubesSuaves!: NubesSuaves;
   private neblinas: CapaNeblina[] = [];
   private halos: HaloNeblina[] = [];
+  private cascadas: Cascada[] = [];
   private cielo!: THREE.Mesh;
   private fortaleza!: Fortaleza;
   private pradera!: Pradera;
@@ -237,7 +238,7 @@ export class Juego implements Mundo {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // colores pastel fieles y brillos suaves (el tono final lo aplica el postprocesado)
     this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = !this.liviano;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.camara = new THREE.PerspectiveCamera(40, 1, 0.5, 1400);
@@ -247,7 +248,7 @@ export class Juego implements Mundo {
     // reflejos: un «estudio» suave como mapa de entorno (el plástico y las monedas brillan con él)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.escena.environmentIntensity = 0.32;
+    this.escena.environmentIntensity = 0.28;
     pmrem.dispose();
     this.post = new Post(this.renderer, this.escena, this.camara, this.calidad);
     this.post.modoTitulo(true);
@@ -293,6 +294,17 @@ export class Juego implements Mundo {
     n.plataformas.forEach((p, i) => {
       const v = new PlatViva(p, i * 7.3 + 1);
       this.plats.push(v);
+      // cascadas en las islas de pasto grandes (por debajo del pasto, hacia los lados que mira la cámara)
+      if ((p.tipo ?? "nube") === "pasto" && Math.min(p.w, p.d) >= 12 && !p.mueve) {
+        const ang = Math.PI * (this.cascadas.length % 2 ? 0.72 : 0.28);
+        const nx = Math.cos(ang) / (p.w / 2),
+          nz = Math.sin(ang) / (p.d / 2);
+        const l = Math.hypot(nx, nz);
+        const afuera = new THREE.Vector3(nx / l, 0, nz / l);
+        const c = new Cascada(p.x + Math.cos(ang) * (p.w / 2 - 0.15), p.y - 0.42, p.z + Math.sin(ang) * (p.d / 2 - 0.15), afuera);
+        this.cascadas.push(c);
+        e.add(c.grupo);
+      }
       // neblina que abraza la panza de las islas grandes
       if (Math.min(p.w, p.d) >= 4 && !this.liviano) {
         const h = new HaloNeblina(p.x, p.y - v.alto * 0.7 - 0.7, p.z, p.w, p.d, i);
@@ -516,6 +528,7 @@ export class Juego implements Mundo {
         centro: n.inicio,
         ocultar: [...this.letreros.map((l) => l.grupo), this.mMonedas],
         sacudir: (f) => this.sacudir(f),
+        sol: (k) => this.post.rayos(k),
       },
       ui,
       () => {
@@ -1470,6 +1483,18 @@ export class Juego implements Mundo {
     for (const c of this.neblinas) c.actualizar(this.t, this.modoTitulo ? this.jugador.pos : this.camFoco, this.escena);
     HaloNeblina.actualizarTodos(this.t, this.escena);
     for (const h of this.halos) h.actualizar(dt);
+    for (const c of this.cascadas) {
+      c.actualizar(dt);
+      if (this.liviano || Math.hypot(c.arriba.x - this.camFoco.x, c.arriba.z - this.camFoco.z) > 40) continue;
+      // espuma arriba y bruma abajo
+      if (Math.random() < 0.6) this.particulas.emitir(c.arriba.x, c.arriba.y, c.arriba.z, { n: 1, color: [0xffffff, 0xe8f6ff], vel: 0.8, arriba: 0.4, tam: 0.3, vida: 0.5, gravedad: 3, radio: 0.5 });
+      if (Math.random() < 0.25) this.particulas.emitir(c.abajo.x, c.abajo.y, c.abajo.z, { n: 1, color: [0xffffff, 0xeaf6ff], vel: 0.6, arriba: 0.3, tam: 1.2, vida: 1.6, gravedad: -0.1, radio: 1 });
+    }
+    // pétalos que el viento lleva por el aire
+    if (!this.liviano && Math.random() < 0.12) {
+      const f = this.modoTitulo ? this.jugador.pos : this.camFoco;
+      this.particulas.emitir(f.x - 14 + Math.random() * 6, f.y + 2 + Math.random() * 5, f.z + (Math.random() - 0.5) * 20, { n: 1, color: [0xff9cc8, 0xffb8d8, 0xffd2e6], vel: 0.3, arriba: -0.2, tam: 0.2, vida: 7, gravedad: 0.05, viento: 2.2 });
+    }
     if (this.fortaleza.actualizar(dt) && !this.modoTitulo && this.jugador.pos.z < -120) this.sonido.tocar("trueno");
     this.pradera.actualizar(this.t, this.jugador.pos);
     for (const c of this.corrientes) c.actualizar(dt, this.modoTitulo ? this.jugador.pos : this.camFoco);
@@ -1548,7 +1573,7 @@ export class Juego implements Mundo {
     this.camara.position.set(p.x + 0.9 + Math.sin(a) * 0.4, p.y + 1.3, p.z + 4.6);
     const ancho = this.camara.aspect > 1.1;
     this.camara.lookAt(p.x - (ancho ? 5.2 : 0.6), p.y + 2.4, p.z - 22);
-    this.luces.sol.position.set(p.x - 9, p.y + 22, p.z + 12);
+    this.luces.sol.position.set(p.x - 15, p.y + 24, p.z - 3);
     this.luces.sol.target.position.copy(p);
     void dt;
   }
@@ -1598,7 +1623,9 @@ export class Juego implements Mundo {
     this.camara.lookAt(foco.x, foco.y + 0.8, foco.z);
     this.camara.rotateZ(Math.sin(this.t * 0.5) * 0.006 + this.yaw * 0.04);
     // el sol (y su sombra) siguen a Cinnabot
-    this.luces.sol.position.set(this.camFoco.x - 9, this.camFoco.y + 22, this.camFoco.z + 12);
+    // el sol viene de arriba a la izquierda y un poco desde atrás (como en la ilustración): sombras largas
+    // hacia la derecha y los bordes de las cosas encendidos
+    this.luces.sol.position.set(this.camFoco.x - 15, this.camFoco.y + 24, this.camFoco.z - 3);
     this.luces.sol.target.position.copy(this.camFoco);
     this.luces.borde.position.set(this.camFoco.x + 6, this.camFoco.y + 10, this.camFoco.z - 16);
     this.luces.borde.target.position.copy(this.camFoco);

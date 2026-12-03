@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 60
 fecha: 2026-12-03
-estado: abierto
+estado: publicado
 rama: juego-cine
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]]
 # PR #60: Juego 1.0.4: intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo
 
-> [!info] 2026-12-03 · abierto · rama `juego-cine` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/60)
+> [!info] 2026-12-03 · publicado · rama `juego-cine` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/60)
 
 Ale pidió:
 - la versión del juego en el menú;

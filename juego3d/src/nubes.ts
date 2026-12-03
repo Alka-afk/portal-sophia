@@ -133,7 +133,7 @@ export class NubesSuaves {
       depthWrite: false,
       vertexShader: /* glsl */ `
         attribute vec4 datos;
-        varying vec2 vUv; varying float vAlfa; varying float vNiebla; varying float vLado;
+        varying vec2 vUv; varying float vAlfa; varying float vNiebla; varying float vLado; varying vec2 vUvL;
         uniform float nieblaCerca; uniform float nieblaLejos;
         void main(){
           vec4 centro = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
@@ -145,6 +145,7 @@ export class NubesSuaves {
           vec2 uvl = vec2(datos.z > 0.5 ? 1.0 - uv.x : uv.x, uv.y);
           vUv = (uvl + vec2(mod(var, 2.0), floor(var / 2.0))) * 0.5;
           vLado = uv.y;
+          vUvL = uv;
           float d = -mv.z;
           vNiebla = smoothstep(nieblaCerca, nieblaLejos * 1.15, d);
           // las que quedan muy cerca de la cámara se desvanecen (no tapan la vista)
@@ -152,13 +153,16 @@ export class NubesSuaves {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D mapa; uniform vec3 luz; uniform vec3 sombra; uniform vec3 plata; uniform vec3 colNiebla;
-        varying vec2 vUv; varying float vAlfa; varying float vNiebla; varying float vLado;
+        varying vec2 vUv; varying float vAlfa; varying float vNiebla; varying float vLado; varying vec2 vUvL;
         void main(){
           float dens = texture2D(mapa, vUv).a;
           if (dens < 0.01) discard;
           // arriba iluminada, abajo lila; el borde delgado se ve plateado (luz que atraviesa)
-          float l = smoothstep(0.05, 0.9, vLado * 0.85 + (dens - 0.5) * 0.5);
+          // el sol está arriba a la izquierda: ese lado de la nube se ilumina y se entibia
+          float lado = (0.5 - vUvL.x) * 0.55;
+          float l = smoothstep(0.05, 0.9, vLado * 0.85 + lado + (dens - 0.5) * 0.5);
           vec3 c = mix(sombra, luz, l);
+          c *= mix(vec3(1.0), vec3(1.06, 1.0, 0.9), smoothstep(0.55, 1.0, l));
           c = mix(c, plata, (1.0 - smoothstep(0.0, 0.45, dens)) * 0.6);
           c = mix(c, colNiebla, vNiebla * 0.7);
           gl_FragColor = vec4(c, smoothstep(0.0, 0.7, dens) * vAlfa);
@@ -172,9 +176,9 @@ export class NubesSuaves {
     this.malla.renderOrder = -2;
   }
 
-  private static LUZ = new THREE.Color(1.0, 0.96, 0.9);
-  private static SOMBRA = new THREE.Color(0.5, 0.52, 0.88);
-  private static PLATA = new THREE.Color(1.0, 0.93, 0.97);
+  private static LUZ = new THREE.Color(1.0, 0.99, 0.97);
+  private static SOMBRA = new THREE.Color(0.66, 0.74, 0.95);
+  private static PLATA = new THREE.Color(1.0, 0.98, 0.95);
   /** Nubes de tormenta (0 = de día, 1 = tormenta): las usa la cinemática. */
   oscurecer(k: number) {
     this.u.luz.value.copy(NubesSuaves.LUZ).lerp(new THREE.Color(0.42, 0.4, 0.6), k);
@@ -238,7 +242,7 @@ export class CapaNeblina {
       uT: { value: 0 },
       opacidad: { value: opacidad },
       escala: { value: escala },
-      color: { value: new THREE.Color(0xece8ff) },
+      color: { value: new THREE.Color(0xeef4ff) },
       ...nieblaUniformes(),
     };
     const mat = new THREE.ShaderMaterial({
