@@ -193,8 +193,9 @@ function materialViento(opc: { lado?: THREE.Side; fuerza?: number; aparta?: bool
         #endif
         vec4 mundo = modelMatrix * mvPosition;
         float alto = max(0.0, transformed.y) * ${fuerza};
-        float rafaga = sin(uT * 0.7 + mundo.x * 0.08 - mundo.z * 0.05) * 0.5 + 0.5;
-        float viento = (sin(uT * 2.3 + mundo.x * 0.6 + mundo.z * 0.45) * 0.07 + rafaga * 0.06) * alto;
+        // ráfagas que recorren la pradera como olas (se ven pasar) + el temblor de cada hoja
+        float rafaga = pow(sin(uT * 0.9 + mundo.x * 0.11 - mundo.z * 0.07) * 0.5 + 0.5, 3.0);
+        float viento = (sin(uT * 2.6 + mundo.x * 0.6 + mundo.z * 0.45) * 0.08 + sin(uT * 5.1 + mundo.z * 1.3) * 0.025 + rafaga * 0.2) * alto;
         vec3 d = mundo.xyz - uJ;
         float dist = length(d.xz);
         float empuje = ${aparta} * smoothstep(1.2, 0.1, dist) * step(abs(d.y), 1.2) * alto * 1.1;

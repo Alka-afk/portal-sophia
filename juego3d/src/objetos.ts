@@ -7,7 +7,7 @@ import { geoEstrella, geoIsla, nubeMat, plastico, texturaArcoiris, texturaCarita
 import { ALTURA_BOCA, type P3, type PlataformaDef, type Suelo, type TipoSuelo } from "./tipos";
 
 const COLOR_TAPA: Record<TipoSuelo, number> = {
-  pasto: 0xb6ebc2,
+  pasto: 0xa6e8b3,
   nube: 0xeef0fd,
   puente: 0xf3d0aa,
   rebote: 0xffb4d8,

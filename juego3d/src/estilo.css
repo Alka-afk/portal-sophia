@@ -141,7 +141,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   #titulo { align-items: flex-start; padding-left: max(6vw, 24px); padding-top: 10vh; }
   #titulo .logo { align-items: flex-start; text-align: left; }
   #titulo .menu { margin-top: 6vh; margin-bottom: auto; }
-  #titulo .pie { position: absolute; left: max(6vw, 24px); bottom: 3vh; margin: 0; color: #fff; opacity: 0.9; text-shadow: 0 1px 6px rgba(30, 40, 110, 0.7); }
+  #titulo .pie { position: absolute; left: max(6vw, 24px); bottom: 3vh; margin: 0; color: #fff; opacity: 0.95; font-size: 15px; text-shadow: 0 1px 6px rgba(30, 40, 110, 0.7); }
 }
 .pie { font-size: 13px; font-weight: 700; opacity: 0.65; margin: 0 0 2vh; }
 .barra { width: min(320px, 70vw); height: 16px; border-radius: 99px; background: #fff; padding: 3px; box-shadow: 0 6px 16px -8px rgba(40, 60, 140, 0.6); }
@@ -167,9 +167,21 @@ td:first-child { font-weight: 800; }
 kbd { font: inherit; font-weight: 800; font-size: 13px; padding: 0 7px; border-radius: 7px; background: #eef2ff; color: var(--azul); box-shadow: inset 0 -2px 0 #c9d4ff; }
 .nota { font-size: 14px; opacity: 0.75; text-align: center; margin: 0; }
 
-.historia-panel { width: min(560px, calc(100vw - 30px)); margin-top: auto; margin-bottom: 4vh; }
-.historia-dibujo { font-size: 58px; height: 78px; display: flex; gap: 10px; align-items: center; animation: flotar 3s ease-in-out infinite; }
-#historia-texto { font-size: 19px; line-height: 1.4; text-align: center; margin: 0; min-height: 4.2em; }
+/* cinemática: franjas negras que entran, subtítulo grande con sombra y «Saltar» discreto */
+#cine { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+#cine .franja { position: absolute; left: 0; right: 0; height: 11vh; background: #0b0a1c; transition: transform 0.9s cubic-bezier(.2,.8,.2,1); }
+#cine .franja.arriba { top: 0; transform: translateY(-100%); }
+#cine .franja.abajo { bottom: 0; transform: translateY(100%); }
+#cine.activo .franja { transform: none; }
+#cine-texto {
+  position: absolute; left: 50%; bottom: 13.5vh; transform: translate(-50%, 8px); width: min(820px, 90vw); margin: 0;
+  text-align: center; color: #fff; font-size: clamp(18px, 2.6vw, 28px); font-weight: 800; line-height: 1.3;
+  text-shadow: 0 2px 0 rgba(40, 30, 90, 0.55), 0 0 18px rgba(40, 30, 90, 0.6); opacity: 0; transition: opacity 0.6s, transform 0.6s;
+}
+#cine-texto.visible { opacity: 1; transform: translate(-50%, 0); }
+#btn-saltar-cine { position: absolute; right: 18px; top: calc(11vh + 12px); pointer-events: auto; opacity: 0.75; }
+#cine-blanco { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.version-pausa { margin-top: 14px; text-align: center; }
 .puntos { display: flex; gap: 6px; }
 .puntos i { width: 9px; height: 9px; border-radius: 50%; background: #d9d6ec; }
 .puntos i.si { background: var(--rosa); }

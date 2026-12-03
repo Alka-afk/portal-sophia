@@ -1,5 +1,5 @@
 /**
- * Arranque e interfaz: pantalla de carga, título, historia, tarjeta del capítulo, HUD, letreros, avisos,
+ * Arranque e interfaz: pantalla de carga, título, cinemática de la introducción, tarjeta del capítulo, HUD, letreros, avisos,
  * diálogos, pausa, controles táctiles y pantalla final. El juego en sí vive en juego.ts.
  */
 import { Entrada } from "./entrada";
@@ -7,6 +7,7 @@ import { Juego, type AvisosUI, type Hud, type Resumen } from "./juego";
 import { NIVEL_1 } from "./nivel1";
 import type { LetreroDef } from "./tipos";
 import type { Calidad } from "./post";
+import { VERSION } from "./version";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const lienzo = $<HTMLCanvasElement>("lienzo");
@@ -230,31 +231,43 @@ function prepararTactil() {
 }
 prepararTactil();
 
-/* ---------------- historia ---------------- */
-const HISTORIA = [
-  { dibujo: "☁️🏡☁️", texto: "Muy por encima de las nubes flota el Reino Nublar: un lugar suave y tranquilo donde vive Cinnabot con sus amigos." },
-  { dibujo: "🌩️👑🌩️", texto: "Una noche llegó el Barón Granizo con su Tormenta Gris. Quiere conquistar el reino… ¡y volverlo todo gris!" },
-  { dibujo: "🔒💎🔒", texto: "Encerró a Copito, Brisa, Gotita, Pompón y Lucero, y robó los Cristales Arcoíris que mantienen las nubes a flote." },
-  { dibujo: "🤖✨🚀", texto: "Cinnabot despertó solo… pero con un propulsor nuevo que lo lleva flotando a todas partes. ¡Es hora de traer a sus amigos de vuelta!" },
-];
-let paginaHistoria = 0;
-function mostrarHistoria() {
-  const p = HISTORIA[paginaHistoria];
-  $("historia-dibujo").textContent = p.dibujo;
-  $("historia-texto").textContent = p.texto;
-  $("historia-puntos").innerHTML = HISTORIA.map((_, i) => `<i class="${i === paginaHistoria ? "si" : ""}"></i>`).join("");
-  $("btn-siguiente").textContent = paginaHistoria === HISTORIA.length - 1 ? "¡A jugar!" : "Siguiente";
+/* ---------------- cinemática ---------------- */
+for (const el of document.querySelectorAll(".version")) el.textContent = VERSION;
+const uiCine = {
+  subtitulo(texto: string | null) {
+    const el = $("cine-texto");
+    if (!texto) return el.classList.remove("visible");
+    // el texto nuevo entra con un fundido corto
+    el.classList.remove("visible");
+    setTimeout(() => {
+      el.textContent = texto;
+      el.classList.add("visible");
+    }, 180);
+  },
+  destello() {
+    const b = $("cine-blanco");
+    b.style.opacity = "0.85";
+    setTimeout(() => (b.style.opacity = "0"), 90);
+  },
+};
+function verCinematica() {
+  ir("cine");
+  requestAnimationFrame(() => $("cine").classList.add("activo"));
+  juego!.cinematica(uiCine, () => {
+    $("cine").classList.remove("activo");
+    empezarCapitulo();
+  });
 }
 
 /* ---------------- flujo ---------------- */
 let juego: Juego | null = null;
-let estado: "carga" | "titulo" | "historia" | "jugando" | "pausa" | "controles" | "fin" = "carga";
+let estado: "carga" | "titulo" | "cine" | "jugando" | "pausa" | "controles" | "fin" = "carga";
 let volverDeControles: "titulo" | "pausa" = "titulo";
 
 function ir(e: typeof estado) {
   estado = e;
   $("titulo").classList.toggle("oculto", e !== "titulo");
-  $("historia").classList.toggle("oculto", e !== "historia");
+  $("cine").classList.toggle("oculto", e !== "cine");
   $("pausa").classList.toggle("oculto", e !== "pausa");
   $("controles").classList.toggle("oculto", e !== "controles");
   $("hud").classList.toggle("oculto", e !== "jugando" && e !== "pausa");
@@ -287,17 +300,9 @@ function pausar(p: boolean) {
 
 $("btn-comenzar").onclick = () => {
   juego?.sonido.activar();
-  paginaHistoria = 0;
-  mostrarHistoria();
-  ir("historia");
+  verCinematica();
 };
-$("btn-siguiente").onclick = () => {
-  if (paginaHistoria < HISTORIA.length - 1) {
-    paginaHistoria++;
-    mostrarHistoria();
-  } else empezarCapitulo();
-};
-$("btn-saltar-historia").onclick = () => empezarCapitulo();
+$("btn-saltar-cine").onclick = () => juego?.saltarCinematica();
 $("btn-controles").onclick = () => {
   volverDeControles = "titulo";
   ir("controles");
@@ -347,7 +352,7 @@ vigilarPausa();
 document.addEventListener("visibilitychange", () => document.hidden && pausar(true));
 window.addEventListener("keydown", (e) => {
   if (e.code === "Enter" && estado === "titulo") $("btn-comenzar").click();
-  else if (e.code === "Enter" && estado === "historia") $("btn-siguiente").click();
+  else if ((e.code === "Enter" || e.code === "Escape") && estado === "cine") juego?.saltarCinematica();
   juego?.sonido.activar();
 });
 window.addEventListener("resize", () => juego?.redimensionar());
@@ -361,7 +366,7 @@ async function arrancar() {
     $("btn-calidad").textContent = `✨ Gráficos: ${NOMBRE_CALIDAD[juego.calidad]}`;
     ir("titulo");
     const dev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
-    if (dev || params.has("depurar")) (window as unknown as Record<string, unknown>).__reino = { juego, ...juego.depurar(), ir, empezarCapitulo };
+    if (dev || params.has("depurar")) (window as unknown as Record<string, unknown>).__reino = { juego, ...juego.depurar(), ir, empezarCapitulo, verCinematica };
     if (params.has("jugar")) empezarCapitulo();
   } catch (err) {
     console.error(err);

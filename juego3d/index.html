@@ -61,19 +61,16 @@
           <button class="boton" id="btn-comenzar">Comenzar</button>
           <button class="boton suave" id="btn-controles">Controles</button>
         </div>
-        <p class="pie">Versión en obra · Capítulo 1</p>
+        <p class="pie">Versión <span class="version"></span> · Capítulo 1</p>
       </div>
 
-      <div id="historia" class="pantalla oculto transparente">
-        <div class="panel historia-panel">
-          <div id="historia-dibujo" class="historia-dibujo"></div>
-          <p id="historia-texto"></p>
-          <div class="puntos" id="historia-puntos"></div>
-          <div class="fila">
-            <button class="boton suave chico" id="btn-saltar-historia">Saltar</button>
-            <button class="boton chico" id="btn-siguiente">Siguiente</button>
-          </div>
-        </div>
+      <!-- cinemática de la introducción: franjas de cine, subtítulo y botón para saltar -->
+      <div id="cine" class="oculto">
+        <div id="cine-blanco"></div>
+        <div class="franja arriba"></div>
+        <div class="franja abajo"></div>
+        <p id="cine-texto"></p>
+        <button class="boton suave chico" id="btn-saltar-cine">Saltar ⏭</button>
       </div>
 
       <div id="capitulo" class="oculto">
@@ -93,6 +90,7 @@
             <button class="boton suave" id="btn-calidad" title="Cambia la calidad y reinicia el capítulo">✨ Gráficos: alta</button>
             <button class="boton suave" id="btn-reiniciar">Reiniciar capítulo</button>
           </div>
+          <p class="pie version-pausa">Versión <span class="version"></span></p>
         </div>
       </div>
 

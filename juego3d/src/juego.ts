@@ -11,8 +11,10 @@ import { CapitanTrueno, Chispin, Enemigo, Granicero, Nubarron, type Mundo } from
 import type { Mandos } from "./entrada";
 import { arbol, casa, geoCorazon, texturaMarcaX, plastico, azar } from "./geometrias";
 import { Jugador, RADIO, ALTURA, type EventoJugador } from "./jugador";
-import { COLOR_NIEBLA, crearCielo, crearLuces, Fortaleza, MarDeNubes, nubesSueltas, type Luces } from "./mundo";
+import { COLOR_NIEBLA, crearCielo, crearLuces, Fortaleza, type Luces } from "./mundo";
+import { CapaNeblina, HaloNeblina, NubesSuaves } from "./nubes";
 import { Post, type Calidad } from "./post";
+import { Cinematica, type UICine } from "./cinematica";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Pradera, type IslaVerde } from "./pradera";
 import { Argolla, Bandera, Boton, Caja, Canon, Corriente, crearArcoiris, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
@@ -79,6 +81,15 @@ interface Obstaculo {
   y1: number;
   activo: () => boolean;
 }
+interface Casa {
+  grupo: THREE.Group;
+  x: number;
+  y: number;
+  z: number;
+  bamboleo: number;
+  fase: number;
+  humo: number;
+}
 interface Arbol {
   grupo: THREE.Group;
   x: number;
@@ -97,8 +108,9 @@ interface Marca {
 }
 
 const PASO = 1 / 120;
-const OFFSET = new THREE.Vector3(0, 16.5, 15.5);
-const OFFSET_ANGOSTO = new THREE.Vector3(0, 22, 21);
+// la cámara mira desde ~39° (antes ~47°): más baja, se ve más horizonte y más profundidad
+const OFFSET = new THREE.Vector3(0, 14.2, 17.6);
+const OFFSET_ANGOSTO = new THREE.Vector3(0, 18.8, 23.9);
 
 export class Juego implements Mundo {
   readonly renderer: THREE.WebGLRenderer;
@@ -120,8 +132,10 @@ export class Juego implements Mundo {
   private nivel: NivelDef;
   private cinnabot!: Cinnabot;
   private luces!: Luces;
-  private mar!: MarDeNubes;
-  private nubes!: THREE.Group;
+  private nubesSuaves!: NubesSuaves;
+  private neblinas: CapaNeblina[] = [];
+  private halos: HaloNeblina[] = [];
+  private cielo!: THREE.Mesh;
   private fortaleza!: Fortaleza;
   private pradera!: Pradera;
   private plats: PlatViva[] = [];
@@ -175,6 +189,7 @@ export class Juego implements Mundo {
   private poderHasta = -1;
   private letreros: { def: LetreroDef; grupo: THREE.Group }[] = [];
   private arboles: Arbol[] = [];
+  private casas: Casa[] = [];
   private marcas: Marca[] = [];
   private obstaculos: Obstaculo[] = [];
   private sombra!: THREE.Mesh;
@@ -201,6 +216,9 @@ export class Juego implements Mundo {
   /** Giro de la cámara (radianes): mínimo, según hacia dónde mira Cinnabot. */
   private yaw = 0;
   private inclina = 0;
+  private fovExtra = 0;
+  /** La cinemática de la introducción (mientras corre, manda ella). */
+  private cine: Cinematica | null = null;
   private entrada: () => Mandos;
   private mandosVacios: Mandos = { x: 0, z: 0, salto: false, golpe: false, agacha: false, pausa: false };
   private hudPrevio = "";
@@ -258,12 +276,14 @@ export class Juego implements Mundo {
   private armar() {
     const n = this.nivel;
     const e = this.escena;
-    e.add(crearCielo());
+    this.cielo = crearCielo();
+    e.add(this.cielo);
     this.luces = crearLuces(e, !this.liviano, this.calidad === "alta" ? 4096 : 2048);
-    this.mar = new MarDeNubes(40, -260, this.liviano ? 90 : 170);
-    e.add(this.mar.malla);
-    this.nubes = nubesSueltas(30, -200, this.liviano ? 14 : 28);
-    e.add(this.nubes);
+    // mar de nubes y bancos de nubes a los costados, más dos velos de neblina entre las islas
+    this.nubesSuaves = new NubesSuaves({ zDesde: 60, zHasta: -300, mar: this.liviano ? 90 : 160, costados: this.liviano ? 24 : 56 });
+    e.add(this.nubesSuaves.malla);
+    this.neblinas = [new CapaNeblina(-6.5, 0.22, 0.03), new CapaNeblina(-12, 0.3, 0.022)];
+    for (const c of this.neblinas) e.add(c.malla);
     this.fortaleza = new Fortaleza(0, -16, -270);
     e.add(this.fortaleza.grupo);
     e.add(this.particulas.puntos, this.ondas.grupo);
@@ -273,6 +293,12 @@ export class Juego implements Mundo {
     n.plataformas.forEach((p, i) => {
       const v = new PlatViva(p, i * 7.3 + 1);
       this.plats.push(v);
+      // neblina que abraza la panza de las islas grandes
+      if (Math.min(p.w, p.d) >= 4 && !this.liviano) {
+        const h = new HaloNeblina(p.x, p.y - v.alto * 0.7 - 0.7, p.z, p.w, p.d, i);
+        this.halos.push(h);
+        e.add(h.malla);
+      }
       e.add(v.grupo);
     });
     // cajas (también se pueden pisar)
@@ -310,6 +336,7 @@ export class Juego implements Mundo {
       g.position.set(c.x, c.y, c.z);
       g.rotation.y = c.giro ?? 0;
       e.add(g);
+      this.casas.push({ grupo: g, x: c.x, y: c.y, z: c.z, bamboleo: 0, fase: c.x * 1.7, humo: Math.random() * 2 });
       this.obstaculos.push({ x: c.x, z: c.z, r: 1.65, y0: c.y - 0.5, y1: c.y + 3.6, activo: () => true });
     });
     n.arboles.forEach((a, i) => {
@@ -472,6 +499,35 @@ export class Juego implements Mundo {
   }
 
   /* ============================ control desde la interfaz ============================ */
+  /** Corre la cinemática de la introducción y, al terminar (o al saltarla), llama a `alTerminar`. */
+  cinematica(ui: UICine, alTerminar: () => void) {
+    const n = this.nivel;
+    this.cine = new Cinematica(
+      {
+        escena: this.escena,
+        camara: this.camara,
+        cinnabot: this.cinnabot,
+        particulas: this.particulas,
+        textos: this.textos,
+        sonido: this.sonido,
+        luces: this.luces,
+        cielo: this.cielo,
+        nubes: this.nubesSuaves,
+        centro: n.inicio,
+        ocultar: [...this.letreros.map((l) => l.grupo), this.mMonedas],
+        sacudir: (f) => this.sacudir(f),
+      },
+      ui,
+      () => {
+        this.cine = null;
+        alTerminar();
+      },
+    );
+  }
+  saltarCinematica() {
+    this.cine?.saltar();
+  }
+
   /** Empieza a jugar (después del título y la historia). */
   comenzar() {
     this.modoTitulo = false;
@@ -564,19 +620,23 @@ export class Juego implements Mundo {
       case "salto":
         this.sonido.tocar(ev.n === 1 ? "salto" : ev.n === 2 ? "salto2" : "salto3");
         this.polvo(0.6, 6);
+        this.chorro(ev.n);
         break;
       case "voltereta":
       case "saltoBomba":
         this.sonido.tocar("salto3");
         this.polvo(0.8, 10);
+        this.chorro(3);
         break;
       case "largo":
         this.sonido.tocar("salto2");
         this.polvo(0.9, 10);
+        this.chorro(2);
         break;
       case "aterriza":
         if (ev.fuerza > 9) this.polvo(Math.min(1.4, ev.fuerza / 14), Math.round(ev.fuerza / 2));
         if (ev.fuerza > 6) this.sonido.tocar("aterriza");
+        if (ev.fuerza > 12) this.ondas.lanzar(p.x, p.y, p.z, Math.min(2.2, ev.fuerza / 10), 0xe8f4ff, 0.35);
         break;
       case "paso":
         // sin patas no hay pisadas: el cojín de luz deja chispitas celestes
@@ -612,10 +672,22 @@ export class Juego implements Mundo {
         this.sonido.tocar("rebote");
         this.particulas.emitir(p.x, p.y, p.z, { n: 14, color: [0xffb4d8, 0xffffff], vel: 4, arriba: 2, tam: 0.35, vida: 0.5 });
         break;
-      case "golpe":
+      case "golpe": {
         if (j.conGuantes && this.puno.libre) this.lanzarPuno();
         else this.sonido.tocar("planeo");
+        // estela del puñetazo: un arco de chispitas delante de Cinnabot
+        const fx = Math.sin(j.dir),
+          fz = Math.cos(j.dir);
+        const lado = j.golpes % 2 ? 1 : -1;
+        this.cinnabot.rebotar(-3.5);
+        for (let i = 0; i < 6; i++) {
+          const k = (i / 5 - 0.5) * 1.6 * lado;
+          const x = p.x + fx * 0.75 + Math.cos(j.dir) * k * 0.45,
+            z = p.z + fz * 0.75 - Math.sin(j.dir) * k * 0.45;
+          this.particulas.emitir(x, p.y + 0.75 + i * 0.03, z, { n: 1, color: [0xffffff, 0xbff3ff], vel: 0.3, arriba: 0, tam: 0.26 - i * 0.02, vida: 0.18 + i * 0.02, gravedad: 0 });
+        }
         break;
+      }
       case "rueda":
         this.sonido.tocar("derrape");
         this.polvo(0.8, 8);
@@ -646,6 +718,21 @@ export class Juego implements Mundo {
     }
   }
 
+  /** Golpe que conecta: estrellitas, un anillo y un pequeño temblor. */
+  private impacto(x: number, y: number, z: number, fuerte = false) {
+    this.particulas.emitir(x, y, z, { n: fuerte ? 16 : 10, color: [0xfff07a, 0xffffff, 0xffc4e1], vel: fuerte ? 7 : 5, arriba: 1.5, tam: 0.3, vida: 0.32, gravedad: 0 });
+    this.particulas.emitir(x, y, z, { n: 1, color: 0xffffff, vel: 0, arriba: 0, tam: fuerte ? 2.4 : 1.6, vida: 0.12, gravedad: 0 });
+    this.ondas.lanzar(x, y - 0.3, z, fuerte ? 1.8 : 1.2, 0xfff3c4, 0.25);
+    this.sacudir(fuerte ? 0.3 : 0.15);
+  }
+
+  /** El propulsor empuja fuerte al saltar: chorro de luz hacia abajo y un anillo. */
+  private chorro(n: number) {
+    const p = this.jugador.pos;
+    this.particulas.emitir(p.x, p.y + 0.15, p.z, { n: 6 + n * 4, color: [0x9ef0ff, 0xffffff, 0xc8b6ff], vel: 1.2, arriba: -5 - n, tam: 0.26, vida: 0.35, gravedad: 0, radio: 0.18 });
+    this.ondas.lanzar(p.x, p.y, p.z, 0.8 + n * 0.35, 0x9ef0ff, 0.3);
+  }
+
   private polvo(tam: number, n: number) {
     const p = this.jugador.pos;
     this.particulas.emitir(p.x, p.y + 0.08, p.z, { n, color: 0xffffff, vel: 3.2 * tam, arriba: 0.6, tam: 0.45 * tam + 0.15, vida: 0.45, gravedad: 0, plano: true, radio: 0.3 });
@@ -662,6 +749,18 @@ export class Juego implements Mundo {
       dt *= 0.28;
     }
     this.t += dt;
+    if (this.cine) {
+      this.actualizarAmbiente(dt);
+      this.cine.actualizar(dt);
+      if (this.sacudida > 0) {
+        const s = this.sacudida * 0.25;
+        this.camara.position.x += (Math.random() - 0.5) * s;
+        this.camara.position.y += (Math.random() - 0.5) * s;
+        this.sacudida = Math.max(0, this.sacudida - dt * 2.2);
+      }
+      this.post.render();
+      return;
+    }
     if (this.modoTitulo) {
       this.actualizarAmbiente(dt);
       this.camaraTitulo(dt);
@@ -784,7 +883,11 @@ export class Juego implements Mundo {
 
   /** Un ataque de Cinnabot alcanza enemigos, cajas, jaulas y árboles. */
   private aplicarAtaque(a: Ataque) {
-    for (const e of this.enemigos) if (e.activo && e.alcanza(a)) e.recibir(a, this);
+    for (const e of this.enemigos)
+      if (e.activo && e.alcanza(a)) {
+        e.recibir(a, this);
+        if (a.tipo !== "planeo") this.impacto(e.x, e.y + e.altura * 0.55, e.z, true);
+      }
     if (a.tipo === "planeo") return;
     for (const p of this.pelotas) {
       if (!p.malla.visible || Math.hypot(a.x - p.p.x, a.y - p.p.y, a.z - p.p.z) > a.radio + p.radio + 0.25) continue;
@@ -821,6 +924,12 @@ export class Juego implements Mundo {
       (jl as unknown as Record<string, boolean>)[clave] = true;
       this.golpearJaula(jl);
     }
+    for (const c of this.casas) {
+      if (c.bamboleo > 0.3 || Math.hypot(a.x - c.x, a.z - c.z) > a.radio + 1.75 || a.y < c.y - 0.5 || a.y > c.y + 3.5) continue;
+      c.bamboleo = 1;
+      this.sonido.tocar("rebote");
+      this.particulas.emitir(c.x, c.y + 3.8, c.z, { n: 10, color: [0xffe08a, 0xffffff], vel: 2.5, arriba: 3, tam: 0.3, vida: 0.6, gravedad: 6 });
+    }
     for (const ar of this.arboles) {
       if (!alcance(ar.x, ar.y, ar.z, 0.5) || ar.bamboleo > 0.3) continue;
       ar.bamboleo = 1;
@@ -835,6 +944,7 @@ export class Juego implements Mundo {
   private romperCaja(c: Caja) {
     if (!c.activa) return;
     c.romper();
+    this.impacto(c.x, c.y + 0.6, c.z, c.grande);
     this.sonido.tocar("caja");
     this.particulas.emitir(c.x, c.y + 0.6, c.z, { n: 22, color: c.grande ? [0xc5b5ff, 0xffffff] : [0xbfe2ff, 0xffffff, 0xffe066], vel: 6, arriba: 4, tam: 0.35, vida: 0.6, gravedad: 14 });
     if (c.monedas) this.soltarMonedas(c.x, c.y + 0.8, c.z, c.monedas);
@@ -842,6 +952,7 @@ export class Juego implements Mundo {
   }
 
   private golpearJaula(jl: Jaula) {
+    this.impacto(jl.x, jl.y + 0.8, jl.z);
     if (jl.cerrada) {
       jl.golpear();
       this.sonido.tocar("pisoton");
@@ -1061,19 +1172,22 @@ export class Juego implements Mundo {
         cerca = l.def;
       }
       l.grupo.children[1].rotation.z = Math.sin(this.t * 2 + l.def.x) * 0.03;
+      // el letrero que estás leyendo da un saltito de resorte
+      const meta = l.def === this.letreroActual ? 1.12 : 1;
+      const v = (l.grupo.userData.v ?? 0) + ((meta - l.grupo.scale.y) * 180 - (l.grupo.userData.v ?? 0) * 12) * dt;
+      l.grupo.userData.v = v;
+      l.grupo.scale.y += v * dt;
+      l.grupo.scale.x = l.grupo.scale.z = 1 + (1 - l.grupo.scale.y) * 0.5 + (meta - 1) * 0.5;
     }
     if (cerca !== this.letreroActual) {
+      if (cerca) {
+        const l = this.letreros.find((k) => k.def === cerca);
+        if (l) l.grupo.userData.v = 4;
+      }
       this.letreroActual = cerca;
       this.ui.letrero(cerca);
     }
     // árboles que se bambolean
-    for (const a of this.arboles) {
-      if (a.bamboleo > 0) {
-        a.bamboleo = Math.max(0, a.bamboleo - dt * 1.6);
-        a.grupo.rotation.z = Math.sin(a.bamboleo * 20) * a.bamboleo * 0.12;
-        a.grupo.rotation.x = Math.cos(a.bamboleo * 17) * a.bamboleo * 0.08;
-      }
-    }
     // sombrita bajo Cinnabot (ayuda mucho a calcular los saltos)
     const s = this.alturaSuelo(j.pos.x, j.pos.z, j.pos.y + 0.05);
     if (s != null) {
@@ -1352,21 +1466,70 @@ export class Juego implements Mundo {
 
   /* ============================ ambiente y cámara ============================ */
   private actualizarAmbiente(dt: number) {
-    this.mar.actualizar(dt);
-    for (const n of this.nubes.children) n.position.y = n.userData.y0 + Math.sin(this.t * 0.6 + n.userData.fase) * 0.6;
+    this.nubesSuaves.actualizar(dt, this.camara, this.escena);
+    for (const c of this.neblinas) c.actualizar(this.t, this.modoTitulo ? this.jugador.pos : this.camFoco, this.escena);
+    HaloNeblina.actualizarTodos(this.t, this.escena);
+    for (const h of this.halos) h.actualizar(dt);
     if (this.fortaleza.actualizar(dt) && !this.modoTitulo && this.jugador.pos.z < -120) this.sonido.tocar("trueno");
     this.pradera.actualizar(this.t, this.jugador.pos);
     for (const c of this.corrientes) c.actualizar(dt, this.modoTitulo ? this.jugador.pos : this.camFoco);
     this.post.tiempo(this.t);
     // polen y brillitos que flotan en el aire (cerca de la cámara)
-    if (!this.liviano && Math.random() < 0.35) {
-      const f = this.camFoco;
-      this.particulas.emitir(f.x + (Math.random() - 0.5) * 26, f.y + Math.random() * 3, f.z + (Math.random() - 0.5) * 18, { n: 1, color: [0xfffbe0, 0xffffff, 0xffe3f3][Math.floor(Math.random() * 3)], vel: 0.25, arriba: 0.15, tam: 0.12, vida: 4, gravedad: -0.03 });
+    if (!this.liviano && Math.random() < 0.9) {
+      const f = this.modoTitulo ? this.jugador.pos : this.camFoco;
+      const brillito = Math.random() < 0.3;
+      this.particulas.emitir(f.x + (Math.random() - 0.5) * 30, f.y + Math.random() * 4, f.z + (Math.random() - 0.5) * 22, {
+        n: 1,
+        color: brillito ? [0xfff3a8, 0xbff3ff, 0xffffff] : [0xfffbe0, 0xffffff, 0xffe3f3],
+        vel: 0.3,
+        arriba: brillito ? 0.4 : 0.15,
+        tam: brillito ? 0.2 : 0.12,
+        vida: brillito ? 2.5 : 4,
+        gravedad: -0.03,
+      });
     }
+    this.animarDecoracion(dt);
     this.particulas.actualizar(dt);
     this.ondas.actualizar(dt);
     this.textos.actualizar(dt);
     for (const c of this.canones) c.obj.actualizar(dt, this.t);
+  }
+
+  /** Árboles y casitas siempre vivos (también en el título y la cinemática). */
+  private animarDecoracion(dt: number) {
+    const j = this.jugador;
+    for (const a of this.arboles) {
+      // al pasar corriendo cerca, el árbol se sacude un poquito
+      if (a.bamboleo < 0.15 && j.rapidez > 5 && Math.hypot(a.x - j.pos.x, a.z - j.pos.z) < 1.3 && Math.abs(a.y - j.pos.y) < 1.5) a.bamboleo = 0.35;
+      a.bamboleo = Math.max(0, a.bamboleo - dt * 1.6);
+      // siempre se mece con el viento; el golpe se suma encima
+      const viento = Math.sin(this.t * 1.3 + a.x * 0.4) * 0.035 + Math.sin(this.t * 0.47 + a.z) * 0.02;
+      a.grupo.rotation.z = viento + Math.sin(a.bamboleo * 20) * a.bamboleo * 0.12;
+      a.grupo.rotation.x = viento * 0.5 + Math.cos(a.bamboleo * 17) * a.bamboleo * 0.08;
+      const copa = a.grupo.userData.copa as THREE.Mesh | undefined;
+      if (copa) {
+        const r = 1 + Math.sin(this.t * 2.1 + a.x) * 0.025 + a.bamboleo * Math.sin(a.bamboleo * 30) * 0.08;
+        copa.scale.set(r, 2 - r, r);
+      }
+      // de vez en cuando se le cae una hojita o un pétalo
+      if (!this.liviano && Math.random() < dt * 0.25 && Math.hypot(a.x - this.camFoco.x, a.z - this.camFoco.z) < 22)
+        this.particulas.emitir(a.x + (Math.random() - 0.5) * 1.4, a.y + 2.2, a.z + (Math.random() - 0.5) * 1.4, { n: 1, color: [0xffc4e1, 0xc9f2d8, 0xfff0b8], vel: 0.4, arriba: 0.2, tam: 0.22, vida: 3.5, gravedad: 0.35 });
+    }
+    // casitas: respiran, el copete rebota, sale humito y se sacuden con los golpes
+    for (const c of this.casas) {
+      c.bamboleo = Math.max(0, c.bamboleo - dt * 1.8);
+      const golpe = Math.sin(c.bamboleo * 22) * c.bamboleo;
+      const resp = Math.sin(this.t * 1.6 + c.fase) * 0.012;
+      c.grupo.scale.set(1 - resp * 0.5 - golpe * 0.06, 1 + resp + golpe * 0.1, 1 - resp * 0.5 - golpe * 0.06);
+      const copete = c.grupo.children[2];
+      if (copete) copete.position.y = 3.6 + Math.abs(Math.sin(this.t * 2.2 + c.fase)) * 0.12 + golpe * 0.3;
+      c.humo -= dt;
+      if (c.humo <= 0 && !this.liviano) {
+        c.humo = 0.5 + Math.random() * 0.7;
+        if (Math.hypot(c.x - this.camFoco.x, c.z - this.camFoco.z) < 26)
+          this.particulas.emitir(c.x, c.y + 4, c.z, { n: 1, color: [0xffffff, 0xf3ecff], vel: 0.2, arriba: 0.9, tam: 0.55, vida: 2.4, gravedad: -0.12 });
+      }
+    }
   }
 
   /** Solo para pruebas: deja la cámara quieta en un punto. */
@@ -1404,9 +1567,18 @@ export class Juego implements Mundo {
     this.camFoco.lerp(meta, 1 - Math.exp(-dt * 6));
     const angosto = this.camara.aspect < 0.8;
     const off = (angosto ? OFFSET_ANGOSTO : OFFSET).clone();
-    // giros casi mínimos: si Cinnabot mira a la derecha, la cámara se asoma un poquito hacia allá (±5°)
-    const metaYaw = j.enSuelo || j.estado === "planeo" ? -Math.sin(j.dir) * 0.085 : this.yaw;
-    this.yaw += (metaYaw - this.yaw) * (1 - Math.exp(-dt * 1.3));
+    // giros suaves: la cámara se asoma hacia donde mira Cinnabot (hasta ±12°) y un poco más si corre
+    const corre = Math.min(1, j.rapidez / 7);
+    const metaYaw = j.enSuelo || j.estado === "planeo" || j.estado === "vuela" ? -Math.sin(j.dir) * (0.14 + 0.07 * corre) : this.yaw;
+    this.yaw += (metaYaw - this.yaw) * (1 - Math.exp(-dt * 1.6));
+    // un leve balanceo (como cámara en mano) y apertura del lente con la velocidad
+    const vel = j.estado === "largo" || j.estado === "vuela" || j.estado === "rueda" ? 1 : j.estado === "corre" ? corre * 0.35 : 0;
+    this.fovExtra += (vel * 7 - this.fovExtra) * (1 - Math.exp(-dt * 3));
+    const fov = 40 + this.fovExtra;
+    if (Math.abs(this.camara.fov - fov) > 0.01) {
+      this.camara.fov = fov;
+      this.camara.updateProjectionMatrix();
+    }
     off.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
     // y una leve inclinación: mirando al fondo, la cámara baja un pelo para ver más adelante
     this.inclina += (Math.max(0, -Math.cos(j.dir)) * 0.9 - this.inclina) * (1 - Math.exp(-dt * 1.3));
@@ -1424,6 +1596,7 @@ export class Juego implements Mundo {
       this.sacudida = Math.max(0, this.sacudida - dt * 2.2);
     }
     this.camara.lookAt(foco.x, foco.y + 0.8, foco.z);
+    this.camara.rotateZ(Math.sin(this.t * 0.5) * 0.006 + this.yaw * 0.04);
     // el sol (y su sombra) siguen a Cinnabot
     this.luces.sol.position.set(this.camFoco.x - 9, this.camFoco.y + 22, this.camFoco.z + 12);
     this.luces.sol.target.position.copy(this.camFoco);
