@@ -17,7 +17,7 @@ import { Post, type Calidad } from "./post";
 import { Cinematica, type UICine } from "./cinematica";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Pradera, type IslaVerde } from "./pradera";
-import { Argolla, Bandera, Boton, Caja, Canon, Corriente, crearArcoiris, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
+import { Argolla, Bandera, Boton, Caja, Canon, Cascada, Corriente, crearArcoiris, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
 import { PunoResorte } from "./guantes";
 import type { Ataque, LetreroDef, NivelDef, P3, Suelo } from "./tipos";
 
@@ -135,6 +135,7 @@ export class Juego implements Mundo {
   private nubesSuaves!: NubesSuaves;
   private neblinas: CapaNeblina[] = [];
   private halos: HaloNeblina[] = [];
+  private cascadas: Cascada[] = [];
   private cielo!: THREE.Mesh;
   private fortaleza!: Fortaleza;
   private pradera!: Pradera;
@@ -293,6 +294,17 @@ export class Juego implements Mundo {
     n.plataformas.forEach((p, i) => {
       const v = new PlatViva(p, i * 7.3 + 1);
       this.plats.push(v);
+      // cascadas en las islas de pasto grandes (por debajo del pasto, hacia los lados que mira la cámara)
+      if ((p.tipo ?? "nube") === "pasto" && Math.min(p.w, p.d) >= 12 && !p.mueve) {
+        const ang = Math.PI * (this.cascadas.length % 2 ? 0.72 : 0.28);
+        const nx = Math.cos(ang) / (p.w / 2),
+          nz = Math.sin(ang) / (p.d / 2);
+        const l = Math.hypot(nx, nz);
+        const afuera = new THREE.Vector3(nx / l, 0, nz / l);
+        const c = new Cascada(p.x + Math.cos(ang) * (p.w / 2 - 0.15), p.y - 0.42, p.z + Math.sin(ang) * (p.d / 2 - 0.15), afuera);
+        this.cascadas.push(c);
+        e.add(c.grupo);
+      }
       // neblina que abraza la panza de las islas grandes
       if (Math.min(p.w, p.d) >= 4 && !this.liviano) {
         const h = new HaloNeblina(p.x, p.y - v.alto * 0.7 - 0.7, p.z, p.w, p.d, i);
@@ -516,6 +528,7 @@ export class Juego implements Mundo {
         centro: n.inicio,
         ocultar: [...this.letreros.map((l) => l.grupo), this.mMonedas],
         sacudir: (f) => this.sacudir(f),
+        sol: (k) => this.post.rayos(k),
       },
       ui,
       () => {
@@ -1470,6 +1483,18 @@ export class Juego implements Mundo {
     for (const c of this.neblinas) c.actualizar(this.t, this.modoTitulo ? this.jugador.pos : this.camFoco, this.escena);
     HaloNeblina.actualizarTodos(this.t, this.escena);
     for (const h of this.halos) h.actualizar(dt);
+    for (const c of this.cascadas) {
+      c.actualizar(dt);
+      if (this.liviano || Math.hypot(c.arriba.x - this.camFoco.x, c.arriba.z - this.camFoco.z) > 40) continue;
+      // espuma arriba y bruma abajo
+      if (Math.random() < 0.6) this.particulas.emitir(c.arriba.x, c.arriba.y, c.arriba.z, { n: 1, color: [0xffffff, 0xe8f6ff], vel: 0.8, arriba: 0.4, tam: 0.3, vida: 0.5, gravedad: 3, radio: 0.5 });
+      if (Math.random() < 0.25) this.particulas.emitir(c.abajo.x, c.abajo.y, c.abajo.z, { n: 1, color: [0xffffff, 0xeaf6ff], vel: 0.6, arriba: 0.3, tam: 1.2, vida: 1.6, gravedad: -0.1, radio: 1 });
+    }
+    // pétalos que el viento lleva por el aire
+    if (!this.liviano && Math.random() < 0.12) {
+      const f = this.modoTitulo ? this.jugador.pos : this.camFoco;
+      this.particulas.emitir(f.x - 14 + Math.random() * 6, f.y + 2 + Math.random() * 5, f.z + (Math.random() - 0.5) * 20, { n: 1, color: [0xff9cc8, 0xffb8d8, 0xffd2e6], vel: 0.3, arriba: -0.2, tam: 0.2, vida: 7, gravedad: 0.05, viento: 2.2 });
+    }
     if (this.fortaleza.actualizar(dt) && !this.modoTitulo && this.jugador.pos.z < -120) this.sonido.tocar("trueno");
     this.pradera.actualizar(this.t, this.jugador.pos);
     for (const c of this.corrientes) c.actualizar(dt, this.modoTitulo ? this.jugador.pos : this.camFoco);

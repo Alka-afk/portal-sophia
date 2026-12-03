@@ -22,7 +22,7 @@ export type Calidad = "alta" | "media" | "baja";
 const ColorShader = {
   uniforms: {
     tDiffuse: { value: null },
-    saturacion: { value: 1.3 },
+    saturacion: { value: 1.12 },
     contraste: { value: 1.15 },
     vineta: { value: 0.32 },
     tinte: { value: new THREE.Color(0.97, 0.95, 1.04) },
@@ -55,6 +55,9 @@ const ColorShader = {
         bandas += smoothstep(ancho, 0.0, abs(diag - centro)) * (0.5 + 0.5 * sin(uT * 0.35 + fi * 2.1));
       }
       col += rayos * bandas * smoothstep(0.0, 0.9, vUv.y) * vec3(1.0, 0.97, 0.88) * 0.1;
+      // resplandor del sol arriba a la izquierda (como en las ilustraciones)
+      float sol = pow(max(0.0, 1.0 - length((vUv - vec2(0.02, 1.02)) * vec2(1.0, 1.35)) / 0.75), 2.2);
+      col += rayos * sol * vec3(1.0, 0.93, 0.78) * 0.45;
       vec2 d = vUv - 0.5;
       col *= 1.0 - vineta * smoothstep(0.35, 0.85, length(d * vec2(1.1, 1.0)));
       gl_FragColor = vec4(col, c.a);
@@ -133,6 +136,11 @@ export class Post {
   modoTitulo(si: boolean) {
     if (this.hTilt) this.hTilt.enabled = !si;
     if (this.vTilt) this.vTilt.enabled = !si;
+  }
+
+  /** Cuánto se ven el sol y sus rayos (0 = nada, en la tormenta de la cinemática). */
+  rayos(k: number) {
+    if (this.color) this.color.uniforms.rayos.value = k;
   }
 
   /** Tiempo para animar los rayos de sol. */

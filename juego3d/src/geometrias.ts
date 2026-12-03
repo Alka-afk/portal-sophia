@@ -4,6 +4,7 @@
  * Todo es geometría hecha aquí (sin modelos externos), salvo Cinnabot.
  */
 import * as THREE from "three";
+import { texCorteza, texFollaje } from "./texturas";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /* ------------------------------ materiales ------------------------------ */
@@ -131,6 +132,165 @@ export function geoIsla(w: number, d: number, forma: "elipse" | "caja", semilla:
   return { tapa, nube: unir(partes) };
 }
 
+/* ------------------------------ islas de roca ------------------------------ */
+/** Ruido suave y repetible (para la roca). */
+function ruido(x: number, y: number, s: number) {
+  const h = (i: number, j: number) => {
+    const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const xi = Math.floor(x),
+    yi = Math.floor(y);
+  const xf = x - xi,
+    yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf),
+    v = yf * yf * (3 - 2 * yf);
+  const a = h(xi, yi) + (h(xi + 1, yi) - h(xi, yi)) * u;
+  const b = h(xi, yi + 1) + (h(xi + 1, yi + 1) - h(xi, yi + 1)) * u;
+  return (a + (b - a) * v) * 2 - 1;
+}
+
+/** Tubo que rodea una elipse (el borde redondeado del pasto). */
+function tuboElipse(a: number, b: number, r: number, y: number, segs = 72, lados = 10, repU = 1): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uvs: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const ang = (i / segs) * Math.PI * 2;
+    const cx = Math.cos(ang) * a,
+      cz = Math.sin(ang) * b;
+    // normal hacia afuera de la elipse
+    const nx0 = Math.cos(ang) / a,
+      nz0 = Math.sin(ang) / b;
+    const l = Math.hypot(nx0, nz0);
+    const nx = nx0 / l,
+      nz = nz0 / l;
+    for (let k = 0; k <= lados; k++) {
+      const t = (k / lados) * Math.PI * 2;
+      const ox = Math.cos(t),
+        oy = Math.sin(t);
+      pos.push(cx + nx * ox * r, y + oy * r, cz + nz * ox * r);
+      nor.push(nx * ox, oy, nz * ox);
+      uvs.push((i / segs) * Math.round(repU), (k / lados) * 0.3);
+    }
+  }
+  for (let i = 0; i < segs; i++)
+    for (let k = 0; k < lados; k++) {
+      const a0 = i * (lados + 1) + k,
+        b0 = (i + 1) * (lados + 1) + k;
+      idx.push(a0, b0, a0 + 1, b0, b0 + 1, a0 + 1);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+/** Pone UV planas (x, z) / `escala` a una geometría: para el pasto que se repite parejo. */
+function uvPlanas(g: THREE.BufferGeometry, escala: number) {
+  const p = g.getAttribute("position");
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    uv[i * 2] = p.getX(i) / escala;
+    uv[i * 2 + 1] = p.getZ(i) / escala;
+  }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+}
+
+/**
+ * Isla de pasto sobre una roca flotante (como en las ilustraciones): tapa de pasto con borde redondeado y,
+ * abajo, una roca en capas con salientes y piedras que termina en punta. La roca trae colores de vértice:
+ * musgo verde arriba y más oscura hacia abajo (como si le llegara menos luz).
+ */
+export function geoIslaRoca(w: number, d: number, semilla: number, alto: number): { tapa: THREE.BufferGeometry; roca: THREE.BufferGeometry; prof: number } {
+  const rnd = azar(semilla);
+  const a = w / 2,
+    b = d / 2;
+  // tapa de pasto
+  const disco = new THREE.CylinderGeometry(1, 1, 0.5, 72, 1);
+  disco.scale(a - 0.28, 1, b - 0.28);
+  disco.translate(0, -0.25, 0);
+  disco.deleteAttribute("uv");
+  uvPlanas(disco, 3);
+  const borde = tuboElipse(a - 0.28, b - 0.28, 0.28, -0.25, 72, 10, Math.PI * (a + b) / 3);
+  const tapa = mergeGeometries([disco.toNonIndexed(), borde.toNonIndexed()])!;
+
+  // roca: cono invertido con capas, deformado con ruido
+  const prof = Math.max(alto * 1.5, Math.min(w, d) * 0.6) + 1;
+  const cono = new THREE.CylinderGeometry(1, 1, prof, 64, 16, true);
+  cono.translate(0, -prof / 2 - 0.42, 0);
+  const p = cono.getAttribute("position");
+  const radio = (t: number, ang: number) => {
+    let r = (1 - Math.pow(t, 1.5)) * (1 + 0.05 * Math.sin(t * Math.PI));
+    // capas (escalones) y bultos
+    const capa = (t * 4.5 + ruido(ang * 2, 0, semilla) * 0.4) % 1;
+    r *= 1 - 0.06 * (capa > 0.78 ? (capa - 0.78) / 0.22 : 0);
+    r *= 1 + 0.1 * ruido(ang * 4 + semilla, t * 6, semilla) + 0.05 * ruido(ang * 11, t * 14, semilla + 3);
+    return Math.max(0.02, r);
+  };
+  const desvio = { x: (rnd() - 0.5) * 0.25 * a, z: (rnd() - 0.5) * 0.25 * b };
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      z = p.getZ(i);
+    const t = Math.min(1, Math.max(0, (-0.42 - p.getY(i)) / prof));
+    const ang = Math.atan2(z, x);
+    const r = radio(t, ang) * 0.985;
+    p.setXYZ(i, Math.cos(ang) * r * (a - 0.1) + desvio.x * t * t, p.getY(i) + ruido(ang * 6, t * 9, semilla) * 0.12, Math.sin(ang) * r * (b - 0.1) + desvio.z * t * t);
+  }
+  cono.computeVertexNormals();
+  const piezas: THREE.BufferGeometry[] = [cono.toNonIndexed()];
+  // piedras que sobresalen
+  const n = Math.round(6 + (w + d) * 0.35);
+  for (let i = 0; i < n; i++) {
+    const ang = rnd() * Math.PI * 2;
+    const t = 0.06 + rnd() * 0.5;
+    const r = (0.6 + rnd() * 0.9) * Math.min(1.8, Math.min(w, d) / 7);
+    const g = new THREE.IcosahedronGeometry(r, 1);
+    const q = g.getAttribute("position");
+    for (let k = 0; k < q.count; k++) {
+      const f = 1 + ruido(q.getX(k) * 3, q.getZ(k) * 3 + q.getY(k), semilla + i) * 0.18;
+      q.setXYZ(k, q.getX(k) * f, q.getY(k) * f * 0.75, q.getZ(k) * f);
+    }
+    g.computeVertexNormals();
+    const rr = radio(t, ang) * 0.95;
+    g.translate(Math.cos(ang) * rr * (a - 0.1), -0.42 - t * prof, Math.sin(ang) * rr * (b - 0.1));
+    piezas.push(g.toNonIndexed());
+  }
+  for (const g of piezas) if (!g.getAttribute("uv")) g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute("position").count * 2), 2));
+  const roca = mergeGeometries(piezas)!;
+  // UV: alrededor (u) y hacia abajo (v), en unidades del mundo (la textura se repite cada ~5)
+  const pr = roca.getAttribute("position");
+  const uv = roca.getAttribute("uv") as THREE.BufferAttribute;
+  const col = new Float32Array(pr.count * 3);
+  const per = Math.max(5, Math.round((Math.PI * (a + b)) / 5) * 5); // vueltas enteras de textura: sin costura
+  const musgo = new THREE.Color(0x6fb848),
+    piedra = new THREE.Color(0xffffff),
+    hondo = new THREE.Color(0x8c86a8);
+  const c = new THREE.Color();
+  for (let i = 0; i < pr.count; i++) {
+    const x = pr.getX(i),
+      y = pr.getY(i),
+      z = pr.getZ(i);
+    const ang = Math.atan2(z, x);
+    uv.setXY(i, ((ang / (Math.PI * 2)) * per) / 5, y / 5);
+    const t = Math.min(1, Math.max(0, (-0.42 - y) / prof));
+    c.copy(musgo).lerp(piedra, Math.min(1, t / 0.09));
+    if (t > 0.25) c.lerp(hondo, Math.min(1, (t - 0.25) / 0.75));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  // costura: los triángulos que cruzan ±180° tendrían la textura estirada; se corrigen
+  const vuelta = per / 5;
+  for (let i = 0; i < pr.count; i += 3) {
+    const us = [uv.getX(i), uv.getX(i + 1), uv.getX(i + 2)];
+    if (Math.max(...us) - Math.min(...us) > vuelta / 2) for (let k = 0; k < 3; k++) if (us[k] < 0) uv.setX(i + k, us[k] + vuelta);
+  }
+  roca.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return { tapa, roca, prof };
+}
+
 /** Nube suelta (decoración y enemigos): bolitas en fila con copetes. */
 export function geoNube(ancho: number, alto: number, semilla: number, detalle = 2): THREE.BufferGeometry {
   const rnd = azar(semilla);
@@ -197,28 +357,88 @@ export function geoCorazon(tam = 0.5): THREE.BufferGeometry {
 }
 
 /* ------------------------------ decoración ------------------------------ */
-const COPAS = [0xffc4e1, 0xc9f2d8, 0xe2d4ff, 0xffe3b8];
-/** Árbol de algodón: tronquito y copa de bolitas pastel. Mide ~3 de alto. */
+const COPAS = [0xcaa6f7, 0xff9ccb, 0xffd95a, 0xffb3d6, 0xb8e07a];
+const matsCopa = new Map<number, THREE.MeshStandardMaterial>();
+let matTronco: THREE.MeshStandardMaterial | null = null;
+/** Material de follaje (bolitas de hojas con relieve), compartido por color. */
+export function materialFollaje(color: number): THREE.MeshStandardMaterial {
+  let m = matsCopa.get(color);
+  if (!m) {
+    const t = texFollaje();
+    m = new THREE.MeshStandardMaterial({ color, map: t, bumpMap: t, bumpScale: 2.5, roughness: 0.85, vertexColors: true });
+    matsCopa.set(color, m);
+  }
+  return m;
+}
+/** Sombrea una geometría por altura (más oscura abajo, como oclusión): colores de vértice. */
+export function sombrearPorAltura(g: THREE.BufferGeometry, y0: number, y1: number, abajo = 0.5) {
+  const p = g.getAttribute("position");
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.min(1, Math.max(0, (p.getY(i) - y0) / (y1 - y0)));
+    const k = abajo + (1 - abajo) * t * t * (3 - 2 * t);
+    col.set([k, k, k], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+}
+
+/**
+ * Árbol de algodón (como en las ilustraciones): tronco café con raíces y una copa tipo coliflor de muchas
+ * bolitas de hojas, más oscura abajo. Mide ~3,5 de alto. La copa queda en `userData.copa` (se anima).
+ */
 export function arbol(semilla: number): THREE.Group {
   const rnd = azar(semilla);
   const g = new THREE.Group();
-  const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 1.5, 8), plastico(0xc9a7c7));
-  tronco.position.y = 0.75;
+  matTronco ??= new THREE.MeshStandardMaterial({ map: texCorteza(), roughness: 0.9 });
+  // tronco un poco curvo
+  const tg = new THREE.CylinderGeometry(0.15, 0.27, 2, 10, 6);
+  const tp = tg.getAttribute("position");
+  const curva = (rnd() - 0.5) * 0.3;
+  for (let i = 0; i < tp.count; i++) {
+    const y = tp.getY(i) + 1;
+    tp.setX(i, tp.getX(i) + Math.sin(y * 1.4) * curva);
+  }
+  tg.translate(0, 1, 0);
+  tg.computeVertexNormals();
+  const tronco = new THREE.Mesh(tg, matTronco);
   tronco.castShadow = true;
   g.add(tronco);
-  const color = COPAS[Math.floor(rnd() * COPAS.length)];
-  const partes: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 5; i++) {
-    const r = 0.55 + rnd() * 0.35;
-    const b = new THREE.IcosahedronGeometry(r, 2);
-    const a = (i / 5) * Math.PI * 2;
-    b.translate(i === 0 ? 0 : Math.cos(a) * 0.55, i === 0 ? 2.55 : 1.9 + rnd() * 0.5, i === 0 ? 0 : Math.sin(a) * 0.55);
-    partes.push(b);
+  // raíces
+  for (let i = 0; i < 4; i++) {
+    const r = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.55, 6), matTronco);
+    const a = (i / 4) * Math.PI * 2 + rnd() * 0.5;
+    r.position.set(Math.cos(a) * 0.24, 0.1, Math.sin(a) * 0.24);
+    r.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1);
+    g.add(r);
   }
-  const copa = new THREE.Mesh(unir(partes), plastico(color));
+  // copa: bolita grande al centro y muchas chicas alrededor (dirección de Fibonacci)
+  const cy = 2.7;
+  const partes: THREE.BufferGeometry[] = [];
+  const centro = new THREE.IcosahedronGeometry(0.98, 3);
+  centro.scale(1, 0.85, 1);
+  centro.translate(0, cy, 0);
+  partes.push(centro.toNonIndexed());
+  const n = 26;
+  for (let i = 0; i < n; i++) {
+    const y = 1 - (i / (n - 1)) * 2;
+    if (y < -0.6) continue;
+    const r = Math.sqrt(1 - y * y);
+    const th = i * 2.399963 + semilla;
+    const b = new THREE.IcosahedronGeometry(0.34 + rnd() * 0.2, 2);
+    b.translate(Math.cos(th) * r * 0.95, cy + y * 0.78, Math.sin(th) * r * 0.95);
+    partes.push(b.toNonIndexed());
+  }
+  const geo = mergeGeometries(partes)!;
+  sombrearPorAltura(geo, cy - 1, cy + 0.9, 0.7);
+  // el color sale del número de árbol (no del azar, que con semillas parecidas repetía siempre el mismo)
+  const h = Math.sin(semilla * 12.9898) * 43758.5453;
+  const copa = new THREE.Mesh(geo, materialFollaje(COPAS[Math.floor((h - Math.floor(h)) * COPAS.length)]));
   copa.castShadow = true;
+  // la copa gira y escala desde su centro (para la animación)
+  geo.translate(0, -cy, 0);
+  copa.position.y = cy;
   g.add(copa);
-  g.scale.setScalar(0.85 + rnd() * 0.35);
+  g.scale.setScalar(0.85 + rnd() * 0.3);
   g.userData.copa = copa;
   return g;
 }

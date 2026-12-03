@@ -172,9 +172,9 @@ export class NubesSuaves {
     this.malla.renderOrder = -2;
   }
 
-  private static LUZ = new THREE.Color(1.0, 0.96, 0.9);
-  private static SOMBRA = new THREE.Color(0.5, 0.52, 0.88);
-  private static PLATA = new THREE.Color(1.0, 0.93, 0.97);
+  private static LUZ = new THREE.Color(1.0, 0.99, 0.97);
+  private static SOMBRA = new THREE.Color(0.66, 0.74, 0.95);
+  private static PLATA = new THREE.Color(1.0, 0.98, 0.95);
   /** Nubes de tormenta (0 = de día, 1 = tormenta): las usa la cinemática. */
   oscurecer(k: number) {
     this.u.luz.value.copy(NubesSuaves.LUZ).lerp(new THREE.Color(0.42, 0.4, 0.6), k);
@@ -238,7 +238,7 @@ export class CapaNeblina {
       uT: { value: 0 },
       opacidad: { value: opacidad },
       escala: { value: escala },
-      color: { value: new THREE.Color(0xece8ff) },
+      color: { value: new THREE.Color(0xeef4ff) },
       ...nieblaUniformes(),
     };
     const mat = new THREE.ShaderMaterial({
