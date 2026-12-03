@@ -4,7 +4,7 @@
  * viento y se apartan cuando Cinnabot pasa por encima.
  */
 import * as THREE from "three";
-import { azar, geoNube, toon } from "./geometrias";
+import { azar, geoNube, nubeMat } from "./geometrias";
 
 export const COLOR_NIEBLA = 0xe6e3ff;
 
@@ -40,9 +40,9 @@ export interface Luces {
   ambiente: THREE.HemisphereLight;
 }
 export function crearLuces(escena: THREE.Scene, sombras: boolean): Luces {
-  const ambiente = new THREE.HemisphereLight(0xe3eeff, 0xffd7ec, 1.35);
+  const ambiente = new THREE.HemisphereLight(0xdce9ff, 0xffd3ea, 0.6);
   escena.add(ambiente);
-  const sol = new THREE.DirectionalLight(0xfff4e2, 1.9);
+  const sol = new THREE.DirectionalLight(0xfff0d8, 1.75);
   sol.position.set(-9, 22, 12);
   if (sombras) {
     sol.castShadow = true;
@@ -54,8 +54,9 @@ export function crearLuces(escena: THREE.Scene, sombras: boolean): Luces {
     c.bottom = -20;
     c.near = 1;
     c.far = 70;
-    sol.shadow.bias = -0.0008;
-    sol.shadow.normalBias = 0.04;
+    sol.shadow.bias = -0.0005;
+    sol.shadow.normalBias = 0.035;
+    sol.shadow.radius = 3;
   }
   escena.add(sol, sol.target);
   return { sol, ambiente };
@@ -68,7 +69,7 @@ export class MarDeNubes {
   private m = new THREE.Matrix4();
   constructor(zDesde: number, zHasta: number, cantidad: number) {
     const rnd = azar(42);
-    this.malla = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), toon(0xfbfaff), cantidad);
+    this.malla = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), nubeMat(0xfbfaff), cantidad);
     for (let i = 0; i < cantidad; i++) {
       const d = {
         x: (rnd() - 0.5) * 120,
@@ -99,7 +100,7 @@ export function nubesSueltas(zDesde: number, zHasta: number, cantidad: number): 
   const rnd = azar(7);
   for (let i = 0; i < cantidad; i++) {
     const lado = rnd() < 0.5 ? -1 : 1;
-    const n = new THREE.Mesh(geoNube(3 + rnd() * 4, 1 + rnd() * 0.8, i + 3, 1), toon(rnd() < 0.3 ? 0xf3ecff : 0xffffff));
+    const n = new THREE.Mesh(geoNube(3 + rnd() * 4, 1 + rnd() * 0.8, i + 3, 1), nubeMat(rnd() < 0.3 ? 0xf3ecff : 0xffffff));
     n.position.set(lado * (16 + rnd() * 26), -6 + rnd() * 10, zDesde + (zHasta - zDesde) * rnd());
     n.userData.fase = rnd() * 10;
     n.userData.y0 = n.position.y;
@@ -170,4 +171,3 @@ export class Fortaleza {
     return trueno;
   }
 }
-

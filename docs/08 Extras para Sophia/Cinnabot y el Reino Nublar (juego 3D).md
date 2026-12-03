@@ -11,8 +11,8 @@ El juego sorpresa para Sophia: un plataformas 3D con **Cinnabot de protagonista*
 - `npm run build:juego` deja el juego armado en `juego3d/dist/`, una página estática que se puede abrir con cualquier servidor.
 - En la dirección:
   - `?jugar` salta el título;
-  - `?liviano` fuerza el modo sin sombras;
-  - `?completo` fuerza los efectos;
+  - `?calidad=alta|media|baja` elige los gráficos (también se cambia en la pausa y se recuerda);
+  - `?liviano` es lo mismo que calidad baja;
   - `?depurar` deja `window.__reino` para pruebas (en `npm run juego` está siempre).
 
 ## La historia
@@ -65,6 +65,16 @@ Se revisaron reseñas y análisis de **Astro Bot** (2024) y **Super Mario Odysse
 | Salto largo | corriendo: agacharse + saltar | — | lejísimos; se puede planear después |
 | Bomba de nube | en el aire: agacharse | — | rompe cajas grandes, revela marcas X, aplasta |
 | Salto bomba | saltar justo al caer de la bomba | — | el salto más alto (≈ 4) |
+| Rodar | agachado (o corriendo agachado) + E | — | sale disparado hecho bolita y arrolla enemigos y pelotas |
+
+**Poderes y juguetes** (al estilo de Astro Bot):
+- **Guantes Resorte** (cápsula rosada en el claro del giro):
+  - con E el puño sale volando unido por un resorte y apunta solo al blanco más cercano que haya adelante (enemigos, cajas, jaulas, pelotas o argollas);
+  - si toca una **argolla dorada**, se agarra y tira de Cinnabot hacia ella; al soltarse sale lanzado hacia adelante y hacia arriba, y en el aire se puede disparar a la siguiente argolla;
+  - duran hasta la bandera 3 (después vuelven a su cápsula). Mientras se tienen, un globito rosado junto a los corazones lo recuerda.
+- **Corriente de aire**: columna de viento; planeando dentro, Cinnabot sube mucho sin cansarse. Fuera del planeo solo frena la caída.
+- **Botón azul**: al saltar encima aparecen 8 monedas azules y una cuenta regresiva arriba; si se juntan todas a tiempo aparece un cristal. Si no, se puede reintentar.
+- **Pelotas**: se empujan al pasar, se patean con un golpe, ruedan y rebotan; una pelota rápida derriba enemigos.
 
 Medidas (Cinnabot mide ~1,35):
 - salto normal ≈ 2,4 de alto y ~5 de largo;
@@ -72,12 +82,13 @@ Medidas (Cinnabot mide ~1,35):
 - la física corre en pasos fijos de 1/120 s.
 
 ## Capítulo 1 · Pradera Pompón (meta: rescatar a Copito)
-1. **Pueblo Pompón** (inicio): moverse, saltar y la primera jaula.
+1. **Pueblo Pompón** (inicio): moverse, saltar, la primera jaula, rodar, pelotas y el **botón azul** (monedas azules contra el reloj → **Cristal de las monedas azules**).
 2. **Islitas** y el primer hueco que **obliga a planear**.
 3. **Prado de los Nubarrones** (bandera 1). A un lado, la terraza alta que pide **voltereta** (Nubotín Nieve).
+   - Una **corriente de aire** sube planeando a la islita alta del **Cristal del viento**.
 4. **Puente de los Chispines** y el **claro del giro**.
    - Al este, la islita del **Cristal del salto largo** (con un salto normal no se llega).
-5. Una plataforma que va y viene.
+5. **Barranco de las argollas**: la cápsula de los **Guantes Resorte** y dos argollas para cruzar enganchado (sin los guantes no se puede).
 6. **Campo de los Graniceros** (bandera 2):
    - la **Bomba de nube** rompe la caja grande;
    - la **marca X** esconde el **Cristal escondido**.
@@ -89,7 +100,7 @@ Medidas (Cinnabot mide ~1,35):
    - con 3 golpes cae y deja el **Cristal del Capitán**;
    - se suelta el candado de la jaula de **Copito**, que cuenta lo que pasó y se une a la aventura.
 
-En total: 3 cristales, 5 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu), 7 cajas y 3 banderas.
+En total: 5 cristales, 5 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu), 7 cajas y 3 banderas.
 - **Monedas**: 71 en el camino, más las que sueltan las cajas, los árboles (la primera vez que se golpean) y los enemigos; en total, más de 140.
 - Cada 50 monedas se recupera un corazón.
 
@@ -116,9 +127,12 @@ En total: 3 cristales, 5 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu), 7 cajas
   - mariposas que se apartan al pasar.
   - El pasto y las flores se mecen con ráfagas de viento y se apartan bajo Cinnabot.
 - **Ambiente**: polen y brillitos flotando y una viñeta lila suave en los bordes.
-- **Estilo**:
-  - sombreado **toon** de 4 tonos con contorno de dibujo animado;
-  - colores pastel, sombras reales y una sombrita redonda bajo Cinnabot (ayuda a calcular los saltos);
+- **Estilo «juguete»** (como Astro Bot):
+  - plástico brillante con reflejos (mapa de entorno), sin contornos; Cinnabot con barniz (clearcoat) y visor de vidrio negro que refleja;
+  - nubes aterciopeladas (brillo «sheen» en los bordes) y monedas doradas metálicas con borde;
+  - colores pastel, sombras suaves y una sombrita redonda bajo Cinnabot (ayuda a calcular los saltos);
+  - **postprocesado** (`post.ts`): oclusión ambiental (GTAO) para que todo se vea asentado, bloom en lo que brilla, **tilt-shift** (arriba y abajo desenfocados, como una maqueta), color, viñeta y rayos de sol diagonales;
+  - **calidad**: alta (todo), media (sin oclusión ni tilt-shift) y baja (sin postprocesado ni sombras, automática sin tarjeta gráfica). Se cambia en la pausa;
   - niebla lila, mar de nubes, nubes sueltas y la Fortaleza Tormenta con relámpagos al fondo.
 - **Cinnabot**:
   - el mismo modelo de la app de clases (`clase3d/public/cinnabot.glb`) con su **cara animada** (copia de `clase3d/src/cara.ts` a media resolución, con dos caras más: dormido y guiño);
@@ -134,10 +148,10 @@ En total: 3 cristales, 5 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu), 7 cajas
   - avisos, diálogos y barra del jefe finitos;
   - botones táctiles más chicos y transparentes.
 - **Sonido**: efectos sintetizados con Web Audio, sin archivos (pasos, aterrizajes, derrapes, bostezo, descargas…). Se apagan en la pausa.
-- **Música** (también sintetizada):
-  - «Pradera Pompón»: vals tranquilo de cajita de música en Fa mayor, con colchón de acordes, bajo y un shaker suave;
-  - «Capitán Trueno»: más rápida, en re menor, con batería.
-- **Modo liviano** (automático sin tarjeta gráfica): sin sombras ni antialias, menos pasto y nubes.
+- **Música con instrumentos de verdad** (`musica.ts`): notas grabadas de piano, flauta, clarinete, xilófono, contrabajo, arpa, violín, chelo, corno y trompeta (paquetes MIT de tonejs-instruments; ver `juego3d/publico/musica/CREDITOS.md`), afinadas por un sampler propio con reverb de sala:
+  - «Pradera Pompón»: jazz juguetón con swing en Re mayor (contrabajo caminando, piano, flauta y clarinete con la melodía, xilófono, arpa y violines, escobillas);
+  - «Capitán Trueno»: orquesta en re menor (chelos insistentes, cornos, trompetas y timbales);
+  - «¡Victoria!»: fanfarria al rescatar a Copito.
 
 ## Código (`juego3d/`)
 - `vite.config.ts`: proyecto Vite aparte (puerto 5180). **No** es parte de `build:web`.
@@ -149,14 +163,20 @@ En total: 3 cristales, 5 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu), 7 cajas
 - `src/enemigos.ts`: Nubarrón, Chispín, Granicero y Capitán Trueno.
 - `src/objetos.ts`: plataformas vivas, cajas, jaulas, cristales, banderas y letreros.
 - `src/mundo.ts`: cielo, luces, mar de nubes y fortaleza.
+- `src/post.ts`: postprocesado y niveles de calidad.
+- `src/guantes.ts`: el puño de los Guantes Resorte.
+- `src/musica.ts`: la orquesta de muestras y las canciones.
 - `src/pradera.ts`: pasto, flores, arbustos, piedras, hongos y mariposas, con shader de viento.
 - `src/efectos.ts`: partículas y ondas.
-- `src/audio.ts`, `src/entrada.ts` (teclado, táctil y Gamepad), `src/geometrias.ts` (materiales toon, contorno e islas).
+- `src/audio.ts`, `src/entrada.ts` (teclado, táctil y Gamepad), `src/geometrias.ts` (materiales de plástico y nube, islas).
 - `src/nivel1.ts`: el capítulo 1 en datos.
 - `test/juego.test.ts` (en `npm test`) simula a Cinnabot sin dibujar y comprueba:
   - las alturas de los saltos;
   - que los 12 saltos del camino principal se hagan con saltar + planear;
   - que el hueco grande pida planear, el cristal pida salto largo, la terraza pida voltereta y el mirador pida salto bomba;
+  - que el barranco pida los Guantes Resorte y se cruce enganchado de las dos argollas;
+  - que la corriente de aire lleve a la islita del Cristal del viento (y sin ella no);
+  - que rodar funcione;
   - que todo esté parado sobre su isla.
 
 ## Pendiente
@@ -169,3 +189,4 @@ En total: 3 cristales, 5 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu), 7 cajas
 - [[PR 55 - Juego 3D de nubes (prototipo) islas, cámara inclinada fija y la Nubecita|PR #55]]: el prototipo «Valle de Nubes» con la Nubecita (dentro del portal).
 - [[PR 56 - Cinnabot y el Reino Nublar el juego 3D aparte, con Cinnabot, historia y capítulo 1|PR #56]]: el juego se separa del portal; mecánicas de Astro Bot y Odyssey; Cinnabot con patas de protagonista; historia del Reino Nublar y capítulo 1 completo con jefe.
 - [[PR 57 - Juego más lindo Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida|PR #57]]: Ale pidió a Cinnabot más redondo y de patas cortas, más animaciones, pasto y detalles, interfaz chica (solo las vidas), golpe con E, otra música, giros mínimos de cámara y mejores enemigos.
+- [[PR 58 - Juego estilo Astro Bot gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales|PR #58]]: Ale pidió gráficos de verdad como Astro Bot, mecánicas menos sencillas y otra música (la anterior sonaba fea y genérica).

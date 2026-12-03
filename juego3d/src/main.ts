@@ -6,6 +6,7 @@ import { Entrada } from "./entrada";
 import { Juego, type AvisosUI, type Hud, type Resumen } from "./juego";
 import { NIVEL_1 } from "./nivel1";
 import type { LetreroDef } from "./tipos";
+import type { Calidad } from "./post";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const lienzo = $<HTMLCanvasElement>("lienzo");
@@ -24,6 +25,22 @@ function esLiviano(): boolean {
     /* sin datos: se asume normal */
   }
   return false;
+}
+
+/** Calidad gráfica: ?calidad=alta|media|baja, lo guardado en la pausa, o según el equipo. */
+const CLAVE_CALIDAD = "reino:calidad";
+function calidadInicial(): Calidad {
+  const q = params.get("calidad");
+  if (q === "alta" || q === "media" || q === "baja") return q;
+  if (params.has("liviano")) return "baja";
+  if (params.has("completo")) return "alta";
+  try {
+    const g = localStorage.getItem(CLAVE_CALIDAD);
+    if (g === "alta" || g === "media" || g === "baja") return g;
+  } catch {
+    /* sin almacenamiento */
+  }
+  return esLiviano() ? "baja" : "alta";
 }
 
 /* ---------------- interfaz ---------------- */
@@ -110,6 +127,21 @@ const ui: AvisosUI = {
     el.style.animation = "";
     clearTimeout(timerDialogo);
     timerDialogo = window.setTimeout(() => el.classList.add("oculto"), 3400);
+  },
+  poder(nombre) {
+    const el = $("poder");
+    el.classList.toggle("oculto", !nombre);
+    el.title = nombre === "guantes" ? "Guantes Resorte" : "";
+  },
+  cuenta(seg, juntadas = 0, total = 0) {
+    const el = $("cuenta");
+    if (seg == null) {
+      el.classList.add("oculto");
+      return;
+    }
+    el.classList.remove("oculto");
+    el.classList.toggle("urgente", seg <= 3);
+    el.innerHTML = `<b>${Math.max(0, seg)}</b><span>${juntadas}/${total}</span>`;
   },
   fin(r: Resumen) {
     $("hud").classList.add("oculto");
@@ -283,6 +315,17 @@ $("btn-musica").onclick = () => {
   const si = juego!.sonido.alternarMusica();
   $("btn-musica").textContent = `🎵 Música: ${si ? "sí" : "no"}`;
 };
+const NOMBRE_CALIDAD: Record<Calidad, string> = { alta: "alta", media: "media", baja: "baja (liviana)" };
+$("btn-calidad").onclick = () => {
+  const orden: Calidad[] = ["alta", "media", "baja"];
+  const nueva = orden[(orden.indexOf(juego!.calidad) + 1) % 3];
+  try {
+    localStorage.setItem(CLAVE_CALIDAD, nueva);
+  } catch {
+    /* sin almacenamiento */
+  }
+  location.reload();
+};
 $("btn-sonido").onclick = () => {
   const silencio = juego!.sonido.alternarSilencio();
   $("btn-sonido").textContent = `${silencio ? "🔇" : "🔊"} Sonido: ${silencio ? "no" : "sí"}`;
@@ -312,9 +355,10 @@ window.addEventListener("resize", () => juego?.redimensionar());
 /* ---------------- arranque ---------------- */
 async function arrancar() {
   try {
-    juego = new Juego(lienzo, NIVEL_1, ui, () => entrada.leer(), { liviano: esLiviano() });
+    juego = new Juego(lienzo, NIVEL_1, ui, () => entrada.leer(), { calidad: calidadInicial() });
     await juego.cargar((p) => ($("carga-barra").style.width = `${Math.round(p * 100)}%`));
     $("carga").classList.add("oculto");
+    $("btn-calidad").textContent = `✨ Gráficos: ${NOMBRE_CALIDAD[juego.calidad]}`;
     ir("titulo");
     const dev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
     if (dev || params.has("depurar")) (window as unknown as Record<string, unknown>).__reino = { juego, ...juego.depurar(), ir, empezarCapitulo };

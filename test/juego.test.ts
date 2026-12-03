@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { Jugador } from "../juego3d/src/jugador.ts";
 import type { Mandos } from "../juego3d/src/entrada.ts";
 import { PlatViva } from "../juego3d/src/objetos.ts";
+import * as THREE from "three";
 import { NIVEL_1 } from "../juego3d/src/nivel1.ts";
 
 let n = 0;
@@ -204,10 +205,85 @@ ok("el Nubotín Lunita se alcanza con salto bomba");
   ok(`la nube rebote lanza a Cinnabot hasta y = ${max.toFixed(1)} (las nubes que caen están en 7,5)`);
 }
 
-// 8. nada del nivel queda fuera de su isla
+// 8. el barranco de las argollas: sin guantes no se cruza; enganchándose de las dos argollas, sí
+{
+  const claroI = indice(4, 1.5, -73),
+    campo = indice(0, 2, -100);
+  assert.notEqual(intentar(claroI, campo, "planeo"), campo, "sin guantes no se debería cruzar");
+  const [a1, a2] = NIVEL_1.argollas!.map((a) => new THREE.Vector3(a.x, a.y, a.z));
+  const j = new Jugador();
+  j.colocar(4, 1.5, -78.5, Math.PI);
+  j.paso(H, nada, plats);
+  let llego = -1;
+  let fase = 0;
+  for (let t = 0; t < 5 && llego < 0; t += H) {
+    // en el juego el puño tarda ~0,15 s en llegar a la argolla: aquí se engancha directo
+    if (fase === 0) {
+      j.engancharA(a1);
+      fase = 1;
+    } else if (fase === 1 && !j.enganchado && t > 0.2) {
+      // ya suelto de la primera: a la segunda (si está a tiro del puño, 10,5)
+      assert.ok(j.pos.distanceTo(a2) < 10.5, `la segunda argolla queda a ${j.pos.distanceTo(a2).toFixed(1)}`);
+      j.engancharA(a2);
+      fase = 2;
+    }
+    const m = fase === 2 && !j.enganchado ? { ...nada, z: -1 } : nada;
+    j.entrada(m);
+    j.paso(H, m, plats);
+    if (fase === 2 && !j.enganchado && j.enSuelo) llego = plats.indexOf(j.suelo as PlatViva);
+    if (j.pos.y < -10) break;
+  }
+  assert.equal(llego, campo, "enganchado de las argollas llega al campo de los Graniceros");
+  ok("el barranco de las argollas pide los Guantes Resorte y con ellos se cruza");
+}
+
+// 9. la corriente de aire sube planeando hasta la islita del Cristal del viento
+{
+  const c = NIVEL_1.corrientes![0];
+  const alta = indice(11, 9.8, -49);
+  const sim = (conViento: boolean) => {
+    const j = new Jugador();
+    j.colocar(c.x, c.y, c.z);
+    j.paso(H, nada, plats);
+    for (let t = 0; t < 7; t += H) {
+      const arriba = j.pos.y > plats[alta].top + 1;
+      // salta y planea en la columna; ya arriba, se va hacia la islita
+      const m = { ...nada, salto: t < 0.05 || !arriba || !j.enSuelo, x: arriba ? 0.7 : 0, z: arriba ? -0.7 : 0 };
+      if (arriba && plats[alta].contiene(j.pos.x, j.pos.z, -0.5)) (m.x = 0), (m.z = 0), (m.salto = false);
+      const d = Math.hypot(j.pos.x - c.x, j.pos.z - c.z);
+      j.viento = conViento && d < c.radio && j.pos.y < c.y + c.alto + 0.5 ? 0.9 : 0;
+      j.entrada(m);
+      j.paso(H, m, plats);
+      if (t > 0.5 && j.enSuelo && j.suelo === plats[alta]) return true;
+      if (j.pos.y < -10) return false;
+    }
+    return false;
+  };
+  assert.ok(sim(true), "con la corriente se llega arriba");
+  assert.ok(!sim(false), "sin la corriente no");
+  ok("la corriente de aire lleva planeando a la islita del Cristal del viento");
+}
+
+// 10. rodar: agachado + golpe sale disparado y golpea
+{
+  const piso = new PlatViva({ x: 0, y: 0, z: 0, w: 400, d: 400, forma: "caja" }, 1);
+  const j = new Jugador();
+  j.colocar(0, 0, 0, 0);
+  j.paso(H, nada, [piso]);
+  const ag = { ...nada, agacha: true };
+  for (let i = 0; i < 10; i++) (j.entrada(ag), j.paso(H, ag, [piso]));
+  const g = { ...nada, agacha: true, golpe: true };
+  j.entrada(g);
+  j.paso(H, g, [piso]);
+  assert.equal(j.estado, "rueda");
+  assert.ok(j.rapidez > 10 && j.ataques.length > 0);
+  ok("agachado + golpe = rodar (rápido y con golpe)");
+}
+
+// 11. nada del nivel queda fuera de su isla
 {
   const sobre = (p: { x: number; y: number; z: number }) => plats.some((s) => Math.abs(s.top - p.y) < 0.01 && s.contiene(p.x, p.z, -0.2));
-  for (const c of [...NIVEL_1.nubotines, ...NIVEL_1.cajas, ...NIVEL_1.banderas, ...NIVEL_1.letreros, ...NIVEL_1.arboles, ...NIVEL_1.casas, ...NIVEL_1.corazones, ...NIVEL_1.marcas])
+  for (const c of [...NIVEL_1.nubotines, ...NIVEL_1.cajas, ...NIVEL_1.banderas, ...NIVEL_1.letreros, ...NIVEL_1.arboles, ...NIVEL_1.casas, ...NIVEL_1.corazones, ...NIVEL_1.marcas, ...(NIVEL_1.potenciadores ?? []), ...(NIVEL_1.corrientes ?? []), ...(NIVEL_1.botones ?? []), ...(NIVEL_1.pelotas ?? [])])
     assert.ok(sobre(c), `fuera de su isla: ${JSON.stringify(c)}`);
   for (const e of NIVEL_1.enemigos) assert.ok(sobre(e), `enemigo fuera: ${JSON.stringify(e)}`);
   assert.ok(sobre(NIVEL_1.amigo) && sobre(NIVEL_1.inicio));

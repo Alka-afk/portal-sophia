@@ -9,11 +9,14 @@ import { CENTRO, Cinnabot } from "./cinnabot";
 import { Particulas, Ondas } from "./efectos";
 import { CapitanTrueno, Chispin, Enemigo, Granicero, Nubarron, type Mundo } from "./enemigos";
 import type { Mandos } from "./entrada";
-import { arbol, casa, geoCorazon, texturaMarcaX, toon, azar } from "./geometrias";
+import { arbol, casa, geoCorazon, texturaMarcaX, plastico, azar } from "./geometrias";
 import { Jugador, RADIO, ALTURA, type EventoJugador } from "./jugador";
 import { COLOR_NIEBLA, crearCielo, crearLuces, Fortaleza, MarDeNubes, nubesSueltas, type Luces } from "./mundo";
+import { Post, type Calidad } from "./post";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Pradera, type IslaVerde } from "./pradera";
-import { Bandera, Caja, crearLetrero, Cristal, Jaula, PlatViva } from "./objetos";
+import { Argolla, Bandera, Boton, Caja, Corriente, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
+import { PunoResorte } from "./guantes";
 import type { Ataque, LetreroDef, NivelDef, Suelo } from "./tipos";
 
 export interface Hud {
@@ -42,6 +45,10 @@ export interface AvisosUI {
   fundido(): void;
   fin(r: Resumen): void;
   dialogo(quien: string, texto: string): void;
+  /** Poder activo (o null) para el iconito junto a los corazones. */
+  poder(nombre: "guantes" | null): void;
+  /** Cuenta regresiva (monedas azules) o null para esconderla. */
+  cuenta(segundos: number | null, juntadas?: number, total?: number): void;
 }
 
 interface Moneda {
@@ -106,6 +113,9 @@ export class Juego implements Mundo {
   private lienzo: HTMLCanvasElement;
   private ui: AvisosUI;
   private liviano: boolean;
+  readonly calidad: Calidad;
+  private post: Post;
+
   private nivel: NivelDef;
   private cinnabot!: Cinnabot;
   private luces!: Luces;
@@ -121,12 +131,35 @@ export class Juego implements Mundo {
   private monedas: Moneda[] = [];
   private mMonedas!: THREE.InstancedMesh;
   private sueltas: MonedaSuelta[] = [];
-  private geoMoneda = new THREE.CylinderGeometry(0.3, 0.3, 0.08, 20);
+  /** Moneda con borde levantado (torneada). */
+  private geoMoneda = (() => {
+    const perfil = [
+      [0, -0.045],
+      [0.27, -0.045],
+      [0.32, -0.03],
+      [0.32, 0.03],
+      [0.27, 0.045],
+      [0.23, 0.028],
+      [0, 0.028],
+    ].map(([x, y]) => new THREE.Vector2(x, y));
+    const g = new THREE.LatheGeometry(perfil, 28);
+    g.computeVertexNormals();
+    return g;
+  })();
   private corazones: Corazon[] = [];
   private cristales: Cristal[] = [];
   private jaulas: Jaula[] = [];
   private amigo!: Jaula;
   private banderas: Bandera[] = [];
+  private potenciadores: { obj: Potenciador; hasta: number }[] = [];
+  private argollas: Argolla[] = [];
+  private corrientes: Corriente[] = [];
+  private botones: { obj: Boton; tiempo: number; cristal: number; monedas: { malla: THREE.Mesh; x: number; y: number; z: number; tomada: boolean }[]; activo: boolean; resta: number; logrado: boolean }[] = [];
+  private pelotas: Pelota[] = [];
+  private puno = new PunoResorte();
+  private idPuno = 1_000_000;
+  /** Índice de la bandera donde se acaba el poder actual (-1 = sin poder). */
+  private poderHasta = -1;
   private letreros: { def: LetreroDef; grupo: THREE.Group }[] = [];
   private arboles: Arbol[] = [];
   private marcas: Marca[] = [];
@@ -161,21 +194,31 @@ export class Juego implements Mundo {
   private escenaFinal = -1;
   private pendienteFin = false;
 
-  constructor(lienzo: HTMLCanvasElement, nivel: NivelDef, ui: AvisosUI, entrada: () => Mandos, opciones: { liviano?: boolean } = {}) {
+  constructor(lienzo: HTMLCanvasElement, nivel: NivelDef, ui: AvisosUI, entrada: () => Mandos, opciones: { calidad?: Calidad } = {}) {
     this.lienzo = lienzo;
     this.nivel = nivel;
     this.ui = ui;
     this.entrada = entrada;
-    this.liviano = !!opciones.liviano;
-    this.renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: !this.liviano, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.liviano ? 1 : 2));
+    this.calidad = opciones.calidad ?? "alta";
+    this.liviano = this.calidad === "baja";
+    this.renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: this.liviano, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.liviano ? 1 : this.calidad === "media" ? 1.5 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // colores pastel fieles y brillos suaves (el tono final lo aplica el postprocesado)
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = !this.liviano;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.camara = new THREE.PerspectiveCamera(40, 1, 0.5, 1400);
     this.particulas = new Particulas(this.renderer.getPixelRatio());
     this.escena.fog = new THREE.Fog(COLOR_NIEBLA, 42, 125);
     this.escena.background = new THREE.Color(COLOR_NIEBLA);
+    // reflejos: un «estudio» suave como mapa de entorno (el plástico y las monedas brillan con él)
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.escena.environmentIntensity = 0.32;
+    pmrem.dispose();
+    this.post = new Post(this.renderer, this.escena, this.camara, this.calidad);
   }
 
   /* ============================ armar el capítulo ============================ */
@@ -210,6 +253,7 @@ export class Juego implements Mundo {
     this.fortaleza = new Fortaleza(0, -34, -250);
     e.add(this.fortaleza.grupo);
     e.add(this.particulas.puntos, this.ondas.grupo);
+
 
     // plataformas
     n.plataformas.forEach((p, i) => {
@@ -270,7 +314,7 @@ export class Juego implements Mundo {
     });
 
     // monedas
-    this.mMonedas = new THREE.InstancedMesh(this.geoMoneda, toon(0xffd23f, { emisivo: 0xffb000, brillo: 0.3 }), n.monedas.length);
+    this.mMonedas = new THREE.InstancedMesh(this.geoMoneda, plastico(0xffd54a, { emisivo: 0xffa800, brillo: 0.45, metal: 0.75, rugosidad: 0.28 }), n.monedas.length);
     this.mMonedas.castShadow = true;
     this.mMonedas.frustumCulled = false;
     this.monedas = n.monedas.map((m) => ({ ...m, tomada: false }));
@@ -308,6 +352,46 @@ export class Juego implements Mundo {
     e.add(this.amigo.grupo);
     const am = this.amigo;
     this.obstaculos.push({ x: n.amigo.x, z: n.amigo.z, r: am.radio + 0.05, y0: n.amigo.y - 0.5, y1: n.amigo.y + 3, activo: () => !am.rota });
+    // poderes, argollas, corrientes, botones y pelotas
+    for (const d of n.potenciadores ?? []) {
+      const o = new Potenciador(d.x, d.y, d.z);
+      e.add(o.grupo);
+      this.potenciadores.push({ obj: o, hasta: d.hasta });
+    }
+    for (const d of n.argollas ?? []) {
+      const a = new Argolla(d.x, d.y, d.z);
+      e.add(a.grupo);
+      this.argollas.push(a);
+    }
+    for (const d of n.corrientes ?? []) {
+      const c = new Corriente(d.x, d.y, d.z, d.radio, d.alto);
+      e.add(c.grupo);
+      this.corrientes.push(c);
+    }
+    const matAzul = plastico(0x5aa0ff, { metal: 0.7, rugosidad: 0.25, emisivo: 0x2f6bff, brillo: 0.6 });
+    for (const d of n.botones ?? []) {
+      const b = new Boton(d.x, d.y, d.z);
+      e.add(b.grupo);
+      const monedas = d.monedas.map((m) => {
+        const malla = new THREE.Mesh(this.geoMoneda, matAzul);
+        malla.position.set(m.x, m.y, m.z);
+        malla.visible = false;
+        malla.castShadow = true;
+        e.add(malla);
+        return { malla, ...m, tomada: false };
+      });
+      const reg = { obj: b, tiempo: d.tiempo, cristal: d.cristal, monedas, activo: false, resta: 0, logrado: false };
+      b.alPisar = () => this.empezarDesafio(reg);
+      this.botones.push(reg);
+      this.suelos.push(b);
+    }
+    (n.pelotas ?? []).forEach((d, i) => {
+      const p = new Pelota(d.x, d.y, d.z, d.color ?? [0xffffff, 0xfff4fa, 0xf2f8ff][i % 3]);
+      e.add(p.malla);
+      this.pelotas.push(p);
+    });
+    e.add(this.puno.grupo);
+
     // banderas
     this.banderas = n.banderas.map((b) => {
       const k = new Bandera(b.x, b.y, b.z);
@@ -354,7 +438,7 @@ export class Juego implements Mundo {
   }
 
   private agregarCorazon(x: number, y: number, z: number) {
-    const malla = new THREE.Mesh(geoCorazon(0.38), toon(0xff7eb6, { emisivo: 0xff4f9a, brillo: 0.25 }));
+    const malla = new THREE.Mesh(geoCorazon(0.38), plastico(0xff7eb6, { emisivo: 0xff4f9a, brillo: 0.25 }));
     malla.castShadow = true;
     malla.position.set(x, y + 0.9, z);
     this.escena.add(malla);
@@ -384,11 +468,13 @@ export class Juego implements Mundo {
     this.renderer.setSize(w, h, false);
     this.camara.aspect = w / h;
     this.camara.updateProjectionMatrix();
+    this.post.redimensionar(w, h);
   }
 
   destruir() {
     cancelAnimationFrame(this.raf);
     this.sonido.destruir();
+    this.post.destruir();
     this.renderer.dispose();
   }
 
@@ -495,7 +581,16 @@ export class Juego implements Mundo {
         this.particulas.emitir(p.x, p.y, p.z, { n: 14, color: [0xffb4d8, 0xffffff], vel: 4, arriba: 2, tam: 0.35, vida: 0.5 });
         break;
       case "golpe":
-        this.sonido.tocar("planeo");
+        if (j.conGuantes && this.puno.libre) this.lanzarPuno();
+        else this.sonido.tocar("planeo");
+        break;
+      case "rueda":
+        this.sonido.tocar("derrape");
+        this.polvo(0.8, 8);
+        break;
+      case "suelta":
+        this.sonido.tocar("salto2");
+        this.particulas.emitir(p.x, p.y + 0.6, p.z, { n: 12, color: [0xffd54a, 0xffffff], vel: 4, arriba: 2, tam: 0.3, vida: 0.45 });
         break;
       case "giro":
         this.sonido.tocar("giro");
@@ -531,18 +626,18 @@ export class Juego implements Mundo {
       this.actualizarAmbiente(dt);
       this.camaraTitulo(dt);
       this.cinnabot.animar(dt, { estado: "quieto", t: this.t, rapidez: 0, vy: 0, enSuelo: true, carga: 0, invulnerable: false }, this.jugador.pos, Math.sin(this.t * 0.4) * 0.6);
-      this.renderer.render(this.escena, this.camara);
+      this.post.render();
       return;
     }
     if (this.pausado) {
-      this.renderer.render(this.escena, this.camara);
+      this.post.render();
       return;
     }
     if (this.congelado > 0) {
       // «pausa de golpe»: un instante congelado para que el impacto se sienta
       this.congelado -= dt;
       this.actualizarCamara(dt);
-      this.renderer.render(this.escena, this.camara);
+      this.post.render();
       return;
     }
     const m0 = this.entrada();
@@ -563,7 +658,7 @@ export class Juego implements Mundo {
       this.ondas.actualizar(dt);
       this.cristales.forEach((c) => c.actualizar(dt, this.t));
       this.actualizarCamara(dt);
-      this.renderer.render(this.escena, this.camara);
+      this.post.render();
       return;
     }
 
@@ -575,6 +670,20 @@ export class Juego implements Mundo {
       j.pos.y += j.suelo.dy;
       j.pos.z += j.suelo.dz;
     }
+
+    // corrientes de aire
+    j.viento = 0;
+    for (const c of this.corrientes) {
+      c.actualizar(dt);
+      // hojitas y brillos que suben por la columna
+      if (Math.random() < dt * 14) {
+        const a = Math.random() * Math.PI * 2,
+          r = Math.random() * c.radio * 0.9;
+        this.particulas.emitir(c.x + Math.cos(a) * r, c.y + Math.random() * 2, c.z + Math.sin(a) * r, { n: 1, color: [0xbff3ff, 0xffffff, 0xa6e8b8], vel: 0.4, arriba: 6, tam: 0.22, vida: 1.6, gravedad: 0 });
+      }
+      j.viento = Math.max(j.viento, c.fuerza(j.pos));
+    }
+    if (j.viento > 0 && j.estado === "planeo" && Math.random() < 0.5) this.particulas.emitir(j.pos.x, j.pos.y, j.pos.z, { n: 1, color: 0xd8f6ff, vel: 1.5, arriba: 5, tam: 0.25, vida: 0.5, gravedad: 0, radio: 0.5 });
 
     // física en pasos fijos
     j.entrada(this.terminado ? this.mandosVacios : m);
@@ -598,13 +707,14 @@ export class Juego implements Mundo {
     if (j.estado === "carga" && Math.random() < 0.5) this.particulas.emitir(j.pos.x, j.pos.y + 0.7, j.pos.z, { n: 1, color: 0x9ef0ff, vel: 2, arriba: 1, tam: 0.2, vida: 0.3, gravedad: 0, radio: 0.6 });
     if (j.estado === "largo" && Math.random() < 0.6) this.particulas.emitir(j.pos.x, j.pos.y + 0.6, j.pos.z, { n: 1, color: 0xffffff, vel: 0.3, arriba: 0, tam: 0.35, vida: 0.3, gravedad: 0 });
 
+    this.actualizarPoderes(dt);
     this.actualizarEnemigos(dt);
     this.actualizarObjetos(dt);
     this.actualizarAmbiente(dt);
     this.actualizarCamara(dt);
     this.actualizarFinal(dt);
     this.emitirHud();
-    this.renderer.render(this.escena, this.camara);
+    this.post.render();
   }
 
   private empujarObstaculos() {
@@ -627,6 +737,21 @@ export class Juego implements Mundo {
   private aplicarAtaque(a: Ataque) {
     for (const e of this.enemigos) if (e.activo && e.alcanza(a)) e.recibir(a, this);
     if (a.tipo === "planeo") return;
+    for (const p of this.pelotas) {
+      if (!p.malla.visible || Math.hypot(a.x - p.p.x, a.y - p.p.y, a.z - p.p.z) > a.radio + p.radio + 0.25) continue;
+      const clave = `pelota-${a.id}`;
+      if ((p as unknown as Record<string, boolean>)[clave]) continue;
+      (p as unknown as Record<string, boolean>)[clave] = true;
+      const j = this.jugador;
+      let dx = p.p.x - j.pos.x,
+        dz = p.p.z - j.pos.z;
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+      const f = a.tipo === "bomba" ? 6 : 13;
+      p.empujar(dx * f, a.tipo === "bomba" ? 11 : 7, dz * f);
+      this.sonido.tocar("pisoton");
+    }
     const alcance = (x: number, y: number, z: number, r: number) => Math.hypot(a.x - x, a.z - z) < a.radio + r && a.y > y - 0.5 && a.y < y + 2.2;
     for (const c of this.cajas) {
       if (!c.activa) continue;
@@ -693,6 +818,7 @@ export class Juego implements Mundo {
 
   private rescatarAmigo() {
     this.terminado = true;
+    this.sonido.cancion("victoria");
     this.escenaFinal = 0;
     this.jugador.quieto = true;
     this.ui.jefeFin();
@@ -865,6 +991,8 @@ export class Juego implements Mundo {
       b.actualizar(dt, this.t);
       if (!b.activa && Math.hypot(b.x - j.pos.x, b.z - j.pos.z) < 1.5 && Math.abs(b.y - j.pos.y) < 1.5) {
         b.activar();
+        const ib = this.banderas.indexOf(b);
+        if (this.poderHasta >= 0 && ib >= this.poderHasta) this.quitarPoder();
         this.checkpoint.set(b.x + 0.9, b.y, b.z + 0.9);
         this.sonido.tocar("bandera");
         this.particulas.emitir(b.x, b.y + 2.4, b.z, { n: 30, color: [0xff8fab, 0xffc46b, 0xfff07a, 0x8ee6a8, 0x7cc8ff, 0xb9a2ff], vel: 5, arriba: 4, tam: 0.35, vida: 0.9 });
@@ -903,6 +1031,167 @@ export class Juego implements Mundo {
       this.sombra.scale.setScalar(Math.max(0.35, 1 - h * 0.07));
       (this.sombra.material as THREE.MeshBasicMaterial).opacity = Math.max(0.12, 0.32 - h * 0.02);
     } else this.sombra.visible = false;
+  }
+
+  /* ============================ poderes y juguetes ============================ */
+  private actualizarPoderes(dt: number) {
+    const j = this.jugador;
+    const centro = new THREE.Vector3(j.pos.x, j.pos.y + CENTRO, j.pos.z);
+    // cápsulas de poder
+    for (const pt of this.potenciadores) {
+      pt.obj.actualizar(dt, this.t);
+      if (!pt.obj.tomado && !j.conGuantes && Math.hypot(pt.obj.x - j.pos.x, pt.obj.z - j.pos.z) < 1.2 && Math.abs(pt.obj.y - j.pos.y) < 2) {
+        pt.obj.tomar();
+        j.conGuantes = true;
+        this.poderHasta = pt.hasta;
+        this.cinnabot.ponerGuantes(true);
+        this.cinnabot.expresar("celebra", 1.4);
+        this.sonido.tocar("cristal");
+        this.particulas.emitir(j.pos.x, j.pos.y + 1, j.pos.z, { n: 40, color: [0xff6fa8, 0xffffff, 0xffd54a], vel: 6, arriba: 4, tam: 0.35, vida: 0.8 });
+        this.ui.aviso("¡Guantes Resorte!", "E dispara el puño: apunta solo y se engancha de las argollas.", "cristal");
+        this.ui.poder("guantes");
+      }
+    }
+    // el puño en vuelo
+    if (!this.puno.libre) {
+      const mano = this.cinnabot.manoDerecha();
+      const iba = this.puno.estado === "ida";
+      const r = this.puno.actualizar(dt, mano);
+      // (también el cuadro en que llega al blanco: a veces llega y empieza a volver en el mismo cuadro)
+      if (iba) this.aplicarAtaque({ tipo: "golpe", x: this.puno.pos.x, y: this.puno.pos.y - 0.4, z: this.puno.pos.z, radio: 0.65, id: this.puno.id });
+      if (r === "llego" && this.puno.agarre instanceof Argolla) {
+        this.puno.agarre.tirar();
+        j.engancharA(this.puno.agarre.punto);
+        this.sonido.tocar("bandera");
+      }
+      if (this.puno.estado === "agarrado" && !j.enganchado) this.puno.volver();
+      this.cinnabot.guanteDerechoVisible(this.puno.libre);
+    }
+    // argollas: brillan más cuando están a tiro
+    const f = { x: Math.sin(j.dir), z: Math.cos(j.dir) };
+    for (const a of this.argollas) {
+      const v = new THREE.Vector3().subVectors(a.punto, centro);
+      const enTiro = j.conGuantes && v.length() < 10.5 && Math.acos(Math.min(1, (v.x * f.x + v.z * f.z) / (Math.hypot(v.x, v.z) || 1))) < 1;
+      a.actualizar(dt, this.t, enTiro);
+    }
+    // botones de monedas azules
+    for (const b of this.botones) {
+      b.obj.actualizar();
+      if (!b.activo) continue;
+      b.resta -= dt;
+      let juntadas = 0;
+      for (const m of b.monedas) {
+        if (!m.tomada && Math.hypot(m.x - centro.x, m.y - centro.y, m.z - centro.z) < 1.1) {
+          m.tomada = true;
+          m.malla.visible = false;
+          this.sonido.tocar("moneda");
+          this.particulas.emitir(m.x, m.y, m.z, { n: 10, color: [0x7fb6ff, 0xffffff], vel: 3, arriba: 2, tam: 0.3, vida: 0.5 });
+        }
+        if (m.tomada) juntadas++;
+        else {
+          m.malla.rotation.set(Math.PI / 2, 0, this.t * 4);
+          m.malla.position.y = m.y + Math.sin(this.t * 4 + m.x) * 0.1;
+        }
+      }
+      this.ui.cuenta(Math.ceil(b.resta), juntadas, b.monedas.length);
+      if (juntadas === b.monedas.length) {
+        b.activo = false;
+        b.logrado = true;
+        this.ui.cuenta(null);
+        const c = this.cristales[b.cristal];
+        c.x = b.obj.x;
+        c.y = b.obj.y + 0.4;
+        c.z = b.obj.z;
+        c.aparecer();
+        this.sonido.tocar("cristal");
+        this.ui.aviso("¡Todas las monedas azules!", "Apareció un Cristal Arcoíris en el botón.", "cristal");
+      } else if (b.resta <= 0) {
+        b.activo = false;
+        b.obj.soltar();
+        for (const m of b.monedas) {
+          m.tomada = false;
+          m.malla.visible = false;
+        }
+        this.ui.cuenta(null);
+        this.sonido.tocar("caida");
+        this.ui.aviso("¡Casi!", "Pisa el botón otra vez para reintentarlo.", "info");
+      }
+    }
+    // pelotas
+    for (const p of this.pelotas) {
+      p.actualizar(dt, (x, z, y) => this.alturaSuelo(x, z, y));
+      if (!p.malla.visible) continue;
+      const dx = p.p.x - j.pos.x,
+        dz = p.p.z - j.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < p.radio + RADIO && p.p.y > j.pos.y - 0.3 && p.p.y < j.pos.y + ALTURA) {
+        // Cinnabot la empuja al pasar (más fuerte si corre o rueda)
+        const fuerza = 2 + j.rapidez * (j.estado === "rueda" ? 1.6 : 1.05);
+        p.empujar((dx / (d || 1)) * fuerza, 1.5 + j.rapidez * 0.25, (dz / (d || 1)) * fuerza);
+        p.p.x = j.pos.x + (dx / (d || 1)) * (p.radio + RADIO);
+        p.p.z = j.pos.z + (dz / (d || 1)) * (p.radio + RADIO);
+      }
+      // una pelota rápida derriba enemigos
+      const v = Math.hypot(p.v.x, p.v.z);
+      if (v > 6)
+        for (const e of this.enemigos)
+          if (e.activo && !(e instanceof CapitanTrueno) && Math.hypot(e.x - p.p.x, e.z - p.p.z) < e.radio + p.radio && Math.abs(e.y + e.altura * 0.5 - p.p.y) < e.altura) e.derrotar(this, p.p.x, p.p.z);
+    }
+  }
+
+  /** Dispara el Guante Resorte hacia el mejor blanco que haya adelante. */
+  private lanzarPuno() {
+    const j = this.jugador;
+    const mano = this.cinnabot.manoDerecha();
+    const f = new THREE.Vector2(Math.sin(j.dir), Math.cos(j.dir));
+    type Cand = { p: THREE.Vector3; argolla?: Argolla };
+    const cands: Cand[] = [];
+    for (const e of this.enemigos) if (e.activo) cands.push({ p: new THREE.Vector3(e.x, e.y + e.altura * 0.5, e.z) });
+    for (const c of this.cajas) if (c.activa) cands.push({ p: new THREE.Vector3(c.x, c.y + (c.grande ? 0.85 : 0.55), c.z) });
+    for (const jl of [...this.jaulas, this.amigo]) if (!jl.rota) cands.push({ p: new THREE.Vector3(jl.x, jl.y + 0.8, jl.z) });
+    for (const p of this.pelotas) if (p.malla.visible) cands.push({ p: p.p.clone() });
+    for (const a of this.argollas) cands.push({ p: a.punto.clone(), argolla: a });
+    let mejor: Cand | null = null;
+    let puntaje = Infinity;
+    for (const c of cands) {
+      const v = new THREE.Vector3().subVectors(c.p, mano);
+      const dist = v.length();
+      const hz = Math.hypot(v.x, v.z) || 1;
+      const ang = Math.acos(Math.max(-1, Math.min(1, (v.x * f.x + v.z * f.y) / hz)));
+      if (dist > (c.argolla ? 10.5 : 9) || ang > (c.argolla ? 1 : 0.75) || dist < 0.4) continue;
+      const sc = dist + ang * 5 - (c.argolla ? 2 : 0);
+      if (sc < puntaje) {
+        puntaje = sc;
+        mejor = c;
+      }
+    }
+    const destino = mejor ? mejor.p : mano.clone().add(new THREE.Vector3(f.x * 7, 0, f.y * 7));
+    if (mejor) j.dir = Math.atan2(destino.x - j.pos.x, destino.z - j.pos.z);
+    this.puno.lanzar(mano, destino, this.idPuno++, !!mejor?.argolla, mejor?.argolla ?? null);
+    this.sonido.tocar("resorte");
+  }
+
+  private quitarPoder() {
+    const j = this.jugador;
+    if (!j.conGuantes) return;
+    j.conGuantes = false;
+    this.poderHasta = -1;
+    this.cinnabot.ponerGuantes(false);
+    this.ui.poder(null);
+    this.ui.aviso("Los guantes volvieron a su cápsula", "¡Gracias por la ayuda, Guantes Resorte!", "info");
+    for (const p of this.potenciadores) p.obj.devolver();
+  }
+
+  private empezarDesafio(b: Juego["botones"][number]) {
+    if (b.activo || b.logrado) return;
+    b.activo = true;
+    b.resta = b.tiempo;
+    for (const m of b.monedas) {
+      m.tomada = false;
+      m.malla.visible = true;
+    }
+    this.sonido.tocar("bandera");
+    this.ui.aviso("¡Monedas azules!", `Júntalas todas en ${b.tiempo} segundos.`, "info");
   }
 
   private tomarMoneda(x: number, y: number, z: number) {
@@ -960,6 +1249,7 @@ export class Juego implements Mundo {
     for (const n of this.nubes.children) n.position.y = n.userData.y0 + Math.sin(this.t * 0.6 + n.userData.fase) * 0.6;
     if (this.fortaleza.actualizar(dt) && !this.modoTitulo && this.jugador.pos.z < -120) this.sonido.tocar("trueno");
     this.pradera.actualizar(this.t, this.jugador.pos);
+    this.post.tiempo(this.t);
     // polen y brillitos que flotan en el aire (cerca de la cámara)
     if (!this.liviano && Math.random() < 0.35) {
       const f = this.camFoco;
@@ -1050,6 +1340,9 @@ export class Juego implements Mundo {
       cristales: () => this.cristales.map((c) => ({ visible: c.visible, tomado: c.tomado, x: c.x, y: c.y, z: c.z })),
       cajas: () => this.cajas.map((c) => c.activa),
       jaulas: () => this.jaulas.map((j) => j.rota),
+      pelotas: () => this.pelotas.map((p) => ({ x: p.p.x, y: p.p.y, z: p.p.z })),
+      puno: () => this.puno.estado,
+      botones: () => this.botones.map((b) => ({ activo: b.activo, logrado: b.logrado, resta: b.resta })),
       romperAmigo: () => {
         this.amigo.quitarCandado();
         for (let i = 0; i < 5; i++) this.golpearJaula(this.amigo);

@@ -11,7 +11,7 @@ const repo = fileURLToPath(new URL("..", import.meta.url));
 export default defineConfig({
   root: raiz,
   base: "./",
-  publicDir: false,
+  publicDir: "publico",
   server: { port: 5180, fs: { allow: [repo] } },
   build: { outDir: fileURLToPath(new URL("./dist", import.meta.url)), emptyOutDir: true, target: "es2022", chunkSizeWarningLimit: 1500, assetsInlineLimit: 0 },
 });

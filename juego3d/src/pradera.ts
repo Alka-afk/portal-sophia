@@ -7,7 +7,7 @@
  * El pasto y las flores se mecen con el viento y se apartan cuando Cinnabot pasa por encima (shader).
  */
 import * as THREE from "three";
-import { azar, gradiente } from "./geometrias";
+import { azar } from "./geometrias";
 
 export interface IslaVerde {
   x: number;
@@ -175,8 +175,8 @@ function geoHongo(): THREE.BufferGeometry {
 
 /* ------------------------------ material con viento ------------------------------ */
 const uniformes = { uT: { value: 0 }, uJ: { value: new THREE.Vector3(0, -99, 0) } };
-function materialViento(opc: { lado?: THREE.Side; fuerza?: number; aparta?: boolean } = {}): THREE.MeshToonMaterial {
-  const mat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradiente(), vertexColors: true, side: opc.lado ?? THREE.FrontSide });
+function materialViento(opc: { lado?: THREE.Side; fuerza?: number; aparta?: boolean } = {}): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, side: opc.lado ?? THREE.FrontSide });
   const fuerza = (opc.fuerza ?? 1).toFixed(2);
   const aparta = opc.aparta === false ? "0.0" : "1.0";
   mat.onBeforeCompile = (s) => {
@@ -301,7 +301,7 @@ export class Pradera {
     };
 
     // manchas (debajo de todo)
-    const matMancha = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradiente(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    const matMancha = new THREE.MeshStandardMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     instanciar(new THREE.CircleGeometry(1, 18), matMancha, manchas, true);
     // pasto: dos formas de mechón para que no se repita
     const matPasto = materialViento({ lado: THREE.DoubleSide });
@@ -317,11 +317,11 @@ export class Pradera {
     // arbustos, piedras y hongos
     const matQuieto = materialViento({ fuerza: 0.15 });
     instanciar(geoArbusto(5), matQuieto, arbustos, false, !liviano);
-    const matPiedra = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradiente() });
+    const matPiedra = new THREE.MeshStandardMaterial({ color: 0xffffff });
     const geoPiedra = new THREE.DodecahedronGeometry(1, 0);
     geoPiedra.translate(0, 0.35, 0);
     instanciar(geoPiedra, matPiedra, piedras.map((p, i) => ({ ...p, color: [0xd9d3f0, 0xe6e0f7, 0xcfd8ee][i % 3] })), false, !liviano);
-    instanciar(geoHongo(), new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradiente(), vertexColors: true }), hongos, false, !liviano);
+    instanciar(geoHongo(), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true }), hongos, false, !liviano);
 
     // mariposas
     const alaTex = texturaAla();

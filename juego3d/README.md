@@ -9,9 +9,10 @@ npm run build:juego  # arma juego3d/dist/ (página estática)
 
 Opciones en la dirección:
 - `?jugar` salta el título;
-- `?liviano` quita sombras y efectos (se activa solo en equipos sin tarjeta gráfica);
-- `?completo` fuerza los efectos;
+- `?calidad=alta|media|baja` elige los gráficos (también desde la pausa; baja se activa sola en equipos sin tarjeta gráfica);
 - `?depurar` deja `window.__reino` también en la versión armada.
+
+La música usa notas grabadas de instrumentos en `publico/musica/` (créditos en `publico/musica/CREDITOS.md`).
 
 El modelo de Cinnabot se toma de `../clase3d/public/cinnabot.glb` y la cara es una copia de `../clase3d/src/cara.ts`.
 

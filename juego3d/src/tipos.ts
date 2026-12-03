@@ -49,7 +49,7 @@ export interface NivelDef {
   inicio: P3;
   plataformas: PlataformaDef[];
   monedas: P3[];
-  cristales: (P3 & { nombre: string; oculto?: "marca" | "jefe" })[];
+  cristales: (P3 & { nombre: string; oculto?: "marca" | "jefe" | "boton" })[];
   nubotines: (P3 & { nombre: string })[];
   corazones: P3[];
   cajas: (P3 & { grande?: boolean; monedas?: number; corazon?: boolean })[];
@@ -61,6 +61,16 @@ export interface NivelDef {
   arboles: P3[];
   casas: (P3 & { techo: number; giro?: number })[];
   arena: P3 & { radio: number; jefe: string };
+  /** Cápsulas de poder (como en Astro Bot): el poder dura hasta tocar la bandera `hasta`. */
+  potenciadores?: (P3 & { poder: "guantes"; hasta: number })[];
+  /** Argollas de las que se engancha el Guante Resorte. */
+  argollas?: P3[];
+  /** Columnas de viento: planeando dentro, Cinnabot sube. */
+  corrientes?: (P3 & { radio: number; alto: number })[];
+  /** Botón de monedas azules: juntarlas todas antes de que se acabe el tiempo da el cristal indicado. */
+  botones?: (P3 & { tiempo: number; monedas: P3[]; cristal: number })[];
+  /** Pelotas para patear. */
+  pelotas?: (P3 & { color?: number })[];
   amigo: P3 & { nombre: string };
 }
 

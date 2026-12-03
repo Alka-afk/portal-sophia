@@ -3,7 +3,7 @@
  * jaulas de Nubotines, Cristales Arcoíris, corazones, banderas y letreros.
  */
 import * as THREE from "three";
-import { conContorno, geoEstrella, geoIsla, texturaArcoiris, texturaCaritaBot, texturaLetrero, toon } from "./geometrias";
+import { geoEstrella, geoIsla, nubeMat, plastico, texturaArcoiris, texturaCaritaBot, texturaLetrero } from "./geometrias";
 import type { PlataformaDef, Suelo, TipoSuelo } from "./tipos";
 
 const COLOR_TAPA: Record<TipoSuelo, number> = {
@@ -49,23 +49,22 @@ export class PlatViva implements Suelo {
     this.base = { x: def.x, y: def.y, z: def.z };
     this.mueve = def.mueve;
     const { tapa, nube } = geoIsla(def.w, def.d, this.forma, semilla, this.alto);
-    const mTapa = new THREE.Mesh(tapa, toon(COLOR_TAPA[this.tipo]));
+    const mTapa = new THREE.Mesh(tapa, plastico(COLOR_TAPA[this.tipo]));
     mTapa.receiveShadow = true;
     mTapa.castShadow = true;
-    const mNube = new THREE.Mesh(nube, toon(COLOR_NUBE[this.tipo] ?? 0xffffff));
+    const mNube = new THREE.Mesh(nube, nubeMat(COLOR_NUBE[this.tipo] ?? 0xffffff));
     mNube.receiveShadow = true;
     if (this.tipo === "puente") {
       // tablitas del puente
       const n = Math.max(2, Math.round(def.d / 1.1));
       for (let i = 0; i < n; i++) {
-        const t = new THREE.Mesh(new THREE.BoxGeometry(def.w * 1.04, 0.07, 0.08), toon(0xd9a97e));
+        const t = new THREE.Mesh(new THREE.BoxGeometry(def.w * 1.04, 0.07, 0.08), plastico(0xd9a97e));
         t.position.set(0, 0.005, -def.d / 2 + ((i + 0.5) / n) * def.d);
         t.receiveShadow = true;
         this.visual.add(t);
       }
     }
-    if (this.tipo === "movil") conContorno(mTapa, 0x7d9ad8, 0.05);
-    this.visual.add(mTapa, mNube);
+        this.visual.add(mTapa, mNube);
     this.grupo.add(this.visual);
     this.grupo.position.set(this.x, this.y, this.z);
   }
@@ -181,12 +180,11 @@ export class Caja implements Suelo {
     this.corazon = !!o.corazon;
     this.lado = this.grande ? 1.7 : 1.1;
     const l = this.lado;
-    this.malla = new THREE.Mesh(new THREE.BoxGeometry(l, l, l), toon(this.grande ? 0xc5b5ff : 0xbfe2ff));
+    this.malla = new THREE.Mesh(new THREE.BoxGeometry(l, l, l), plastico(this.grande ? 0xc5b5ff : 0xbfe2ff));
     this.malla.position.y = l / 2;
     this.malla.castShadow = true;
     this.malla.receiveShadow = true;
-    conContorno(this.malla, this.grande ? 0x6c5bb5 : 0x5d8fd0, 0.05);
-    const estrella = new THREE.Mesh(geoEstrella(l * 0.28, 0.06), toon(this.grande ? 0xffffff : 0xffe066, { emisivo: 0xffd23f, brillo: 0.2 }));
+    const estrella = new THREE.Mesh(geoEstrella(l * 0.28, 0.06), plastico(this.grande ? 0xffffff : 0xffe066, { emisivo: 0xffd23f, brillo: 0.2 }));
     estrella.position.set(0, 0, l / 2 + 0.02);
     this.malla.add(estrella);
     const arriba = estrella.clone();
@@ -195,7 +193,7 @@ export class Caja implements Suelo {
     this.malla.add(arriba);
     if (this.grande) {
       for (const yy of [-l * 0.32, l * 0.32]) {
-        const banda = new THREE.Mesh(new THREE.BoxGeometry(l * 1.04, l * 0.12, l * 1.04), toon(0x8f7fd6));
+        const banda = new THREE.Mesh(new THREE.BoxGeometry(l * 1.04, l * 0.12, l * 1.04), plastico(0x8f7fd6));
         banda.position.y = yy;
         this.malla.add(banda);
       }
@@ -246,17 +244,17 @@ export function crearBot(color = 0xffffff, tam = 1): { grupo: THREE.Group; visor
   caraTriste ??= texturaCaritaBot(false);
   caraFeliz ??= texturaCaritaBot(true);
   const g = new THREE.Group();
-  const cuerpo = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), toon(color));
+  const cuerpo = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), plastico(color));
   cuerpo.scale.y = 0.9;
   cuerpo.position.y = 0.3;
-  const cabeza = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.44, 0.46, 2, 2, 2), toon(color));
+  const cabeza = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.44, 0.46, 2, 2, 2), plastico(color));
   cabeza.position.y = 0.78;
   const visor = new THREE.MeshBasicMaterial({ map: caraTriste });
   const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.28), visor);
   pantalla.position.set(0, 0.78, 0.235);
   const orejas: THREE.Mesh[] = [];
   for (const s of [-1, 1]) {
-    const o = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.32, 4, 8), toon(color));
+    const o = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.32, 4, 8), plastico(color));
     o.position.set(s * 0.38, 0.72, 0);
     o.rotation.z = s * 1.2;
     orejas.push(o);
@@ -264,7 +262,6 @@ export function crearBot(color = 0xffffff, tam = 1): { grupo: THREE.Group; visor
   }
   for (const m of [cuerpo, cabeza]) {
     m.castShadow = true;
-    conContorno(m, 0x6a86d6, 0.03);
   }
   g.add(cuerpo, cabeza, pantalla);
   g.scale.setScalar(tam);
@@ -297,26 +294,24 @@ export class Jaula {
     this.radio = 0.62 * s;
     this.vida = o.grande ? 4 : 3;
     this.cerrada = !!o.grande;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.7 * s, 0.78 * s, 0.22 * s, 20), toon(0x8b7cc2));
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.7 * s, 0.78 * s, 0.22 * s, 20), plastico(0x8b7cc2));
     base.position.y = 0.11 * s;
     base.castShadow = base.receiveShadow = true;
-    const tapa = new THREE.Mesh(new THREE.SphereGeometry(0.7 * s, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon(0x8b7cc2));
+    const tapa = new THREE.Mesh(new THREE.SphereGeometry(0.7 * s, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), plastico(0x8b7cc2));
     tapa.position.y = 1.55 * s;
     tapa.scale.y = 0.4;
     tapa.castShadow = true;
-    conContorno(base, 0x4b3f87, 0.04);
-    conContorno(tapa, 0x4b3f87, 0.04);
     const n = o.grande ? 12 : 9;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * s, 0.035 * s, 1.35 * s, 6), toon(0xb3a6e6));
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * s, 0.035 * s, 1.35 * s, 6), plastico(0xb3a6e6));
       b.position.set(Math.cos(a) * 0.62 * s, 0.88 * s, Math.sin(a) * 0.62 * s);
       b.castShadow = true;
       this.barras.add(b);
     }
     this.barras.add(tapa);
     // candado (del Barón Granizo)
-    const candado = new THREE.Mesh(new THREE.BoxGeometry(0.34 * s, 0.3 * s, 0.14 * s), toon(o.grande ? 0x5e5a8f : 0xffcf4a, { emisivo: 0xffb800, brillo: o.grande ? 0 : 0.2 }));
+    const candado = new THREE.Mesh(new THREE.BoxGeometry(0.34 * s, 0.3 * s, 0.14 * s), plastico(o.grande ? 0x5e5a8f : 0xffcf4a, { emisivo: 0xffb800, brillo: o.grande ? 0 : 0.2 }));
     candado.position.set(0, 0.7 * s, 0.66 * s);
     candado.userData.candado = true;
     this.barras.add(candado);
@@ -329,7 +324,7 @@ export class Jaula {
   quitarCandado() {
     this.cerrada = false;
     const c = this.barras.children.find((h) => h.userData.candado) as THREE.Mesh | undefined;
-    if (c) c.material = toon(0xffcf4a, { emisivo: 0xffb800, brillo: 0.35 });
+    if (c) c.material = plastico(0xffcf4a, { emisivo: 0xffb800, brillo: 0.35 });
   }
 
   /** Devuelve true si este golpe la rompió. */
@@ -413,7 +408,6 @@ export class Cristal {
     g.scale(0.75, 1.25, 0.75);
     const gema = new THREE.Mesh(g, this.mat);
     gema.castShadow = true;
-    conContorno(gema, 0xffffff, 0.04);
     this.grupo.add(gema);
     const tex = (() => {
       const c = document.createElement("canvas");
@@ -473,16 +467,16 @@ export class Bandera {
     readonly y: number,
     readonly z: number,
   ) {
-    const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.6, 8), toon(0xe9e4ff));
+    const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.6, 8), plastico(0xe9e4ff));
     palo.position.y = 1.3;
     palo.castShadow = true;
-    const bola = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), toon(0xffe066, { emisivo: 0xffd23f, brillo: 0.4 }));
+    const bola = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), plastico(0xffe066, { emisivo: 0xffd23f, brillo: 0.4 }));
     bola.position.y = 2.65;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 0.2, 16), toon(0xcfc6f5));
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 0.2, 16), plastico(0xcfc6f5));
     base.position.y = 0.1;
     const geo = new THREE.PlaneGeometry(1, 0.62, 8, 1);
     geo.translate(0.5, 0, 0);
-    this.tela = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: 0xaab3cf, side: THREE.DoubleSide }));
+    this.tela = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xaab3cf, side: THREE.DoubleSide }));
     this.tela.position.y = 0.8;
     this.tela.castShadow = true;
     this.grupo.add(palo, bola, base, this.tela);
@@ -490,7 +484,7 @@ export class Bandera {
   }
   activar() {
     this.activa = true;
-    const m = this.tela.material as THREE.MeshToonMaterial;
+    const m = this.tela.material as THREE.MeshStandardMaterial;
     m.color.setHex(0xffffff);
     m.map = texturaArcoiris();
     m.needsUpdate = true;
@@ -512,12 +506,297 @@ let texLetrero: THREE.CanvasTexture | null = null;
 export function crearLetrero(): THREE.Group {
   texLetrero ??= texturaLetrero();
   const g = new THREE.Group();
-  const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.1, 8), toon(0xd9b48f));
+  const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.1, 8), plastico(0xd9b48f));
   palo.position.y = 0.55;
-  const tabla = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.8, 0.12), [toon(0xf6dcbc), toon(0xf6dcbc), toon(0xf6dcbc), toon(0xf6dcbc), new THREE.MeshToonMaterial({ map: texLetrero }), toon(0xf6dcbc)]);
+  const tabla = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.8, 0.12), [plastico(0xf6dcbc), plastico(0xf6dcbc), plastico(0xf6dcbc), plastico(0xf6dcbc), new THREE.MeshStandardMaterial({ map: texLetrero }), plastico(0xf6dcbc)]);
   tabla.position.y = 1.3;
   for (const m of [palo, tabla]) m.castShadow = true;
-  conContorno(tabla, 0xb08660, 0.04);
   g.add(palo, tabla);
   return g;
+}
+
+/* ============================ potenciador: Guantes Resorte ============================ */
+/** Cápsula que flota y brilla; al tocarla Cinnabot recibe el poder (como las cajas de poder de Astro Bot). */
+export class Potenciador {
+  readonly grupo = new THREE.Group();
+  tomado = false;
+  private guante: THREE.Group;
+  private anillo: THREE.Mesh;
+  constructor(
+    readonly x: number,
+    readonly y: number,
+    readonly z: number,
+  ) {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.25, 28), plastico(0xffffff, { rugosidad: 0.3 }));
+    base.position.y = 0.12;
+    base.castShadow = base.receiveShadow = true;
+    const borde = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.06, 10, 40), plastico(0xff6fa8, { emisivo: 0xff3d8b, brillo: 0.8 }));
+    borde.rotation.x = Math.PI / 2;
+    borde.position.y = 0.25;
+    this.anillo = borde;
+    // el guante que gira encima
+    this.guante = new THREE.Group();
+    const geo = new THREE.SphereGeometry(0.32, 24, 16);
+    geo.scale(1, 0.95, 1.2);
+    const mano = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0xff6fa8, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.1, emissive: new THREE.Color(0xff2f7d), emissiveIntensity: 0.25 }));
+    mano.castShadow = true;
+    const pulgar = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), mano.material);
+    pulgar.position.set(0.26, 0.05, 0.12);
+    const puno = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.22, 20), plastico(0xffffff, { rugosidad: 0.35 }));
+    puno.rotation.x = Math.PI / 2;
+    puno.position.z = -0.36;
+    const resorte = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 8, 16), plastico(0xffd54a, { metal: 0.8, rugosidad: 0.3 }));
+    resorte.position.z = -0.55;
+    this.guante.add(mano, pulgar, puno, resorte);
+    this.guante.position.y = 1.3;
+    const luz = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.7, 0.75, 2.2, 28, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffa6cf, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+    );
+    luz.position.y = 1.2;
+    this.grupo.add(base, borde, this.guante, luz);
+    this.grupo.position.set(x, y, z);
+  }
+  actualizar(dt: number, t: number) {
+    if (this.tomado) return;
+    this.guante.rotation.y += dt * 1.8;
+    this.guante.position.y = 1.3 + Math.sin(t * 2.5) * 0.12;
+    this.anillo.scale.setScalar(1 + Math.sin(t * 4) * 0.04);
+  }
+  tomar() {
+    this.tomado = true;
+    this.guante.visible = false;
+  }
+  devolver() {
+    this.tomado = false;
+    this.guante.visible = true;
+  }
+}
+
+/* ============================ argolla para engancharse ============================ */
+export class Argolla {
+  readonly grupo = new THREE.Group();
+  readonly punto: THREE.Vector3;
+  private aro: THREE.Mesh;
+  private estrella: THREE.Mesh;
+  private brillo = 0;
+  constructor(x: number, y: number, z: number) {
+    this.punto = new THREE.Vector3(x, y, z);
+    this.aro = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.1, 14, 40), plastico(0xffd54a, { metal: 0.85, rugosidad: 0.22, emisivo: 0xffa000, brillo: 0.35 }));
+    this.aro.castShadow = true;
+    this.estrella = new THREE.Mesh(geoEstrella(0.2, 0.06), plastico(0xffffff, { emisivo: 0xfff0a0, brillo: 0.9 }));
+    // soporte de nube arriba
+    const nube = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35, 2), nubeMat());
+    nube.scale.set(1.6, 0.8, 1.2);
+    nube.position.y = 0.75;
+    const cuerda = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 6), plastico(0xffd54a, { metal: 0.6 }));
+    cuerda.position.y = 0.55;
+    this.grupo.add(this.aro, this.estrella, nube, cuerda);
+    this.grupo.position.copy(this.punto);
+  }
+  /** Destello al engancharse. */
+  tirar() {
+    this.brillo = 1;
+  }
+  actualizar(dt: number, t: number, cerca: boolean) {
+    this.aro.rotation.y = Math.sin(t * 1.5) * 0.4;
+    this.estrella.rotation.z += dt * 2;
+    this.brillo = Math.max(0, this.brillo - dt * 2);
+    const s = 1 + (cerca ? 0.1 + Math.sin(t * 8) * 0.06 : 0) + this.brillo * 0.3;
+    this.aro.scale.setScalar(s);
+    this.grupo.position.y = this.punto.y + Math.sin(t * 2 + this.punto.x) * 0.06;
+  }
+}
+
+/* ============================ corriente de aire ============================ */
+/** Columna de viento: si Cinnabot planea dentro, sube muy alto. Se ve con rayas que suben y hojitas. */
+export class Corriente {
+  readonly grupo = new THREE.Group();
+  private tex: THREE.CanvasTexture;
+  constructor(
+    readonly x: number,
+    readonly y: number,
+    readonly z: number,
+    readonly radio: number,
+    readonly alto: number,
+  ) {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 128;
+    const k = c.getContext("2d")!;
+    for (let i = 0; i < 26; i++) {
+      const xx = Math.random() * 128,
+        yy = Math.random() * 128,
+        l = 18 + Math.random() * 40;
+      const g = k.createLinearGradient(0, yy, 0, yy + l);
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(0.5, "rgba(255,255,255,.9)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      k.fillStyle = g;
+      k.fillRect(xx, yy, 2 + Math.random() * 2, l);
+    }
+    this.tex = new THREE.CanvasTexture(c);
+    this.tex.wrapS = this.tex.wrapT = THREE.RepeatWrapping;
+    this.tex.repeat.set(3, alto / 4);
+    for (const [r, o] of [
+      [radio, 0.55],
+      [radio * 0.6, 0.4],
+    ] as const) {
+      const m = new THREE.Mesh(
+        new THREE.CylinderGeometry(r, r * 0.85, alto, 32, 1, true),
+        new THREE.MeshBasicMaterial({ map: this.tex, color: 0x9fe4ff, transparent: true, opacity: o + 0.3, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      m.position.y = alto / 2;
+      this.grupo.add(m);
+    }
+    const base = new THREE.Mesh(new THREE.RingGeometry(radio * 0.55, radio * 1.1, 32), new THREE.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.75, depthWrite: false }));
+    base.rotation.x = -Math.PI / 2;
+    base.position.y = 0.03;
+    this.grupo.add(base);
+    this.grupo.position.set(x, y, z);
+  }
+  /** 0 fuera; hasta 1 dentro (más fuerte abajo). */
+  fuerza(p: THREE.Vector3): number {
+    const d = Math.hypot(p.x - this.x, p.z - this.z);
+    if (d > this.radio || p.y < this.y - 0.5 || p.y > this.y + this.alto + 0.5) return 0;
+    return 0.75 + 0.25 * (1 - (p.y - this.y) / this.alto);
+  }
+  actualizar(dt: number) {
+    this.tex.offset.y -= dt * 1.6;
+    this.grupo.children[0].rotation.y += dt * 0.6;
+    this.grupo.children[1].rotation.y -= dt * 0.9;
+  }
+}
+
+/* ============================ botón de monedas azules ============================ */
+export class Boton implements Suelo {
+  readonly tipo: TipoSuelo = "puente";
+  readonly grupo = new THREE.Group();
+  activa = true;
+  dx = 0;
+  dy = 0;
+  dz = 0;
+  hundido = 0;
+  private tapa: THREE.Mesh;
+  alPisar: () => void = () => {};
+  constructor(
+    readonly x: number,
+    readonly y: number,
+    readonly z: number,
+  ) {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.18, 32), plastico(0xe8ecff, { rugosidad: 0.35 }));
+    base.position.y = 0.09;
+    base.receiveShadow = base.castShadow = true;
+    this.tapa = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.66, 0.22, 32), plastico(0x4f8dff, { rugosidad: 0.2, emisivo: 0x2f6bff, brillo: 0.35 }));
+    this.tapa.position.y = 0.29;
+    this.tapa.castShadow = true;
+    const estrella = new THREE.Mesh(geoEstrella(0.3, 0.04), plastico(0xffffff, { emisivo: 0xbfe0ff, brillo: 0.5 }));
+    estrella.rotation.x = -Math.PI / 2;
+    estrella.position.y = 0.13;
+    this.tapa.add(estrella);
+    this.grupo.add(base, this.tapa);
+    this.grupo.position.set(x, y, z);
+  }
+  get top() {
+    return this.y + 0.4 - this.hundido * 0.2;
+  }
+  get bottom() {
+    return this.y;
+  }
+  contiene(x: number, z: number, m = 0) {
+    return Math.hypot(x - this.x, z - this.z) <= 0.66 + m;
+  }
+  empujar(p: { x: number; z: number }, r: number) {
+    const dx = p.x - this.x,
+      dz = p.z - this.z;
+    const d = Math.hypot(dx, dz);
+    const min = 0.85 + r;
+    if (d >= min || d < 1e-5) return false;
+    p.x = this.x + (dx / d) * min;
+    p.z = this.z + (dz / d) * min;
+    return true;
+  }
+  pisar() {
+    if (this.hundido === 0) {
+      this.hundido = 1;
+      this.alPisar();
+    }
+  }
+  soltar() {
+    this.hundido = 0;
+  }
+  actualizar() {
+    this.tapa.position.y = 0.29 - this.hundido * 0.18;
+  }
+}
+
+/* ============================ pelota ============================ */
+let texPelota: THREE.CanvasTexture | null = null;
+export class Pelota {
+  readonly malla: THREE.Mesh;
+  readonly p: THREE.Vector3;
+  readonly v = new THREE.Vector3();
+  readonly radio = 0.45;
+  private casa: THREE.Vector3;
+  fuera = 0;
+  constructor(x: number, y: number, z: number, tinte: number) {
+    texPelota ??= (() => {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 128;
+      const k = c.getContext("2d")!;
+      const col = ["#ff8fb8", "#ffffff", "#7cc8ff", "#ffffff", "#ffd84a", "#ffffff"];
+      col.forEach((cc, i) => {
+        k.fillStyle = cc;
+        k.fillRect((i * 256) / col.length, 0, 256 / col.length + 1, 128);
+      });
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    this.malla = new THREE.Mesh(new THREE.SphereGeometry(this.radio, 28, 18), new THREE.MeshPhysicalMaterial({ map: texPelota, color: tinte, roughness: 0.3, clearcoat: 0.6 }));
+    this.malla.castShadow = true;
+    this.malla.receiveShadow = true;
+    this.p = new THREE.Vector3(x, y + this.radio, z);
+    this.casa = this.p.clone();
+  }
+  /** Física simple: gravedad, rebote en el suelo, roce y giro según cómo rueda. */
+  actualizar(dt: number, suelo: (x: number, z: number, y: number) => number | null) {
+    if (this.fuera > 0) {
+      this.fuera -= dt;
+      if (this.fuera <= 0) {
+        this.p.copy(this.casa);
+        this.v.set(0, 0, 0);
+        this.malla.visible = true;
+      }
+      return;
+    }
+    this.v.y -= 30 * dt;
+    this.p.addScaledVector(this.v, dt);
+    const s = suelo(this.p.x, this.p.z, this.p.y - this.radio + 0.3);
+    if (s != null && this.p.y - this.radio < s) {
+      this.p.y = s + this.radio;
+      if (this.v.y < -2.5) this.v.y *= -0.55;
+      else this.v.y = 0;
+      const roce = Math.exp(-dt * 1.4);
+      this.v.x *= roce;
+      this.v.z *= roce;
+    }
+    this.malla.position.copy(this.p);
+    // rodar: girar alrededor del eje perpendicular al movimiento
+    const vel = Math.hypot(this.v.x, this.v.z);
+    if (vel > 0.01) {
+      const eje = new THREE.Vector3(this.v.z, 0, -this.v.x).normalize();
+      this.malla.rotateOnWorldAxis(eje, (vel * dt) / this.radio);
+    }
+    if (this.p.y < this.casa.y - 20) {
+      this.fuera = 1.2;
+      this.malla.visible = false;
+    }
+  }
+  empujar(fx: number, fy: number, fz: number) {
+    this.v.x += fx;
+    this.v.y = Math.max(this.v.y, fy);
+    this.v.z += fz;
+  }
 }

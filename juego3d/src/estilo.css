@@ -26,11 +26,23 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .corazon.vacio { background: rgba(255, 255, 255, 0.55); }
 .corazon.late { animation: late 0.45s; }
 @keyframes late { 40% { transform: scale(1.45); } }
+#poder { position: absolute; left: max(16px, env(safe-area-inset-left)); top: max(38px, calc(env(safe-area-inset-top) + 26px)); width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffc2dc, #ff6fa8 60%, #e04589); box-shadow: 0 2px 6px rgba(224, 69, 137, 0.5); animation: late 1.6s ease-in-out infinite; }
+#poder i { position: absolute; left: 5px; right: 5px; bottom: 4px; height: 5px; border-radius: 3px; background: #fff; opacity: 0.85; }
+#cuenta { position: absolute; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px; border-radius: 999px; background: rgba(79, 141, 255, 0.85); color: #fff; font-weight: 800; box-shadow: 0 6px 16px -8px rgba(40, 80, 200, 0.8); }
+#cuenta b { font-size: 18px; }
+#cuenta span { font-size: 13px; opacity: 0.9; }
+#cuenta.urgente { background: rgba(255, 99, 150, 0.9); animation: late 0.5s infinite; }
 #contadores {
   position: absolute; right: max(54px, calc(env(safe-area-inset-right) + 46px)); top: max(12px, env(safe-area-inset-top));
   display: flex; gap: 6px; opacity: 0; transform: translateY(-8px); transition: opacity 0.35s, transform 0.35s;
 }
-#contadores.ver, #juego.en-pausa #contadores { opacity: 1; transform: none; }
+#contadores.ver, #juego.en-pausa #poder { position: absolute; left: max(16px, env(safe-area-inset-left)); top: max(38px, calc(env(safe-area-inset-top) + 26px)); width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffc2dc, #ff6fa8 60%, #e04589); box-shadow: 0 2px 6px rgba(224, 69, 137, 0.5); animation: late 1.6s ease-in-out infinite; }
+#poder i { position: absolute; left: 5px; right: 5px; bottom: 4px; height: 5px; border-radius: 3px; background: #fff; opacity: 0.85; }
+#cuenta { position: absolute; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px; border-radius: 999px; background: rgba(79, 141, 255, 0.85); color: #fff; font-weight: 800; box-shadow: 0 6px 16px -8px rgba(40, 80, 200, 0.8); }
+#cuenta b { font-size: 18px; }
+#cuenta span { font-size: 13px; opacity: 0.9; }
+#cuenta.urgente { background: rgba(255, 99, 150, 0.9); animation: late 0.5s infinite; }
+#contadores { opacity: 1; transform: none; }
 .cont {
   display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 999px;
   background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
