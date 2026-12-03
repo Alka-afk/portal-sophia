@@ -69,9 +69,24 @@ export interface NivelDef {
   corrientes?: (P3 & { radio: number; alto: number })[];
   /** Botón de monedas azules: juntarlas todas antes de que se acabe el tiempo da el cristal indicado. */
   botones?: (P3 & { tiempo: number; monedas: P3[]; cristal: number })[];
+  /** Cañones de nube: Cinnabot se mete y sale disparado en arco hasta `hacia` (`alto` = cuánto sube el arco). */
+  canones?: (P3 & { hacia: P3; alto: number; dur?: number })[];
+  /** Arcoíris de adorno (medio aro que nace de dos nubecitas). */
+  arcoiris?: (P3 & { radio: number; giro?: number })[];
   /** Pelotas para patear. */
   pelotas?: (P3 & { color?: number })[];
   amigo: P3 & { nombre: string };
+}
+
+/** Altura de la boca de los cañones de nube (desde donde sale volando Cinnabot). */
+export const ALTURA_BOCA = 1.5;
+
+/**
+ * Punto del vuelo de un cañón en el instante `t` (0..1): avanza parejo y sube en parábola.
+ * Lo usan el jugador (para volar) y el nivel (para poner las monedas justo en el camino).
+ */
+export function puntoArco(a: P3, b: P3, alto: number, t: number): P3 {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t + 4 * alto * t * (1 - t), z: a.z + (b.z - a.z) * t };
 }
 
 /** Lo que el jugador ve de una plataforma para chocar y pararse. */

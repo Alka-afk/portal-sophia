@@ -127,7 +127,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 /* ---------------- pantallas ---------------- */
 .pantalla { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 20px; background: rgba(214, 222, 255, 0.72); backdrop-filter: blur(6px); }
-.pantalla.transparente { background: linear-gradient(180deg, rgba(255, 255, 255, 0) 30%, rgba(214, 222, 255, 0.55)); backdrop-filter: none; }
+.pantalla.transparente { background: linear-gradient(180deg, rgba(30, 30, 80, 0) 55%, rgba(40, 40, 100, 0.28)); backdrop-filter: none; }
 #carga { background: linear-gradient(180deg, #8ec5ff, #d8e8ff 55%, #ffe4f1); }
 .logo { display: flex; flex-direction: column; align-items: center; line-height: 0.9; text-align: center; }
 .logo span { font-size: clamp(44px, 9vw, 92px); font-weight: 800; color: #fff; letter-spacing: -1px; text-shadow: 0 5px 0 var(--azul), 0 9px 0 var(--azul-osc), 0 14px 30px rgba(40, 60, 140, 0.45); }
@@ -136,6 +136,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes flotar { 50% { transform: translateY(-8px); } }
 #titulo { justify-content: flex-start; padding-top: 9vh; }
 #titulo .menu { margin-top: auto; margin-bottom: 4vh; }
+/* en pantallas anchas: título y menú a la izquierda, Cinnabot a la derecha */
+@media (min-aspect-ratio: 11/10) {
+  #titulo { align-items: flex-start; padding-left: max(6vw, 24px); padding-top: 10vh; }
+  #titulo .logo { align-items: flex-start; text-align: left; }
+  #titulo .menu { margin-top: 6vh; margin-bottom: auto; }
+  #titulo .pie { position: absolute; left: max(6vw, 24px); bottom: 3vh; margin: 0; color: #fff; opacity: 0.9; text-shadow: 0 1px 6px rgba(30, 40, 110, 0.7); }
+}
 .pie { font-size: 13px; font-weight: 700; opacity: 0.65; margin: 0 0 2vh; }
 .barra { width: min(320px, 70vw); height: 16px; border-radius: 99px; background: #fff; padding: 3px; box-shadow: 0 6px 16px -8px rgba(40, 60, 140, 0.6); }
 #carga-barra { height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #7cc8ff, #ff9fd0); transition: width 0.3s; }

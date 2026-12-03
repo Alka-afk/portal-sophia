@@ -43,7 +43,9 @@ const cacheNube = new Map<number, THREE.MeshPhysicalMaterial>();
 export function nubeMat(color = 0xffffff): THREE.MeshPhysicalMaterial {
   let m = cacheNube.get(color);
   if (!m) {
-    m = new THREE.MeshPhysicalMaterial({ color, roughness: 1, metalness: 0, sheen: 0.75, sheenColor: new THREE.Color(0xffeaf6), sheenRoughness: 0.5 });
+    // un poquito de luz propia lila para que la sombra no se vea gris, pero muy poca:
+    // si las nubes pasan el umbral del bloom, todo el cielo se vuelve una neblina blanca
+    m = new THREE.MeshPhysicalMaterial({ color, roughness: 1, metalness: 0, sheen: 0.5, sheenColor: new THREE.Color(0xffe6f6), sheenRoughness: 0.6, emissive: new THREE.Color(0xd8ccff), emissiveIntensity: 0.06 });
     cacheNube.set(color, m);
   }
   return m;

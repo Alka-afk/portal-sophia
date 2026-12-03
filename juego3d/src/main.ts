@@ -235,7 +235,7 @@ const HISTORIA = [
   { dibujo: "☁️🏡☁️", texto: "Muy por encima de las nubes flota el Reino Nublar: un lugar suave y tranquilo donde vive Cinnabot con sus amigos." },
   { dibujo: "🌩️👑🌩️", texto: "Una noche llegó el Barón Granizo con su Tormenta Gris. Quiere conquistar el reino… ¡y volverlo todo gris!" },
   { dibujo: "🔒💎🔒", texto: "Encerró a Copito, Brisa, Gotita, Pompón y Lucero, y robó los Cristales Arcoíris que mantienen las nubes a flote." },
-  { dibujo: "🤖✨🦶", texto: "Cinnabot despertó solo… pero con unas patitas nuevas para correr y saltar. ¡Es hora de traer a sus amigos de vuelta!" },
+  { dibujo: "🤖✨🚀", texto: "Cinnabot despertó solo… pero con un propulsor nuevo que lo lleva flotando a todas partes. ¡Es hora de traer a sus amigos de vuelta!" },
 ];
 let paginaHistoria = 0;
 function mostrarHistoria() {

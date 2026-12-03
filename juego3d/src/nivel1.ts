@@ -8,7 +8,8 @@
  *      (monedas azules contra el reloj → cristal).
  *   B. Islitas: saltos cortos y el primer hueco que pide PLANEAR.
  *   C. Prado de los Nubarrones (bandera 1). A un lado, terrazas altas (VOLTERETA) con un Nubotín, y una
- *      CORRIENTE DE AIRE que sube planeando a la islita del Cristal del viento.
+ *      CORRIENTE DE AIRE que sube planeando a la islita del Cristal del viento. Al oeste, una islita con un
+ *      CAÑÓN DE NUBE que dispara a la ISLA ARCOÍRIS secreta (Nubotín Rayito) y otro cañón para volver.
  *   E. Puente de los Chispines → claro del GIRO. Al este, el cristal del SALTO LARGO.
  *   F. Barranco de las argollas: la cápsula de los GUANTES RESORTE y dos argollas para cruzar enganchado.
  *   G. Campo de los Graniceros (bandera 2): la BOMBA DE NUBE rompe la caja grande y la marca X (cristal).
@@ -17,7 +18,7 @@
  *
  * Los movimientos básicos (saltar y planear) bastan para el camino principal; los avanzados abren secretos.
  */
-import type { NivelDef, P3 } from "./tipos";
+import { ALTURA_BOCA, puntoArco, type NivelDef, type P3 } from "./tipos";
 
 const M = 0.75; // altura de las monedas sobre el suelo
 
@@ -33,6 +34,21 @@ function arco(a: P3, b: P3, n: number, alto: number): P3[] {
     return { ...p, y: p.y + 4 * alto * t * (1 - t) };
   });
 }
+/** Monedas a lo largo del vuelo de un cañón (a la altura de la panza de Cinnabot). */
+function vuelo(canon: P3, hacia: P3, alto: number, ts: number[]): P3[] {
+  const a = { x: canon.x, y: canon.y + ALTURA_BOCA, z: canon.z };
+  const b = { x: hacia.x, y: hacia.y + 0.5, z: hacia.z };
+  return ts.map((t) => {
+    const p = puntoArco(a, b, alto, t);
+    return { ...p, y: p.y + 0.5 };
+  });
+}
+// la Isla Arcoíris (secreta): se llega con el cañón de nube de la islita al oeste del prado
+const CANON_IDA = { x: -11.5, y: 1.2, z: -37.8 };
+const LLEGADA = { x: -27, y: 11, z: -48.5 };
+const CANON_VUELTA = { x: -23.8, y: 11, z: -48.6 };
+const REGRESO = { x: -2, y: 1.2, z: -36.6 };
+
 function anillo(c: P3, r: number, n: number): P3[] {
   return Array.from({ length: n }, (_, i) => {
     const a = (i / n) * Math.PI * 2;
@@ -64,6 +80,9 @@ export const NIVEL_1: NivelDef = {
     { x: 25, y: 0.6, z: -73, w: 4.5, d: 4.5, tipo: "nube" },
     // C'. islita alta del viento (se llega planeando en la corriente del prado)
     { x: 11, y: 9.8, z: -49, w: 4.6, d: 4.6, tipo: "pasto" },
+    // C''. islita del cañón y la Isla Arcoíris (secreta, en lo alto)
+    { x: -11.5, y: 1.2, z: -37.8, w: 4.5, d: 4.5, tipo: "nube" },
+    { x: -27, y: 11, z: -50, w: 9, d: 8, tipo: "pasto", alto: 2.4 },
     // G. campo de los Graniceros
     { x: 0, y: 2, z: -100, w: 20, d: 16, tipo: "pasto", alto: 3 },
     // H. nube rebote, nubes que se caen y el mirador lateral
@@ -92,6 +111,9 @@ export const NIVEL_1: NivelDef = {
     ...arco({ x: 12, y: 1.5, z: -73 }, { x: 22.5, y: 0.6, z: -73 }, 6, 2.6),
     ...arco({ x: 4, y: 3, z: -80.5 }, { x: 3, y: 3.6, z: -87.5 }, 4, 1.2),
     ...linea({ x: 11, y: 9.8, z: -48 }, { x: 11, y: 9.8, z: -50 }, 2),
+    ...vuelo(CANON_IDA, LLEGADA, 6, [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]),
+    ...anillo({ x: -27, y: 11, z: -50.4 }, 1.3, 6),
+    ...vuelo(CANON_VUELTA, REGRESO, 4, [0.25, 0.4, 0.55, 0.7, 0.85]),
     ...linea({ x: -6, y: 2, z: -96 }, { x: 6, y: 2, z: -96 }, 5),
     ...linea({ x: 0, y: 2.3, z: -111 }, { x: 0, y: 6.5, z: -111 }, 4),
     ...linea({ x: 6.5, y: 7.5, z: -120 }, { x: 6.5, y: 7.5, z: -122 }, 2),
@@ -111,10 +133,12 @@ export const NIVEL_1: NivelDef = {
     { x: -8.6, y: 2, z: -102, nombre: "Bombón" },
     { x: 9.5, y: 11.1, z: -125.3, nombre: "Lunita" },
     { x: -4.5, y: 8, z: -139.2, nombre: "Tofu" },
+    { x: -28.6, y: 11, z: -52.2, nombre: "Rayito" },
   ],
   corazones: [
     { x: 0, y: 1.5, z: -77 },
     { x: 4.5, y: 8, z: -137.5 },
+    { x: -24.6, y: 11, z: -52 },
   ],
   cajas: [
     { x: -5.5, y: 1.2, z: -42, monedas: 3 },
@@ -124,6 +148,7 @@ export const NIVEL_1: NivelDef = {
     { x: -2, y: 2, z: -98, grande: true, monedas: 8 },
     { x: 7.5, y: 2, z: -95.5, monedas: 3 },
     { x: 3.5, y: 8, z: -138.5, monedas: 3 },
+    { x: -30.2, y: 11, z: -48.6, monedas: 5 },
   ],
   marcas: [{ x: 5, y: 2, z: -102, cristal: 1 }],
   banderas: [
@@ -132,8 +157,8 @@ export const NIVEL_1: NivelDef = {
     { x: 3.5, y: 8, z: -130.6 },
   ],
   letreros: [
-    { x: 2.6, y: 0, z: 1.4, titulo: "¡Arriba, Cinnabot!", texto: "Muévete por el pueblo y salta. ¡Tus patitas nuevas corren muy bien!", teclas: ["WASD / flechas", "Espacio = saltar"] },
-    { x: 4.6, y: 0, z: -6.2, titulo: "Un Nubotín encerrado", texto: "Golpea la jaula para liberarlo. ¡Hay 5 Nubotines escondidos en la pradera!", teclas: ["E o clic = golpe"] },
+    { x: 2.6, y: 0, z: 1.4, titulo: "¡Arriba, Cinnabot!", texto: "Muévete por el pueblo y salta. ¡Su propulsor lo lleva flotando a todas partes!", teclas: ["WASD / flechas", "Espacio = saltar"] },
+    { x: 4.6, y: 0, z: -6.2, titulo: "Un Nubotín encerrado", texto: "Golpea la jaula para liberarlo. ¡Hay 6 Nubotines escondidos en la pradera!", teclas: ["E o clic = golpe"] },
     { x: 1.8, y: 1.2, z: -25.6, titulo: "Orejas hélice", texto: "Mantén SALTAR en el aire: tus orejas giran y planeas un ratito. ¡Las chispas de abajo dañan a los enemigos!", teclas: ["Mantén Espacio"] },
     { x: -3.8, y: 1.2, z: -35.6, titulo: "Nubarrones", texto: "Los soldados del Barón Granizo. Písalos desde arriba o dales un golpe.", teclas: ["Saltar encima", "E = golpe"] },
     { x: -8.4, y: 2.2, z: -49.2, titulo: "Voltereta", texto: "Quieto, agáchate y salta: una voltereta hacia atrás altísima. ¡Úsala para subir la terraza!", teclas: ["Shift + Espacio"] },
@@ -142,10 +167,12 @@ export const NIVEL_1: NivelDef = {
     { x: 9.6, y: 1.5, z: -70.2, titulo: "Salto largo", texto: "Corre, agáchate y salta para llegar lejísimos. Esa islita del este tiene un Cristal Arcoíris…", teclas: ["Correr + Shift + Espacio"] },
     { x: 6.6, y: 1.5, z: -77.2, titulo: "Guantes Resorte", texto: "Toca la cápsula: tus golpes salen volando y apuntan solos. ¡Golpea las argollas doradas para engancharte y cruzar!", teclas: ["E = puño resorte"] },
     { x: 5, y: 1.2, z: -42.6, titulo: "Corriente de aire", texto: "Salta dentro del viento y mantén SALTAR: tus orejas te suben muy alto. Allá arriba brilla algo…", teclas: ["Mantén Espacio"] },
-    { x: 0.4, y: 0, z: 6.8, titulo: "Botón azul", texto: "Písalo y junta todas las monedas azules antes de que se acabe el tiempo.", teclas: ["Saltar encima"] },
-    { x: -1.6, y: 0, z: 1.8, titulo: "Rodar", texto: "Agáchate y golpea: Cinnabot rueda rapidísimo y arrolla lo que encuentre. ¡Las pelotas se pueden patear!", teclas: ["Shift + E"] },
+    { x: 4.6, y: 0, z: 6.6, titulo: "Botón azul", texto: "Písalo y junta todas las monedas azules antes de que se acabe el tiempo.", teclas: ["Saltar encima"] },
+    { x: -3.4, y: 0, z: -0.6, titulo: "Rodar", texto: "Agáchate y golpea: Cinnabot rueda rapidísimo y arrolla lo que encuentre. ¡Las pelotas se pueden patear!", teclas: ["Shift + E"] },
     { x: 2.2, y: 2, z: -94.6, titulo: "Bomba de nube", texto: "En el aire, agáchate: caes con fuerza. Rompe cajas grandes, aplasta enemigos y revela las marcas X.", teclas: ["En el aire: Shift"] },
     { x: 5.6, y: 7.5, z: -120, titulo: "Salto bomba", texto: "Haz una Bomba de nube y salta justo al caer: ¡el salto más alto de todos!", teclas: ["Bomba → Espacio al caer"] },
+    { x: -12.8, y: 1.2, z: -36.4, titulo: "Cañón de nube", texto: "Métete en la boca del cañón y… ¡pum! Sales volando. ¿Adónde llevará este?", teclas: ["Camina adentro"] },
+    { x: -26, y: 11, z: -46.6, titulo: "Isla Arcoíris", texto: "¡Encontraste la isla secreta! Cuando quieras volver, métete en el otro cañón.", teclas: [] },
     { x: -1.6, y: 8, z: -139.6, titulo: "¡Cuidado!", texto: "Adelante duerme el Capitán Trueno. Salta sus ondas y pégale cuando quede mareado.", teclas: ["Saltar las ondas", "Golpe / bomba"] },
   ],
   enemigos: [
@@ -177,6 +204,8 @@ export const NIVEL_1: NivelDef = {
     { x: 8.5, y: 2, z: -100.5 },
     { x: -2.5, y: 2, z: -106 },
     { x: 10.5, y: 11.1, z: -124 },
+    { x: -26.2, y: 11, z: -53.2 },
+    { x: -30.4, y: 11, z: -51 },
     { x: 5.2, y: 8, z: -133.6 },
     { x: -5, y: 8, z: -132.2 },
     { x: -9.5, y: 8, z: -160 },
@@ -214,6 +243,11 @@ export const NIVEL_1: NivelDef = {
         { x: -3.5, y: 0.9, z: 7.8 },
       ],
     },
+  ],
+  arcoiris: [{ x: -27, y: 10.6, z: -54.2, radio: 6 }],
+  canones: [
+    { ...CANON_IDA, hacia: LLEGADA, alto: 6, dur: 1.7 },
+    { ...CANON_VUELTA, hacia: REGRESO, alto: 4, dur: 1.6 },
   ],
   pelotas: [
     { x: -1.5, y: 0, z: -1.5 },

@@ -1,12 +1,13 @@
 /**
  * Cinnabot, el protagonista: el mismo modelo 3D de la app de clases (clase3d/public/cinnabot.glb), con
- * sombreado toon, contorno y su cara animada en la pantalla… redondeado para el juego (cabeza más
- * redondita, panza más gordita) y con patitas cortas nuevas para correr y saltar.
+ * su cara animada en la pantalla… redondeado para el juego (cabeza más redondita, panza más gordita) y
+ * SIN patas: flota sobre un cojín de luz celeste que sale de un propulsor bajo la panza, con un núcleo
+ * que late en el pecho. El propulsor se apaga, se enciende o va a todo según lo que haga.
  *
  * Todas las animaciones son procedurales (senos y resortes en cada cuadro): no hace falta animar el modelo
- * en Blender. Se mueven el cuerpo, la cabeza, los brazos, las orejas (¡la hélice del planeo!), la antena
- * (con resorte) y las patas. Si se queda quieto: mira a los lados, se estira, saluda a la cámara y al rato
- * se duerme. En la orilla de una isla se tambalea; al frenar en seco derrapa; en caídas largas patalea.
+ * en Blender. Se mueven el cuerpo, la cabeza, los brazos, las orejas (¡la hélice del planeo!) y la antena
+ * (con resorte). Si se queda quieto: mira a los lados, se estira, saluda a la cámara y al rato se duerme.
+ * En la orilla de una isla se tambalea; al frenar en seco derrapa; en caídas largas agita los brazos.
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -32,7 +33,8 @@ export type EstadoAnim =
   | "herido"
   | "celebra"
   | "rueda"
-  | "enganche";
+  | "enganche"
+  | "vuela";
 
 export interface Pose {
   estado: EstadoAnim;
@@ -52,12 +54,12 @@ export interface Pose {
   lado?: number;
 }
 
-/** Tamaño del modelo en el juego: Cinnabot queda de ~1,3 de alto. */
-const ESCALA = 0.53;
-/** Cuánto se sube el modelo (en unidades del modelo) para que quepan las patitas. */
-const SUBIR = 0.13;
-/** Centro de giro para volteretas (en unidades del juego, desde los pies). */
-export const CENTRO = 0.6;
+/** Tamaño del modelo en el juego: Cinnabot queda de ~1,4 de alto. */
+const ESCALA = 0.56;
+/** Cuánto se sube el modelo (en unidades del modelo): Cinnabot flota un poquito sobre el suelo. */
+const SUBIR = 0.15;
+/** Centro de giro para volteretas (en unidades del juego, desde el suelo): el centro de la panza. */
+export const CENTRO = 0.5;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const suave = (dt: number, rapidez: number) => 1 - Math.exp(-dt * rapidez);
@@ -97,8 +99,9 @@ export class Cinnabot {
   readonly cara = new Cara();
   private modelo = new THREE.Group();
   private partes: Record<string, Parte> = {};
-  private piernaL = new THREE.Group();
-  private piernaR = new THREE.Group();
+  private cojin!: THREE.Mesh;
+  private chorro!: THREE.Mesh;
+  private nucleo: THREE.MeshPhysicalMaterial | null = null;
   private materiales: THREE.MeshPhysicalMaterial[] = [];
   private foco: THREE.MeshBasicMaterial | null = null;
   private t = 0;
@@ -139,7 +142,6 @@ export class Cinnabot {
       this.materiales.push(m);
       return m;
     };
-    let colorCuerpo = new THREE.Color(0xeaf0ff);
     // (primero se juntan las mallas para no recorrer lo que se va agregando)
     const mallas: THREE.Mesh[] = [];
     escena.traverse((o) => (o as THREE.Mesh).isMesh && mallas.push(o as THREE.Mesh));
@@ -158,17 +160,21 @@ export class Cinnabot {
         m.geometry.scale(1.16, 1.06, 1.14);
       }
       if (nombre === "Pantalla") {
-        m.material = new THREE.MeshBasicMaterial({ map: this.cara.textura, toneMapped: false });
+        // la pantalla emite un poco más que blanco: los ojos brillan con el bloom
+        m.material = new THREE.MeshBasicMaterial({ map: this.cara.textura, toneMapped: false, color: new THREE.Color(1.5, 1.5, 1.5) });
         m.castShadow = false;
       } else if (nombre === "Foco") {
         this.foco = new THREE.MeshBasicMaterial({ color: 0x9fe6ff, toneMapped: false });
         m.material = this.foco;
       } else if (nombre === "Visor") {
         m.material = plastico(0x060a1c, { roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.02, metalness: 0.3, sheen: 0 });
+      } else if (nombre === "Sombra") {
+        // la panza: un núcleo de luz celeste que late
+        this.nucleo = plastico(0xbfeaff, { roughness: 0.15, clearcoat: 1, emissive: new THREE.Color(0x5fd0ff), emissiveIntensity: 1.1 });
+        m.material = this.nucleo;
       } else if (nombre === "Linea") {
         m.material = plastico(viejo.color.clone(), { roughness: 0.25 });
       } else {
-        if (nombre === "Cuerpo") colorCuerpo = viejo.color.clone();
         m.material = plastico(viejo.color.clone());
       }
       viejo.dispose();
@@ -178,26 +184,23 @@ export class Cinnabot {
       if (nodo) this.partes[n] = { nodo, base: nodo.rotation.clone() };
     }
 
-    // ---- patitas nuevas (cortas y gorditas, en unidades del modelo) ----
-    const matPata = plastico(colorCuerpo);
-    const matPie = plastico(0x8fb6ff, { roughness: 0.25 });
-    const geoPata = new THREE.CapsuleGeometry(0.13, 0.12, 6, 16);
-    geoPata.translate(0, -0.17, 0);
-    const geoPie = new THREE.SphereGeometry(1, 24, 16);
-    geoPie.scale(0.19, 0.11, 0.24);
-    geoPie.translate(0, -0.37, 0.07);
-    for (const [pierna, x] of [
-      [this.piernaL, -0.23],
-      [this.piernaR, 0.23],
-    ] as const) {
-      pierna.position.set(x, 0.35 + SUBIR, 0);
-      for (const m of [new THREE.Mesh(geoPata, matPata), new THREE.Mesh(geoPie, matPie)]) {
-        m.castShadow = true;
-        m.receiveShadow = true;
-        pierna.add(m);
-      }
-      this.modelo.add(pierna);
-    }
+    // ---- propulsor: Cinnabot no tiene patas, flota sobre un cojín de luz ----
+    const tex = texturaBrillo();
+    this.cojin = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.5, 1.5),
+      new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.7, 1.6, 2.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    );
+    this.cojin.rotation.x = -Math.PI / 2;
+    this.cojin.position.y = 0.2 + SUBIR;
+    this.cojin.userData.sinAO = true;
+    this.chorro = new THREE.Mesh(
+      new THREE.ConeGeometry(0.22, 0.55, 20, 1, true),
+      new THREE.MeshBasicMaterial({ map: texturaChorro(), color: new THREE.Color(0.8, 1.6, 2.4), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }),
+    );
+    this.chorro.rotation.x = Math.PI;
+    this.chorro.position.y = 0.0 + SUBIR;
+    this.chorro.userData.sinAO = true;
+    this.modelo.add(this.cojin, this.chorro);
   }
 
   private guantes: THREE.Mesh[] = [];
@@ -304,6 +307,11 @@ export class Cinnabot {
     } else this.giroAcum = 0;
     let instante = false;
     if (estado === "enganche") rx = 0.9;
+    if (estado === "vuela") {
+      // disparado por el cañón: «de superhéroe», girando como tornillo al salir
+      rx = 1.25;
+      rz = Math.max(0, 1 - pose.t / 0.7) * Math.PI * 2 * 1.5;
+    }
     if (estado === "mortal" || estado === "voltereta" || estado === "bomba") {
       const dur = estado === "bomba" ? 0.24 : estado === "voltereta" ? 0.62 : 0.55;
       const sentido = estado === "voltereta" ? -1 : 1;
@@ -313,7 +321,7 @@ export class Cinnabot {
       rx = lerp(0, 1.15, Math.min(1, pose.t / 0.12));
       instante = true;
     } else if (estado === "corre") {
-      rx = Math.min(0.24, pose.rapidez * 0.028);
+      rx = Math.min(0.36, pose.rapidez * 0.045);
       rz = THREE.MathUtils.clamp(-aLado * 0.006, -0.3, 0.3); // se inclina en las curvas
     } else if (estado === "derrape") {
       rx = -0.35;
@@ -326,8 +334,8 @@ export class Cinnabot {
     // ---- extremidades ----
     const brazoL = { x: 0, z: 0 },
       brazoR = { x: 0, z: 0 };
-    let piernaL = 0,
-      piernaR = 0;
+    // empuje del propulsor (0 apagado … 1.6 a todo)
+    let empuje = pose.enSuelo ? 0.55 : pose.vy > 0 ? 1.4 : 0.8;
     let orejaL = 0,
       orejaR = 0,
       orejaX = 0;
@@ -354,7 +362,6 @@ export class Cinnabot {
           brazoL.x = -Math.cos(t * 9) * 0.8;
           brazoR.x = Math.cos(t * 9) * 0.8;
           rx = 0.22 + Math.sin(t * 4.5) * 0.12;
-          piernaL = -0.15;
           orejaL = -0.3 + m * 0.2;
           orejaR = 0.3 + m * 0.2;
           expresion = "preocupado";
@@ -385,7 +392,6 @@ export class Cinnabot {
         const sueno = Math.min(1, Math.max(0, (q - 13) / 0.8));
         if (sueno > 0) {
           bajar = 0.12 * sueno;
-          piernaL = piernaR = -1.2 * sueno;
           cabeza.x = 0.3 * sueno + Math.sin(t * 1.4) * 0.03;
           cabeza.z = 0.15 * sueno;
           brazoL.z = -0.25 * sueno;
@@ -403,22 +409,18 @@ export class Cinnabot {
         this.fasePaso += dt * (6 + rapidez * 1.6);
         const f = this.fasePaso;
         const amp = Math.min(1.1, 0.45 + rapidez * 0.1);
-        piernaL = Math.sin(f) * amp;
-        piernaR = -Math.sin(f) * amp;
         brazoL.x = -Math.sin(f) * amp * 0.9;
         brazoR.x = Math.sin(f) * amp * 0.9;
         brazoL.z = -0.2;
         brazoR.z = 0.2;
-        bob = Math.abs(Math.sin(f)) * 0.07;
-        cabeza.x = Math.abs(Math.sin(f)) * 0.06;
+        bob = 0;
+        cabeza.x = Math.sin(f) * 0.03;
         orejaX = -0.25 - rapidez * 0.05; // las orejas se van para atrás con el viento
         orejaL = 0.12 + Math.sin(f * 2) * 0.12;
         orejaR = -0.12 - Math.sin(f * 2) * 0.12;
         break;
       }
       case "derrape": {
-        piernaL = -0.7;
-        piernaR = -0.4;
         brazoL.z = -1.2;
         brazoR.z = 1.2;
         brazoL.x = brazoR.x = 0.6;
@@ -432,9 +434,7 @@ export class Cinnabot {
       case "voltereta": {
         const sube = pose.vy > 0;
         if (pose.vy < -14 && estado === "aire") {
-          // caída larga: patalea y agita los brazos
-          piernaL = Math.sin(t * 22) * 0.8;
-          piernaR = -Math.sin(t * 22) * 0.8;
+          // caída larga: agita los brazos
           brazoL.z = -2.3 + Math.sin(t * 18) * 0.5;
           brazoR.z = 2.3 - Math.sin(t * 18) * 0.5;
           orejaL = -0.6;
@@ -442,8 +442,6 @@ export class Cinnabot {
           expresion = "sorprendido";
           break;
         }
-        piernaL = sube ? -0.8 : -0.25;
-        piernaR = sube ? 0.4 : 0.2;
         brazoL.z = sube ? -2 : -1.3;
         brazoR.z = sube ? 2 : 1.3;
         orejaL = sube ? 0.35 : -0.3;
@@ -455,8 +453,6 @@ export class Cinnabot {
         const aleteo = Math.sin(t * 34);
         orejaL = -0.55 - aleteo * 0.55;
         orejaR = 0.55 + aleteo * 0.55;
-        piernaL = Math.sin(t * 9) * 0.5;
-        piernaR = -Math.sin(t * 9) * 0.5;
         brazoL.z = -0.6;
         brazoR.z = 0.6;
         bob = Math.sin(t * 17) * 0.02;
@@ -472,8 +468,6 @@ export class Cinnabot {
         golpea.z = (der ? 0.35 : -0.35) * (1 - k);
         otro.x = 0.6 * k;
         cabeza.y = (der ? -0.2 : 0.2) * k;
-        piernaL = -0.45 * k;
-        piernaR = 0.35 * k;
         ry = (der ? -0.4 : 0.4) * k;
         break;
       }
@@ -484,8 +478,6 @@ export class Cinnabot {
         brazoR.x = -0.5;
         orejaL = 0.2 + Math.sin(t * 50) * 0.05;
         orejaR = -0.2 - Math.sin(t * 50) * 0.05;
-        piernaL = -0.3;
-        piernaR = 0.3;
         expresion = "sorprendido";
         break;
       }
@@ -494,13 +486,10 @@ export class Cinnabot {
         brazoR.z = 1.45;
         orejaL = -0.75;
         orejaR = 0.75;
-        piernaL = -0.15;
-        piernaR = 0.15;
         expresion = "feliz";
         break;
       }
       case "bomba": {
-        piernaL = piernaR = -1.3;
         brazoL.z = -1;
         brazoR.z = 1;
         expresion = "sorprendido";
@@ -515,8 +504,6 @@ export class Cinnabot {
         break;
       }
       case "aterriza": {
-        piernaL = -0.35;
-        piernaR = 0.35;
         brazoL.z = -0.9;
         brazoR.z = 0.9;
         orejaL = -0.35;
@@ -528,15 +515,11 @@ export class Cinnabot {
         brazoL.x = brazoR.x = -2.6;
         brazoL.z = -0.2;
         brazoR.z = 0.2;
-        piernaL = 0.5;
-        piernaR = 0.35;
         orejaX = -0.6;
         expresion = "explica";
         break;
       }
       case "agachado": {
-        piernaL = -0.6;
-        piernaR = -0.6;
         orejaL = -0.3;
         orejaR = 0.3;
         brazoL.z = -0.35;
@@ -547,8 +530,6 @@ export class Cinnabot {
       case "herido": {
         brazoL.z = -2.2 + Math.sin(t * 30) * 0.3;
         brazoR.z = 2.2 - Math.sin(t * 30) * 0.3;
-        piernaL = 0.5;
-        piernaR = -0.5;
         cabeza.x = -0.25;
         expresion = "preocupado";
         break;
@@ -558,7 +539,6 @@ export class Cinnabot {
         rx = pose.t * 22;
         instante = true;
         bajar = 0.1;
-        piernaL = piernaR = -1.4;
         brazoL.z = -0.3;
         brazoR.z = 0.3;
         brazoL.x = brazoR.x = -1.2;
@@ -568,17 +548,25 @@ export class Cinnabot {
         break;
       }
       case "enganche": {
-        // tirado por el guante: brazo estirado hacia adelante, patitas atrás
+        // tirado por el guante: brazo estirado hacia adelante
         rx = 0.9;
         instante = false;
         brazoR.x = -2.9;
         brazoR.z = 0.1;
         brazoL.x = -1;
         brazoL.z = -0.6;
-        piernaL = 0.7;
-        piernaR = 0.5;
         orejaX = -0.7;
         expresion = "explica";
+        break;
+      }
+      case "vuela": {
+        brazoL.x = brazoR.x = -2.9;
+        brazoL.z = -0.25;
+        brazoR.z = 0.25;
+        orejaX = -0.9;
+        orejaL = -0.2 + Math.sin(t * 24) * 0.12;
+        orejaR = 0.2 - Math.sin(t * 24) * 0.12;
+        expresion = "feliz";
         break;
       }
       case "celebra": {
@@ -586,8 +574,6 @@ export class Cinnabot {
         brazoR.z = 2.5 - Math.sin(t * 14) * 0.25;
         orejaL = -0.5 - Math.sin(t * 20) * 0.3;
         orejaR = 0.5 + Math.sin(t * 20) * 0.3;
-        piernaL = Math.sin(t * 14) * 0.4;
-        piernaR = -Math.sin(t * 14) * 0.4;
         bob = Math.abs(Math.sin(t * 7)) * 0.18;
         ry = t * 6;
         break;
@@ -597,8 +583,10 @@ export class Cinnabot {
     // ---- aplicar (con suavizado para que nada salte de golpe) ----
     this.pivote.rotation.x = instante ? rx : lerp(this.pivote.rotation.x, rx, suave(dt, 14));
     this.pivote.rotation.y = estado === "giro" || estado === "celebra" || estado === "herido" ? ry : lerp(this.pivote.rotation.y, ry, suave(dt, estado === "golpe" ? 40 : 10));
-    this.pivote.rotation.z = lerp(this.pivote.rotation.z, rz, suave(dt, 8));
-    this.pivote.position.y = lerp(this.pivote.position.y, CENTRO - bajar, suave(dt, 10));
+    this.pivote.rotation.z = estado === "vuela" ? rz : lerp(this.pivote.rotation.z, rz, suave(dt, 8));
+    // flota: sube y baja suave sobre su cojín de luz
+    const flota = estado === "rueda" || estado === "agachado" ? 0 : Math.sin(t * 2.6) * 0.035 + (estado === "corre" ? Math.sin(this.fasePaso * 0.5) * 0.03 : 0);
+    this.pivote.position.y = lerp(this.pivote.position.y, CENTRO - bajar + flota, suave(dt, 10));
 
     const k = suave(dt, estado === "golpe" || estado === "giro" ? 40 : 16);
     const act = (n: string, x: number, y: number, z: number) => {
@@ -612,9 +600,18 @@ export class Cinnabot {
     act("Oreja_L", orejaX, 0, orejaL + or.l);
     act("Oreja_R", orejaX, 0, orejaR - or.r);
     act("Cabeza", cabeza.x, cabeza.y, cabeza.z);
-    const kp = suave(dt, estado === "planeo" || estado === "corre" ? 30 : 18);
-    this.piernaL.rotation.x = lerp(this.piernaL.rotation.x, piernaL, kp);
-    this.piernaR.rotation.x = lerp(this.piernaR.rotation.x, piernaR, kp);
+    // ---- propulsor y núcleo ----
+    if (estado === "planeo" || estado === "enganche" || estado === "largo" || estado === "vuela") empuje = 1.6;
+    if (estado === "corre") empuje = 0.75 + Math.min(0.5, rapidez * 0.06);
+    if (estado === "quieto" && pose.t > 13) empuje = 0.25; // dormido: casi apagado
+    if (estado === "rueda" || estado === "bombaCae") empuje = 0;
+    const parpadeo = 0.9 + Math.sin(t * 37) * 0.05 + Math.sin(t * 23) * 0.05;
+    const e0 = lerp(this.cojin.scale.x, empuje, suave(dt, 10));
+    this.cojin.scale.setScalar(Math.max(0.01, e0));
+    (this.cojin.material as THREE.MeshBasicMaterial).opacity = Math.min(1, 0.35 + e0 * 0.45) * parpadeo;
+    this.chorro.scale.set(Math.max(0.01, e0 * 0.9), Math.max(0.01, e0 * (0.8 + Math.sin(t * 31) * 0.15)), Math.max(0.01, e0 * 0.9));
+    (this.chorro.material as THREE.MeshBasicMaterial).opacity = Math.min(1, e0 * 0.7) * parpadeo;
+    if (this.nucleo) this.nucleo.emissiveIntensity = (estado === "carga" ? 2.5 : 1.1) + Math.sin(t * 3) * 0.35;
     const p = this.partes.Antena;
     if (p) p.nodo.rotation.set(p.base.x + ant.x, p.base.y, p.base.z + ant.z);
     const cuerpo = this.partes.Cuerpo;
@@ -646,4 +643,37 @@ export class Cinnabot {
     // parpadeo mientras es invulnerable
     this.raiz.visible = !pose.invulnerable || Math.floor(t * 18) % 2 === 0;
   }
+}
+
+/** Brillo redondo (centro blanco, borde transparente) para el cojín de luz. */
+function texturaBrillo(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const x = c.getContext("2d")!;
+  const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.25, "rgba(200,240,255,.7)");
+  g.addColorStop(0.6, "rgba(120,200,255,.18)");
+  g.addColorStop(1, "rgba(120,200,255,0)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/** Degradado vertical para el chorro del propulsor. */
+function texturaChorro(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 8;
+  c.height = 64;
+  const x = c.getContext("2d")!;
+  const g = x.createLinearGradient(0, 0, 0, 64);
+  g.addColorStop(0, "rgba(255,255,255,0)");
+  g.addColorStop(0.6, "rgba(190,240,255,.5)");
+  g.addColorStop(1, "rgba(255,255,255,1)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 8, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }

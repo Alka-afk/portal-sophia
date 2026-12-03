@@ -13,7 +13,7 @@
 import * as THREE from "three";
 import type { EstadoAnim, Pose } from "./cinnabot";
 import type { Mandos } from "./entrada";
-import type { Ataque, Suelo } from "./tipos";
+import { puntoArco, type Ataque, type P3, type Suelo } from "./tipos";
 
 export const RADIO = 0.42;
 export const ALTURA = 1.3;
@@ -58,7 +58,8 @@ export type EventoJugador =
   | { tipo: "herido" }
   | { tipo: "paso"; x: number; y: number; z: number }
   | { tipo: "rueda" }
-  | { tipo: "suelta" };
+  | { tipo: "suelta" }
+  | { tipo: "llega" };
 
 export class Jugador {
   readonly pos = new THREE.Vector3();
@@ -121,6 +122,7 @@ export class Jugador {
     this.enSuelo = false;
     this.suelo = null;
     this.ultimoSueloY = y;
+    this.vuelo = null;
     this.cambiar("aire");
     this.planeoResta = PLANEO_MAX;
     this.carga = 0;
@@ -172,6 +174,26 @@ export class Jugador {
     return this.estado === "enganche";
   }
 
+  /** Vuelo de cañón en curso (sin control hasta llegar). */
+  private vuelo: { a: P3; b: P3; alto: number; dur: number; t: number } | null = null;
+  get volando() {
+    return this.vuelo !== null;
+  }
+
+  /** Lo dispara un cañón de nube: vuela en arco de `a` a `b` en `dur` segundos. */
+  lanzar(a: P3, b: P3, alto: number, dur: number) {
+    this.vuelo = { a, b, alto, dur, t: 0 };
+    this.idRueda = this.idAtaque++;
+    this.pos.set(a.x, a.y, a.z);
+    this.enSuelo = false;
+    this.suelo = null;
+    this.enganche = null;
+    this.carga = 0;
+    this.tGiro = 0;
+    this.dir = Math.atan2(b.x - a.x, b.z - a.z);
+    this.cambiar("vuela");
+  }
+
   /** Rebote al pisar un enemigo (o el sombrero del jefe). */
   rebotar(v = 13) {
     this.vel.y = v;
@@ -184,7 +206,7 @@ export class Jugador {
 
   /** Recibir daño. Devuelve true si de verdad dolió (no estaba protegido). */
   herir(desde: { x: number; z: number }, dano = 1): boolean {
-    if (this.invulnerable > 0 || this.quieto) return false;
+    if (this.invulnerable > 0 || this.quieto || this.vuelo) return false;
     this.vidas = Math.max(0, this.vidas - dano);
     this.invulnerable = 1.7;
     const dx = this.pos.x - desde.x,
@@ -225,6 +247,35 @@ export class Jugador {
       this.vel.x = this.vel.z = 0;
       this.golpePendiente = this.giroPendiente = this.agachaPendiente = false;
       this.buffer = 0;
+    }
+    /* ---------------- vuelo de cañón: sigue el arco, sin control ---------------- */
+    if (this.vuelo) {
+      const v = this.vuelo;
+      v.t += h / v.dur;
+      this.golpePendiente = this.giroPendiente = this.agachaPendiente = false;
+      this.buffer = 0;
+      const t = Math.min(1, v.t);
+      const p = puntoArco(v.a, v.b, v.alto, t);
+      const sig = puntoArco(v.a, v.b, v.alto, Math.min(1, t + 0.01));
+      const k = 1 / (0.01 * v.dur);
+      this.vel.set((sig.x - p.x) * k, (sig.y - p.y) * k, (sig.z - p.z) * k);
+      this.pos.set(p.x, p.y, p.z);
+      // la cámara mira el vuelo y la «caída al vacío» no cuenta mientras vuela
+      this.ultimoSueloY = Math.min(this.ultimoSueloY + 30 * h, p.y - 1);
+      // arrolla lo que encuentre en el camino
+      this.ataques.push({ tipo: "golpe", x: p.x, y: p.y + 0.4, z: p.z, radio: 0.8, id: this.idRueda });
+      if (v.t >= 1) {
+        this.vuelo = null;
+        this.vel.x *= 0.25;
+        this.vel.z *= 0.25;
+        this.vel.y = Math.min(0, this.vel.y);
+        this.planeoResta = PLANEO_MAX;
+        this.giroAireUsado = false;
+        this.saltoSostenido = false;
+        this.cambiar("aire");
+        this.alEvento({ tipo: "llega" });
+      }
+      return;
     }
     const f = this.frente;
     const e = this.estado;
