@@ -44,7 +44,7 @@ function envolver(w: number, h: number, x: number, y: number, r: number, f: (x: 
 export function texPasto(): THREE.CanvasTexture {
   return crear("pasto", 512, 512, (g, rnd) => {
     const W = 512;
-    g.fillStyle = "#6abd45";
+    g.fillStyle = "#5fb043";
     g.fillRect(0, 0, W, W);
     // manchas grandes de luz y sombra
     for (let i = 0; i < 26; i++) {
@@ -61,7 +61,7 @@ export function texPasto(): THREE.CanvasTexture {
       });
     }
     // miles de hojitas
-    const colores = ["#3f962c", "#4fa834", "#6cc744", "#86d652", "#9fe262", "#57b03a", "#b5ec72"];
+    const colores = ["#3a8c2a", "#4a9f32", "#62b83f", "#7cc94c", "#94d65a", "#52a838", "#a8de6a"];
     g.lineCap = "round";
     for (let i = 0; i < 9000; i++) {
       const x = rnd() * W,

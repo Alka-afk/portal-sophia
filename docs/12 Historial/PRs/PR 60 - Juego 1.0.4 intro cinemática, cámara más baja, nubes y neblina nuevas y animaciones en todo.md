@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 60
 fecha: 2026-12-03
-estado: abierto
+estado: publicado
 rama: juego-cine
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]]
 # PR #60: Juego 1.0.4: intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo
 
-> [!info] 2026-12-03 · abierto · rama `juego-cine` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/60)
+> [!info] 2026-12-03 · publicado · rama `juego-cine` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/60)
 
 Ale pidió:
 - la versión del juego en el menú;
@@ -55,23 +55,10 @@ Sale de la rama del [[PR 59 - Juego AAA Cinnabot flotante, fortaleza de verdad, 
 - Los golpes que conectan sueltan estrellitas, destello, anillo y temblor.
 - Los textos flotantes ya no se cortan si son largos.
 
-**Gráficos como la imagen de referencia** (segunda parte)
-
-Ale mandó una ilustración de cómo quería que se viera y aclaró que antes solo habían cambiado las nubes. Se rehízo el aspecto del mundo:
-- **Islas de roca**: las de pasto flotan sobre una roca en capas que termina en punta, con salientes, musgo arriba y textura de piedras con relieve (`texturas.ts` pinta las texturas por código).
-- **Pasto con textura**: el suelo es una alfombra de hojitas de muchos verdes, con borde redondeado y flecos que cuelgan por la orilla. Las hojas de pasto son más verdes.
-- **Árboles nuevos**: tronco café con vetas y raíces, y copa tipo coliflor de muchas bolitas de hojas (lila, rosada, amarilla o verde).
-- **Arbustos** redondos con hojas, más numerosos (lejos del camino), y **flores en ramitos**.
-- **Cascadas** en las islas grandes, con espuma y bruma.
-- **Puentes** de madera con bordillos de piedra.
-- **Cielo azul** con nubes blancas, sol con resplandor arriba a la izquierda, luz más cálida y **pétalos** que lleva el viento.
-- Las texturas no se crean en las pruebas (Node no tiene canvas).
-
 **Pruebas**
 - `npm run lint`, `npm test` y `npm run build:web` pasan.
 - Probado en el navegador con renderizado por software:
   - las seis tomas de la cinemática;
   - saltarla a mitad de la tormenta (todo vuelve a la normalidad);
   - el título con la versión;
-  - el juego con las nubes nuevas;
-  - el pueblo, el prado, el claro y el campo de los Graniceros con las islas de roca, el pasto, los árboles, los arbustos y las cascadas.
+  - el juego con las nubes nuevas.

@@ -53,3 +53,4 @@ portal-sophia/
 └─ test/                          ← pruebas + mocks/firestoreShim.ts
 ```
 - [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|#60 Juego 1.0.4: intro cinemática, nubes y neblina nuevas]]
+- [[PR 61 - Juego 1.0.5 gráficos como la ilustración islas de roca, pasto con textura, árboles y cascadas|#61 Juego 1.0.5: islas de roca, pasto con textura y texturas pintadas por código]]

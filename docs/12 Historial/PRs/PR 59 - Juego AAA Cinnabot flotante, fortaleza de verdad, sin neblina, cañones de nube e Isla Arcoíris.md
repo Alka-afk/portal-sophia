@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 59
 fecha: 2026-12-03
-estado: abierto
+estado: publicado
 rama: juego-aaa
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]] · [[Pruebas y CI]]
 # PR #59: Juego AAA: Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris
 
-> [!info] 2026-12-03 · abierto · rama `juego-aaa` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/59)
+> [!info] 2026-12-03 · publicado · rama `juego-aaa` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/59)
 
 Ale mandó una captura del título: «hay un error allá a lo lejos en el menú» y «se ve raro, como una neblina rara». Pidió gráficos lo mejor posible, «como un AAA», a Cinnabot sin patas («tener patas no le queda bien») y un juego más divertido, dinámico y creativo. El juego sigue aparte del portal (`juego3d/`).
 

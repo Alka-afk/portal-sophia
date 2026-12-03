@@ -238,7 +238,7 @@ export class Juego implements Mundo {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // colores pastel fieles y brillos suaves (el tono final lo aplica el postprocesado)
     this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = !this.liviano;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.camara = new THREE.PerspectiveCamera(40, 1, 0.5, 1400);
@@ -248,7 +248,7 @@ export class Juego implements Mundo {
     // reflejos: un «estudio» suave como mapa de entorno (el plástico y las monedas brillan con él)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.escena.environmentIntensity = 0.32;
+    this.escena.environmentIntensity = 0.28;
     pmrem.dispose();
     this.post = new Post(this.renderer, this.escena, this.camara, this.calidad);
     this.post.modoTitulo(true);
@@ -1573,7 +1573,7 @@ export class Juego implements Mundo {
     this.camara.position.set(p.x + 0.9 + Math.sin(a) * 0.4, p.y + 1.3, p.z + 4.6);
     const ancho = this.camara.aspect > 1.1;
     this.camara.lookAt(p.x - (ancho ? 5.2 : 0.6), p.y + 2.4, p.z - 22);
-    this.luces.sol.position.set(p.x - 9, p.y + 22, p.z + 12);
+    this.luces.sol.position.set(p.x - 15, p.y + 24, p.z - 3);
     this.luces.sol.target.position.copy(p);
     void dt;
   }
@@ -1623,7 +1623,9 @@ export class Juego implements Mundo {
     this.camara.lookAt(foco.x, foco.y + 0.8, foco.z);
     this.camara.rotateZ(Math.sin(this.t * 0.5) * 0.006 + this.yaw * 0.04);
     // el sol (y su sombra) siguen a Cinnabot
-    this.luces.sol.position.set(this.camFoco.x - 9, this.camFoco.y + 22, this.camFoco.z + 12);
+    // el sol viene de arriba a la izquierda y un poco desde atrás (como en la ilustración): sombras largas
+    // hacia la derecha y los bordes de las cosas encendidos
+    this.luces.sol.position.set(this.camFoco.x - 15, this.camFoco.y + 24, this.camFoco.z - 3);
     this.luces.sol.target.position.copy(this.camFoco);
     this.luces.borde.position.set(this.camFoco.x + 6, this.camFoco.y + 10, this.camFoco.z - 16);
     this.luces.borde.target.position.copy(this.camFoco);

@@ -41,9 +41,9 @@ export interface Luces {
   borde: THREE.DirectionalLight;
 }
 export function crearLuces(escena: THREE.Scene, sombras: boolean, tamSombra = 4096): Luces {
-  const ambiente = new THREE.HemisphereLight(0xd2e6ff, 0x8fb56e, 0.72);
+  const ambiente = new THREE.HemisphereLight(0xd2e6ff, 0x7fa860, 0.55);
   escena.add(ambiente);
-  const sol = new THREE.DirectionalLight(0xffeccc, 2.1);
+  const sol = new THREE.DirectionalLight(0xffe6bf, 2.7);
   sol.position.set(-9, 22, 12);
   if (sombras) {
     sol.castShadow = true;
@@ -57,7 +57,7 @@ export function crearLuces(escena: THREE.Scene, sombras: boolean, tamSombra = 40
     c.far = 70;
     sol.shadow.bias = -0.0005;
     sol.shadow.normalBias = 0.035;
-    sol.shadow.radius = 3;
+    sol.shadow.radius = 2.2;
   }
   escena.add(sol, sol.target);
   // luz de borde (fría, desde atrás): dibuja el contorno de los personajes como en las películas
