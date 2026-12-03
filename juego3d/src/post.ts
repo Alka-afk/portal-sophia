@@ -49,6 +49,8 @@ const ColorShader = {
       col = mix(col * vec3(0.9, 0.94, 1.08), col, smoothstep(0.1, 0.6, l));
       col = mix(col, col * vec3(1.04, 1.0, 0.93), smoothstep(0.45, 1.0, l));
       col = mix(col * tinte, col, smoothstep(0.15, 0.7, l));
+      // un poco más de contraste local en los medios tonos (que no se vea lavado)
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
       // rayos de sol diagonales que entran desde arriba a la izquierda y respiran despacio
       float diag = vUv.x * 0.8 + vUv.y;
       float bandas = 0.0;
@@ -65,7 +67,7 @@ const ColorShader = {
       float dSol = length(aSol);
       float halo = pow(max(0.0, 1.0 - dSol / 1.25), 2.4);
       float nucleo = pow(max(0.0, 1.0 - dSol / 0.32), 3.0);
-      col += rayos * (halo * vec3(1.0, 0.9, 0.7) * 0.3 + nucleo * vec3(1.0, 0.97, 0.88) * 0.9);
+      col += rayos * (halo * vec3(1.0, 0.9, 0.7) * 0.2 + nucleo * vec3(1.0, 0.97, 0.88) * 0.9);
       // destellos de lente: círculos tenues en la línea del sol al centro
       vec2 haciaC = vec2(0.5) - posSol;
       for (int k = 0; k < 4; k++) {
@@ -91,7 +93,7 @@ const RayosShader = {
   uniforms: {
     tDiffuse: { value: null },
     sol: { value: new THREE.Vector2(-0.04, 1.06) },
-    fuerza: { value: 0.45 },
+    fuerza: { value: 0.32 },
     aspecto: { value: 16 / 9 },
   },
   vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -201,7 +203,7 @@ export class Post {
   /** Cuánto se ven el sol y sus rayos (0 = nada, en la tormenta de la cinemática). */
   rayos(k: number) {
     if (this.color) this.color.uniforms.rayos.value = k;
-    if (this.rayosPass) this.rayosPass.uniforms.fuerza.value = 0.45 * k;
+    if (this.rayosPass) this.rayosPass.uniforms.fuerza.value = 0.32 * k;
   }
 
   /** Tiempo para animar los rayos de sol. */

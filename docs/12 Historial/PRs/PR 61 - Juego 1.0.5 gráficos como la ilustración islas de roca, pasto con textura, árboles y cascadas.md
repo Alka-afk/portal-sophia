@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 61
 fecha: 2026-12-03
-estado: abierto
+estado: publicado
 rama: juego-referencia
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]]
 # PR #61: Juego 1.0.5: gráficos como la ilustración (islas de roca, pasto con textura, árboles y cascadas)
 
-> [!info] 2026-12-03 · abierto · rama `juego-referencia` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/61)
+> [!info] 2026-12-03 · publicado · rama `juego-referencia` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/61)
 
 Ale mandó una ilustración de cómo quería que se viera el juego y aclaró que en el [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|PR #60]] solo habían cambiado las nubes. Este PR rehace el aspecto del mundo para acercarlo a esa imagen.
 

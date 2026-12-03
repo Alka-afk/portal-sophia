@@ -39,8 +39,10 @@ function texturaCopos(): THREE.CanvasTexture {
       const y = oy + T * (0.54 + Math.sin(a) * d * 0.6 - (1 - d) * 0.06);
       const r = T * (0.11 + rnd() * 0.13) * (1.2 - d);
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, "rgba(255,255,255,0.85)");
-      gr.addColorStop(0.55, "rgba(255,255,255,0.55)");
+      // bolitas de borde bastante definido: cúmulos «de dibujo», no algodón borroso
+      gr.addColorStop(0, "rgba(255,255,255,1)");
+      gr.addColorStop(0.72, "rgba(255,255,255,0.95)");
+      gr.addColorStop(0.86, "rgba(255,255,255,0.55)");
       gr.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = gr;
       g.beginPath();
@@ -149,7 +151,7 @@ export class NubesSuaves {
           float d = -mv.z;
           vNiebla = smoothstep(nieblaCerca, nieblaLejos * 1.15, d);
           // las que quedan muy cerca de la cámara se desvanecen (no tapan la vista)
-          vAlfa = datos.y * smoothstep(6.0, 16.0, d);
+          vAlfa = datos.y * smoothstep(14.0, 30.0, d);
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D mapa; uniform vec3 luz; uniform vec3 sombra; uniform vec3 plata; uniform vec3 colNiebla;
@@ -160,12 +162,12 @@ export class NubesSuaves {
           // arriba iluminada, abajo lila; el borde delgado se ve plateado (luz que atraviesa)
           // el sol está arriba a la izquierda: ese lado de la nube se ilumina y se entibia
           float lado = (0.5 - vUvL.x) * 0.55;
-          float l = smoothstep(0.05, 0.9, vLado * 0.85 + lado + (dens - 0.5) * 0.5);
+          float l = smoothstep(0.15, 0.85, vLado * 0.9 + lado + (dens - 0.6) * 0.8);
           vec3 c = mix(sombra, luz, l);
           c *= mix(vec3(1.0), vec3(1.06, 1.0, 0.9), smoothstep(0.55, 1.0, l));
           c = mix(c, plata, (1.0 - smoothstep(0.0, 0.45, dens)) * 0.6);
           c = mix(c, colNiebla, vNiebla * 0.7);
-          gl_FragColor = vec4(c, smoothstep(0.0, 0.7, dens) * vAlfa);
+          gl_FragColor = vec4(c, smoothstep(0.25, 0.62, dens) * vAlfa);
         }`,
     });
     const geo = new THREE.PlaneGeometry(1, 1);
@@ -177,7 +179,7 @@ export class NubesSuaves {
   }
 
   private static LUZ = new THREE.Color(1.0, 0.99, 0.97);
-  private static SOMBRA = new THREE.Color(0.66, 0.74, 0.95);
+  private static SOMBRA = new THREE.Color(0.58, 0.67, 0.9);
   private static PLATA = new THREE.Color(1.0, 0.98, 0.95);
   /** Nubes de tormenta (0 = de día, 1 = tormenta): las usa la cinemática. */
   oscurecer(k: number) {

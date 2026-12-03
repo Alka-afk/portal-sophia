@@ -41,7 +41,7 @@ export interface Luces {
   borde: THREE.DirectionalLight;
 }
 export function crearLuces(escena: THREE.Scene, sombras: boolean, tamSombra = 4096): Luces {
-  const ambiente = new THREE.HemisphereLight(0xd2e6ff, 0x7fa860, 0.55);
+  const ambiente = new THREE.HemisphereLight(0xd2e6ff, 0x7fa860, 0.42);
   escena.add(ambiente);
   const sol = new THREE.DirectionalLight(0xffe6bf, 2.7);
   sol.position.set(-9, 22, 12);

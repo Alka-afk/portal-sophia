@@ -65,8 +65,8 @@ export const NIVEL_1: NivelDef = {
     // A. Pueblo Pompón
     { x: 0, y: 0, z: 0, w: 22, d: 18, tipo: "pasto", alto: 3 },
     // B. islitas
-    { x: 0, y: 0, z: -13.5, w: 5, d: 5, tipo: "nube" },
-    { x: 3, y: 0.6, z: -19, w: 4.5, d: 4.5, tipo: "nube" },
+    { x: 0, y: 0, z: -13.5, w: 5, d: 5, tipo: "pasto" },
+    { x: 3, y: 0.6, z: -19, w: 4.5, d: 4.5, tipo: "pasto" },
     { x: 0, y: 1.2, z: -24.5, w: 5, d: 5, tipo: "pasto" },
     // C. prado de los Nubarrones
     { x: 1, y: 1.2, z: -40.5, w: 17, d: 14, tipo: "pasto", alto: 2.6 },
@@ -77,11 +77,11 @@ export const NIVEL_1: NivelDef = {
     { x: 2, y: 1.5, z: -57.75, w: 3.2, d: 16.5, forma: "caja", tipo: "puente", alto: 0.7 },
     { x: 4, y: 1.5, z: -73, w: 14, d: 12, tipo: "pasto", alto: 2.4 },
     // islita del cristal del salto largo
-    { x: 25, y: 0.6, z: -73, w: 4.5, d: 4.5, tipo: "nube" },
+    { x: 25, y: 0.6, z: -73, w: 4.5, d: 4.5, tipo: "pasto" },
     // C'. islita alta del viento (se llega planeando en la corriente del prado)
     { x: 11, y: 9.8, z: -49, w: 4.6, d: 4.6, tipo: "pasto" },
     // C''. islita del cañón y la Isla Arcoíris (secreta, en lo alto)
-    { x: -11.5, y: 1.2, z: -37.8, w: 4.5, d: 4.5, tipo: "nube" },
+    { x: -11.5, y: 1.2, z: -37.8, w: 4.5, d: 4.5, tipo: "pasto" },
     { x: -27, y: 11, z: -50, w: 9, d: 8, tipo: "pasto", alto: 2.4 },
     // G. campo de los Graniceros
     { x: 0, y: 2, z: -100, w: 20, d: 16, tipo: "pasto", alto: 3 },
@@ -90,13 +90,13 @@ export const NIVEL_1: NivelDef = {
     { x: 0, y: 7.5, z: -116, w: 3.6, d: 3.6, tipo: "cae" },
     { x: -3, y: 7.5, z: -121.5, w: 3.6, d: 3.6, tipo: "cae" },
     { x: 0.5, y: 8, z: -127, w: 3.6, d: 3.6, tipo: "cae" },
-    { x: 6.5, y: 7.5, z: -121, w: 4.5, d: 4.5, tipo: "nube" },
+    { x: 6.5, y: 7.5, z: -121, w: 4.5, d: 4.5, tipo: "pasto" },
     { x: 9.5, y: 11.1, z: -125, w: 4, d: 4, tipo: "pasto" },
     // I. mirador y puente a la arena
     { x: 0, y: 8, z: -135, w: 14, d: 12, tipo: "pasto", alto: 2.6 },
     { x: 0, y: 8, z: -145.5, w: 3.2, d: 9.4, forma: "caja", tipo: "puente", alto: 0.7 },
     // J. arena del Capitán Trueno
-    { x: 0, y: 8, z: -164, w: 28, d: 28, tipo: "nube", alto: 3.4, flores: 0.25 },
+    { x: 0, y: 8, z: -164, w: 28, d: 28, tipo: "pasto", alto: 3.4, flores: 0.6 },
   ],
   monedas: [
     ...linea({ x: 0, y: 0, z: -2 }, { x: 0, y: 0, z: -8 }, 4),

@@ -333,7 +333,7 @@ export class Pradera {
     for (const isla of islas) {
       if (isla.forma !== "elipse" || isla.manchas === false) continue;
       const per = Math.PI * (isla.w + isla.d) * 0.5;
-      const n = Math.round((per / 0.16) * factor);
+      const n = Math.round((per / 0.09) * factor);
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + rnd() * 0.03;
         const ex = Math.cos(a) * (isla.w / 2),
@@ -346,7 +346,7 @@ export class Pradera {
         const eje = new THREE.Vector3().crossVectors(arriba, afuera).normalize();
         const qq = new THREE.Quaternion().setFromAxisAngle(eje, 1.15 + rnd() * 0.9);
         qq.multiply(new THREE.Quaternion().setFromAxisAngle(arriba, rnd() * 6.28));
-        const s = 0.9 + rnd() * 0.8;
+        const s = 0.85 + rnd() * 0.75;
         flecos.push(new THREE.Matrix4().compose(new THREE.Vector3(isla.x + ex - afuera.x * 0.05, isla.y - 0.1 - rnd() * 0.12, isla.z + ez - afuera.z * 0.05), qq, new THREE.Vector3(s, s * 1.3, s)));
       }
     }
