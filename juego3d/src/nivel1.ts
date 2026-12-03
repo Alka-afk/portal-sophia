@@ -173,7 +173,7 @@ export const NIVEL_1: NivelDef = {
     { x: 5.6, y: 7.5, z: -120, titulo: "Salto bomba", texto: "Haz una Bomba de nube y salta justo al caer: ¡el salto más alto de todos!", teclas: ["Bomba → Espacio al caer"] },
     { x: -12.8, y: 1.2, z: -36.4, titulo: "Cañón de nube", texto: "Métete en la boca del cañón y… ¡pum! Sales volando. ¿Adónde llevará este?", teclas: ["Camina adentro"] },
     { x: -26, y: 11, z: -46.6, titulo: "Isla Arcoíris", texto: "¡Encontraste la isla secreta! Cuando quieras volver, métete en el otro cañón.", teclas: [] },
-    { x: -1.6, y: 8, z: -139.6, titulo: "¡Cuidado!", texto: "Adelante duerme el Capitán Trueno. Salta sus ondas y pégale cuando quede mareado.", teclas: ["Saltar las ondas", "Golpe / bomba"] },
+    { x: -1.6, y: 8, z: -139.6, titulo: "¡Cuidado!", texto: "Adelante duerme el Capitán Trueno. Mira las marcas del suelo: ahí cae. Salta sus ondas y pégale cuando quede mareado.", teclas: ["Saltar las ondas", "Golpe / bomba"] },
   ],
   enemigos: [
     { tipo: "nubarron", x: 3.5, y: 1.2, z: -41, radio: 3 },
@@ -217,7 +217,8 @@ export const NIVEL_1: NivelDef = {
     { x: -5.4, y: 0, z: -3.4, techo: 0xc8b6ff, giro: 0.15 },
     { x: -4.2, y: 8, z: -136.4, techo: 0xffd6a0, giro: 0.1 },
   ],
-  arena: { x: 0, y: 8, z: -164, radio: 13, jefe: "Capitán Trueno" },
+  arena: { x: 0, y: 8, z: -164, radio: 13, jefe: "Capitán Trueno", estilo: 1 },
+  final: ["¡Cinnabot! ¡Sabía que vendrías a buscarme!", "El Barón Granizo se llevó a Brisa, Gotita, Pompón y Lucero a su Fortaleza Tormenta…", "¡Vamos juntos! Yo te sigo. ¡Al Bosque de Algodón!"],
   amigo: { x: 0, y: 8, z: -175, nombre: "Copito" },
   potenciadores: [{ x: 4, y: 1.5, z: -77.6, poder: "guantes", hasta: 2 }],
   argollas: [

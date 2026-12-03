@@ -8,7 +8,6 @@
  */
 import * as THREE from "three";
 import { azar } from "./geometrias";
-import { texFollaje } from "./texturas";
 
 export interface IslaVerde {
   x: number;
@@ -34,8 +33,8 @@ function geoMechon(hojas: number, semilla: number): THREE.BufferGeometry {
   const pos: number[] = [];
   const col: number[] = [];
   const nor: number[] = [];
-  const base = new THREE.Color(0x3a8c2a);
-  const punta = new THREE.Color(0xa6e566);
+  const base = new THREE.Color(0x5fb85a);
+  const punta = new THREE.Color(0xd0f6a0);
   for (let h = 0; h < hojas; h++) {
     const ang = (h / hojas) * Math.PI * 2 + rnd() * 0.8;
     const alto = 0.2 + rnd() * 0.22;
@@ -147,7 +146,7 @@ function geoArbusto(semilla: number): THREE.BufferGeometry {
     const a = (i / 8) * Math.PI * 2 + rnd() * 0.3;
     const alto = i === 0 ? 0.42 : 0.22 + (i % 2) * 0.22;
     b.translate(i === 0 ? 0 : Math.cos(a) * 0.36, alto, i === 0 ? 0 : Math.sin(a) * 0.36);
-    partes.push({ g: b, color: C(alto > 0.4 ? 0x6cc24a : alto > 0.3 ? 0x56ad3c : 0x3f9030) });
+    partes.push({ g: b, color: C(alto > 0.4 ? 0x9be08a : alto > 0.3 ? 0x86d47a : 0x6cbf6a) });
   }
   for (let i = 0; i < 6; i++) {
     const baya = new THREE.SphereGeometry(0.05, 6, 4);
@@ -180,11 +179,7 @@ function geoHongo(): THREE.BufferGeometry {
 const uniformes = { uT: { value: 0 }, uJ: { value: new THREE.Vector3(0, -99, 0) } };
 function materialViento(opc: { lado?: THREE.Side; fuerza?: number; aparta?: boolean; follaje?: boolean } = {}): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, side: opc.lado ?? THREE.FrontSide });
-  if (opc.follaje) {
-    mat.map = mat.bumpMap = texFollaje();
-    mat.bumpScale = 2.5;
-    mat.roughness = 0.85;
-  }
+  if (opc.follaje) mat.roughness = 0.5;
   const fuerza = (opc.fuerza ?? 1).toFixed(2);
   const aparta = opc.aparta === false ? "0.0" : "1.0";
   mat.onBeforeCompile = (s) => {

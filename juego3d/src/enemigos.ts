@@ -28,6 +28,10 @@ export interface Mundo {
   pausaGolpe(s: number): void;
   jefeVida(nombre: string, vida: number, max: number): void;
   jefeDerrotado(x: number, y: number, z: number): void;
+  /** Texto 3D que salta y se desvanece («¡AHORA!»). */
+  texto3D(texto: string, x: number, y: number, z: number, color?: string, tam?: number): void;
+  /** Un rayo que cae del cielo en (x, y, z), con destello. */
+  rayo(x: number, y: number, z: number): void;
 }
 
 const texOjos = { abiertos: null as THREE.CanvasTexture | null, cerrados: null as THREE.CanvasTexture | null };
@@ -678,20 +682,71 @@ function texturaAnillo(): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-type ModoJefe = "dormido" | "intro" | "espera" | "salto" | "cansado" | "herido" | "derrotado";
+type ModoJefe = "dormido" | "intro" | "espera" | "salto" | "prepEmbiste" | "embiste" | "choque" | "prepRayos" | "rayos" | "cansado" | "herido" | "derrotado";
+type Accion = "salto" | "embiste" | "rayos";
+
+/** Cómo es y cómo pelea cada guardián (uno por capítulo). */
+export interface EstiloJefe {
+  cuerpo: number;
+  gorro: number;
+  vida: number;
+  /** Plan de ataques según cuántos golpes lleva (0, 1, 2…): al terminar el plan queda mareado. */
+  planes: Accion[][];
+}
+export const ESTILOS_JEFE: Record<number, EstiloJefe> = {
+  1: { cuerpo: 0x8584b8, gorro: 0x2f3f7a, vida: 3, planes: [["salto", "salto", "salto"], ["salto", "salto", "embiste"], ["salto", "rayos", "salto", "embiste"]] },
+  2: { cuerpo: 0x8fc7e8, gorro: 0x3a6f9a, vida: 3, planes: [["embiste", "salto", "embiste"], ["salto", "embiste", "rayos"], ["rayos", "embiste", "salto", "embiste"]] },
+  3: { cuerpo: 0xb08ad8, gorro: 0x5a2f7a, vida: 4, planes: [["salto", "rayos", "salto"], ["embiste", "rayos", "salto"], ["rayos", "salto", "embiste", "rayos"], ["salto", "rayos", "embiste", "rayos", "salto"]] },
+};
+
+/** Marca en el suelo que avisa dónde va a caer algo (el jefe o un rayo): late y se cierra. */
+class Marca {
+  readonly grupo = new THREE.Group();
+  private aro: THREE.Mesh;
+  private disco: THREE.Mesh;
+  constructor(color = 0xff5c8a) {
+    this.aro = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+    this.disco = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, depthWrite: false }));
+    for (const m of [this.aro, this.disco]) {
+      m.rotation.x = -Math.PI / 2;
+      m.userData.sinAO = true;
+    }
+    this.grupo.add(this.disco, this.aro);
+    this.grupo.visible = false;
+  }
+  mostrar(x: number, y: number, z: number, radio: number) {
+    this.grupo.position.set(x, y + 0.05, z);
+    this.grupo.scale.setScalar(radio);
+    this.grupo.visible = true;
+  }
+  /** k: 0 recién aparece … 1 a punto de caer. */
+  latir(k: number, t: number) {
+    (this.disco.material as THREE.MeshBasicMaterial).opacity = 0.15 + k * 0.45;
+    (this.aro.material as THREE.MeshBasicMaterial).opacity = 0.6 + Math.sin(t * 20) * 0.3;
+    this.disco.scale.setScalar(Math.max(0.05, k));
+  }
+  ocultar() {
+    this.grupo.visible = false;
+  }
+}
+
+
 export class CapitanTrueno extends Enemigo {
   readonly nombre: string;
+  readonly estilo: EstiloJefe;
   private centro: { x: number; z: number };
   private arena: number;
-  vida = 3;
-  readonly max = 3;
+  vida: number;
+  readonly max: number;
   private modo: ModoJefe = "dormido";
   private tModo = 0;
-  private saltosHechos = 0;
+  /** Paso del plan de ataques actual. */
+  private paso = 0;
   private desde = new THREE.Vector3();
   private hasta = new THREE.Vector3();
-  private cuerpo: THREE.Mesh;
-  private matCuerpo: THREE.MeshStandardMaterial;
+  private dirEmbiste = new THREE.Vector2();
+  private cuerpo!: THREE.Mesh;
+  private matCuerpo!: THREE.MeshStandardMaterial;
   private estrellas = new THREE.Group();
   private anillos: { malla: THREE.Mesh; r: number; tocado: boolean }[] = [];
   private geoAnillo = new THREE.CylinderGeometry(1, 1, 0.55, 64, 1, true);
@@ -699,17 +754,25 @@ export class CapitanTrueno extends Enemigo {
   private ojos!: Ojos;
   private bigote: THREE.Mesh[] = [];
   private anillosPendientes: number[] = [];
+  /** Marca del salto y marcas de los rayos (se crean al despertar). */
+  private marcaSalto = new Marca();
+  private marcasRayo: Marca[] = [new Marca(0xffd23f), new Marca(0xffd23f), new Marca(0xffd23f), new Marca(0xffd23f)];
+  private puntosRayo: THREE.Vector3[] = [];
+  private tandaRayos = 0;
+  private enEscena = false;
 
-  constructor(x: number, y: number, z: number, arena: number, nombre: string) {
+  constructor(x: number, y: number, z: number, arena: number, nombre: string, estilo = 1) {
     super(x, y, z);
     this.nombre = nombre;
+    this.estilo = ESTILOS_JEFE[estilo] ?? ESTILOS_JEFE[1];
+    this.vida = this.max = this.estilo.vida;
     this.centro = { x, z };
     this.arena = arena;
     this.yBase = y;
     this.radio = 1.75;
     this.altura = 3.6;
     this.peligroso = true;
-    this.matCuerpo = plasticoUnico(0x8584b8);
+    this.matCuerpo = plasticoUnico(this.estilo.cuerpo);
     this.cuerpo = new THREE.Mesh(geoBolaNube(1.45, 77), this.matCuerpo);
     this.cuerpo.position.y = 1.75;
     this.cuerpo.castShadow = true;
@@ -728,7 +791,7 @@ export class CapitanTrueno extends Enemigo {
     }
     // gorro de capitán con un rayo
     const gorro = new THREE.Group();
-    const copa = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.8, 24), plastico(0x2f3f7a));
+    const copa = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.8, 24), plastico(this.estilo.gorro));
     copa.position.y = 0.4;
     const ala = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.12, 24), plastico(0x26336a));
     const visera = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), plastico(0x1c2756));
@@ -770,15 +833,24 @@ export class CapitanTrueno extends Enemigo {
     return this.modo !== "dormido";
   }
   get mareado() {
-    return this.modo === "cansado";
+    return this.modo === "cansado" || this.modo === "choque";
+  }
+
+  private ponerMarcas(m: Mundo) {
+    if (this.enEscena) return;
+    this.enEscena = true;
+    m.escena.add(this.marcaSalto.grupo, ...this.marcasRayo.map((k) => k.grupo));
   }
 
   despertar(m: Mundo) {
     if (this.modo !== "dormido") return;
+    this.ponerMarcas(m);
     this.cambiar("intro");
+    this.paso = 0;
     m.sonido.tocar("trueno");
     m.sacudir(0.5);
     m.jefeVida(this.nombre, this.vida, this.max);
+    m.texto3D("¡GRRR!", this.x, this.y + 5, this.z, "#5b4bd0", 1.3);
   }
 
   /** Vuelve al centro, dormido y con toda la vida (cuando Cinnabot pierde y reaparece). */
@@ -788,16 +860,22 @@ export class CapitanTrueno extends Enemigo {
     this.z = this.centro.z;
     this.y = this.yBase;
     this.dir = 0;
-    this.saltosHechos = 0;
+    this.paso = 0;
     this.matCuerpo.emissiveIntensity = 0;
-    this.cuerpo.rotation.z = 0;
+    this.cuerpo.rotation.set(0, 0, 0);
+    this.limpiar(m);
+    this.cambiar("dormido");
+  }
+
+  private limpiar(m: Mundo) {
     for (const a of this.anillos) {
       m.escena.remove(a.malla);
       (a.malla.material as THREE.Material).dispose();
     }
     this.anillos.length = 0;
     this.anillosPendientes.length = 0;
-    this.cambiar("dormido");
+    this.marcaSalto.ocultar();
+    for (const k of this.marcasRayo) k.ocultar();
   }
 
   private cambiar(mo: ModoJefe) {
@@ -805,13 +883,16 @@ export class CapitanTrueno extends Enemigo {
     this.tModo = 0;
   }
 
-  /** Velocidad según cuánto lleva peleando (se enoja más con cada golpe). */
+  /** Cuántos golpes lleva (se pone más rápido y cambia de plan). */
   private get furia() {
-    return this.max - this.vida; // 0, 1, 2
+    return Math.min(this.estilo.planes.length - 1, this.max - this.vida);
+  }
+  private get rapidez() {
+    return 1 + (this.max - this.vida) * 0.12;
   }
 
   recibir(a: Ataque, m: Mundo) {
-    if (this.modo !== "cansado") {
+    if (!this.mareado) {
       // si no está mareado, los golpes rebotan
       if (a.tipo !== "planeo") {
         m.sonido.tocar("pisoton");
@@ -823,7 +904,7 @@ export class CapitanTrueno extends Enemigo {
     this.recibirGolpe(m);
   }
   pisado(m: Mundo) {
-    if (this.modo === "cansado") {
+    if (this.mareado) {
       m.jugador.rebotar(15);
       this.recibirGolpe(m);
     } else {
@@ -835,18 +916,56 @@ export class CapitanTrueno extends Enemigo {
   private recibirGolpe(m: Mundo) {
     this.vida--;
     m.sonido.tocar("jefeGolpe");
-    m.pausaGolpe(0.12);
-    m.sacudir(0.6);
+    m.pausaGolpe(0.14);
+    m.sacudir(0.7);
     m.particulas.emitir(this.x, this.y + 2, this.z, { n: 30, color: [0xffe066, 0xffffff, 0xb9a2ff], vel: 7, arriba: 4, tam: 0.4, vida: 0.7 });
     m.jefeVida(this.nombre, this.vida, this.max);
+    this.limpiar(m);
     if (this.vida <= 0) {
       this.cambiar("derrotado");
       this.peligroso = false;
       m.sonido.tocar("trueno");
     } else {
+      m.texto3D(["¡AUCH!", "¡Ya verás!", "¡GRRR!"][this.vida % 3], this.x, this.y + 5, this.z, "#ff5c8a", 1.1);
       this.cambiar("herido");
-      this.saltosHechos = 0;
+      this.paso = 0;
     }
+  }
+
+  /** Elige lo que sigue del plan (o queda mareado si terminó). */
+  private siguiente(m: Mundo) {
+    const plan = this.estilo.planes[this.furia];
+    if (this.paso >= plan.length) {
+      this.paso = 0;
+      this.cambiar("cansado");
+      m.texto3D("¡AHORA!", this.x, this.y + 5.2, this.z, "#ffb21a", 1.2);
+      return;
+    }
+    const accion = plan[this.paso++];
+    const j = m.jugador;
+    if (accion === "salto") {
+      this.desde.set(this.x, this.y, this.z);
+      // cae donde está Cinnabot (adentro de la arena)
+      const p = this.dentro(j.pos.x, j.pos.z, 2.6);
+      this.hasta.set(p.x, this.yBase, p.z);
+      this.marcaSalto.mostrar(p.x, this.yBase, p.z, 2.2);
+      this.cambiar("salto");
+    } else if (accion === "embiste") {
+      this.cambiar("prepEmbiste");
+      m.sonido.tocar("derrape");
+    } else {
+      this.cambiar("prepRayos");
+      this.tandaRayos = 0;
+      m.sonido.tocar("zap");
+    }
+  }
+
+  private dentro(x: number, z: number, margen: number) {
+    const dx = x - this.centro.x,
+      dz = z - this.centro.z;
+    const d = Math.hypot(dx, dz);
+    const lim = this.arena - margen;
+    return d > lim ? { x: this.centro.x + (dx / d) * lim, z: this.centro.z + (dz / d) * lim } : { x, z };
   }
 
   actualizar(dt: number, m: Mundo) {
@@ -855,9 +974,11 @@ export class CapitanTrueno extends Enemigo {
     this.tModo += dt;
     const j = m.jugador;
     const t = m.t;
-    this.estrellas.visible = this.modo === "cansado";
-    this.peligroso = this.modo !== "cansado" && this.modo !== "derrotado" && this.modo !== "dormido";
+    const v = this.rapidez;
+    this.estrellas.visible = this.mareado;
+    this.peligroso = !this.mareado && this.modo !== "derrotado" && this.modo !== "dormido" && this.modo !== "herido";
     let respiro = Math.sin(t * 2) * 0.04;
+    let inclina = 0;
 
     switch (this.modo) {
       case "dormido": {
@@ -866,54 +987,124 @@ export class CapitanTrueno extends Enemigo {
         break;
       }
       case "intro": {
-        // se despierta, se estira y sacude el gorro
+        // se despierta, salta en el lugar y se acomoda el gorro
         respiro = Math.sin(this.tModo * 14) * 0.1;
+        this.y = this.yBase + Math.max(0, Math.sin(Math.min(1, this.tModo / 0.8) * Math.PI)) * 1.4;
         this.mirar(j.pos.x, j.pos.z, dt);
-        if (this.tModo > 1.6) this.cambiar("espera");
+        if (this.tModo > 1.8) {
+          this.y = this.yBase;
+          this.cambiar("espera");
+        }
         break;
       }
       case "espera": {
         this.mirar(j.pos.x, j.pos.z, dt);
-        const pausa = [0.85, 0.6, 0.42][this.furia];
-        // se agacha antes de saltar (aviso)
-        respiro = -Math.min(1, this.tModo / pausa) * 0.18;
-        if (this.tModo > pausa) {
-          this.desde.set(this.x, this.y, this.z);
-          let tx = j.pos.x,
-            tz = j.pos.z;
-          const dx = tx - this.centro.x,
-            dz = tz - this.centro.z;
-          const d = Math.hypot(dx, dz);
-          const lim = this.arena - 2.6;
-          if (d > lim) {
-            tx = this.centro.x + (dx / d) * lim;
-            tz = this.centro.z + (dz / d) * lim;
-          }
-          this.hasta.set(tx, this.yBase, tz);
-          this.cambiar("salto");
-        }
+        const pausa = 0.75 / v;
+        respiro = -Math.min(1, this.tModo / pausa) * 0.16;
+        if (this.tModo > pausa) this.siguiente(m);
         break;
       }
       case "salto": {
-        const dur = [1.0, 0.85, 0.72][this.furia];
-        const k = Math.min(1, this.tModo / dur);
-        this.x = THREE.MathUtils.lerp(this.desde.x, this.hasta.x, k);
-        this.z = THREE.MathUtils.lerp(this.desde.z, this.hasta.z, k);
-        this.y = this.yBase + 4 * 5.5 * k * (1 - k);
-        this.mirar(this.hasta.x, this.hasta.z, dt);
-        respiro = 0.12;
+        // se agacha (aviso), salta alto, se queda un instante arriba y cae sobre la marca
+        const agacha = 0.32 / v,
+          vuelo = 1.05 / v;
+        if (this.tModo < agacha) {
+          respiro = -0.2 * (this.tModo / agacha);
+          this.mirar(this.hasta.x, this.hasta.z, dt);
+          this.marcaSalto.latir(0, t);
+          break;
+        }
+        const k = Math.min(1, (this.tModo - agacha) / vuelo);
+        // el horizontal avanza suave; la altura cuelga un poco arriba (más fácil de leer)
+        const kh = k * k * (3 - 2 * k);
+        this.x = THREE.MathUtils.lerp(this.desde.x, this.hasta.x, kh);
+        this.z = THREE.MathUtils.lerp(this.desde.z, this.hasta.z, kh);
+        this.y = this.yBase + 6.5 * Math.pow(Math.sin(k * Math.PI), 0.8);
+        this.marcaSalto.latir(k, t);
+        respiro = k < 0.5 ? 0.14 : -0.05;
         if (k >= 1) {
           this.y = this.yBase;
+          this.marcaSalto.ocultar();
           this.aterrizar(m);
-          this.saltosHechos++;
-          const max = [3, 4, 5][this.furia];
-          if (this.saltosHechos >= max) this.cambiar("cansado");
-          else this.cambiar("espera");
+          this.cambiar("espera");
         }
         break;
       }
+      case "prepEmbiste": {
+        // escarba el suelo y apunta (el aviso dura menos cuanto más enojado)
+        const prep = 0.9 / v;
+        this.mirar(j.pos.x, j.pos.z, dt * 2);
+        respiro = -0.12 + Math.sin(this.tModo * 30) * 0.04;
+        inclina = 0.35;
+        if (Math.random() < dt * 20) m.particulas.emitir(this.x - Math.sin(this.dir) * 1.4, this.yBase + 0.1, this.z - Math.cos(this.dir) * 1.4, { n: 2, color: [0xffffff, 0xd9d2ff], vel: 2, arriba: 1.5, tam: 0.45, vida: 0.4 });
+        if (this.tModo > prep) {
+          this.dirEmbiste.set(Math.sin(this.dir), Math.cos(this.dir));
+          this.cambiar("embiste");
+          m.sonido.tocar("giro");
+        }
+        break;
+      }
+      case "embiste": {
+        // corre derecho hasta chocar con la orilla de la arena
+        const vel = 13 * v;
+        this.x += this.dirEmbiste.x * vel * dt;
+        this.z += this.dirEmbiste.y * vel * dt;
+        inclina = 0.5;
+        respiro = Math.sin(this.tModo * 40) * 0.05;
+        if (Math.random() < dt * 30) m.particulas.emitir(this.x, this.yBase + 0.3, this.z, { n: 2, color: [0xfff27a, 0x9ef0ff, 0xffffff], vel: 2, arriba: 2, tam: 0.35, vida: 0.4 });
+        if (Math.hypot(this.x - this.centro.x, this.z - this.centro.z) > this.arena - 1.8 || this.tModo > 3) {
+          const p = this.dentro(this.x, this.z, 1.8);
+          this.x = p.x;
+          this.z = p.z;
+          // ¡pum! contra la orilla: queda mareado un momento
+          m.sonido.tocar("bomba");
+          m.sacudir(0.8);
+          this.cuerpo.scale.set(0.7, 1.2, 1.3);
+          m.particulas.emitir(this.x + this.dirEmbiste.x * 1.6, this.yBase + 1.4, this.z + this.dirEmbiste.y * 1.6, { n: 26, color: [0xffffff, 0xffe066], vel: 7, arriba: 4, tam: 0.45, vida: 0.6 });
+          m.texto3D("¡PLAF!", this.x, this.y + 5, this.z, "#ff9a3d", 1.1);
+          this.paso = 0;
+          this.cambiar("choque");
+        }
+        break;
+      }
+      case "prepRayos": {
+        // levanta los brazos de nube y marca dónde caerán los rayos (alrededor de Cinnabot)
+        respiro = 0.1 + Math.sin(this.tModo * 25) * 0.03;
+        this.mirar(j.pos.x, j.pos.z, dt);
+        if (this.tModo < dt * 1.5 || this.puntosRayo.length === 0) {
+          this.puntosRayo = this.marcasRayo.map((_, i) => {
+            const a = (i / 4) * Math.PI * 2 + Math.random() * 0.6;
+            const r = i === 0 ? 0 : 2.2 + Math.random() * 1.6;
+            const p = this.dentro(j.pos.x + Math.cos(a) * r, j.pos.z + Math.sin(a) * r, 1);
+            return new THREE.Vector3(p.x, this.yBase, p.z);
+          });
+          this.puntosRayo.forEach((p, i) => this.marcasRayo[i].mostrar(p.x, p.y, p.z, 1.3));
+        }
+        const dur = 1.1 / v;
+        this.marcasRayo.forEach((k) => k.latir(Math.min(1, this.tModo / dur), t));
+        if (this.tModo > dur) {
+          // ¡caen los rayos!
+          for (const p of this.puntosRayo) {
+            m.rayo(p.x, p.y, p.z);
+            if (Math.hypot(j.pos.x - p.x, j.pos.z - p.z) < 1.4 && j.pos.y < p.y + 2) j.herir({ x: p.x, z: p.z });
+          }
+          for (const k of this.marcasRayo) k.ocultar();
+          this.puntosRayo = [];
+          m.sonido.tocar("trueno");
+          m.sacudir(0.5);
+          this.tandaRayos++;
+          this.cambiar(this.tandaRayos < 2 ? "prepRayos" : "rayos");
+        }
+        break;
+      }
+      case "rayos": {
+        respiro = -0.05;
+        if (this.tModo > 0.5) this.cambiar("espera");
+        break;
+      }
+      case "choque":
       case "cansado": {
-        const dur = [3.4, 3.0, 2.6][this.furia];
+        const dur = (this.modo === "choque" ? 2.6 : 3.2) / Math.sqrt(v);
         respiro = Math.sin(t * 3) * 0.05 - 0.1;
         this.estrellas.rotation.y += dt * 4;
         this.estrellas.children.forEach((e, i) => {
@@ -924,7 +1115,7 @@ export class CapitanTrueno extends Enemigo {
         this.cuerpo.rotation.z = Math.sin(t * 3) * 0.12;
         if (this.tModo > dur) {
           this.cuerpo.rotation.z = 0;
-          this.saltosHechos = 0;
+          this.paso = 0;
           this.cambiar("espera");
         }
         break;
@@ -933,11 +1124,13 @@ export class CapitanTrueno extends Enemigo {
         respiro = Math.sin(this.tModo * 40) * 0.12;
         this.matCuerpo.emissive.setHex(0xffffff);
         this.matCuerpo.emissiveIntensity = Math.max(0, 0.8 - this.tModo);
-        // retrocede al centro
-        this.x += (this.centro.x - this.x) * (1 - Math.exp(-dt * 2));
-        this.z += (this.centro.z - this.z) * (1 - Math.exp(-dt * 2));
+        // sale despedido hacia atrás y vuelve al centro de un salto
+        this.x += (this.centro.x - this.x) * (1 - Math.exp(-dt * 2.5));
+        this.z += (this.centro.z - this.z) * (1 - Math.exp(-dt * 2.5));
+        this.y = this.yBase + Math.max(0, Math.sin(Math.min(1, this.tModo / 1.1) * Math.PI)) * 2.5;
         this.cuerpo.rotation.z = 0;
-        if (this.tModo > 1.1) {
+        if (this.tModo > 1.2) {
+          this.y = this.yBase;
           this.matCuerpo.emissiveIntensity = 0;
           this.cambiar("espera");
         }
@@ -961,11 +1154,14 @@ export class CapitanTrueno extends Enemigo {
       }
     }
     // ojos, bigote y brillo de «¡ahora!» mientras está mareado
-    this.ojos.actualizar(dt, this.modo === "cansado" || this.modo === "dormido");
-    this.bigote.forEach((b, i) => (b.rotation.z = (i ? 0.35 : -0.35) + Math.sin(t * (this.modo === "espera" ? 12 : 3) + i) * 0.12));
-    if (this.modo === "cansado") {
+    this.ojos.actualizar(dt, this.mareado || this.modo === "dormido");
+    this.bigote.forEach((b, i) => (b.rotation.z = (i ? 0.35 : -0.35) + Math.sin(t * (this.modo === "espera" || this.modo === "prepEmbiste" ? 12 : 3) + i) * 0.12));
+    if (this.mareado) {
       this.matCuerpo.emissive.setHex(0xfff2a8);
-      this.matCuerpo.emissiveIntensity = 0.15 + Math.sin(t * 8) * 0.12;
+      this.matCuerpo.emissiveIntensity = 0.2 + Math.sin(t * 8) * 0.15;
+    } else if (this.modo === "prepEmbiste" || this.modo === "prepRayos") {
+      this.matCuerpo.emissive.setHex(this.modo === "prepRayos" ? 0xffe066 : 0xff5c8a);
+      this.matCuerpo.emissiveIntensity = 0.15 + Math.abs(Math.sin(t * 14)) * 0.25;
     } else if (this.modo !== "herido") this.matCuerpo.emissiveIntensity = 0;
     // anillos dobles cuando se enoja
     for (let i = this.anillosPendientes.length - 1; i >= 0; i--) {
@@ -976,6 +1172,7 @@ export class CapitanTrueno extends Enemigo {
       }
     }
     this.cuerpo.position.y = 1.75 + respiro * 2;
+    this.cuerpo.rotation.x += (inclina - this.cuerpo.rotation.x) * (1 - Math.exp(-dt * 10));
     this.cuerpo.scale.lerp(new THREE.Vector3(1 - respiro * 0.6, 1 + respiro, 1 - respiro * 0.6), 1 - Math.exp(-dt * 10));
     this.grupo.position.set(this.x, this.y, this.z);
     if (this.modo !== "derrotado") this.grupo.rotation.y = this.dir;
@@ -995,13 +1192,12 @@ export class CapitanTrueno extends Enemigo {
     this.cuerpo.scale.set(1.35, 0.65, 1.35);
     m.particulas.emitir(this.x, this.y + 0.2, this.z, { n: 30, color: [0xffffff, 0xe6ebff], vel: 8, arriba: 1, tam: 0.7, vida: 0.7, plano: true, radio: 1.5 });
     this.soltarAnillo(m);
-    if (this.furia >= 1) this.anillosPendientes.push(0.45);
-    if (this.furia >= 2) this.anillosPendientes.push(0.9);
-    // si Cinnabot está pegado al jefe cuando cae, lo empuja
+    if (this.furia >= 1) this.anillosPendientes.push(0.5);
+    if (this.furia >= 2) this.anillosPendientes.push(1.0);
+    // si cae encima de Cinnabot, duele
     const j = m.jugador;
     if (Math.hypot(j.pos.x - this.x, j.pos.z - this.z) < this.radio + RADIO + 0.2 && j.pos.y < this.y + 2) j.herir({ x: this.x, z: this.z });
   }
-
   private soltarAnillo(m: Mundo) {
     texAnillo ??= texturaAnillo();
     const malla = new THREE.Mesh(this.geoAnillo, new THREE.MeshBasicMaterial({ map: texAnillo, color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
@@ -1013,7 +1209,7 @@ export class CapitanTrueno extends Enemigo {
 
   private moverAnillos(dt: number, m: Mundo) {
     const j = m.jugador;
-    const vel = [8.5, 9.5, 10.5][Math.min(2, this.furia)];
+    const vel = 8 * this.rapidez;
     for (let i = this.anillos.length - 1; i >= 0; i--) {
       const a = this.anillos[i];
       a.r += vel * dt;

@@ -34,7 +34,8 @@ export type EstadoAnim =
   | "celebra"
   | "rueda"
   | "enganche"
-  | "vuela";
+  | "vuela"
+  | "trepa";
 
 export interface Pose {
   estado: EstadoAnim;
@@ -556,6 +557,17 @@ export class Cinnabot {
         brazoL.x = -1;
         brazoL.z = -0.6;
         orejaX = -0.7;
+        expresion = "explica";
+        break;
+      }
+      case "trepa": {
+        // trepando: los brazos se alternan arriba, de espaldas a la cámara
+        const f = t * (Math.abs(pose.vy) > 0.1 ? 9 : 2);
+        brazoL.z = -2.5 + Math.sin(f) * 0.45;
+        brazoR.z = 2.5 + Math.sin(f) * 0.45;
+        brazoL.x = brazoR.x = -0.6;
+        orejaX = -0.3;
+        bob = Math.abs(Math.sin(f)) * 0.04;
         expresion = "explica";
         break;
       }

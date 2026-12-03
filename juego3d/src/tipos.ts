@@ -49,7 +49,7 @@ export interface NivelDef {
   inicio: P3;
   plataformas: PlataformaDef[];
   monedas: P3[];
-  cristales: (P3 & { nombre: string; oculto?: "marca" | "jefe" | "boton" })[];
+  cristales: (P3 & { nombre: string; oculto?: "marca" | "jefe" | "boton" | "gol" | "baldosas" })[];
   nubotines: (P3 & { nombre: string })[];
   corazones: P3[];
   cajas: (P3 & { grande?: boolean; monedas?: number; corazon?: boolean })[];
@@ -60,7 +60,10 @@ export interface NivelDef {
   enemigos: EnemigoDef[];
   arboles: P3[];
   casas: (P3 & { techo: number; giro?: number })[];
-  arena: P3 & { radio: number; jefe: string };
+  /** Arena del guardián: `estilo` elige su color y su plan de ataques (ver ESTILOS_JEFE). */
+  arena: P3 & { radio: number; jefe: string; estilo?: number };
+  /** Lo que dice el amigo al ser rescatado (tres líneas). */
+  final?: [string, string, string];
   /** Cápsulas de poder (como en Astro Bot): el poder dura hasta tocar la bandera `hasta`. */
   potenciadores?: (P3 & { poder: "guantes"; hasta: number })[];
   /** Argollas de las que se engancha el Guante Resorte. */
@@ -71,6 +74,15 @@ export interface NivelDef {
   botones?: (P3 & { tiempo: number; monedas: P3[]; cristal: number })[];
   /** Cañones de nube: Cinnabot se mete y sale disparado en arco hasta `hacia` (`alto` = cuánto sube el arco). */
   canones?: (P3 & { hacia: P3; alto: number; dur?: number })[];
+  /**
+   * Enredaderas para trepar: en (x, z) de la orilla de una isla alta, mirando hacia afuera (`giro`, en
+   * radianes: 0 = hacia +z). Suben desde `y` (el piso de abajo) hasta `y + alto` (el pasto de arriba).
+   */
+  enredaderas?: (P3 & { alto: number; giro: number; ancho?: number })[];
+  /** Arco de fútbol: meter una pelota da el cristal indicado. `giro` = hacia dónde mira la boca del arco. */
+  arcos?: (P3 & { giro: number; cristal: number })[];
+  /** Baldosas musicales (como «Simón dice»): repetir la secuencia de luces da el cristal indicado. */
+  baldosas?: (P3 & { cristal: number })[];
   /** Arcoíris de adorno (medio aro que nace de dos nubecitas). */
   arcoiris?: (P3 & { radio: number; giro?: number })[];
   /** Pelotas para patear. */
@@ -117,4 +129,29 @@ export interface Ataque {
   bajo?: number;
   /** Identificador del ataque: un mismo golpe no le pega dos veces a lo mismo. */
   id: number;
+}
+
+/** ¿(x, z) cae dentro de la huella de la plataforma? (`margen` agranda o achica). */
+export function dentroDe(p: PlataformaDef, x: number, z: number, margen = 0): boolean {
+  const dx = x - p.x,
+    dz = z - p.z;
+  const forma = p.forma ?? (p.tipo === "puente" || p.tipo === "movil" ? "caja" : "elipse");
+  if (forma === "caja") return Math.abs(dx) <= p.w / 2 + margen && Math.abs(dz) <= p.d / 2 + margen;
+  const a = p.w / 2 + margen,
+    b = p.d / 2 + margen;
+  return a > 0 && b > 0 && (dx * dx) / (a * a) + (dz * dz) / (b * b) <= 1;
+}
+
+/**
+ * Dónde reaparece Cinnabot al tocar una bandera: al lado del mástil, pero corrido hacia el centro de su
+ * isla (antes reaparecía en diagonal desde el mástil y, si la bandera estaba cerca de la orilla, caía al vacío).
+ */
+export function puntoDeBandera(b: P3, plataformas: PlataformaDef[]): P3 {
+  const isla = plataformas.find((p) => Math.abs(p.y - b.y) < 0.05 && dentroDe(p, b.x, b.z));
+  if (!isla) return { ...b };
+  const dx = isla.x - b.x,
+    dz = isla.z - b.z;
+  const l = Math.hypot(dx, dz) || 1;
+  const paso = Math.min(1.4, l);
+  return { x: b.x + (dx / l) * paso, y: b.y, z: b.z + (dz / l) * paso };
 }

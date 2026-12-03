@@ -13,6 +13,8 @@ export type NombreSonido =
   | "canonCarga"
   | "canon"
   | "combo"
+  | "nota"
+  | "error"
   | "salto2"
   | "salto3"
   | "moneda"
@@ -141,6 +143,12 @@ export class Sonido {
         this.chasquido(0.4, 0.4, 2200);
         this.tono(600, 1800, 0.35, "triangle", 0.08, 0.05);
         return this.tono(900, 2400, 0.3, "sine", 0.05, 0.12);
+      case "nota":
+        this.tono(523 * k, 523 * k, 0.35, "triangle", 0.2);
+        return this.tono(1046 * k, 1046 * k, 0.25, "sine", 0.08, 0.02);
+      case "error":
+        this.tono(220, 150, 0.25, "square", 0.12);
+        return this.tono(200, 120, 0.3, "square", 0.1, 0.12);
       case "combo":
         [0, 4, 7, 12].forEach((s, i) => this.tono(523 * k * 2 ** (s / 12), 523 * k * 2 ** (s / 12), 0.14, "square", 0.08, i * 0.05));
         return;
