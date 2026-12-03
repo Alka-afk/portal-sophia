@@ -138,10 +138,17 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
 - **Cámara** alejada e inclinada, desde unos 39° (antes ~47°): más baja, con más horizonte y profundidad. Sigue la altura del suelo, no cada salto (así se leen mejor los saltos), y mira un poco hacia donde vas. En la pelea con el jefe se aleja un poco más.
   - Gira hacia donde mira Cinnabot (hasta ±12°, un poco más si corre) y baja un poco al mirar al fondo. Los controles giran con ella, así que «arriba» sigue siendo adelante.
   - Se mece apenas, como cámara en mano, y abre el lente con la velocidad (salto largo, cañón, rodar).
+- **Islas como en una ilustración** (desde el PR #60, siguiendo una imagen de referencia de Ale):
+  - las islas de pasto flotan sobre una **roca** en capas que termina en punta, con salientes y piedras que sobresalen, musgo verde arriba y más oscura hacia abajo (textura de piedras pintada por código, con relieve);
+  - el suelo es una **alfombra de pasto con textura** (miles de hojitas de muchos verdes) y un borde redondeado, con **flecos de pasto** que cuelgan por la orilla;
+  - **cascadas** salen por debajo del pasto de las islas grandes, con agua que baja, espuma arriba y bruma abajo;
+  - los **puentes** tienen tablas de madera y bordillos de piedra;
+  - las islitas de nube (cañón, nubes que se caen, rebote) siguen siendo de nube.
 - **Vegetación** (`pradera.ts`, todo instanciado):
-  - pasto tupido de hojas curvas con degradado, más alto en la orilla;
-  - manchas de otros verdes en el suelo;
-  - margaritas y tulipanes de colores, arbustos con bayas, piedritas y hongos;
+  - pasto tupido de hojas curvas, verde intenso con puntas amarillentas, más alto en la orilla;
+  - flores en **ramitos** (canteros de margaritas o tulipanes de un color) y otras sueltas;
+  - **arbustos** redondos de muchas bolitas de hojas (con textura y relieve), lejos del camino del medio, más piedritas y hongos;
+  - **árboles de algodón**: tronco café con vetas y raíces, y copa tipo coliflor de muchas bolitas de hojas (lila, rosada, amarilla o verde), más oscura abajo;
   - mariposas que se apartan al pasar.
   - El pasto y las flores se mecen con ráfagas de viento que recorren la pradera como olas, y se apartan bajo Cinnabot.
 - **Ambiente**: polen y brillitos que titilan en el aire, y una viñeta lila suave en los bordes.
@@ -163,8 +170,10 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
   - el **bloom tiene un umbral alto** a propósito: solo brilla lo que emite luz (monedas, cristales, ojos, núcleo, ventanas, rayos). Si las nubes pasan el umbral, todo el cielo se vuelve una neblina blanca (era la «neblina rara» que vio Ale);
   - una **luz de contorno** fría desde atrás separa a Cinnabot y los objetos del fondo;
   - **calidad**: alta (todo), media (sin oclusión ni tilt-shift) y baja (sin postprocesado ni sombras, automática sin tarjeta gráfica). Se cambia en la pausa;
-  - niebla lila (empieza lejos, a 70) y un cielo azul más intenso, que abajo se vuelve azul lila (se ve entre las nubes y da profundidad);
-  - **nubes nuevas** (`nubes.ts`): en vez de bolas de nube, cientos de copos dibujados (sprites que miran a la cámara), con la parte de arriba iluminada, la de abajo lila y el borde plateado. Forman el mar de nubes de abajo y los bancos de nubes de los costados, derivan despacio y respiran;
+  - niebla celeste (empieza lejos, a 70) y un **cielo azul** de día, más hondo abajo (se ve entre las nubes y da profundidad);
+  - **sol** con resplandor cálido arriba a la izquierda (en el postprocesado) y luz del sol más cálida y fuerte; el cielo rebota luz verdosa desde abajo;
+  - **pétalos** rosados que el viento lleva por el aire;
+  - **nubes nuevas** (`nubes.ts`): en vez de bolas de nube, cientos de copos dibujados (sprites que miran a la cámara), con la parte de arriba blanca e iluminada, la de abajo gris azulada y el borde plateado. Forman el mar de nubes de abajo y los bancos de nubes de los costados, derivan despacio y respiran;
   - **neblina**: dos velos de neblina con ruido animado pasan entre las islas, y cada isla grande tiene un anillo de neblina que le abraza la panza y gira despacio;
   - más color (saturación y contraste), un bloom un poco más fuerte (solo en lo que brilla) y rayos de sol más marcados;
   - la **Fortaleza Tormenta** al fondo tiene volumen: una roca flotante, murallas con almenas, 7 torres con techos de aguja y ventanas que brillan, un anillo de nubes de tormenta que gira y relámpagos de verdad (con destello). Usa un material propio que se funde con el cielo sin la niebla (antes era una silueta plana que se veía como un error a lo lejos);
@@ -201,12 +210,13 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
 - `src/cinnabot.ts`: modelo, propulsor y animación.
 - `src/cara.ts`: cara (copia de clase3d).
 - `src/enemigos.ts`: Nubarrón, Chispín, Granicero y Capitán Trueno.
-- `src/objetos.ts`: plataformas vivas, cajas, jaulas, cristales, banderas, letreros, cañones de nube y arcoíris.
+- `src/objetos.ts`: plataformas vivas (islas de roca, nubes y puentes), cajas, jaulas, cristales, banderas, letreros, cañones de nube, arcoíris y cascadas.
 - `src/mundo.ts`: cielo, luces y fortaleza.
 - `src/post.ts`: postprocesado y niveles de calidad.
 - `src/guantes.ts`: el puño de los Guantes Resorte.
 - `src/musica.ts`: la orquesta de muestras y las canciones.
-- `src/pradera.ts`: pasto, flores, arbustos, piedras, hongos y mariposas, con shader de viento.
+- `src/pradera.ts`: pasto, flecos de la orilla, flores, arbustos, piedras, hongos y mariposas, con shader de viento.
+- `src/texturas.ts`: texturas pintadas por código (pasto, roca y su relieve, follaje, corteza y agua).
 - `src/efectos.ts`: partículas, ondas y textos que flotan («¡x2!», «¡KO!»).
 - `src/audio.ts`, `src/entrada.ts` (teclado, táctil y Gamepad), `src/geometrias.ts` (materiales de plástico y nube, islas).
 - `src/nivel1.ts`: el capítulo 1 en datos.
@@ -233,4 +243,4 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
 - [[PR 57 - Juego más lindo Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida|PR #57]]: Ale pidió a Cinnabot más redondo y de patas cortas, más animaciones, pasto y detalles, interfaz chica (solo las vidas), golpe con E, otra música, giros mínimos de cámara y mejores enemigos.
 - [[PR 58 - Juego estilo Astro Bot gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales|PR #58]]: Ale pidió gráficos de verdad como Astro Bot, mecánicas menos sencillas y otra música (la anterior sonaba fea y genérica).
 - [[PR 59 - Juego AAA Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris|PR #59]]: Ale vio un error a lo lejos en el menú y una neblina rara; pidió gráficos «como un AAA», a Cinnabot sin patas y el juego más divertido, dinámico y creativo.
-- [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|PR #60]]: Ale pidió la versión en el menú, una cámara más baja y con giros, gráficos con más vida (se veían apagados), otras nubes con neblina alrededor de las islas, animaciones en todo y la intro como cinemática en vez de texto.
+- [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|PR #60]]: Ale pidió la versión en el menú, una cámara más baja y con giros, gráficos con más vida (se veían apagados), otras nubes con neblina alrededor de las islas, animaciones en todo y la intro como cinemática en vez de texto. Después mandó una imagen de referencia y aclaró que quería los gráficos así: islas de roca, pasto con textura, árboles tipo algodón, arbustos, flores, cascadas y cielo azul.

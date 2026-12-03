@@ -3,18 +3,29 @@
  * jaulas de Nubotines, Cristales Arcoíris, corazones, banderas y letreros.
  */
 import * as THREE from "three";
-import { geoEstrella, geoIsla, nubeMat, plastico, texturaArcoiris, texturaCaritaBot, texturaLetrero } from "./geometrias";
+import { geoEstrella, geoIsla, geoIslaRoca, nubeMat, plastico, texturaArcoiris, texturaCaritaBot, texturaLetrero } from "./geometrias";
+import { texAgua, texPasto, texRoca, texRocaRelieve } from "./texturas";
 import { ALTURA_BOCA, type P3, type PlataformaDef, type Suelo, type TipoSuelo } from "./tipos";
 
 const COLOR_TAPA: Record<TipoSuelo, number> = {
   pasto: 0xa6e8b3,
   nube: 0xeef0fd,
-  puente: 0xf3d0aa,
+  puente: 0xd9a06a,
   rebote: 0xffb4d8,
   cae: 0xfff0b3,
   movil: 0xcfe4ff,
 };
 const COLOR_NUBE: Partial<Record<TipoSuelo, number>> = { rebote: 0xffd2e8, cae: 0xfff6d6 };
+
+/** Materiales de las islas de roca (compartidos). */
+let matPasto: THREE.MeshStandardMaterial | null = null;
+let matRoca: THREE.MeshStandardMaterial | null = null;
+let matPiedra: THREE.MeshStandardMaterial | null = null;
+function materialesRoca() {
+  matPasto ??= new THREE.MeshStandardMaterial({ map: texPasto(), roughness: 0.95, color: 0xffffff });
+  matRoca ??= new THREE.MeshStandardMaterial({ map: texRoca(), bumpMap: texRocaRelieve(), bumpScale: 3, roughness: 0.95, vertexColors: true });
+  return { matPasto, matRoca };
+}
 
 /* ============================ plataformas ============================ */
 export class PlatViva implements Suelo {
@@ -48,17 +59,45 @@ export class PlatViva implements Suelo {
     this.z = def.z;
     this.base = { x: def.x, y: def.y, z: def.z };
     this.mueve = def.mueve;
-    const { tapa, nube } = geoIsla(def.w, def.d, this.forma, semilla, this.alto);
-    const mTapa = new THREE.Mesh(tapa, plastico(COLOR_TAPA[this.tipo]));
+    let mTapa: THREE.Mesh, mNube: THREE.Mesh;
+    if (this.tipo === "pasto" && this.forma === "elipse") {
+      // isla de pasto sobre roca flotante
+      const { tapa, roca } = geoIslaRoca(def.w, def.d, semilla, this.alto);
+      const m = materialesRoca();
+      mTapa = new THREE.Mesh(tapa, m.matPasto);
+      mNube = new THREE.Mesh(roca, m.matRoca);
+      mNube.castShadow = true;
+    } else {
+      const { tapa, nube } = geoIsla(def.w, def.d, this.forma, semilla, this.alto);
+      mTapa = new THREE.Mesh(tapa, plastico(COLOR_TAPA[this.tipo]));
+      mNube = new THREE.Mesh(nube, nubeMat(COLOR_NUBE[this.tipo] ?? 0xffffff));
+    }
     mTapa.receiveShadow = true;
     mTapa.castShadow = true;
-    const mNube = new THREE.Mesh(nube, nubeMat(COLOR_NUBE[this.tipo] ?? 0xffffff));
     mNube.receiveShadow = true;
+    if (this.tipo === "puente") {
+      // bordillos de piedra a los lados del puente
+      matPiedra ??= new THREE.MeshStandardMaterial({ color: 0xd9cdc4, map: texRoca(), bumpMap: texRocaRelieve(), bumpScale: 2, roughness: 0.9 });
+      const largo = this.forma === "caja" ? def.d : def.d;
+      const n = Math.max(2, Math.round(largo / 0.85));
+      const rnd = (k: number) => {
+        const v = Math.sin(k * 91.7 + semilla * 13.1) * 4375.85;
+        return v - Math.floor(v);
+      };
+      for (const lado of [-1, 1])
+        for (let i = 0; i < n; i++) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34 + rnd(i + lado) * 0.12, largo / n - 0.04), matPiedra);
+          b.position.set(lado * (def.w / 2 - 0.12), -0.06, -largo / 2 + ((i + 0.5) / n) * largo);
+          b.rotation.set((rnd(i * 3) - 0.5) * 0.08, (rnd(i * 5) - 0.5) * 0.12, 0);
+          b.castShadow = b.receiveShadow = true;
+          this.visual.add(b);
+        }
+    }
     if (this.tipo === "puente") {
       // tablitas del puente
       const n = Math.max(2, Math.round(def.d / 1.1));
       for (let i = 0; i < n; i++) {
-        const t = new THREE.Mesh(new THREE.BoxGeometry(def.w * 1.04, 0.07, 0.08), plastico(0xd9a97e));
+        const t = new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.9, 0.07, 0.1), plastico(0xa8703f));
         t.position.set(0, 0.005, -def.d / 2 + ((i + 0.5) / n) * def.d);
         t.receiveShadow = true;
         this.visual.add(t);
@@ -964,4 +1003,51 @@ export function crearArcoiris(radio: number): THREE.Group {
     g.add(pie);
   }
   return g;
+}
+
+/* ============================ cascadas ============================ */
+/**
+ * Cascada que sale por debajo del pasto de una isla y cae al vacío: una cinta curva con rayas de agua que
+ * bajan (textura animada), que se desvanece hacia abajo, con espuma arriba y bruma donde se pierde.
+ */
+export class Cascada {
+  readonly grupo = new THREE.Group();
+  private alfa: THREE.CanvasTexture;
+  private t = Math.random() * 10;
+  /** Puntos (en el mundo) de la espuma de arriba y de la bruma de abajo. */
+  readonly arriba = new THREE.Vector3();
+  readonly abajo = new THREE.Vector3();
+  constructor(x: number, y: number, z: number, afuera: THREE.Vector3, ancho = 1.6, largo = 15) {
+    const geo = new THREE.PlaneGeometry(ancho, largo, 1, 24);
+    const p = geo.getAttribute("position");
+    const col = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) {
+      const v = (largo / 2 - p.getY(i)) / largo; // 0 arriba … 1 abajo
+      // la cinta sale hacia afuera y después cae (parábola) y se abre un poco
+      p.setXYZ(i, p.getX(i) * (1 + v * 0.6), -v * largo, Math.sqrt(v) * 1.6 + v * 0.8);
+      const borde = 1 - Math.pow(Math.abs(p.getX(i)) / (ancho * (1 + v * 0.6) * 0.5), 6) * 0.5;
+      col.set([0.88 + 0.12 * (1 - v), 0.96, 1, borde * (1 - Math.pow(v, 1.6))], i * 4);
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 4));
+    geo.computeVertexNormals();
+    const base = texAgua();
+    this.alfa = base.clone();
+    this.alfa.needsUpdate = true;
+    this.alfa.repeat.set(1, largo / 6);
+    const malla = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, alphaMap: this.alfa, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    malla.userData.sinAO = true;
+    // una capa de fondo más azul y suave, para que el agua tenga cuerpo
+    const fondo = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x8fd0ff, vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }));
+    fondo.position.z = -0.05;
+    fondo.userData.sinAO = true;
+    this.grupo.add(fondo, malla);
+    this.grupo.position.set(x, y, z);
+    this.grupo.lookAt(x + afuera.x, y, z + afuera.z);
+    this.arriba.set(x + afuera.x * 0.5, y - 0.2, z + afuera.z * 0.5);
+    this.abajo.set(x + afuera.x * 2.4, y - largo * 0.7, z + afuera.z * 2.4);
+  }
+  actualizar(dt: number) {
+    this.t += dt;
+    this.alfa.offset.y = this.t * 0.9;
+  }
 }

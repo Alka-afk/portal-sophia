@@ -8,6 +8,7 @@
  */
 import * as THREE from "three";
 import { azar } from "./geometrias";
+import { texFollaje } from "./texturas";
 
 export interface IslaVerde {
   x: number;
@@ -33,8 +34,8 @@ function geoMechon(hojas: number, semilla: number): THREE.BufferGeometry {
   const pos: number[] = [];
   const col: number[] = [];
   const nor: number[] = [];
-  const base = new THREE.Color(0x4f9d68);
-  const punta = new THREE.Color(0xc6f0a8);
+  const base = new THREE.Color(0x3a8c2a);
+  const punta = new THREE.Color(0xa6e566);
   for (let h = 0; h < hojas; h++) {
     const ang = (h / hojas) * Math.PI * 2 + rnd() * 0.8;
     const alto = 0.2 + rnd() * 0.22;
@@ -139,12 +140,14 @@ function geoTulipan(): THREE.BufferGeometry {
 function geoArbusto(semilla: number): THREE.BufferGeometry {
   const rnd = azar(semilla);
   const partes: { g: THREE.BufferGeometry; color: THREE.Color }[] = [];
-  for (let i = 0; i < 4; i++) {
-    const r = 0.32 + rnd() * 0.18;
-    const b = new THREE.IcosahedronGeometry(r, 1);
-    const a = (i / 4) * Math.PI * 2;
-    b.translate(i === 0 ? 0 : Math.cos(a) * 0.3, i === 0 ? 0.42 : 0.28, i === 0 ? 0 : Math.sin(a) * 0.3);
-    partes.push({ g: b, color: C(i === 0 ? 0x8fdaa2 : 0x79cd91) });
+  // mata redonda de muchas bolitas de hojas, más oscura abajo
+  for (let i = 0; i < 9; i++) {
+    const r = i === 0 ? 0.42 : 0.24 + rnd() * 0.12;
+    const b = new THREE.IcosahedronGeometry(r, 2);
+    const a = (i / 8) * Math.PI * 2 + rnd() * 0.3;
+    const alto = i === 0 ? 0.42 : 0.22 + (i % 2) * 0.22;
+    b.translate(i === 0 ? 0 : Math.cos(a) * 0.36, alto, i === 0 ? 0 : Math.sin(a) * 0.36);
+    partes.push({ g: b, color: C(alto > 0.4 ? 0x6cc24a : alto > 0.3 ? 0x56ad3c : 0x3f9030) });
   }
   for (let i = 0; i < 6; i++) {
     const baya = new THREE.SphereGeometry(0.05, 6, 4);
@@ -175,8 +178,13 @@ function geoHongo(): THREE.BufferGeometry {
 
 /* ------------------------------ material con viento ------------------------------ */
 const uniformes = { uT: { value: 0 }, uJ: { value: new THREE.Vector3(0, -99, 0) } };
-function materialViento(opc: { lado?: THREE.Side; fuerza?: number; aparta?: boolean } = {}): THREE.MeshStandardMaterial {
+function materialViento(opc: { lado?: THREE.Side; fuerza?: number; aparta?: boolean; follaje?: boolean } = {}): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, side: opc.lado ?? THREE.FrontSide });
+  if (opc.follaje) {
+    mat.map = mat.bumpMap = texFollaje();
+    mat.bumpScale = 2.5;
+    mat.roughness = 0.85;
+  }
   const fuerza = (opc.fuerza ?? 1).toFixed(2);
   const aparta = opc.aparta === false ? "0.0" : "1.0";
   mat.onBeforeCompile = (s) => {
@@ -208,7 +216,7 @@ function materialViento(opc: { lado?: THREE.Side; fuerza?: number; aparta?: bool
         `,
       );
   };
-  mat.customProgramCacheKey = () => `viento-${fuerza}-${aparta}-${opc.lado ?? 0}`;
+  mat.customProgramCacheKey = () => `viento-${fuerza}-${aparta}-${opc.lado ?? 0}-${opc.follaje ? 1 : 0}`;
   return mat;
 }
 
@@ -250,12 +258,29 @@ export class Pradera {
         if (!libre(p.x, p.z)) continue;
         pasto.push({ ...p, y: isla.y, s: 0.6 + rnd() * 0.6 + (r > 0.8 ? 0.35 : 0), giro: rnd() * 6.28, color: [0xffffff, 0xeefbe8, 0xe3f5ff, 0xfff4e0][Math.floor(rnd() * 4)] });
       }
-      const nm = isla.manchas === false ? 0 : Math.round(area * 0.06 * isla.densidad);
+      // (las manchas ya casi no hacen falta: la textura del pasto trae sus propias luces y sombras)
+      const nm = 0;
       for (let i = 0; i < nm; i++) {
         const p = dentro(isla, Math.sqrt(rnd()) * 0.8, rnd() * Math.PI * 2);
-        manchas.push({ ...p, y: isla.y + 0.012, s: 0.7 + rnd() * 1.4, sy: 0.5 + rnd() * 0.5, giro: rnd() * 6.28, color: [0xa3e2b2, 0xc4f1cc, 0x9cd9b5, 0xd5f3c4][Math.floor(rnd() * 4)] });
+        manchas.push({ ...p, y: isla.y + 0.012, s: 0.7 + rnd() * 1.4, sy: 0.5 + rnd() * 0.5, giro: rnd() * 6.28, color: [0x5cb83a, 0x67bf42, 0x56b038, 0x6cc546][Math.floor(rnd() * 4)] });
       }
-      const nf = Math.round(area * 0.22 * isla.densidad * factor);
+      // flores en ramitos (como canteros): varios centros con 5–10 flores alrededor, más algunas sueltas
+      const ramos = Math.round(area * 0.045 * isla.densidad * factor);
+      for (let k = 0; k < ramos; k++) {
+        const c = dentro(isla, Math.sqrt(rnd()) * 0.85, rnd() * Math.PI * 2);
+        const colorRamo = [0xff8fc0, 0xffd04a, 0xb99bff, 0xff7a7a, 0x8fc8ff, 0xffffff][Math.floor(rnd() * 6)];
+        const margarita = rnd() < 0.45;
+        const cuantas = 5 + Math.floor(rnd() * 6);
+        for (let i = 0; i < cuantas; i++) {
+          const a = rnd() * Math.PI * 2,
+            r = Math.sqrt(rnd()) * 0.7;
+          const p = { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r };
+          if (!libre(p.x, p.z)) continue;
+          const pieza = { ...p, y: isla.y, s: 0.75 + rnd() * 0.5, giro: rnd() * 6.28, color: rnd() < 0.8 ? colorRamo : 0xffffff };
+          (margarita || rnd() < 0.25 ? margaritas : tulipanes).push(pieza);
+        }
+      }
+      const nf = Math.round(area * 0.12 * isla.densidad * factor);
       for (let i = 0; i < nf; i++) {
         const p = dentro(isla, Math.sqrt(rnd()) * 0.92, rnd() * Math.PI * 2);
         if (!libre(p.x, p.z)) continue;
@@ -263,10 +288,12 @@ export class Pradera {
         (rnd() < 0.5 ? margaritas : tulipanes).push(pieza);
       }
       if (isla.densidad >= 1) {
-        const na = Math.round(area / 45);
+        const na = Math.round(area / 24);
         for (let i = 0; i < na; i++) {
-          const p = dentro(isla, 0.72 + rnd() * 0.2, rnd() * Math.PI * 2);
-          if (libre(p.x, p.z, 0.6)) arbustos.push({ ...p, y: isla.y, s: 0.8 + rnd() * 0.5, giro: rnd() * 6.28 });
+          const p = dentro(isla, i % 3 === 0 ? Math.sqrt(rnd()) * 0.7 : 0.72 + rnd() * 0.2, rnd() * Math.PI * 2);
+          // los de adentro, lejos del camino del medio (no tapan el paso)
+          if (Math.abs(p.x - isla.x) < 2 && Math.hypot((p.x - isla.x) / isla.w, (p.z - isla.z) / isla.d) < 0.35) continue;
+          if (libre(p.x, p.z, 0.7)) arbustos.push({ ...p, y: isla.y, s: 0.9 + rnd() * 0.7, giro: rnd() * 6.28 });
         }
         const np = Math.round(area / 30);
         for (let i = 0; i < np; i++) {
@@ -301,6 +328,36 @@ export class Pradera {
       return im;
     };
 
+    // flecos de pasto que cuelgan por la orilla de las islas de pasto (como una alfombra que se derrama)
+    const flecos: THREE.Matrix4[] = [];
+    for (const isla of islas) {
+      if (isla.forma !== "elipse" || isla.manchas === false) continue;
+      const per = Math.PI * (isla.w + isla.d) * 0.5;
+      const n = Math.round((per / 0.16) * factor);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rnd() * 0.03;
+        const ex = Math.cos(a) * (isla.w / 2),
+          ez = Math.sin(a) * (isla.d / 2);
+        // hacia afuera (normal de la elipse) y caído hacia abajo
+        const nx = Math.cos(a) / (isla.w / 2),
+          nz = Math.sin(a) / (isla.d / 2);
+        const l = Math.hypot(nx, nz);
+        const afuera = new THREE.Vector3(nx / l, 0, nz / l);
+        const eje = new THREE.Vector3().crossVectors(arriba, afuera).normalize();
+        const qq = new THREE.Quaternion().setFromAxisAngle(eje, 1.15 + rnd() * 0.9);
+        qq.multiply(new THREE.Quaternion().setFromAxisAngle(arriba, rnd() * 6.28));
+        const s = 0.9 + rnd() * 0.8;
+        flecos.push(new THREE.Matrix4().compose(new THREE.Vector3(isla.x + ex - afuera.x * 0.05, isla.y - 0.1 - rnd() * 0.12, isla.z + ez - afuera.z * 0.05), qq, new THREE.Vector3(s, s * 1.3, s)));
+      }
+    }
+    if (flecos.length) {
+      const im = new THREE.InstancedMesh(geoMechon(6, 21), materialViento({ lado: THREE.DoubleSide, fuerza: 0.4, aparta: false }), flecos.length);
+      flecos.forEach((f, i) => im.setMatrixAt(i, f));
+      im.frustumCulled = false;
+      im.receiveShadow = true;
+      this.grupo.add(im);
+    }
+
     // manchas (debajo de todo)
     const matMancha = new THREE.MeshStandardMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     instanciar(new THREE.CircleGeometry(1, 18), matMancha, manchas, true);
@@ -316,7 +373,7 @@ export class Pradera {
     instanciar(geoMargarita(), matFlor, margaritas.map((p) => ({ ...p, color: [0xffffff, 0xfff0f6, 0xfffbe0][Math.floor(p.giro) % 3] })));
     instanciar(geoTulipan(), matFlor, tulipanes);
     // arbustos, piedras y hongos
-    const matQuieto = materialViento({ fuerza: 0.15 });
+    const matQuieto = materialViento({ fuerza: 0.15, follaje: true });
     instanciar(geoArbusto(5), matQuieto, arbustos, false, !liviano);
     const matPiedra = new THREE.MeshStandardMaterial({ color: 0xffffff });
     const geoPiedra = new THREE.DodecahedronGeometry(1, 0);
