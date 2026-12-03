@@ -167,29 +167,33 @@ export class Ondas {
 /** Letreritos 3D que saltan y se desvanecen («¡x2!», «¡Genial!»): siempre miran a la cámara. */
 export class Textos {
   readonly grupo = new THREE.Group();
-  private vivos: { s: THREE.Sprite; t: number; y0: number; tam: number }[] = [];
+  private vivos: { s: THREE.Sprite; t: number; y0: number; tam: number; ancho: number }[] = [];
 
   mostrar(texto: string, x: number, y: number, z: number, color = "#ff6fae", tam = 1) {
     const c = document.createElement("canvas");
-    c.width = 256;
+    const fuente = "800 84px 'Baloo 2', 'Nunito', system-ui, sans-serif";
+    const medir = c.getContext("2d")!;
+    medir.font = fuente;
+    // el lienzo crece con el texto (antes se cortaban los textos largos)
+    c.width = Math.max(256, Math.ceil(medir.measureText(texto).width + 48));
     c.height = 128;
     const g = c.getContext("2d")!;
-    g.font = "800 84px 'Baloo 2', 'Nunito', system-ui, sans-serif";
+    g.font = fuente;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.lineJoin = "round";
     g.lineWidth = 16;
     g.strokeStyle = "#ffffff";
-    g.strokeText(texto, 128, 68);
+    g.strokeText(texto, c.width / 2, 68);
     g.fillStyle = color;
-    g.fillText(texto, 128, 68);
+    g.fillText(texto, c.width / 2, 68);
     // brillo arriba: como un caramelo
     const brillo = g.createLinearGradient(0, 30, 0, 70);
     brillo.addColorStop(0, "rgba(255,255,255,0.55)");
     brillo.addColorStop(1, "rgba(255,255,255,0)");
     g.globalCompositeOperation = "source-atop";
     g.fillStyle = brillo;
-    g.fillRect(0, 0, 256, 70);
+    g.fillRect(0, 0, c.width, 70);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
@@ -197,7 +201,17 @@ export class Textos {
     s.position.set(x, y, z);
     s.scale.set(0, 0, 0);
     this.grupo.add(s);
-    this.vivos.push({ s, t: 0, y0: y, tam });
+    this.vivos.push({ s, t: 0, y0: y, tam, ancho: c.width / 256 });
+  }
+
+  /** Borra todos los textos que haya. */
+  limpiar() {
+    for (const v of this.vivos) {
+      this.grupo.remove(v.s);
+      v.s.material.map?.dispose();
+      v.s.material.dispose();
+    }
+    this.vivos.length = 0;
   }
 
   actualizar(dt: number) {
@@ -207,7 +221,7 @@ export class Textos {
       // salta con un rebote y después sube despacito mientras se desvanece
       const pop = v.t < 0.18 ? (v.t / 0.18) * 1.25 : 1 + 0.25 * Math.exp(-(v.t - 0.18) * 9) * Math.cos((v.t - 0.18) * 30);
       const w = 3.4 * v.tam * pop;
-      v.s.scale.set(w, w / 2, 1);
+      v.s.scale.set(w * v.ancho, w / 2, 1);
       v.s.position.y = v.y0 + v.t * 1.1;
       const m = v.s.material as THREE.SpriteMaterial;
       m.opacity = v.t < 0.8 ? 1 : Math.max(0, 1 - (v.t - 0.8) / 0.4);

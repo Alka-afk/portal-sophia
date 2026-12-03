@@ -6,6 +6,8 @@ tags: [portal-sophia, extras, sorpresa, juego]
 
 El juego sorpresa para Sophia: un plataformas 3D con **Cinnabot de protagonista**. Por ahora está **en obra y aparte del portal**. Vive en `juego3d/`, no se publica en sophii.netlify.app y el botón rojo «?» sigue mostrando solo la pantalla [[Sorpresa en mantención]]. Cuando esté terminado, se conecta a ese botón.
 
+**Versión actual: 1.0.4.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60.
+
 ## Cómo probarlo (en el PC de Ale)
 - `npm run juego` y abrir http://localhost:5180.
 - `npm run build:juego` deja el juego armado en `juego3d/dist/`, una página estática que se puede abrir con cualquier servidor.
@@ -25,6 +27,14 @@ Cinnabot despierta solo… pero con un **propulsor** nuevo que lo lleva flotando
 2. derrotar al ejército del Barón;
 3. liberar a sus amigos, uno por capítulo;
 4. llegar a la **Fortaleza Tormenta** (ya se ve a lo lejos, con relámpagos) y pelear con el Barón.
+
+**La introducción es una cinemática** (`cinematica.ts`) hecha en el mismo motor, de unos 38 s. Tiene franjas de cine y subtítulos cortos, y se salta con «Saltar», Enter o Esc:
+1. Una grúa baja sobre el pueblo: Cinnabot y sus cinco amigos bailan en ronda bajo los cinco Cristales Arcoíris.
+2. La cámara da la vuelta a la ronda. Cae la noche y Cinnabot se queda dormido (con sus «z»).
+3. El cielo se vuelve tormenta y llega volando el **Barón Granizo**: un nubarrón gigante con corona de hielo, ojos enojados y sonrisa con colmillos. Se ríe («¡JA, JA, JA!»), caen relámpagos, granizo y lluvia, y cambia la música. Los amigos se asustan (carita triste) y Cinnabot sigue durmiendo.
+4. Caen jaulas del cielo sobre cada amigo, los cristales suben en espiral hacia el Barón y todo se va con él.
+5. Amanece: Cinnabot, solo, despierta y mira a los lados.
+6. Enciende el propulsor, salta («¡Vamos!»), se da vuelta y la cámara se pone detrás de él mirando la Fortaleza Tormenta a lo lejos. Entonces empieza el capítulo.
 
 | Capítulo | Lugar | Amigo | Guardián | Estado |
 |---|---|---|---|---|
@@ -125,15 +135,26 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
   - cuando despierta cambia la música.
 
 ## Cómo se ve
-- **Cámara** alejada, desde arriba e inclinada. Sigue la altura del suelo, no cada salto (así se leen mejor los saltos), y mira un poco hacia donde vas. En la pelea con el jefe se aleja un poco más.
-  - Gira apenas (±5°) hacia donde mira Cinnabot y baja un poco al mirar al fondo. Los controles giran con ella, así que «arriba» sigue siendo adelante.
+- **Cámara** alejada e inclinada, desde unos 39° (antes ~47°): más baja, con más horizonte y profundidad. Sigue la altura del suelo, no cada salto (así se leen mejor los saltos), y mira un poco hacia donde vas. En la pelea con el jefe se aleja un poco más.
+  - Gira hacia donde mira Cinnabot (hasta ±12°, un poco más si corre) y baja un poco al mirar al fondo. Los controles giran con ella, así que «arriba» sigue siendo adelante.
+  - Se mece apenas, como cámara en mano, y abre el lente con la velocidad (salto largo, cañón, rodar).
 - **Vegetación** (`pradera.ts`, todo instanciado):
   - pasto tupido de hojas curvas con degradado, más alto en la orilla;
   - manchas de otros verdes en el suelo;
   - margaritas y tulipanes de colores, arbustos con bayas, piedritas y hongos;
   - mariposas que se apartan al pasar.
-  - El pasto y las flores se mecen con ráfagas de viento y se apartan bajo Cinnabot.
-- **Ambiente**: polen y brillitos flotando y una viñeta lila suave en los bordes.
+  - El pasto y las flores se mecen con ráfagas de viento que recorren la pradera como olas, y se apartan bajo Cinnabot.
+- **Ambiente**: polen y brillitos que titilan en el aire, y una viñeta lila suave en los bordes.
+- **Todo se mueve**:
+  - los árboles se mecen con el viento, la copa respira, se sacuden si Cinnabot pasa corriendo y a veces sueltan una hojita o un pétalo;
+  - las casitas respiran, el copete rebota, sale humito y rebotan si se les pega;
+  - el letrero que estás leyendo da un saltito de resorte.
+- **Cinnabot**:
+  - se estira fuerte al despegar y se aplasta al caer;
+  - el propulsor suelta un chorro de luz y un anillo celeste al saltar (más grande en el doble y triple salto, la voltereta y el salto largo);
+  - las caídas fuertes dejan un anillo en el suelo;
+  - el puñetazo deja una estela de chispitas en arco;
+  - cada golpe que conecta (enemigos, cajas, jaulas) suelta estrellitas, un destello, un anillo y un pequeño temblor.
 - **Estilo «juguete»** (como Astro Bot):
   - plástico brillante con reflejos (mapa de entorno), sin contornos; Cinnabot con barniz (clearcoat) y visor de vidrio negro que refleja;
   - nubes aterciopeladas (brillo «sheen» en los bordes) y monedas doradas metálicas con borde;
@@ -142,7 +163,10 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
   - el **bloom tiene un umbral alto** a propósito: solo brilla lo que emite luz (monedas, cristales, ojos, núcleo, ventanas, rayos). Si las nubes pasan el umbral, todo el cielo se vuelve una neblina blanca (era la «neblina rara» que vio Ale);
   - una **luz de contorno** fría desde atrás separa a Cinnabot y los objetos del fondo;
   - **calidad**: alta (todo), media (sin oclusión ni tilt-shift) y baja (sin postprocesado ni sombras, automática sin tarjeta gráfica). Se cambia en la pausa;
-  - niebla lila (empieza lejos, a 70), mar de nubes y nubes sueltas;
+  - niebla lila (empieza lejos, a 70) y un cielo azul más intenso, que abajo se vuelve azul lila (se ve entre las nubes y da profundidad);
+  - **nubes nuevas** (`nubes.ts`): en vez de bolas de nube, cientos de copos dibujados (sprites que miran a la cámara), con la parte de arriba iluminada, la de abajo lila y el borde plateado. Forman el mar de nubes de abajo y los bancos de nubes de los costados, derivan despacio y respiran;
+  - **neblina**: dos velos de neblina con ruido animado pasan entre las islas, y cada isla grande tiene un anillo de neblina que le abraza la panza y gira despacio;
+  - más color (saturación y contraste), un bloom un poco más fuerte (solo en lo que brilla) y rayos de sol más marcados;
   - la **Fortaleza Tormenta** al fondo tiene volumen: una roca flotante, murallas con almenas, 7 torres con techos de aguja y ventanas que brillan, un anillo de nubes de tormenta que gira y relámpagos de verdad (con destello). Usa un material propio que se funde con el cielo sin la niebla (antes era una silueta plana que se veía como un error a lo lejos);
   - **pantalla de título**: en pantallas anchas el título y el menú van a la izquierda y Cinnabot flota a la derecha, con el pueblo, la Isla Arcoíris y la fortaleza detrás.
 - **Cinnabot**:
@@ -168,14 +192,17 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
 
 ## Código (`juego3d/`)
 - `vite.config.ts`: proyecto Vite aparte (puerto 5180). **No** es parte de `build:web`.
-- `src/main.ts`: interfaz (pantallas, HUD, táctil, historia).
+- `src/main.ts`: interfaz (pantallas, HUD, táctil, franjas y subtítulos de la cinemática).
+- `src/cinematica.ts`: la cinemática de la introducción (tomas, Barón Granizo, jaulas, tormenta).
+- `src/nubes.ts`: nubes de copos, velos de neblina y anillos de neblina de las islas.
+- `src/version.ts`: la versión del juego.
 - `src/juego.ts`: motor (arma el capítulo, cuadro a cuadro, cámara, colisiones con objetos).
 - `src/jugador.ts`: física y movimientos.
 - `src/cinnabot.ts`: modelo, propulsor y animación.
 - `src/cara.ts`: cara (copia de clase3d).
 - `src/enemigos.ts`: Nubarrón, Chispín, Granicero y Capitán Trueno.
 - `src/objetos.ts`: plataformas vivas, cajas, jaulas, cristales, banderas, letreros, cañones de nube y arcoíris.
-- `src/mundo.ts`: cielo, luces, mar de nubes y fortaleza.
+- `src/mundo.ts`: cielo, luces y fortaleza.
 - `src/post.ts`: postprocesado y niveles de calidad.
 - `src/guantes.ts`: el puño de los Guantes Resorte.
 - `src/musica.ts`: la orquesta de muestras y las canciones.
@@ -206,3 +233,4 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
 - [[PR 57 - Juego más lindo Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida|PR #57]]: Ale pidió a Cinnabot más redondo y de patas cortas, más animaciones, pasto y detalles, interfaz chica (solo las vidas), golpe con E, otra música, giros mínimos de cámara y mejores enemigos.
 - [[PR 58 - Juego estilo Astro Bot gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales|PR #58]]: Ale pidió gráficos de verdad como Astro Bot, mecánicas menos sencillas y otra música (la anterior sonaba fea y genérica).
 - [[PR 59 - Juego AAA Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris|PR #59]]: Ale vio un error a lo lejos en el menú y una neblina rara; pidió gráficos «como un AAA», a Cinnabot sin patas y el juego más divertido, dinámico y creativo.
+- [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|PR #60]]: Ale pidió la versión en el menú, una cámara más baja y con giros, gráficos con más vida (se veían apagados), otras nubes con neblina alrededor de las islas, animaciones en todo y la intro como cinemática en vez de texto.

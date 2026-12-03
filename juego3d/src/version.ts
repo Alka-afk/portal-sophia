@@ -1,0 +1,5 @@
+/**
+ * Versión del juego (se muestra en el título y en la pausa).
+ * Una versión por PR del juego: 1.0.0 = PR #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60.
+ */
+export const VERSION = "1.0.4";

@@ -1,12 +1,12 @@
 /**
- * El escenario del Reino Nublar: cielo, niebla, luces, mar de nubes, nubes decorativas y la Fortaleza
+ * El escenario del Reino Nublar: cielo (con sol), niebla, luces y la Fortaleza
  * Tormenta del Barón Granizo a lo lejos (con relámpagos), más el pasto y las flores que se mecen con el
  * viento y se apartan cuando Cinnabot pasa por encima.
  */
 import * as THREE from "three";
-import { azar, geoNube, nubeMat } from "./geometrias";
+import { geoNube } from "./geometrias";
 
-export const COLOR_NIEBLA = 0xe6e3ff;
+export const COLOR_NIEBLA = 0xdcdcff;
 
 export function crearCielo(): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
@@ -14,10 +14,10 @@ export function crearCielo(): THREE.Mesh {
     depthWrite: false,
     fog: false,
     uniforms: {
-      arriba: { value: new THREE.Color(0x6db3ff) },
-      medio: { value: new THREE.Color(0xbfe0ff) },
-      horizonte: { value: new THREE.Color(0xffe4f1) },
-      abajo: { value: new THREE.Color(COLOR_NIEBLA) },
+      arriba: { value: new THREE.Color(0x4a97ff) },
+      medio: { value: new THREE.Color(0xa3d2ff) },
+      horizonte: { value: new THREE.Color(0xffd9ec) },
+      abajo: { value: new THREE.Color(0x9fa8f0) },
     },
     vertexShader: /* glsl */ `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: /* glsl */ `
@@ -25,7 +25,7 @@ export function crearCielo(): THREE.Mesh {
       varying vec3 vDir;
       void main(){
         float y = vDir.y;
-        vec3 c = y > 0.0 ? mix(horizonte, mix(medio, arriba, smoothstep(0.25, 0.9, y)), smoothstep(0.0, 0.25, y)) : mix(horizonte, abajo, smoothstep(0.0, -0.18, y));
+        vec3 c = y > 0.0 ? mix(horizonte, mix(medio, arriba, smoothstep(0.25, 0.9, y)), smoothstep(0.0, 0.25, y)) : mix(horizonte, abajo, smoothstep(0.0, -0.45, y));
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -41,7 +41,7 @@ export interface Luces {
   borde: THREE.DirectionalLight;
 }
 export function crearLuces(escena: THREE.Scene, sombras: boolean, tamSombra = 4096): Luces {
-  const ambiente = new THREE.HemisphereLight(0xdce9ff, 0xffd3ea, 0.6);
+  const ambiente = new THREE.HemisphereLight(0xcfe2ff, 0xffc9e6, 0.62);
   escena.add(ambiente);
   const sol = new THREE.DirectionalLight(0xfff0d8, 1.75);
   sol.position.set(-9, 22, 12);
@@ -65,53 +65,6 @@ export function crearLuces(escena: THREE.Scene, sombras: boolean, tamSombra = 40
   borde.position.set(6, 10, -16);
   escena.add(borde, borde.target);
   return { sol, ambiente, borde };
-}
-
-/** Mar de nubes muy abajo, que deriva despacio. */
-export class MarDeNubes {
-  readonly malla: THREE.InstancedMesh;
-  private datos: { x: number; y: number; z: number; s: number; v: number }[] = [];
-  private m = new THREE.Matrix4();
-  constructor(zDesde: number, zHasta: number, cantidad: number) {
-    const rnd = azar(42);
-    this.malla = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), nubeMat(0xfbfaff), cantidad);
-    for (let i = 0; i < cantidad; i++) {
-      const d = {
-        x: (rnd() - 0.5) * 120,
-        y: -20 - rnd() * 6,
-        z: zDesde + (zHasta - zDesde) * rnd(),
-        s: 5 + rnd() * 7,
-        v: 0.3 + rnd() * 0.5,
-      };
-      this.datos.push(d);
-    }
-    this.malla.frustumCulled = false;
-    this.actualizar(0);
-  }
-  actualizar(dt: number) {
-    this.datos.forEach((d, i) => {
-      d.x += d.v * dt;
-      if (d.x > 60) d.x -= 120;
-      this.m.makeScale(d.s, d.s * 0.55, d.s).setPosition(d.x, d.y, d.z);
-      this.malla.setMatrixAt(i, this.m);
-    });
-    this.malla.instanceMatrix.needsUpdate = true;
-  }
-}
-
-/** Nubes sueltas que flotan a los lados del camino (decoración). */
-export function nubesSueltas(zDesde: number, zHasta: number, cantidad: number): THREE.Group {
-  const g = new THREE.Group();
-  const rnd = azar(7);
-  for (let i = 0; i < cantidad; i++) {
-    const lado = rnd() < 0.5 ? -1 : 1;
-    const n = new THREE.Mesh(geoNube(3 + rnd() * 4, 1 + rnd() * 0.8, i + 3, 1), nubeMat(rnd() < 0.3 ? 0xf3ecff : 0xffffff));
-    n.position.set(lado * (16 + rnd() * 26), -6 + rnd() * 10, zDesde + (zHasta - zDesde) * rnd());
-    n.userData.fase = rnd() * 10;
-    n.userData.y0 = n.position.y;
-    g.add(n);
-  }
-  return g;
 }
 
 /**

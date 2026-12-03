@@ -282,8 +282,8 @@ export class Cinnabot {
     or.r = THREE.MathUtils.clamp(or.r + or.vr * dt, -0.7, 0.7);
 
     // ---- estirar / aplastar (con impulsos al despegar y al caer) ----
-    if (this.sueloPrev && !pose.enSuelo && pose.vy > 4) this.vEstira += 5;
-    if (!this.sueloPrev && pose.enSuelo) this.vEstira -= 3 + Math.min(6, -this.velPrev.y * 0.05);
+    if (this.sueloPrev && !pose.enSuelo && pose.vy > 4) this.vEstira += 9; // se estira fuerte al despegar
+    if (!this.sueloPrev && pose.enSuelo) this.vEstira -= 5 + Math.min(9, -this.velPrev.y * 0.08); // y se aplasta al caer
     this.sueloPrev = pose.enSuelo;
     let metaEstira = 1;
     if (!pose.enSuelo && estado !== "planeo" && estado !== "giro") metaEstira = THREE.MathUtils.clamp(1 + pose.vy * 0.012, 0.88, 1.16);

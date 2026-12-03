@@ -22,8 +22,8 @@ export type Calidad = "alta" | "media" | "baja";
 const ColorShader = {
   uniforms: {
     tDiffuse: { value: null },
-    saturacion: { value: 1.14 },
-    contraste: { value: 1.1 },
+    saturacion: { value: 1.3 },
+    contraste: { value: 1.15 },
     vineta: { value: 0.32 },
     tinte: { value: new THREE.Color(0.97, 0.95, 1.04) },
     uT: { value: 0 },
@@ -54,7 +54,7 @@ const ColorShader = {
         float ancho = 0.025 + ruido(fi) * 0.05;
         bandas += smoothstep(ancho, 0.0, abs(diag - centro)) * (0.5 + 0.5 * sin(uT * 0.35 + fi * 2.1));
       }
-      col += rayos * bandas * smoothstep(0.0, 0.9, vUv.y) * vec3(1.0, 0.97, 0.88) * 0.07;
+      col += rayos * bandas * smoothstep(0.0, 0.9, vUv.y) * vec3(1.0, 0.97, 0.88) * 0.1;
       vec2 d = vUv - 0.5;
       col *= 1.0 - vineta * smoothstep(0.35, 0.85, length(d * vec2(1.1, 1.0)));
       gl_FragColor = vec4(col, c.a);
@@ -103,7 +103,7 @@ export class Post {
       c.addPass(this.gtao);
     }
     // umbral alto: solo brilla lo que de verdad emite luz (monedas, cristales, ojos, ventanas, rayos), no las nubes
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.4, 0.5, 1.45);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.5, 1.45);
     c.addPass(this.bloom);
     c.addPass(new OutputPass());
     if (calidad === "alta") {

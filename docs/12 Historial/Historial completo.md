@@ -29,6 +29,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 57 - Juego más lindo Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida|#57 Juego más lindo: Cinnabot redondito, pasto tupido, interfaz discreta, música nueva y enemigos con más vida]]
 - [[PR 58 - Juego estilo Astro Bot gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales|#58 Juego estilo Astro Bot: gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales]]
 - [[PR 59 - Juego AAA Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris|#59 Juego AAA: Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris]]
+- [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|#60 Juego 1.0.4: intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo]]
 
 ### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Malla curricular]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
@@ -203,6 +204,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
 ### 3 de diciembre
+- [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|#60 Juego 1.0.4: intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo]] · abierto
 - [[PR 59 - Juego AAA Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris|#59 Juego AAA: Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris]] · abierto
 - [[PR 58 - Juego estilo Astro Bot gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales|#58 Juego estilo Astro Bot: gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales]] · publicado
 

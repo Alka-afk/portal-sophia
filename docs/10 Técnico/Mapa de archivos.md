@@ -44,7 +44,7 @@ portal-sophia/
 │  └─ src/ main · escena · cara · clase · companero · lector · documentos · pizarra · voz · escucha · cerebro · ajustes · archivos
 ├─ juego3d/                       ← juego «Cinnabot y el Reino Nublar» (Vite + Three.js, aparte, no se publica)
 │  ├─ index.html · vite.config.ts · README.md · publico/musica/ (muestras de instrumentos)
-│  └─ src/ main · juego · jugador · cinnabot · cara · enemigos · objetos · guantes · mundo · pradera · post · musica · efectos · audio · entrada · geometrias · nivel1 · tipos
+│  └─ src/ main · juego · cinematica · jugador · cinnabot · cara · enemigos · objetos · guantes · mundo · nubes · pradera · post · musica · efectos · audio · entrada · geometrias · nivel1 · tipos · version
 ├─ voz-pc/                        ← Cinnabot en las llamadas (PC de Ale)
 │  ├─ bot/ cinnabot-voz.mjs · audio · frases · lector · prueba.test.mjs
 │  ├─ servicio/ servicio.py · chatterbox_srv.py · requirements*.txt
@@ -52,3 +52,4 @@ portal-sophia/
 │  └─ instalar · iniciar · detener · inicio-con-windows · quitar-del-inicio · crear-acceso-directo · instalar-voz-natural (.bat)
 └─ test/                          ← pruebas + mocks/firestoreShim.ts
 ```
+- [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|#60 Juego 1.0.4: intro cinemática, nubes y neblina nuevas]]
