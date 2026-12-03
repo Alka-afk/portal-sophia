@@ -162,3 +162,61 @@ export class Ondas {
     }
   }
 }
+
+/* ============================ textos que flotan ============================ */
+/** Letreritos 3D que saltan y se desvanecen («¡x2!», «¡Genial!»): siempre miran a la cámara. */
+export class Textos {
+  readonly grupo = new THREE.Group();
+  private vivos: { s: THREE.Sprite; t: number; y0: number; tam: number }[] = [];
+
+  mostrar(texto: string, x: number, y: number, z: number, color = "#ff6fae", tam = 1) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 128;
+    const g = c.getContext("2d")!;
+    g.font = "800 84px 'Baloo 2', 'Nunito', system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.lineJoin = "round";
+    g.lineWidth = 16;
+    g.strokeStyle = "#ffffff";
+    g.strokeText(texto, 128, 68);
+    g.fillStyle = color;
+    g.fillText(texto, 128, 68);
+    // brillo arriba: como un caramelo
+    const brillo = g.createLinearGradient(0, 30, 0, 70);
+    brillo.addColorStop(0, "rgba(255,255,255,0.55)");
+    brillo.addColorStop(1, "rgba(255,255,255,0)");
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = brillo;
+    g.fillRect(0, 0, 256, 70);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+    s.renderOrder = 10;
+    s.position.set(x, y, z);
+    s.scale.set(0, 0, 0);
+    this.grupo.add(s);
+    this.vivos.push({ s, t: 0, y0: y, tam });
+  }
+
+  actualizar(dt: number) {
+    for (let i = this.vivos.length - 1; i >= 0; i--) {
+      const v = this.vivos[i];
+      v.t += dt;
+      // salta con un rebote y después sube despacito mientras se desvanece
+      const pop = v.t < 0.18 ? (v.t / 0.18) * 1.25 : 1 + 0.25 * Math.exp(-(v.t - 0.18) * 9) * Math.cos((v.t - 0.18) * 30);
+      const w = 3.4 * v.tam * pop;
+      v.s.scale.set(w, w / 2, 1);
+      v.s.position.y = v.y0 + v.t * 1.1;
+      const m = v.s.material as THREE.SpriteMaterial;
+      m.opacity = v.t < 0.8 ? 1 : Math.max(0, 1 - (v.t - 0.8) / 0.4);
+      if (v.t > 1.2) {
+        this.grupo.remove(v.s);
+        m.map?.dispose();
+        m.dispose();
+        this.vivos.splice(i, 1);
+      }
+    }
+  }
+}

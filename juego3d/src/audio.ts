@@ -10,6 +10,9 @@ export type { NombreCancion };
 
 export type NombreSonido =
   | "salto"
+  | "canonCarga"
+  | "canon"
+  | "combo"
   | "salto2"
   | "salto3"
   | "moneda"
@@ -126,9 +129,21 @@ export class Sonido {
     s.stop(t + dur + 0.05);
   }
 
-  tocar(n: NombreSonido) {
+  /** `k` sube o baja el tono (monedas en racha, combos). */
+  tocar(n: NombreSonido, k = 1) {
     if (!this.ctx) return;
     switch (n) {
+      case "canonCarga":
+        this.tono(160, 520, 0.42, "sawtooth", 0.05);
+        return this.tono(240, 780, 0.42, "triangle", 0.08);
+      case "canon":
+        this.tono(110, 38, 0.5, "sine", 0.55);
+        this.chasquido(0.4, 0.4, 2200);
+        this.tono(600, 1800, 0.35, "triangle", 0.08, 0.05);
+        return this.tono(900, 2400, 0.3, "sine", 0.05, 0.12);
+      case "combo":
+        [0, 4, 7, 12].forEach((s, i) => this.tono(523 * k * 2 ** (s / 12), 523 * k * 2 ** (s / 12), 0.14, "square", 0.08, i * 0.05));
+        return;
       case "salto":
         return this.tono(330, 720, 0.16, "square", 0.12);
       case "salto2":
@@ -137,8 +152,8 @@ export class Sonido {
         this.tono(460, 1100, 0.22, "square", 0.12);
         return this.tono(700, 1500, 0.2, "triangle", 0.1, 0.08);
       case "moneda":
-        this.tono(988, 988, 0.07, "square", 0.09);
-        return this.tono(1319, 1319, 0.22, "square", 0.09, 0.07);
+        this.tono(988 * k, 988 * k, 0.07, "square", 0.09);
+        return this.tono(1319 * k, 1319 * k, 0.22, "square", 0.09, 0.07);
       case "golpe":
         this.chasquido(0.09, 0.25, 2600);
         return this.tono(220, 90, 0.08, "triangle", 0.18);

@@ -9,6 +9,7 @@ import type { Mandos } from "../juego3d/src/entrada.ts";
 import { PlatViva } from "../juego3d/src/objetos.ts";
 import * as THREE from "three";
 import { NIVEL_1 } from "../juego3d/src/nivel1.ts";
+import { ALTURA_BOCA } from "../juego3d/src/tipos.ts";
 
 let n = 0;
 const ok = (m: string) => console.log(`  ✅ ${++n}. ${m}`);
@@ -283,9 +284,42 @@ ok("el Nubotín Lunita se alcanza con salto bomba");
 // 11. nada del nivel queda fuera de su isla
 {
   const sobre = (p: { x: number; y: number; z: number }) => plats.some((s) => Math.abs(s.top - p.y) < 0.01 && s.contiene(p.x, p.z, -0.2));
-  for (const c of [...NIVEL_1.nubotines, ...NIVEL_1.cajas, ...NIVEL_1.banderas, ...NIVEL_1.letreros, ...NIVEL_1.arboles, ...NIVEL_1.casas, ...NIVEL_1.corazones, ...NIVEL_1.marcas, ...(NIVEL_1.potenciadores ?? []), ...(NIVEL_1.corrientes ?? []), ...(NIVEL_1.botones ?? []), ...(NIVEL_1.pelotas ?? [])])
+  for (const c of [...NIVEL_1.nubotines, ...NIVEL_1.cajas, ...NIVEL_1.banderas, ...NIVEL_1.letreros, ...NIVEL_1.arboles, ...NIVEL_1.casas, ...NIVEL_1.corazones, ...NIVEL_1.marcas, ...(NIVEL_1.potenciadores ?? []), ...(NIVEL_1.corrientes ?? []), ...(NIVEL_1.botones ?? []), ...(NIVEL_1.pelotas ?? []), ...(NIVEL_1.canones ?? []), ...(NIVEL_1.canones ?? []).map((c) => c.hacia)])
     assert.ok(sobre(c), `fuera de su isla: ${JSON.stringify(c)}`);
   for (const e of NIVEL_1.enemigos) assert.ok(sobre(e), `enemigo fuera: ${JSON.stringify(e)}`);
   assert.ok(sobre(NIVEL_1.amigo) && sobre(NIVEL_1.inicio));
   ok("cada objeto, enemigo y letrero está parado sobre su isla");
+}
+
+// 12. los cañones de nube: la islita del cañón se alcanza saltando y cada cañón deja a Cinnabot en su isla
+{
+  const prado = indice(1, 1.2, -40.5);
+  const islita = indice(-11.5, 1.2, -37.8);
+  assert.equal(intentar(prado, islita, "planeo"), islita, "del prado a la islita del cañón saltando");
+  assert.equal(intentar(islita, prado, "planeo"), prado, "y de vuelta");
+  for (const c of NIVEL_1.canones ?? []) {
+    const j = new Jugador();
+    j.colocar(c.x, c.y, c.z);
+    j.paso(H, nada, plats);
+    let llego = false;
+    j.alEvento = (e) => {
+      if (e.tipo === "llega") llego = true;
+    };
+    const tomadas = new Set<number>();
+    j.lanzar({ x: c.x, y: c.y + ALTURA_BOCA, z: c.z }, { x: c.hacia.x, y: c.hacia.y + 0.5, z: c.hacia.z }, c.alto, c.dur ?? 1.7);
+    let t = 0;
+    while (t < 5 && !(llego && j.enSuelo)) {
+      t += H;
+      j.entrada(nada);
+      j.paso(H, nada, plats);
+      NIVEL_1.monedas.forEach((m, i) => Math.hypot(m.x - j.pos.x, m.y - (j.pos.y + 0.5), m.z - j.pos.z) < 1.05 && tomadas.add(i));
+    }
+    assert.ok(llego && j.enSuelo, `el cañón en (${c.x}, ${c.z}) no aterriza`);
+    assert.ok(Math.abs(j.pos.y - c.hacia.y) < 0.05 && Math.hypot(j.pos.x - c.hacia.x, j.pos.z - c.hacia.z) < 1, `cae lejos del destino: ${j.pos.toArray()}`);
+    assert.ok(tomadas.size >= 5, `las monedas del vuelo no quedan en el camino (${tomadas.size})`);
+  }
+  // la Isla Arcoíris no se alcanza saltando: solo con el cañón
+  const arcoiris = indice(-27, 11, -50);
+  for (const desde of [prado, indice(-10, 2.2, -50), indice(-12.5, 5.4, -57), islita]) for (const plan of ["planeo", "largo+planeo", "voltereta", "bomba"] as Plan[]) assert.notEqual(intentar(desde, arcoiris, plan), arcoiris, `la isla secreta se alcanza con ${plan}`);
+  ok("los cañones de nube vuelan a su isla (con monedas en el camino) y la Isla Arcoíris solo se alcanza con el cañón");
 }

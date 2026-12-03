@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { Sonido } from "./audio";
 import { CENTRO, Cinnabot } from "./cinnabot";
-import { Particulas, Ondas } from "./efectos";
+import { Particulas, Ondas, Textos } from "./efectos";
 import { CapitanTrueno, Chispin, Enemigo, Granicero, Nubarron, type Mundo } from "./enemigos";
 import type { Mandos } from "./entrada";
 import { arbol, casa, geoCorazon, texturaMarcaX, plastico, azar } from "./geometrias";
@@ -15,9 +15,9 @@ import { COLOR_NIEBLA, crearCielo, crearLuces, Fortaleza, MarDeNubes, nubesSuelt
 import { Post, type Calidad } from "./post";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Pradera, type IslaVerde } from "./pradera";
-import { Argolla, Bandera, Boton, Caja, Corriente, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
+import { Argolla, Bandera, Boton, Caja, Canon, Corriente, crearArcoiris, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
 import { PunoResorte } from "./guantes";
-import type { Ataque, LetreroDef, NivelDef, Suelo } from "./tipos";
+import type { Ataque, LetreroDef, NivelDef, P3, Suelo } from "./tipos";
 
 export interface Hud {
   vidas: number;
@@ -108,6 +108,7 @@ export class Juego implements Mundo {
   readonly jugador = new Jugador();
   readonly particulas: Particulas;
   readonly ondas = new Ondas();
+  readonly textos = new Textos();
   t = 0;
 
   private lienzo: HTMLCanvasElement;
@@ -156,6 +157,18 @@ export class Juego implements Mundo {
   private corrientes: Corriente[] = [];
   private botones: { obj: Boton; tiempo: number; cristal: number; monedas: { malla: THREE.Mesh; x: number; y: number; z: number; tomada: boolean }[]; activo: boolean; resta: number; logrado: boolean }[] = [];
   private pelotas: Pelota[] = [];
+  private canones: { obj: Canon; hacia: P3; alto: number; dur: number }[] = [];
+  /** Cañón con Cinnabot adentro (cargando el disparo). */
+  private enCanon: { c: Juego["canones"][number]; t: number } | null = null;
+  /** Enemigos pisados sin tocar el suelo (combo). */
+  private combo = 0;
+  /** Monedas seguidas: cada una suena un semitono más aguda. */
+  private racha = 0;
+  private tRacha = 0;
+  /** Cámara lenta del golpe final al jefe (segundos que quedan) y su acercamiento. */
+  private lento = 0;
+  private zoomLento = 0;
+  private focoLento = new THREE.Vector3();
   private puno = new PunoResorte();
   private idPuno = 1_000_000;
   /** Índice de la bandera donde se acaba el poder actual (-1 = sin poder). */
@@ -211,7 +224,7 @@ export class Juego implements Mundo {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.camara = new THREE.PerspectiveCamera(40, 1, 0.5, 1400);
     this.particulas = new Particulas(this.renderer.getPixelRatio());
-    this.escena.fog = new THREE.Fog(COLOR_NIEBLA, 42, 125);
+    this.escena.fog = new THREE.Fog(COLOR_NIEBLA, 70, 190);
     this.escena.background = new THREE.Color(COLOR_NIEBLA);
     // reflejos: un «estudio» suave como mapa de entorno (el plástico y las monedas brillan con él)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -219,6 +232,7 @@ export class Juego implements Mundo {
     this.escena.environmentIntensity = 0.32;
     pmrem.dispose();
     this.post = new Post(this.renderer, this.escena, this.camara, this.calidad);
+    this.post.modoTitulo(true);
   }
 
   /* ============================ armar el capítulo ============================ */
@@ -245,12 +259,12 @@ export class Juego implements Mundo {
     const n = this.nivel;
     const e = this.escena;
     e.add(crearCielo());
-    this.luces = crearLuces(e, !this.liviano);
+    this.luces = crearLuces(e, !this.liviano, this.calidad === "alta" ? 4096 : 2048);
     this.mar = new MarDeNubes(40, -260, this.liviano ? 90 : 170);
     e.add(this.mar.malla);
     this.nubes = nubesSueltas(30, -200, this.liviano ? 14 : 28);
     e.add(this.nubes);
-    this.fortaleza = new Fortaleza(0, -34, -250);
+    this.fortaleza = new Fortaleza(0, -16, -270);
     e.add(this.fortaleza.grupo);
     e.add(this.particulas.puntos, this.ondas.grupo);
 
@@ -385,6 +399,18 @@ export class Juego implements Mundo {
       this.botones.push(reg);
       this.suelos.push(b);
     }
+    for (const d of n.canones ?? []) {
+      const c = new Canon(d.x, d.y, d.z, d.hacia, d.alto);
+      e.add(c.grupo);
+      this.canones.push({ obj: c, hacia: d.hacia, alto: d.alto, dur: d.dur ?? 1.7 });
+    }
+    e.add(this.textos.grupo);
+    for (const d of n.arcoiris ?? []) {
+      const a = crearArcoiris(d.radio);
+      a.position.set(d.x, d.y, d.z);
+      a.rotation.y = d.giro ?? 0;
+      e.add(a);
+    }
     (n.pelotas ?? []).forEach((d, i) => {
       const p = new Pelota(d.x, d.y, d.z, d.color ?? [0xffffff, 0xfff4fa, 0xf2f8ff][i % 3]);
       e.add(p.malla);
@@ -449,6 +475,7 @@ export class Juego implements Mundo {
   /** Empieza a jugar (después del título y la historia). */
   comenzar() {
     this.modoTitulo = false;
+    this.post.modoTitulo(false);
     this.empezado = true;
     this.pausado = false;
     this.sonido.activar();
@@ -509,6 +536,11 @@ export class Juego implements Mundo {
     this.ui.jefe(nombre, vida, max);
   }
   jefeDerrotado(x: number, y: number, z: number) {
+    // el golpe final en cámara lenta, de cerca
+    this.lento = 1.1;
+    this.focoLento.set(x, y, z);
+    this.sacudir(1.2);
+    this.textos.mostrar("¡KO!", x, y + 4.8, z, "#7f6bff", 1.4);
     this.ui.jefeFin();
     this.sonido.cancion("pradera");
     this.ui.aviso("¡Capitán Trueno derrotado!", "El candado de la jaula de Copito se soltó.", "info");
@@ -547,8 +579,8 @@ export class Juego implements Mundo {
         if (ev.fuerza > 6) this.sonido.tocar("aterriza");
         break;
       case "paso":
-        this.sonido.tocar("paso");
-        this.particulas.emitir(ev.x, ev.y + 0.05, ev.z, { n: 2, color: 0xffffff, vel: 0.8, arriba: 0.6, tam: 0.32, vida: 0.4, gravedad: 0 });
+        // sin patas no hay pisadas: el cojín de luz deja chispitas celestes
+        this.particulas.emitir(ev.x, ev.y + 0.12, ev.z, { n: 3, color: [0x9fe8ff, 0xffffff, 0xc8b6ff], vel: 0.7, arriba: 0.4, tam: 0.18, vida: 0.45, gravedad: -0.4, radio: 0.2 });
         break;
       case "bomba": {
         this.sonido.tocar("bomba");
@@ -588,6 +620,9 @@ export class Juego implements Mundo {
         this.sonido.tocar("derrape");
         this.polvo(0.8, 8);
         break;
+      case "llega":
+        this.particulas.emitir(p.x, p.y + 0.5, p.z, { n: 18, color: [0xff9fd0, 0xffe27a, 0x9ef0ff, 0xffffff], vel: 4, arriba: 3, tam: 0.3, vida: 0.6, gravedad: 6 });
+        break;
       case "suelta":
         this.sonido.tocar("salto2");
         this.particulas.emitir(p.x, p.y + 0.6, p.z, { n: 12, color: [0xffd54a, 0xffffff], vel: 4, arriba: 2, tam: 0.3, vida: 0.45 });
@@ -619,8 +654,13 @@ export class Juego implements Mundo {
   /* ============================ el cuadro ============================ */
   private cuadro() {
     const ahora = performance.now();
-    const dt = Math.min(0.05, (ahora - this.ultimoCuadro) / 1000);
+    let dt = Math.min(0.05, (ahora - this.ultimoCuadro) / 1000);
     this.ultimoCuadro = ahora;
+    if (this.lento > 0) {
+      // cámara lenta del golpe final: el mundo va a un cuarto de velocidad
+      this.lento -= dt;
+      dt *= 0.28;
+    }
     this.t += dt;
     if (this.modoTitulo) {
       this.actualizarAmbiente(dt);
@@ -674,7 +714,6 @@ export class Juego implements Mundo {
     // corrientes de aire
     j.viento = 0;
     for (const c of this.corrientes) {
-      c.actualizar(dt);
       // hojitas y brillos que suben por la columna
       if (Math.random() < dt * 14) {
         const a = Math.random() * Math.PI * 2,
@@ -698,10 +737,20 @@ export class Juego implements Mundo {
     }
     if (pasos >= 12) this.acumulado = 0;
 
+    this.actualizarCanones(dt);
+    if (j.enSuelo) this.combo = 0;
+    // pétalos: rodar o girar sobre el pasto levanta florcitas
+    if (j.enSuelo && j.suelo?.tipo === "pasto" && (j.estado === "rueda" || j.estado === "giro") && Math.random() < 0.7)
+      this.particulas.emitir(j.pos.x, j.pos.y + 0.15, j.pos.z, { n: 2, color: [0xffb3d6, 0xffffff, 0xfff07a, 0xc9b8ff], vel: 3, arriba: 3.2, tam: 0.2, vida: 0.9, gravedad: 5, radio: 0.5 });
+
     // ¿se cayó al vacío?
-    if (j.pos.y < j.ultimoSueloY - 14 && !this.terminado) this.caida();
+    if (j.pos.y < j.ultimoSueloY - 14 && !this.terminado && !j.volando) this.caida();
 
     this.cinnabot.animar(dt, j.pose(), j.pos, j.dir);
+    if (j.estado === "vuela")
+      this.particulas.emitir(j.pos.x, j.pos.y + 0.5, j.pos.z, { n: 3, color: [0xff9fd0, 0xffe27a, 0x9ef0ff, 0xb9ffb0, 0xc9b8ff], vel: 0.6, arriba: 0, tam: 0.42, vida: 0.7, gravedad: 0, radio: 0.25 });
+    else if (!j.enSuelo && j.estado !== "planeo" && j.estado !== "bombaCae" && Math.random() < 0.35)
+      this.particulas.emitir(j.pos.x, j.pos.y + 0.1, j.pos.z, { n: 1, color: [0x9fe8ff, 0xffffff], vel: 0.3, arriba: -1, tam: 0.18, vida: 0.35, gravedad: 0 });
     if (j.estado === "planeo" && Math.random() < 0.8)
       this.particulas.emitir(j.pos.x, j.pos.y + 0.1, j.pos.z, { n: 2, color: [0x9ef0ff, 0xff9fd0, 0xfff07a], vel: 1.2, arriba: -2.5, tam: 0.22, vida: 0.45, gravedad: 3, radio: 0.4 });
     if (j.estado === "carga" && Math.random() < 0.5) this.particulas.emitir(j.pos.x, j.pos.y + 0.7, j.pos.z, { n: 1, color: 0x9ef0ff, vel: 2, arriba: 1, tam: 0.2, vida: 0.3, gravedad: 0, radio: 0.6 });
@@ -880,13 +929,16 @@ export class Juego implements Mundo {
       const dx = j.pos.x - e.x,
         dz = j.pos.z - e.z;
       const d = Math.hypot(dx, dz);
-      if (d > e.radio + RADIO) continue;
+      if (d > e.radio + RADIO || j.volando) continue;
       const tope = e.y + e.altura;
       if (j.vel.y < 0 && j.pos.y > tope - 0.6 && j.pos.y < tope + 0.6) {
         if (e.pinchudo) {
           j.herir({ x: e.x, z: e.z });
           j.rebotar(10);
-        } else e.pisado(this);
+        } else {
+          e.pisado(this);
+          this.alPisar(e);
+        }
       } else if (j.pos.y < tope - 0.15 && j.pos.y + ALTURA > e.y && e.peligroso) {
         j.herir({ x: e.x, z: e.z });
       }
@@ -1084,7 +1136,9 @@ export class Juego implements Mundo {
         if (!m.tomada && Math.hypot(m.x - centro.x, m.y - centro.y, m.z - centro.z) < 1.1) {
           m.tomada = true;
           m.malla.visible = false;
-          this.sonido.tocar("moneda");
+          this.racha = this.t - this.tRacha < 1.5 ? Math.min(12, this.racha + 1) : 0;
+          this.tRacha = this.t;
+          this.sonido.tocar("moneda", 2 ** (this.racha / 12));
           this.particulas.emitir(m.x, m.y, m.z, { n: 10, color: [0x7fb6ff, 0xffffff], vel: 3, arriba: 2, tam: 0.3, vida: 0.5 });
         }
         if (m.tomada) juntadas++;
@@ -1196,12 +1250,65 @@ export class Juego implements Mundo {
 
   private tomarMoneda(x: number, y: number, z: number) {
     this.monedasN++;
-    this.sonido.tocar("moneda");
+    // en racha, cada moneda suena un semitono más aguda (hasta una octava)
+    this.racha = this.t - this.tRacha < 0.55 ? Math.min(12, this.racha + 1) : 0;
+    this.tRacha = this.t;
+    this.sonido.tocar("moneda", 2 ** (this.racha / 12));
     this.particulas.emitir(x, y, z, { n: 7, color: [0xffe066, 0xffffff], vel: 2.5, arriba: 2, tam: 0.25, vida: 0.4 });
     // cada 50 monedas: un corazón de regalo
     if (this.monedasN % 50 === 0 && this.jugador.vidas < this.jugador.vidasMax) {
       this.jugador.vidas++;
       this.sonido.tocar("corazon");
+    }
+  }
+
+  /* ============================ combos y cañones ============================ */
+  /** Pisar enemigos seguidos sin tocar el suelo: ¡x2!, ¡x3!… y cada vez más monedas. */
+  private alPisar(e: Enemigo) {
+    this.combo++;
+    if (this.combo < 2) return;
+    const nombres = ["", "", "¡x2!", "¡x3!", "¡Súper!", "¡Increíble!"];
+    const colores = ["", "", "#ff6fae", "#ff9a3d", "#7f6bff", "#2fb8ff"];
+    const n = Math.min(5, this.combo);
+    this.textos.mostrar(nombres[n], e.x, e.y + e.altura + 1.6, e.z, colores[n], 0.9 + n * 0.12);
+    this.sonido.tocar("combo", 1 + (n - 2) * 0.12);
+    this.soltarMonedas(e.x, e.y + e.altura + 0.5, e.z, this.combo - 1);
+  }
+
+  /** Cañones de nube: meterse, cargar y ¡pum! a volar. */
+  private actualizarCanones(dt: number) {
+    const j = this.jugador;
+    if (this.enCanon) {
+      const { c } = this.enCanon;
+      this.enCanon.t += dt;
+      j.pos.set(c.obj.x, c.obj.y + 0.3, c.obj.z);
+      j.vel.set(0, 0, 0);
+      if (this.enCanon.t >= 0.5) {
+        this.enCanon = null;
+        c.obj.disparar();
+        j.quieto = false;
+        this.cinnabot.raiz.visible = true;
+        j.lanzar({ ...c.obj.boca }, { x: c.hacia.x, y: c.hacia.y + 0.5, z: c.hacia.z }, c.alto, c.dur);
+        this.sonido.tocar("canon");
+        this.sacudir(0.5);
+        const b = c.obj.boca;
+        this.particulas.emitir(b.x, b.y, b.z, { n: 26, color: [0xffffff, 0xffe3f3, 0xe8f4ff], vel: 5, arriba: 3, tam: 0.7, vida: 0.7, gravedad: -1, radio: 0.4 });
+        this.particulas.emitir(b.x, b.y, b.z, { n: 20, color: [0xff9fd0, 0xffe27a, 0x9ef0ff, 0xb9ffb0], vel: 7, arriba: 6, tam: 0.25, vida: 0.9, gravedad: 10 });
+      }
+      return;
+    }
+    if (j.volando || j.quieto || this.terminado) return;
+    for (const c of this.canones) {
+      const o = c.obj;
+      if (o.enfria > 0) continue;
+      if (Math.hypot(j.pos.x - o.x, j.pos.z - o.z) > 0.85 || j.pos.y < o.y - 0.3 || j.pos.y > o.y + 2 || j.vel.y > 1) continue;
+      this.enCanon = { c, t: 0 };
+      o.cargar();
+      j.quieto = true;
+      this.cinnabot.raiz.visible = false;
+      this.sonido.tocar("canonCarga");
+      this.particulas.emitir(o.boca.x, o.boca.y, o.boca.z, { n: 10, color: [0xffffff, 0xffc4e1], vel: 2, arriba: 2, tam: 0.35, vida: 0.4, gravedad: 0 });
+      break;
     }
   }
 
@@ -1249,6 +1356,7 @@ export class Juego implements Mundo {
     for (const n of this.nubes.children) n.position.y = n.userData.y0 + Math.sin(this.t * 0.6 + n.userData.fase) * 0.6;
     if (this.fortaleza.actualizar(dt) && !this.modoTitulo && this.jugador.pos.z < -120) this.sonido.tocar("trueno");
     this.pradera.actualizar(this.t, this.jugador.pos);
+    for (const c of this.corrientes) c.actualizar(dt, this.modoTitulo ? this.jugador.pos : this.camFoco);
     this.post.tiempo(this.t);
     // polen y brillitos que flotan en el aire (cerca de la cámara)
     if (!this.liviano && Math.random() < 0.35) {
@@ -1257,6 +1365,8 @@ export class Juego implements Mundo {
     }
     this.particulas.actualizar(dt);
     this.ondas.actualizar(dt);
+    this.textos.actualizar(dt);
+    for (const c of this.canones) c.obj.actualizar(dt, this.t);
   }
 
   /** Solo para pruebas: deja la cámara quieta en un punto. */
@@ -1271,8 +1381,10 @@ export class Juego implements Mundo {
     // vista de presentación: el pueblo de cerca y, al fondo, la Fortaleza Tormenta
     const a = this.t * 0.08;
     const p = this.jugador.pos;
-    this.camara.position.set(p.x - 1 + Math.sin(a) * 2.5, p.y + 3.6, p.z + 7.5);
-    this.camara.lookAt(p.x, p.y + 2.2, p.z - 30);
+    // Cinnabot en primer plano a la derecha, el pueblo y la Fortaleza Tormenta al fondo
+    this.camara.position.set(p.x + 0.9 + Math.sin(a) * 0.4, p.y + 1.3, p.z + 4.6);
+    const ancho = this.camara.aspect > 1.1;
+    this.camara.lookAt(p.x - (ancho ? 5.2 : 0.6), p.y + 2.4, p.z - 22);
     this.luces.sol.position.set(p.x - 9, p.y + 22, p.z + 12);
     this.luces.sol.target.position.copy(p);
     void dt;
@@ -1300,17 +1412,23 @@ export class Juego implements Mundo {
     this.inclina += (Math.max(0, -Math.cos(j.dir)) * 0.9 - this.inclina) * (1 - Math.exp(-dt * 1.3));
     off.y -= this.inclina;
     if (this.jefe.despierto && this.jefe.vivo) off.multiplyScalar(1.15);
-    this.camara.position.copy(this.camFoco).add(off);
+    // acercamiento en la cámara lenta del golpe final
+    this.zoomLento += ((this.lento > 0 ? 1 : 0) - this.zoomLento) * (1 - Math.exp(-dt * (this.lento > 0 ? 10 : 2)));
+    off.multiplyScalar(1 - this.zoomLento * 0.45);
+    const foco = this.camFoco.clone().lerp(this.focoLento, this.zoomLento * 0.5);
+    this.camara.position.copy(foco).add(off);
     if (this.sacudida > 0) {
       const s = this.sacudida * 0.35;
       this.camara.position.x += (Math.random() - 0.5) * s;
       this.camara.position.y += (Math.random() - 0.5) * s;
       this.sacudida = Math.max(0, this.sacudida - dt * 2.2);
     }
-    this.camara.lookAt(this.camFoco.x, this.camFoco.y + 0.8, this.camFoco.z);
+    this.camara.lookAt(foco.x, foco.y + 0.8, foco.z);
     // el sol (y su sombra) siguen a Cinnabot
     this.luces.sol.position.set(this.camFoco.x - 9, this.camFoco.y + 22, this.camFoco.z + 12);
     this.luces.sol.target.position.copy(this.camFoco);
+    this.luces.borde.position.set(this.camFoco.x + 6, this.camFoco.y + 10, this.camFoco.z - 16);
+    this.luces.borde.target.position.copy(this.camFoco);
   }
 
   /* ============================ HUD ============================ */

@@ -22,7 +22,8 @@ export type Calidad = "alta" | "media" | "baja";
 const ColorShader = {
   uniforms: {
     tDiffuse: { value: null },
-    saturacion: { value: 1.12 },
+    saturacion: { value: 1.14 },
+    contraste: { value: 1.1 },
     vineta: { value: 0.32 },
     tinte: { value: new THREE.Color(0.97, 0.95, 1.04) },
     uT: { value: 0 },
@@ -30,7 +31,7 @@ const ColorShader = {
   },
   vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float saturacion; uniform float vineta; uniform vec3 tinte;
+    uniform sampler2D tDiffuse; uniform float saturacion; uniform float contraste; uniform float vineta; uniform vec3 tinte;
     uniform float uT; uniform float rayos;
     varying vec2 vUv;
     float ruido(float x){ return fract(sin(x * 91.7) * 4375.85); }
@@ -38,6 +39,9 @@ const ColorShader = {
       vec4 c = texture2D(tDiffuse, vUv);
       float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
       vec3 col = mix(vec3(l), c.rgb, saturacion);
+      // curva de contraste suave (en S) alrededor del gris medio: quita el velo lechoso
+      col = clamp((col - 0.48) * contraste + 0.48, 0.0, 1.0);
+      col = col * col * (3.0 - 2.0 * col) * 0.22 + col * 0.78;
       // sombras con un toque lila, luces cálidas
       col = mix(col * tinte, col, smoothstep(0.15, 0.7, l));
       col = mix(col, col * vec3(1.03, 1.0, 0.96), smoothstep(0.6, 1.0, l));
@@ -98,14 +102,15 @@ export class Post {
       };
       c.addPass(this.gtao);
     }
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.5, 0.98);
+    // umbral alto: solo brilla lo que de verdad emite luz (monedas, cristales, ojos, ventanas, rayos), no las nubes
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.4, 0.5, 1.45);
     c.addPass(this.bloom);
     c.addPass(new OutputPass());
     if (calidad === "alta") {
       this.hTilt = new ShaderPass(HorizontalTiltShiftShader);
       this.vTilt = new ShaderPass(VerticalTiltShiftShader);
-      this.hTilt.uniforms.r.value = 0.52;
-      this.vTilt.uniforms.r.value = 0.52;
+      this.hTilt.uniforms.r.value = 0.5;
+      this.vTilt.uniforms.r.value = 0.5;
       c.addPass(this.hTilt);
       c.addPass(this.vTilt);
     }
@@ -120,8 +125,14 @@ export class Post {
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(w, h);
     // el desenfoque del tilt-shift se mide en píxeles: así se ve igual en cualquier pantalla
-    if (this.hTilt) this.hTilt.uniforms.h.value = 1.1 / w;
-    if (this.vTilt) this.vTilt.uniforms.v.value = 1.1 / h;
+    if (this.hTilt) this.hTilt.uniforms.h.value = 0.75 / w;
+    if (this.vTilt) this.vTilt.uniforms.v.value = 0.75 / h;
+  }
+
+  /** En el título no hay tilt-shift (la vista es de lejos, no de maqueta). */
+  modoTitulo(si: boolean) {
+    if (this.hTilt) this.hTilt.enabled = !si;
+    if (this.vTilt) this.vTilt.enabled = !si;
   }
 
   /** Tiempo para animar los rayos de sol. */

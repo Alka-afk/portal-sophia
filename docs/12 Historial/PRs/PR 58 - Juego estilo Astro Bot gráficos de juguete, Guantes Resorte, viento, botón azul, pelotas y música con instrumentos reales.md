@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 58
 fecha: 2026-12-03
-estado: abierto
+estado: publicado
 rama: juego-astro
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]] · [[Pruebas y CI]]
 # PR #58: Juego estilo Astro Bot: gráficos de juguete, Guantes Resorte, viento, botón azul, pelotas y música con instrumentos reales
 
-> [!info] 2026-12-03 · abierto · rama `juego-astro` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/58)
+> [!info] 2026-12-03 · publicado · rama `juego-astro` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/58)
 
 Ale pidió gráficos que parezcan de verdad un juego como Astro Bot, mecánicas menos sencillas y otra música (la anterior era fea y genérica). El juego sigue aparte del portal (`juego3d/`).
 

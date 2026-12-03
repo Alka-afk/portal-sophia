@@ -4,11 +4,11 @@
  */
 import * as THREE from "three";
 import { geoEstrella, geoIsla, nubeMat, plastico, texturaArcoiris, texturaCaritaBot, texturaLetrero } from "./geometrias";
-import type { PlataformaDef, Suelo, TipoSuelo } from "./tipos";
+import { ALTURA_BOCA, type P3, type PlataformaDef, type Suelo, type TipoSuelo } from "./tipos";
 
 const COLOR_TAPA: Record<TipoSuelo, number> = {
   pasto: 0xb6ebc2,
-  nube: 0xf7f8ff,
+  nube: 0xeef0fd,
   puente: 0xf3d0aa,
   rebote: 0xffb4d8,
   cae: 0xfff0b3,
@@ -661,8 +661,16 @@ export class Corriente {
     if (d > this.radio || p.y < this.y - 0.5 || p.y > this.y + this.alto + 0.5) return 0;
     return 0.75 + 0.25 * (1 - (p.y - this.y) / this.alto);
   }
-  actualizar(dt: number) {
+  actualizar(dt: number, foco?: THREE.Vector3) {
     this.tex.offset.y -= dt * 1.6;
+    // de lejos se desvanece (si no, parece una cascada flotando en el cielo)
+    const d = foco ? Math.hypot(foco.x - this.x, foco.z - this.z) : 0;
+    const k = Math.max(0, Math.min(1, (40 - d) / 15));
+    this.grupo.visible = k > 0.01;
+    this.grupo.children.forEach((c, i) => {
+      const m = (c as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      m.opacity = (i === 0 ? 0.85 : i === 1 ? 0.7 : 0.75) * k;
+    });
     this.grupo.children[0].rotation.y += dt * 0.6;
     this.grupo.children[1].rotation.y -= dt * 0.9;
   }
@@ -799,4 +807,161 @@ export class Pelota {
     this.v.y = Math.max(this.v.y, fy);
     this.v.z += fz;
   }
+}
+
+/* ============================ cañón de nube ============================ */
+/**
+ * Cañón de nube: Cinnabot se mete por la boca y sale disparado en arco hasta otra isla.
+ * El tubo apunta hacia el destino y se inclina según lo empinado del vuelo.
+ */
+export class Canon {
+  readonly grupo = new THREE.Group();
+  /** Desde dónde sale el vuelo. */
+  readonly boca: P3;
+  /** Segundos que faltan para poder volver a usarlo. */
+  enfria = 0;
+  private tubo = new THREE.Group();
+  private anillo: THREE.Mesh;
+  private flecha: THREE.Mesh;
+  private tCarga = -1;
+  private tDisparo = -1;
+  private yaw: number;
+  private incl: number;
+
+  constructor(
+    readonly x: number,
+    readonly y: number,
+    readonly z: number,
+    hacia: P3,
+    alto: number,
+  ) {
+    this.boca = { x, y: y + ALTURA_BOCA, z };
+    // hacia dónde apunta: la dirección inicial del arco (ver puntoArco)
+    const dx = hacia.x - x,
+      dz = hacia.z - z;
+    const horiz = Math.hypot(dx, dz) || 1;
+    const vy = hacia.y - this.boca.y + 4 * alto;
+    this.yaw = Math.atan2(dx, dz);
+    this.incl = Math.PI / 2 - Math.atan2(vy, horiz);
+
+    // base: un pedestal blanco sobre un cojín de nube
+    const cojin = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.32, 14, 32), nubeMat());
+    cojin.rotation.x = Math.PI / 2;
+    cojin.position.y = 0.22;
+    cojin.receiveShadow = true;
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 0.5, 32), plastico(0xffffff, { rugosidad: 0.3 }));
+    pedestal.position.y = 0.3;
+    pedestal.castShadow = pedestal.receiveShadow = true;
+    const aro = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.06, 10, 36), plastico(0xffd54a, { metal: 0.85, rugosidad: 0.25, emisivo: 0xffa000, brillo: 0.3 }));
+    aro.rotation.x = Math.PI / 2;
+    aro.position.y = 0.55;
+
+    // el tubo (gira desde la base hacia el destino)
+    const largo = ALTURA_BOCA - 0.45;
+    const cuerpo = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.58, largo, 36, 1, true), plastico(0xff9fcf, { rugosidad: 0.25 }));
+    cuerpo.position.y = largo / 2;
+    cuerpo.castShadow = true;
+    const fondo = new THREE.Mesh(new THREE.SphereGeometry(0.58, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), plastico(0xff9fcf, { rugosidad: 0.25 }));
+    fondo.castShadow = true;
+    const interior = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, largo * 0.9, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0x5a3d8f, roughness: 0.9, side: THREE.BackSide }));
+    interior.position.y = largo / 2 + 0.02;
+    const labio = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.09, 14, 40), plastico(0xffffff, { rugosidad: 0.2, emisivo: 0xffe6f4, brillo: 0.25 }));
+    labio.rotation.x = Math.PI / 2;
+    labio.position.y = largo;
+    const franjas = [0.3, 0.62].map((h) => {
+      const f = new THREE.Mesh(new THREE.TorusGeometry(0.545, 0.045, 8, 36), plastico(0xffffff, { rugosidad: 0.3 }));
+      f.rotation.x = Math.PI / 2;
+      f.position.y = largo * h;
+      return f;
+    });
+    const estrella = new THREE.Mesh(geoEstrella(0.2, 0.05), plastico(0xfff3a8, { emisivo: 0xffd54a, brillo: 0.6 }));
+    estrella.position.set(0, largo * 0.46, 0.56);
+    this.tubo.add(cuerpo, fondo, interior, labio, ...franjas, estrella);
+    this.tubo.position.y = 0.45;
+    // un anillo que late en el suelo: «¡métete aquí!»
+    this.anillo = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.12, 40), new THREE.MeshBasicMaterial({ color: 0xffb3dc, transparent: true, opacity: 0.6, depthWrite: false }));
+    this.anillo.rotation.x = -Math.PI / 2;
+    this.anillo.position.y = 0.04;
+    this.anillo.userData.sinAO = true;
+    // una flechita que flota sobre la boca y apunta hacia abajo
+    const geoFlecha = new THREE.ConeGeometry(0.2, 0.34, 4);
+    geoFlecha.rotateX(Math.PI);
+    this.flecha = new THREE.Mesh(geoFlecha, plastico(0xffffff, { emisivo: 0xbfe8ff, brillo: 0.7 }));
+    this.grupo.add(cojin, pedestal, aro, this.tubo, this.anillo, this.flecha);
+    this.grupo.position.set(x, y, z);
+    this.tubo.rotation.set(0, 0, 0);
+    this.tubo.rotation.order = "YXZ";
+    this.tubo.rotation.y = this.yaw;
+    this.tubo.rotation.x = this.incl;
+  }
+
+  /** Cinnabot se metió: el cañón se aprieta y tiembla. */
+  cargar() {
+    this.tCarga = 0;
+  }
+  /** ¡Pum! */
+  disparar() {
+    this.tCarga = -1;
+    this.tDisparo = 0;
+    this.enfria = 1.5;
+  }
+
+  actualizar(dt: number, t: number) {
+    this.enfria = Math.max(0, this.enfria - dt);
+    let sx = 1,
+      sy = 1;
+    if (this.tCarga >= 0) {
+      this.tCarga += dt;
+      const k = Math.min(1, this.tCarga / 0.4);
+      sy = 1 - 0.22 * k;
+      sx = 1 + 0.16 * k + Math.sin(t * 60) * 0.03 * k;
+    } else if (this.tDisparo >= 0) {
+      this.tDisparo += dt;
+      const k = this.tDisparo;
+      sy = 1 + 0.35 * Math.exp(-k * 7) * Math.cos(k * 22);
+      sx = 1 - 0.18 * Math.exp(-k * 7) * Math.cos(k * 22);
+      if (k > 1) this.tDisparo = -1;
+    } else {
+      sy = 1 + Math.sin(t * 3) * 0.02;
+    }
+    this.tubo.scale.set(sx, sy, sx);
+    // el tubo apunta y además se mece un poquito
+    this.tubo.rotation.x = this.incl + Math.sin(t * 1.4) * 0.04;
+    const listo = this.enfria <= 0 && this.tCarga < 0;
+    this.anillo.visible = listo;
+    this.flecha.visible = listo;
+    const p = 1 + Math.sin(t * 4) * 0.08;
+    this.anillo.scale.set(p, p, p);
+    (this.anillo.material as THREE.MeshBasicMaterial).opacity = 0.35 + Math.sin(t * 4) * 0.2;
+    this.flecha.position.y = ALTURA_BOCA + 0.9 + Math.sin(t * 4) * 0.15;
+    this.flecha.rotation.y = t * 2;
+  }
+}
+
+/* ============================ arcoíris ============================ */
+/** Un arcoíris de caramelo: siete bandas en medio aro, con una nube en cada pie. */
+export function crearArcoiris(radio: number): THREE.Group {
+  const g = new THREE.Group();
+  const colores = [0xff8fa8, 0xffb36b, 0xffe27a, 0x9fe8a6, 0x8fd3ff, 0xa9a2ff, 0xd6a6ff];
+  const grosor = radio * 0.055;
+  colores.forEach((c, i) => {
+    const r = radio - i * grosor * 1.9;
+    const banda = new THREE.Mesh(
+      new THREE.TorusGeometry(r, grosor, 10, 64, Math.PI),
+      new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, emissive: c, emissiveIntensity: 0.35, transparent: true, opacity: 0.92 }),
+    );
+    banda.userData.sinAO = true;
+    g.add(banda);
+  });
+  for (const lado of [-1, 1]) {
+    const pie = new THREE.Group();
+    for (let k = 0; k < 4; k++) {
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(radio * (0.16 + (k % 2) * 0.05), 2), nubeMat());
+      b.position.set((k - 1.5) * radio * 0.12, (k % 2) * radio * 0.05, ((k * 7) % 3) * radio * 0.04 - radio * 0.04);
+      pie.add(b);
+    }
+    pie.position.x = lado * (radio - grosor * 6);
+    g.add(pie);
+  }
+  return g;
 }
