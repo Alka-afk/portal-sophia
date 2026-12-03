@@ -6,7 +6,7 @@ tags: [portal-sophia, extras, sorpresa, juego]
 
 El juego sorpresa para Sophia: un plataformas 3D con **Cinnabot de protagonista**. Por ahora está **en obra y aparte del portal**. Vive en `juego3d/`, no se publica en sophii.netlify.app y el botón rojo «?» sigue mostrando solo la pantalla [[Sorpresa en mantención]]. Cuando esté terminado, se conecta a ese botón.
 
-**Versión actual: 1.0.5.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61.
+**Versión actual: 1.0.6.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61, 1.0.6 = #62.
 
 ## Cómo probarlo (en el PC de Ale)
 - `npm run juego` y abrir http://localhost:5180.
@@ -143,7 +143,8 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
   - el suelo es una **alfombra de pasto con textura** (miles de hojitas de muchos verdes) y un borde redondeado, con **flecos de pasto** que cuelgan por la orilla;
   - **cascadas** salen por debajo del pasto de las islas grandes, con agua que baja, espuma arriba y bruma abajo;
   - los **puentes** tienen tablas de madera y bordillos de piedra;
-  - las islitas de nube (cañón, nubes que se caen, rebote) siguen siendo de nube.
+  - desde el PR #62 **todas** las islas son de roca con pasto (también las islitas, la del cañón y la arena del jefe); solo las nubes que se caen y la nube rebote siguen siendo de nube;
+  - las **casitas** tienen paredes de estuco y techos de tejas en escamas;
 - **Vegetación** (`pradera.ts`, todo instanciado):
   - pasto tupido de hojas curvas, verde intenso con puntas amarillentas, más alto en la orilla;
   - flores en **ramitos** (canteros de margaritas o tulipanes de un color) y otras sueltas;
@@ -175,7 +176,7 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
   - **rayos de sol** en pantalla que se cuelan entre las nubes (las islas y los árboles los tapan), el sol con núcleo, halo y destellos de lente, y nubes entibiadas por el lado del sol;
   - **corrección de color** con sombras frías y luces cálidas;
   - **pétalos** rosados que el viento lleva por el aire;
-  - **nubes nuevas** (`nubes.ts`): en vez de bolas de nube, cientos de copos dibujados (sprites que miran a la cámara), con la parte de arriba blanca e iluminada, la de abajo gris azulada y el borde plateado. Forman el mar de nubes de abajo y los bancos de nubes de los costados, derivan despacio y respiran;
+  - **nubes nuevas** (`nubes.ts`): en vez de bolas de nube, cientos de copos dibujados (sprites que miran a la cámara), con bordes definidos (cúmulos «de dibujo»), la parte de arriba blanca e iluminada, la de abajo gris azulada y el borde plateado. Las que quedan muy cerca de la cámara se desvanecen. Forman el mar de nubes de abajo y los bancos de nubes de los costados, derivan despacio y respiran;
   - **neblina**: dos velos de neblina con ruido animado pasan entre las islas, y cada isla grande tiene un anillo de neblina que le abraza la panza y gira despacio;
   - más color (saturación y contraste), un bloom un poco más fuerte (solo en lo que brilla) y rayos de sol más marcados;
   - la **Fortaleza Tormenta** al fondo tiene volumen: una roca flotante, murallas con almenas, 7 torres con techos de aguja y ventanas que brillan, un anillo de nubes de tormenta que gira y relámpagos de verdad (con destello). Usa un material propio que se funde con el cielo sin la niebla (antes era una silueta plana que se veía como un error a lo lejos);
@@ -247,3 +248,4 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
 - [[PR 59 - Juego AAA Cinnabot flotante, fortaleza de verdad, sin neblina, cañones de nube e Isla Arcoíris|PR #59]]: Ale vio un error a lo lejos en el menú y una neblina rara; pidió gráficos «como un AAA», a Cinnabot sin patas y el juego más divertido, dinámico y creativo.
 - [[PR 60 - Juego 1.0.4 intro cinemática, cámara más baja, nubes y neblina nuevas y animaciones en todo|PR #60]]: Ale pidió la versión en el menú, una cámara más baja y con giros, gráficos con más vida (se veían apagados), otras nubes con neblina alrededor de las islas, animaciones en todo y la intro como cinemática en vez de texto.
 - [[PR 61 - Juego 1.0.5 gráficos como la ilustración islas de roca, pasto con textura, árboles y cascadas|PR #61]]: Ale mandó una imagen de referencia y aclaró que quería los gráficos así (antes solo habían cambiado las nubes): islas de roca, pasto con textura, árboles tipo algodón, arbustos, flores, cascadas y cielo azul. Después pidió la iluminación de la imagen: sol, sombras y rayos de sol en las nubes.
+- [[PR 62 - Juego 1.0.6 todas las islas de roca, nubes de dibujo, sombras más marcadas y casitas con tejas|PR #62]]: Ale dijo que todavía se veía raro (las nubes de fondo, el sol, las sombras, la decoración, el pasto): todas las islas pasan a roca, nubes de borde definido, sombras más marcadas, menos velo del sol y casitas con tejas.

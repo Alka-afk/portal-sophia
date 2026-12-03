@@ -210,3 +210,51 @@ export function texAgua(): THREE.CanvasTexture {
     false,
   );
 }
+
+/** Tejas en escamas (techos de las casitas), en gris: el color lo pone el material. */
+export function texTejas(): THREE.CanvasTexture {
+  return crear("tejas", 256, 256, (g) => {
+    g.fillStyle = "#9a9a9a";
+    g.fillRect(0, 0, 256, 256);
+    const fila = 32,
+      ancho = 32;
+    for (let y = -fila; y < 256 + fila; y += fila * 0.62) {
+      const des = Math.round(y / (fila * 0.62)) % 2 ? ancho / 2 : 0;
+      for (let x = -ancho; x < 256 + ancho; x += ancho) {
+        const cx = x + des + ancho / 2;
+        const gr = g.createLinearGradient(0, y, 0, y + fila);
+        gr.addColorStop(0, "#f4f4f4");
+        gr.addColorStop(0.7, "#d6d6d6");
+        gr.addColorStop(1, "#8c8c8c");
+        g.fillStyle = gr;
+        g.beginPath();
+        g.moveTo(cx - ancho / 2, y);
+        g.lineTo(cx + ancho / 2, y);
+        g.lineTo(cx + ancho / 2, y + fila * 0.55);
+        g.arc(cx, y + fila * 0.55, ancho / 2, 0, Math.PI);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = "rgba(60,60,60,0.35)";
+        g.lineWidth = 1.5;
+        g.stroke();
+      }
+    }
+  });
+}
+
+/** Estuco suave (paredes): manchitas y grumos muy leves. */
+export function texEstuco(): THREE.CanvasTexture {
+  return crear("estuco", 256, 256, (g, rnd) => {
+    g.fillStyle = "#f2f2f2";
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1400; i++) {
+      const x = rnd() * 256,
+        y = rnd() * 256,
+        r = 1 + rnd() * 4;
+      g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.6)" : "rgba(225,220,215,0.3)";
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+}

@@ -4,7 +4,7 @@
  * Todo es geometría hecha aquí (sin modelos externos), salvo Cinnabot.
  */
 import * as THREE from "three";
-import { texCorteza, texFollaje } from "./texturas";
+import { texCorteza, texEstuco, texFollaje, texTejas } from "./texturas";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /* ------------------------------ materiales ------------------------------ */
@@ -172,7 +172,7 @@ function tuboElipse(a: number, b: number, r: number, y: number, segs = 72, lados
         oy = Math.sin(t);
       pos.push(cx + nx * ox * r, y + oy * r, cz + nz * ox * r);
       nor.push(nx * ox, oy, nz * ox);
-      uvs.push((i / segs) * Math.round(repU), (k / lados) * 0.3);
+      uvs.push((i / segs) * Math.round(repU), (k / lados) * 0.6);
     }
   }
   for (let i = 0; i < segs; i++)
@@ -443,15 +443,31 @@ export function arbol(semilla: number): THREE.Group {
   return g;
 }
 
+let matPared: THREE.MeshStandardMaterial | null = null;
+const matsTecho = new Map<number, THREE.MeshStandardMaterial>();
 /** Casita de nube con techo redondo, puerta y ventanas. Radio ~1.6. */
 export function casa(techo: number): THREE.Group {
   const g = new THREE.Group();
-  const cuerpo = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 2.1, 24), plastico(0xfdfcff));
+  if (!matPared) {
+    const t = texEstuco().clone();
+    t.needsUpdate = true;
+    t.repeat.set(4, 1.2);
+    matPared = new THREE.MeshStandardMaterial({ color: 0xfffaf2, map: t, bumpMap: t, bumpScale: 0.6, roughness: 0.85 });
+  }
+  const cuerpo = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 2.1, 32), matPared);
   cuerpo.position.y = 1.05;
   cuerpo.castShadow = true;
   cuerpo.receiveShadow = true;
   g.add(cuerpo);
-  const cupula = new THREE.Mesh(new THREE.SphereGeometry(1.75, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), plastico(techo));
+  let mt = matsTecho.get(techo);
+  if (!mt) {
+    const t = texTejas().clone();
+    t.needsUpdate = true;
+    t.repeat.set(6, 2);
+    mt = new THREE.MeshStandardMaterial({ color: techo, map: t, bumpMap: t, bumpScale: 3, roughness: 0.6 });
+    matsTecho.set(techo, mt);
+  }
+  const cupula = new THREE.Mesh(new THREE.SphereGeometry(1.75, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), mt);
   cupula.scale.y = 0.85;
   cupula.position.y = 2.05;
   cupula.castShadow = true;

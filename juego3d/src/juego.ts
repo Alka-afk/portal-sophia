@@ -248,7 +248,7 @@ export class Juego implements Mundo {
     // reflejos: un «estudio» suave como mapa de entorno (el plástico y las monedas brillan con él)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.escena.environmentIntensity = 0.28;
+    this.escena.environmentIntensity = 0.22;
     pmrem.dispose();
     this.post = new Post(this.renderer, this.escena, this.camara, this.calidad);
     this.post.modoTitulo(true);
