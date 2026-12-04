@@ -9,21 +9,37 @@ El juego sorpresa para Sophia: un plataformas 3D con **Cinnabot de protagonista*
 **Versión actual: 1.0.9.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61, 1.0.6 = #62, 1.0.7 = #63, 1.0.8 = #64, 1.0.9 = #65.
 
 ## El mapa del mundo (desde el PR #65)
-El juego es un **mapa 3D** (`mapa.ts`): **un solo continente** que flota sobre un mar de nubes, dividido en **siete biomas** (uno por reino) que se mezclan en los bordes:
-- Nubes: lomas verdes con flores, un pueblito y árboles de algodón;
-- Árboles Gigantes: pasto dorado de otoño y un bosque de árboles enormes;
-- Arcoíris: praderas a franjas de colores con arcoíris encima;
-- Cumbres Nevadas: montañas con nieve y pinos;
-- Castillo Celeste: colinas de jardín con el castillo y sus banderas;
-- Volcán Brasa: roca oscura, ríos de lava que brillan y un volcán con humo y brasas;
-- Estelar: meseta violeta con puntitos que brillan, cristales y un planeta con anillo y luna.
+El juego es un **mapa 3D**: **una isla gigante** que flota sobre un mar de nubes, con los **siete reinos como biomas** repartidos por ella. No hay bordes rectos: cada bioma es una mancha con forma irregular y se mezcla de a poco con sus vecinos.
+- Nubes (sur): lomas verdes con flores, bosquecitos, un pueblito con molino y un lago con patito;
+- Árboles Gigantes (suroeste): pasto dorado de otoño, cinco **árboles colosales** (hasta 50 unidades de alto, con raíces y ramas) que atraviesan un anillo de nubes, bosque de otoño, hongos y una casita en un árbol;
+- Arcoíris (noroeste): praderas con manchones de flores, árboles pastel, chupetines gigantes y un arcoíris enorme;
+- Cumbres Nevadas (centro): montañas con crestas y roca, nieve desde media altura, bosques de pinos y un lago congelado con iglú;
+- Castillo Celeste (este): el castillo con muralla y torres **flotando sobre su propia isla**, con una cascada y un puente de arcoíris que sube desde los jardines; cipreses y un pueblito abajo;
+- Volcán Brasa (noreste): un volcán con cráter de lava, humo y brasas; ríos de lava que bajan por las laderas y un lago de lava;
+- Estelar (norte): una meseta violeta a escalones con estrellitas que brillan, árboles de cristal, un observatorio y un planeta con anillo y luna, todo bajo una **cúpula de noche estrellada** (estrellas que titilan, nebulosas de colores y estrellas fugaces).
 
-Un **camino de piedritas** une los 21 niveles por todo el continente. Al principio solo se ve el bioma de las Nubes; los demás están cubiertos de **niebla espesa** con un «?».
-- **Vista del mundo**: la cámara mira todo desde arriba y se mece despacito. **Clic en un bioma** → la cámara hace **zoom** hasta él y se eligen sus tres niveles (pedestales sobre el camino y botones abajo). «Ver el mundo» vuelve atrás.
+Encima de los reinos **flotan islitas** (de 2 a 4 por reino) con su pasto, árboles, pinos nevados, cristales o lava según el reino de abajo; muchas tienen su propia cascada que cae al vacío.
+
+Cómo está hecha:
+- **El terreno** (`mapaIsla.ts`) se calcula una vez sobre una grilla de 0,6 unidades; la isla mide unas 320 × 270 unidades (`ESCALA` = 3 agranda todo el plano; `ALTO` = 1,5 estira el relieve). Tiene:
+  - costa irregular con playas angostas y **acantilados** con capas de roca;
+  - debajo, la roca de la isla colgando con puntas;
+  - el relieve propio de cada bioma.
+- **El camino**: una curva suave que pasa por los 21 niveles. El suelo se aplana bajo él y se pinta de tierra: adoquines en el castillo, piedra oscura en el volcán, polvo brillante en las estrellas.
+- **Ríos y lagos**: dos ríos bajan de las montañas y seis arroyos salen de los lagos o bajan a la orilla. Todos cavan su cauce, tienen **puentes** donde los cruza el camino y caen en **cascadas al vacío** por el borde: el agua se curva al caer, tiene espuma arriba y se deshace en neblina abajo (por el lado del volcán caen dos de lava). El agua tiene orilla clarita con espuma y ondas que brillan.
+- **Colores**: los de cada bioma, roca en las pendientes, nieve en lo alto y sombra suave en los valles (oclusión ambiental calculada con el relieve).
+- **Luz y sombras**: sol de la tarde con sombras (mapa de 4096) que siguen a la cámara: en la vista del mundo cubren toda la isla y en el zoom solo el reino, más nítidas. Reflejos suaves del cielo.
+- **Encima** (`mapaDecor.ts`) van miles de árboles, pinos, matas de pasto, flores, rocas y cristales, dibujados con InstancedMesh y repartidos con manchas de ruido (bosques y claros), más los lugares especiales (castillo, molino, iglú, observatorio, arcoíris, volcán humeando). También hay piedritas a los lados del camino y faroles cada tanto, rebaños de ovejas, tocones y troncos caídos en el bosque, hongos que brillan en las estrellas y globos aerostáticos que pasean por el cielo (su sombra cruza la isla). En el aire flota lo propio de cada bioma: polen, hojas que caen, chispitas, nieve, brasas y estrellas; y hay pájaros volando.
+- La isla se arma **por partes** (~1,1 s en total en el PC, sin congelar el juego) y empieza sola a los 2,5 s de estar en el título, así el mapa abre al tiro; si todavía no está, el mapa muestra «Dibujando el mundo…». Lo que queda muy afuera de la costa no se calcula. Se guarda para las próximas veces que se abre el mapa.
+- El mapa ocupa casi toda la pantalla (hasta 1700 px de ancho).
+
+Detalles del mapa:
+- al hacer zoom, cada nivel muestra su número en un globito (la corona en el del jefe). Al principio solo se ve el bioma de las Nubes; los demás están cubiertos de **niebla espesa** con un «?»: nubes encima, y su suelo y su agua se ven blancos de neblina (sin mostrar lo que hay), con el borde suave igual que los biomas.
+- **Vista del mundo**: la cámara mira toda la isla desde arriba y se mece despacito. **Clic en un bioma** → la cámara hace **zoom** encuadrando sus tres niveles y se eligen sus tres niveles (pedestales sobre el camino y botones abajo). «Ver el mundo» vuelve atrás.
 - Cada reino tiene **tres niveles**: dos niveles de camino que terminan en la **Puerta Estrella** (un arco de arcoíris con una estrella gigante) y un tercero con el **jefe principal** del reino, donde se rescata a un amigo.
 - Al derrotar al jefe, la próxima vez que se abre el mapa **las nubes del reino siguiente se apartan y se desvanecen**, y aparece el reino nuevo con su nombre.
 - En el reino, Cinnabot salta sobre el pedestal del nivel elegido: rosado si está abierto, dorado con estrella si está terminado, gris si falta; el del jefe tiene corona. Se elige con clic (o flechas) y se juega con «¡Jugar!» (o Enter).
-- Al derrotar a un jefe, la próxima vez que se abre el mapa se ve el mundo, **la niebla del bioma nuevo se aparta, sube y se desvanece**, aparecen su paisaje y su nombre, y la cámara va a mostrarlo.
+- Al derrotar a un jefe, la próxima vez que se abre el mapa se ve el mundo, **la niebla del bioma nuevo se aparta, sube y se desvanece**, su suelo recupera los colores, aparecen su paisaje y su nombre, y la cámara va a mostrarlo.
 - El mapa tiene su propio dibujo 3D; mientras está abierto, el juego no se dibuja.
 - Se entra al mapa con «Mapa» en el título o con «Ver el mapa» al terminar un nivel.
 - El avance se guarda en el navegador (`reino:mapa`, y `reino:mapa-vistos` para saber qué nubes ya se abrieron). El avance de antes (un capítulo por reino) se convierte solo.
@@ -362,7 +378,9 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - `src/nivel4.ts` … `src/nivel7.ts`: los niveles del jefe de los reinos 4 a 7.
 - `src/generador.ts`: arma los dos niveles de camino de cada reino.
 - `src/niveles.ts`: los siete reinos con sus tres niveles, en orden.
-- `src/mapa.ts`: el mapa del mundo en 3D (un continente con siete biomas, zoom a cada uno y niebla que se disipa).
+- `src/mapa.ts`: el mapa del mundo en 3D (escena, luz con sombras, niveles, zoom a cada bioma, panel y niebla que se disipa).
+- `src/mapaIsla.ts`: la isla gigante del mapa (relieve, biomas mezclados, camino, ríos, lagos, cascadas, colores y niebla del suelo).
+- `src/mapaDecor.ts`: lo que va encima y debajo de la isla (bosques, pasto, flores, rocas, pueblos, castillo, volcán, observatorio, puentes, cascadas, pájaros y la roca de abajo).
 - `src/objetos.ts`: plataformas vivas (islas de roca, nubes y puentes), cajas, jaulas, cristales, banderas, letreros, cañones de nube, arcoíris, cascadas, enredaderas, el arco de fútbol y las baldosas musicales.
 - `src/mundo.ts`: cielo, luces y fortaleza.
 - `src/post.ts`: postprocesado y niveles de calidad.
@@ -406,4 +424,4 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - [[PR 62 - Juego 1.0.6 todas las islas de roca, nubes de dibujo, sombras más marcadas y casitas con tejas|PR #62]]: Ale dijo que todavía se veía raro (las nubes de fondo, el sol, las sombras, la decoración, el pasto): todas las islas pasan a roca, nubes de borde definido, sombras más marcadas, menos velo del sol y casitas con tejas.
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|PR #63]]: Ale pidió quitar las texturas y hacerlo más tierno sin perder lo lindo, arreglar la última bandera del capítulo 1 (te tiraba al vacío), una pelea con el jefe menos tosca, y más capítulos, más largos, con cosas de escalar y minijuegos.
 - [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|PR #64]]: Ale dijo que el juego era muy fácil, con niveles cortos y enemigos y jefes repetidos, que las islas tenían mucho pasto en la orilla y casi nada al medio, y que se veía apagado, «como de Roblox». Pidió más mecánicas, niveles más largos, una ambientación por capítulo, más enemigos con habilidades distintas y que Cinnabot hiciera más cosas, con animaciones distintas por golpe.
-- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|PR #65]]: Ale pidió escenarios distintos, como reinos: árboles gigantes que atraviesan las nubes, un castillo gigante en el cielo con islas de ladrillo, montañas nevadas, arcoíris, un volcán con lava y uno estelar.
+- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|PR #65]]: Ale pidió escenarios distintos, como reinos: árboles gigantes que atraviesan las nubes, un castillo gigante en el cielo con islas de ladrillo, montañas nevadas, arcoíris, un volcán con lava y uno estelar. Después pidió que estuvieran en un mapa 3D con niebla que se disipa, y que el mapa fuera una isla gigante, detallada y realista, con los biomas repartidos (sin líneas) y sombras. Después pidió el mapa más grande y con más detalle, y al final cascadas que caigan al vacío, islas flotando encima, el castillo flotando, árboles gigantes de verdad y una zona con estrellas, con la isla dos veces más grande.

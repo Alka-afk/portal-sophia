@@ -5,7 +5,7 @@
 import { Entrada } from "./entrada";
 import { Juego, type AvisosUI, type Hud, type Resumen } from "./juego";
 import { NIVELES, REINOS } from "./niveles";
-import { dibujarMapa, type Mapa } from "./mapa";
+import { dibujarMapa, prepararMapa, type Mapa } from "./mapa";
 import type { LetreroDef } from "./tipos";
 import type { Calidad } from "./post";
 import { VERSION } from "./version";
@@ -464,6 +464,8 @@ async function arrancar() {
     $("carga").classList.add("oculto");
     $("btn-calidad").textContent = `✨ Gráficos: ${NOMBRE_CALIDAD[juego.calidad]}`;
     ir("titulo");
+    // la isla del mapa se arma de a poco en segundo plano, para que el mapa abra al tiro
+    setTimeout(prepararMapa, 2500);
     const dev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
     if (dev || params.has("depurar")) (window as unknown as Record<string, unknown>).__reino = { juego, ...juego.depurar(), ir, empezarCapitulo, verCinematica };
     if (params.has("jugar")) empezarCapitulo();
