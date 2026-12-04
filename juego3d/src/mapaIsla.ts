@@ -78,7 +78,9 @@ const mezcla = THREE.MathUtils.lerp;
 
 /* ---------------------------- el mundo ---------------------------- */
 /** Tamaño de la isla: todo el plano (biomas, niveles, ríos…) se agranda con esto; las alturas, casi no. */
-export const ESCALA = 1.5;
+export const ESCALA = 3;
+/** Cuánto se estira el relieve hacia arriba (montañas, volcán, meseta). */
+export const ALTO = 1.5;
 const E = (p: [number, number]): [number, number] => [p[0] * ESCALA, p[1] * ESCALA];
 /** Centro y radio de cada bioma (en el orden de los reinos). */
 export const BIOMAS: { x: number; z: number; r: number }[] = (
@@ -119,8 +121,8 @@ export const NIVELES_MAPA: [number, number][] = (
   ] as [number, number][]
 ).map(E);
 /** Dónde están el volcán, la colina del castillo y la meseta estelar. */
-export const VOLCAN = { x: 29 * ESCALA, z: -22 * ESCALA, r: 12 * ESCALA, alto: 19 };
-export const COLINA = { x: 26 * ESCALA, z: 13 * ESCALA, r: 6 * ESCALA, alto: 5.5 };
+export const VOLCAN = { x: 29 * ESCALA, z: -22 * ESCALA, r: 12 * ESCALA, alto: 22 };
+export const COLINA = { x: 26 * ESCALA, z: 13 * ESCALA, r: 6 * ESCALA, alto: 2.5 };
 export const MESETA = { x: -2 * ESCALA, z: -33 * ESCALA, r: 11 * ESCALA };
 /** Lagos (el de lava está en el volcán; el de estrellas, en la meseta). */
 type Lago = { x: number; z: number; r: number; tipo: "agua" | "hielo" | "lava" | "estrellas" };
@@ -134,7 +136,7 @@ export const LAGOS: Lago[] = (
     { x: 30, z: 22, r: 2, tipo: "agua" },
     { x: -26, z: 27, r: 2.2, tipo: "agua" },
   ] as Lago[]
-).map((l) => ({ ...l, x: l.x * ESCALA, z: l.z * ESCALA, r: l.r * 1.25 }));
+).map((l) => ({ ...l, x: l.x * ESCALA, z: l.z * ESCALA, r: l.r * 2 }));
 /** Ríos: bajan de las montañas a la orilla. */
 const RIOS: [number, number][][] = (
   [
@@ -158,6 +160,44 @@ const RIOS: [number, number][][] = (
     [22, 42],
     [25, 52],
   ],
+    // arroyos que salen de los lagos o bajan a la orilla y caen en cascada al vacío
+    [
+      [-36, 17],
+      [-41, 19],
+      [-47, 21],
+      [-56, 23],
+    ],
+    [
+      [-28.5, 28],
+      [-33, 31],
+      [-38, 34],
+      [-46, 39],
+    ],
+    [
+      [-38.5, -20],
+      [-42, -22],
+      [-46, -24],
+      [-54, -27],
+    ],
+    [
+      [-3, 24.5],
+      [-2.5, 30],
+      [-1.5, 36],
+      [-1, 42],
+      [0, 51],
+    ],
+    [
+      [33, 21],
+      [39, 20],
+      [46, 21],
+      [57, 23],
+    ],
+    [
+      [-12, -35],
+      [-13, -40],
+      [-14, -46],
+      [-15, -55],
+    ],
   ] as [number, number][][]
 ).map((r) => r.map(E));
 /** Ríos de lava que bajan del cráter. */
@@ -183,18 +223,18 @@ const LAVA: [number, number][][] = (
 ).map((r) => r.map(E));
 
 /* ---------------------------- la grilla ---------------------------- */
-export const X0 = -98,
-  Z0 = -83,
-  PASO = 0.4,
-  NX = 491,
-  NZ = 416;
+export const X0 = -198,
+  Z0 = -168,
+  PASO = 0.6,
+  NX = 661,
+  NZ = 561;
 /** Hasta dónde baja el acantilado de la orilla (más abajo sigue la roca de la isla). */
-export const FONDO = -16;
+export const FONDO = -24;
 
 /** Un camino muestreado (puntos en el plano) con búsqueda rápida de la distancia (celdas de 3×3). */
-const CELDA = 3,
-  CX = 70,
-  CZ = 60; // celdas: x de -105 a 105, z de -90 a 90
+const CELDA = 8,
+  CX = 54,
+  CZ = 46; // celdas: x de -216 a 216, z de -184 a 184
 class Curva {
   readonly pts: THREE.Vector2[];
   private celdas: number[][] = Array.from({ length: CX * CZ }, () => []);
@@ -254,7 +294,7 @@ export interface Isla {
   aAgua(x: number, z: number): number;
   suelo: THREE.Mesh;
   agua: THREE.Object3D[];
-  cascadas: { x: number; y: number; z: number; ang: number; lava: boolean }[];
+  cascadas: { x: number; y: number; z: number; ang: number; lava: boolean; ancho: number }[];
   /** Material de lava (para el cráter). */
   lava: THREE.Material;
   /** Puentes: dónde el camino cruza un río. */
@@ -288,11 +328,18 @@ function forma(x: number, z: number) {
 }
 
 export { forma };
-export function crearIsla(): Isla {
+/** Pausa corta para no congelar el juego mientras se arma la isla (se hace por partes). */
+const pausa = () => new Promise<void>((listo) => setTimeout(listo, 0));
+let promesa: Promise<Isla> | null = null;
+/** La isla se arma una sola vez, por partes, y se guarda (se puede pedir antes de abrir el mapa). */
+export function prepararIsla(): Promise<Isla> {
+  return (promesa ??= crearIsla());
+}
+export async function crearIsla(): Promise<Isla> {
   const N = NX * NZ;
-  const camino = Curva.por(NIVELES_MAPA, 1500);
-  const rios = RIOS.map((r) => Curva.por(r, 500));
-  const lavas = LAVA.map((r) => Curva.por(r, 200));
+  const camino = Curva.por(NIVELES_MAPA, 2600);
+  const rios = RIOS.map((r) => Curva.por(r, Math.max(160, r.length * 110)));
+  const lavas = LAVA.map((r) => Curva.por(r, 300));
 
   const H = new Float32Array(N); // altura
   const F = new Float32Array(N); // forma (costa)
@@ -306,7 +353,15 @@ export function crearIsla(): Isla {
   const xz = (i: number, j: number) => [X0 + i * PASO, Z0 + j * PASO];
 
   // 1. forma, pesos, distancias y altura «cruda»
-  for (let j = 0; j < NZ; j++)
+  let t0 = performance.now();
+  const quizasPausa = async () => {
+    if (performance.now() - t0 > 14) {
+      await pausa();
+      t0 = performance.now();
+    }
+  };
+  for (let j = 0; j < NZ; j++) {
+    await quizasPausa();
     for (let i = 0; i < NX; i++) {
       const k = j * NX + i;
       const [x, z] = xz(i, j);
@@ -346,6 +401,7 @@ export function crearIsla(): Isla {
       DL[k] = Math.min(...lavas.map((r) => r.cerca(x, z)[0]));
       H[k] = alturaCruda(x, z, W, k, DC[k]);
     }
+  }
 
   const muestra = (arr: Float32Array, x: number, z: number) => {
     const fx = Math.min(NX - 1.001, Math.max(0, (x - X0) / PASO)),
@@ -382,21 +438,24 @@ export function crearIsla(): Isla {
   });
 
   // 3. aplanar bajo el camino, cavar los ríos, los lagos y la lava; la costa
+  const nivelesLago = LAGOS.map((l) => nivelLago(l));
   for (let k = 0; k < N; k++) {
+    if (k % 20000 === 0) await quizasPausa();
+    if (F[k] < -0.08) continue;
     const i = k % NX,
       j = Math.floor(k / NX);
     const [x, z] = xz(i, j);
     let h = H[k];
-    if (DC[k] < 3.2) h = mezcla(h, altCamino[IC[k]], suave(3.2 - DC[k], 0, 2.4));
-    if (DR[k] < 3.4) {
+    if (DC[k] < 4.6) h = mezcla(h, altCamino[IC[k]], suave(4.6 - DC[k], 0, 3.4));
+    if (DR[k] < 4.8) {
       const nivel = altRio[QR[k]][IR[k]] - 0.35;
-      h = mezcla(h, Math.min(h, nivel - 0.5), suave(3.4 - DR[k], 0, 2.2));
+      h = mezcla(h, Math.min(h, nivel - 0.6), suave(4.8 - DR[k], 0, 3));
     }
-    for (const l of LAGOS) {
+    LAGOS.forEach((l, q) => {
       const d = Math.hypot(x - l.x, z - l.z);
-      if (d < l.r + 2.5) h = mezcla(h, Math.min(h, nivelLago(l) - 0.7), suave(l.r + 2.5 - d, 0, 2.5));
-    }
-    if (DL[k] < 1.2) h -= (1.2 - DL[k]) * 0.35;
+      if (d < l.r + 3.5) h = mezcla(h, Math.min(h, nivelesLago[q] - 0.8), suave(l.r + 3.5 - d, 0, 3.5));
+    });
+    if (DL[k] < 1.6) h -= (1.6 - DL[k]) * 0.4;
     // costa: playa baja y, afuera, acantilado
     const f = F[k];
     if (f < 0.055) h = mezcla(0.3 + h * 0.2, h, suave(f, 0.02, 0.055));
@@ -405,7 +464,7 @@ export function crearIsla(): Isla {
   }
   function nivelLago(l: (typeof LAGOS)[number]) {
     let m = 1e9;
-    for (let a = 0; a < 6.28; a += 0.4) m = Math.min(m, alturaRapida(l.x + Math.cos(a) * (l.r + 2.5), l.z + Math.sin(a) * (l.r + 2.5)));
+    for (let a = 0; a < 6.28; a += 0.4) m = Math.min(m, alturaRapida(l.x + Math.cos(a) * (l.r + 3.5), l.z + Math.sin(a) * (l.r + 3.5)));
     return m;
   }
   function alturaRapida(x: number, z: number) {
@@ -413,7 +472,9 @@ export function crearIsla(): Isla {
   }
 
   // 4. oclusión ambiental: los valles y pozos más oscuros
-  const prom = desenfocar(H, 6);
+  await quizasPausa();
+  const prom = desenfocar(H, 7);
+  await quizasPausa();
   const AO = new Float32Array(N);
   for (let k = 0; k < N; k++) AO[k] = Math.max(0.68, Math.min(1.06, 1 - (prom[k] - H[k]) * 0.12));
 
@@ -445,6 +506,7 @@ export function crearIsla(): Isla {
   const c = new THREE.Color(),
     cb = new THREE.Color();
   for (let v = 0; v < p.count; v++) {
+    if (v % 15000 === 0) await quizasPausa();
     const k = v,
       i = k % NX,
       j = Math.floor(k / NX);
@@ -463,19 +525,19 @@ export function crearIsla(): Isla {
       c.b += cb.b * w;
     }
     // camino
-    if (DC[k] < 1.1 && F[k] > 0.05) {
+    if (DC[k] < 1.7 && F[k] > 0.05) {
       const dom = dominante(W, k);
       cb.copy(dom === 4 && h2(Math.floor(x * 2.2), Math.floor(z * 2.2)) <= 0.5 ? ADOQUIN2 : TIERRAS[dom]);
-      const borde = suave(1.1 - DC[k], 0, 0.35);
+      const borde = suave(1.7 - DC[k], 0, 0.5);
       c.lerp(cb, borde);
       if (dom === 6) brillo = Math.max(brillo, 0.35 * borde);
     }
     // lechos de los ríos y lagos (bajo el agua): arena oscura
-    if (DR[k] < 1.6) c.lerp(C_LECHO, suave(1.6 - DR[k], 0, 0.6) * 0.7);
+    if (DR[k] < 2.3) c.lerp(C_LECHO, suave(2.3 - DR[k], 0, 0.8) * 0.7);
     // lava
-    if (DL[k] < 0.9 && F[k] > 0.05) {
-      c.lerp(C_LAVA, suave(0.9 - DL[k], 0, 0.4));
-      brillo = Math.max(brillo, 1.6 * suave(0.9 - DL[k], 0, 0.4));
+    if (DL[k] < 1.3 && F[k] > 0.05) {
+      c.lerp(C_LAVA, suave(1.3 - DL[k], 0, 0.5));
+      brillo = Math.max(brillo, 1.6 * suave(1.3 - DL[k], 0, 0.5));
     }
     // playa y acantilado de la orilla
     const f = F[k];
@@ -568,7 +630,7 @@ export function crearIsla(): Isla {
       const l = Math.hypot(dx, dz) || 1;
       const nx = -dz / l,
         nz = dx / l;
-      const ancho = 1.1 + (k / pts.length) * 0.7;
+      const ancho = (q < 2 ? 1.7 : 1.3) + (k / pts.length) * (q < 2 ? 1.0 : 0.6);
       const y = altRio[q][k] - 0.35;
       if (forma(pts[k].x, pts[k].y) < 0.02) break;
       pos.push(pts[k].x + nx * ancho, y, pts[k].y + nz * ancho, pts[k].x - nx * ancho, y, pts[k].y - nz * ancho);
@@ -614,26 +676,24 @@ export function crearIsla(): Isla {
       if (forma(r.pts[k].x, r.pts[k].y) < 0.03) {
         const a = r.pts[k - 1],
           b = r.pts[k];
-        cascadas.push({ x: b.x, y: altRio[q][k] - 0.35, z: b.y, ang: Math.atan2(b.x - a.x, b.y - a.y), lava: false });
+        cascadas.push({ x: b.x, y: altRio[q][k] - 0.35, z: b.y, ang: Math.atan2(b.x - a.x, b.y - a.y), lava: false, ancho: q < 2 ? 9 : 6.5 });
         break;
       }
   });
-  // y una de lava que cae del borde del volcán
-  {
-    const r = lavas[1];
+  // y las de lava que caen del borde por el lado del volcán
+  for (const r of lavas)
     for (let k = 1; k < r.pts.length; k++)
       if (forma(r.pts[k].x, r.pts[k].y) < 0.04) {
-        cascadas.push({ x: r.pts[k].x, y: muestra(H, r.pts[Math.max(0, k - 3)].x, r.pts[Math.max(0, k - 3)].y), z: r.pts[k].y, ang: Math.atan2(r.pts[k].x - r.pts[k - 1].x, r.pts[k].y - r.pts[k - 1].y), lava: true });
+        cascadas.push({ x: r.pts[k].x, y: muestra(H, r.pts[Math.max(0, k - 3)].x, r.pts[Math.max(0, k - 3)].y), z: r.pts[k].y, ang: Math.atan2(r.pts[k].x - r.pts[k - 1].x, r.pts[k].y - r.pts[k - 1].y), lava: true, ancho: 4.5 });
         break;
       }
-  }
   // puentes: donde el camino cruza un río
   const puentes: Isla["puentes"] = [];
   rios.forEach((r) => {
     let ultimo = -99;
     camino.pts.forEach((p, k) => {
       const [d] = r.cerca(p.x, p.y);
-      if (d < 0.6 && k - ultimo > 40) {
+      if (d < 0.8 && k - ultimo > 70) {
         ultimo = k;
         const a = camino.pts[Math.max(0, k - 3)],
           b = camino.pts[Math.min(camino.pts.length - 1, k + 3)];
@@ -672,7 +732,7 @@ export function crearIsla(): Isla {
     },
     firme: (x, z) => {
       if (forma(x, z) < 0.05) return false;
-      return muestra(DR, x, z) > 1.8 && !LAGOS.some((l) => Math.hypot(x - l.x, z - l.z) < l.r + 1.5);
+      return muestra(DR, x, z) > 2.6 && !LAGOS.some((l) => Math.hypot(x - l.x, z - l.z) < l.r + 2);
     },
     aCamino: (x, z) => muestra(DC, x, z),
     aAgua: (x, z) => Math.min(muestra(DR, x, z), ...LAGOS.map((l) => Math.hypot(x - l.x, z - l.z) - l.r)),
@@ -710,7 +770,7 @@ function alturaCruda(x: number, z: number, W: Float32Array, k: number, dCamino: 
     // 2 arcoíris: praderas bajas y onduladas
     1 + n * 1.8 + Math.sin(x * 0.28) * Math.cos(z * 0.24) * 0.6,
     // 3 nieve: montañas con crestas (lejos del camino; en el camino queda un paso)
-    2.6 + n * 2 + (crestas(x * 0.05, z * 0.05) * 14 + crestas(x * 0.16 + 3, z * 0.16) * 2.6) * suave(dCamino, 3, 11),
+    2.6 + n * 2 + (crestas(x * 0.035, z * 0.035) * 15 + crestas(x * 0.11 + 3, z * 0.11) * 3) * suave(dCamino, 4, 16),
     // 4 castillo: colinas y la colina del castillo
     1.8 + n * 2 + COLINA.alto * Math.pow(Math.max(0, 1 - Math.hypot(x - COLINA.x, z - COLINA.z) / COLINA.r), 0.7),
     // 5 volcán: el cono con su cráter
@@ -720,7 +780,7 @@ function alturaCruda(x: number, z: number, W: Float32Array, k: number, dCamino: 
   ];
   let h = 0;
   for (let b = 0; b < 7; b++) h += W[k * 7 + b] * alt[b];
-  return h;
+  return h * ALTO;
 }
 function volcan(x: number, z: number) {
   const d = Math.hypot(x - VOLCAN.x, z - VOLCAN.z) / VOLCAN.r;
@@ -782,12 +842,12 @@ function colorBioma(b: number, x: number, z: number, h: number, pend: number, ou
   }
   if (b === 3) {
     // nieve (con ondas azuladas por el viento) desde media altura; abajo, pasto frío
-    const linea = 4.2 + (fbm(x * 0.15, z * 0.15) - 0.5) * 3;
+    const linea = (4.2 + (fbm(x * 0.15, z * 0.15) - 0.5) * 3) * ALTO;
     const t = suave(h, linea - 1.2, linea + 0.5);
     if (t > 0) out.lerp(TMP.copy(C_NIEVE).lerp(C_NIEVE2, Math.pow(fbm(x * 0.35 + 5, z * 0.35, 3), 2) * 0.9), t);
   }
   if (b === 5 && fbm(x * 0.6, z * 0.6, 2) > 0.66) out.lerp(C_CENIZA, 0.6);
-  if (b === 5 && h > 9) out.lerp(C_CENIZA2, 0.6);
+  if (b === 5 && h > 9 * ALTO) out.lerp(C_CENIZA2, 0.6);
   if (b === 6 && pend < 0.25 && h2(Math.floor(x * 3), Math.floor(z * 3)) > 0.965) {
     out.copy(C_ESTRELLA);
     brillo = 1.4;
@@ -798,7 +858,7 @@ function colorBioma(b: number, x: number, z: number, h: number, pend: number, ou
     // roca con vetas (nunca colores negativos: se escala, no se aleja del blanco)
     const vetas = 0.7 + fbm(x * 0.7, z * 0.7, 2) * 0.45 + Math.sin(h * 2.2 + fbm(x * 0.3, z * 0.3) * 4) * 0.12;
     out.lerp(TMP.copy(ROCA[b]).multiplyScalar(vetas), roca);
-    if (b === 3 && h > 9) out.lerp(C_HIELO, 0.3);
+    if (b === 3 && h > 9 * ALTO) out.lerp(C_HIELO, 0.3);
   }
   return brillo;
 }

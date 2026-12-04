@@ -42,6 +42,15 @@ Y que el mapa fuera **en 3D**, como una vista del mundo: al hacer clic en un rei
   - se agregaron piedritas y faroles junto al camino, ovejas, tocones y troncos, hongos que brillan y globos aerostáticos;
   - el lienzo del mapa ocupa casi toda la pantalla;
   - la isla se calcula en ~0,5 s, porque se salta lo que queda lejos de la costa.
+- Al final pidió cascadas que caigan al vacío, islas más pequeñas flotando encima, el castillo flotando, los árboles gigantes, una zona con estrellas, y todo **dos veces más grande**:
+  - la isla pasa a `ESCALA` 3 (unas 320 × 270 unidades) con el relieve 1,5 veces más alto (`ALTO`);
+  - seis arroyos nuevos, además de los dos ríos: las cascadas que caen al vacío pasan de 3 a 10 (dos de lava), con espuma arriba y neblina abajo;
+  - de 2 a 4 islitas flotantes por reino, con su decorado y muchas con su cascada;
+  - el castillo flota en su propia isla, con una cascada y un puente de arcoíris;
+  - cinco árboles colosales que atraviesan un anillo de nubes;
+  - una cúpula de noche estrellada sobre el reino Estelar, con nebulosas y estrellas fugaces;
+  - las sombras siguen a la cámara (más nítidas en el zoom);
+  - la isla se arma por partes en segundo plano desde el título (~1,1 s sin congelar el juego).
 - Siete reinos de **tres niveles** (21 en total). Los dos primeros terminan en la **Puerta Estrella**; el tercero tiene al **jefe** y a un amigo que rescatar.
 - Los biomas sin descubrir están bajo niebla espesa, con su paisaje escondido. Al derrotar al jefe, la niebla del siguiente se disipa, su suelo recupera los colores y aparecen su paisaje y su nombre.
 - Cinnabot salta sobre el pedestal del nivel elegido. Dorado con estrella en los terminados, corona en los del jefe.

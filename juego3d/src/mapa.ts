@@ -13,7 +13,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { REINOS } from "./niveles";
 import { caritaFeliz, crearBot } from "./objetos";
-import { BIOMAS, crearIsla, type Isla } from "./mapaIsla";
+import { BIOMAS, prepararIsla, type Isla } from "./mapaIsla";
 import { decorarIsla } from "./mapaDecor";
 
 export interface OpcionesMapa {
@@ -30,8 +30,10 @@ export interface Mapa {
   cerrar(): void;
 }
 
-/** La isla se calcula una sola vez (tarda un poquito) y se reutiliza cada vez que se abre el mapa. */
-let islaGuardada: Isla | null = null;
+/** Empieza a armar la isla de a poco (sin congelar el juego), para que el mapa abra al tiro. */
+export function prepararMapa() {
+  void prepararIsla();
+}
 
 /** Mancha redonda suave (para la niebla). */
 function texturaSuave(): THREE.CanvasTexture {
@@ -55,7 +57,7 @@ function niebla(isla: Isla, i: number, tex: THREE.Texture) {
   const copos: { s: THREE.Sprite; base: THREE.Vector3; fase: number; dir: THREE.Vector3 }[] = [];
   const tinte = [0xf2f4ff, 0xfff0e6, 0xfff0fa, 0xeef6ff, 0xfaf2ff, 0xe8dce4, 0xe6e0ff][i];
   // manchas solo donde manda su bioma (para no tapar a los vecinos ya descubiertos)
-  for (let k = 0, intento = 0; k < 330 && intento < 6000; intento++) {
+  for (let k = 0, intento = 0; k < 420 && intento < 9000; intento++) {
     const a = intento * 2.399,
       r = Math.sqrt(((intento * 0.618) % 1) + 0.01) * B.r * 1.7;
     const x = B.x + Math.cos(a) * r,
@@ -63,9 +65,9 @@ function niebla(isla: Isla, i: number, tex: THREE.Texture) {
     if (isla.bioma(x, z) !== i || isla.altura(x, z) < -1) continue;
     k++;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: tinte, transparent: true, opacity: 0.97, depthWrite: false }));
-    const base = new THREE.Vector3(x, Math.max(0.5, isla.altura(x, z)) + 1.2 + (k % 5) * 1.4, z);
+    const base = new THREE.Vector3(x, Math.max(0.5, isla.altura(x, z)) + 2 + (k % 5) * 3, z);
     s.position.copy(base);
-    s.scale.setScalar(10 + (k % 5) * 2);
+    s.scale.setScalar(20 + (k % 5) * 4);
     g.add(s);
     copos.push({ s, base, fase: k * 0.7, dir: new THREE.Vector3(x - B.x, 0.4, z - B.z).normalize() });
   }
@@ -81,8 +83,8 @@ function niebla(isla: Isla, i: number, tex: THREE.Texture) {
   c.fillStyle = "#8f86d8";
   c.fillText("?", 64, 70);
   const signo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false }));
-  signo.scale.setScalar(5.5);
-  const alto = isla.altura(B.x, B.z) + 11;
+  signo.scale.setScalar(10);
+  const alto = isla.altura(B.x, B.z) + 24;
   signo.position.set(B.x, alto, B.z);
   signo.renderOrder = 10;
   g.add(signo);
@@ -91,6 +93,24 @@ function niebla(isla: Isla, i: number, tex: THREE.Texture) {
 
 /** Abre el mapa 3D dentro de `contenedor`; `panel` muestra el mundo o el bioma elegido con sus niveles. */
 export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa): Mapa {
+  // la isla se arma por partes (si no estaba lista): mientras tanto, un aviso
+  contenedor.innerHTML = `<div class="mapa-cargando">Dibujando el mundo…</div>`;
+  panel.innerHTML = `<div><small>Mapa del mundo</small><b>Un momento…</b></div>`;
+  let real: Mapa | null = null;
+  let cerrado = false;
+  prepararIsla().then((isla) => {
+    if (!cerrado) real = armarMapa(contenedor, panel, o, isla);
+  });
+  return {
+    cerrar() {
+      cerrado = true;
+      real?.cerrar();
+      contenedor.innerHTML = "";
+    },
+  };
+}
+
+function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa, isla: Isla): Mapa {
   contenedor.innerHTML = "";
   const lienzo = document.createElement("canvas");
   lienzo.className = "mapa-lienzo3d";
@@ -106,8 +126,8 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   const escena = new THREE.Scene();
-  escena.fog = new THREE.Fog(0xc4dcff, 210, 480);
-  const camara = new THREE.PerspectiveCamera(36, 1, 0.5, 1100);
+  escena.fog = new THREE.Fog(0xc4dcff, 420, 980);
+  const camara = new THREE.PerspectiveCamera(36, 1, 0.8, 2400);
   // luz del cielo suave (reflejos) + luz de cielo/suelo + el sol de la tarde con sombras grandes
   const pmrem = new THREE.PMREMGenerator(renderer);
   const ambiente = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -115,10 +135,18 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   escena.environmentIntensity = 0.35;
   escena.add(new THREE.HemisphereLight(0xd8ecff, 0xb8a0b0, 0.9));
   const sol = new THREE.DirectionalLight(0xfff0d8, 3.4);
-  sol.position.set(-70, 92, 56);
+  const desdeSol = new THREE.Vector3(-0.55, 0.72, 0.42).normalize();
   sol.castShadow = true;
   sol.shadow.mapSize.set(4096, 4096);
-  Object.assign(sol.shadow.camera, { left: -104, right: 104, top: 96, bottom: -96, near: 20, far: 320 });
+  // la sombra sigue a la cámara: en la vista del mundo cubre toda la isla, en el zoom solo el reino (más nítida)
+  let spanSombra = 0;
+  const ponerSombra = (span: number) => {
+    if (Math.abs(span - spanSombra) < 1) return;
+    spanSombra = span;
+    Object.assign(sol.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 10, far: span * 2 + 260 });
+    sol.shadow.camera.updateProjectionMatrix();
+  };
+  ponerSombra(220);
   sol.shadow.bias = -0.0004;
   sol.shadow.normalBias = 0.05;
   sol.shadow.radius = 3;
@@ -127,7 +155,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   // cielo con degradado
   escena.add(
     new THREE.Mesh(
-      new THREE.SphereGeometry(680, 32, 16),
+      new THREE.SphereGeometry(1500, 32, 16),
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
@@ -143,7 +171,6 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   );
 
   // la isla (el suelo, el agua y la roca de abajo)
-  const isla = (islaGuardada ??= crearIsla());
   const suelo = isla.suelo;
   escena.add(suelo, ...isla.agua);
   const animar: ((t: number) => void)[] = [(t) => isla.animar(t)];
@@ -154,18 +181,18 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   decorarIsla(isla, decorados, animar, fuera);
 
   // mar de nubes alrededor y debajo (bolas de nubes que giran despacito)
-  const nMar = 620;
+  const nMar = 700;
   const mar = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xe0e8ff, emissiveIntensity: 0.25 }), nMar);
   const datosMar: { a: number; r: number; y: number; s: number; v: number }[] = [];
   for (let k = 0; k < nMar; k++) {
     const lejos = Math.random();
-    datosMar.push({ a: Math.random() * Math.PI * 2, r: 86 + lejos * 180, y: -24 - Math.random() * 12 - lejos * 12, s: 7 + Math.random() * 9 + lejos * 11, v: 0.002 + Math.random() * 0.006 });
+    datosMar.push({ a: Math.random() * Math.PI * 2, r: 175 + lejos * 360, y: -48 - Math.random() * 22 - lejos * 22, s: 14 + Math.random() * 16 + lejos * 22, v: 0.002 + Math.random() * 0.006 });
   }
   mar.receiveShadow = true;
   escena.add(mar);
   // un piso de nubes muy abajo (se pierde en la neblina)
-  const piso = new THREE.Mesh(new THREE.CircleGeometry(950, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe6eeff, fog: true }));
-  piso.position.y = -44;
+  const piso = new THREE.Mesh(new THREE.CircleGeometry(2000, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe6eeff, fog: true }));
+  piso.position.y = -90;
   escena.add(piso);
 
   // los niveles y el camino que los une
@@ -229,6 +256,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
     g.add(globo);
     g.userData.globo = globo;
     g.position.copy(p);
+    g.scale.setScalar(1.7);
     g.userData.nivel = n;
     escena.add(g);
     nodos.push(g);
@@ -254,12 +282,12 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   });
 
   // Cinnabot en el nivel elegido
-  const bot = crearBot(0xffffff, 1.2);
+  const bot = crearBot(0xffffff, 2);
   bot.visor.map = caritaFeliz();
   escena.add(bot.grupo);
 
   // cámara
-  const vistaMundo = { pos: new THREE.Vector3(0, 128, 116), mira: new THREE.Vector3(0, -6, 9) };
+  const vistaMundo = { pos: new THREE.Vector3(0, 262, 236), mira: new THREE.Vector3(0, -10, 18) };
   const camPos = vistaMundo.pos.clone(),
     camMira = vistaMundo.mira.clone();
   const meta = { pos: vistaMundo.pos.clone(), mira: vistaMundo.mira.clone() };
@@ -268,7 +296,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   const t0 = performance.now();
 
   function ponerBot(n: number) {
-    bot.grupo.userData.meta = puntos[n - 1].clone().add(new THREE.Vector3(0, 0.4, 0));
+    bot.grupo.userData.meta = puntos[n - 1].clone().add(new THREE.Vector3(0, 0.7, 0));
   }
   function verMundo() {
     biomaAbierto = -1;
@@ -284,7 +312,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
     c.divideScalar(3);
     let lejos = 0;
     for (let k = 0; k < 3; k++) lejos = Math.max(lejos, Math.hypot(puntos[i * 3 + k].x - c.x, puntos[i * 3 + k].z - c.z));
-    const d = 10 + lejos * 0.75;
+    const d = 14 + lejos * 0.72;
     meta.pos.set(c.x + 1, c.y + d, c.z + d * 1.05);
     meta.mira.set(c.x, c.y + 0.5, c.z + 1);
     elegir(Math.floor((elegido - 1) / 3) === i ? elegido : Math.min(o.avance, i * 3 + 1), false);
@@ -415,7 +443,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
       const k = n.disipando < 0 ? 0 : Math.min(1, (n.disipando += dt) / 2.8);
       const e = 1 - Math.pow(1 - k, 3);
       for (const c of n.copos) {
-        c.s.position.set(c.base.x + Math.sin(t * 0.3 + c.fase) * 0.8 + c.dir.x * e * 10, c.base.y + Math.sin(t * 0.5 + c.fase) * 0.3 + e * 3, c.base.z + Math.cos(t * 0.25 + c.fase) * 0.8 + c.dir.z * e * 10);
+        c.s.position.set(c.base.x + Math.sin(t * 0.3 + c.fase) * 1.6 + c.dir.x * e * 30, c.base.y + Math.sin(t * 0.5 + c.fase) * 0.6 + e * 8, c.base.z + Math.cos(t * 0.25 + c.fase) * 1.6 + c.dir.z * e * 30);
         c.s.material.opacity = 0.97 * (1 - e);
       }
       n.signo.material.opacity = 1 - Math.min(1, k * 3);
@@ -433,11 +461,15 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
     }
     // cámara suave (en la vista del mundo se mece un poquito)
     const mp = meta.pos.clone();
-    if (biomaAbierto < 0) mp.x += Math.sin(t * 0.12) * 10;
+    if (biomaAbierto < 0) mp.x += Math.sin(t * 0.12) * 20;
     camPos.lerp(mp, 1 - Math.exp(-dt * 2.2));
     camMira.lerp(meta.mira, 1 - Math.exp(-dt * 2.6));
     camara.position.copy(camPos);
     camara.lookAt(camMira);
+    const lejosCam = camPos.distanceTo(camMira);
+    ponerSombra(Math.min(220, Math.max(70, lejosCam * 1.25)));
+    sol.target.position.copy(camMira);
+    sol.position.copy(camMira).addScaledVector(desdeSol, spanSombra + 120);
     nodos.forEach((g, k) => {
       const globo = g.userData.globo as THREE.Sprite;
       globo.visible = Math.floor(k / 3) === biomaAbierto;
@@ -445,7 +477,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
     });
     // nombres sobre cada bioma (en el zoom, solo el del bioma abierto)
     BIOMAS.forEach((B, i) => {
-      v.set(B.x, isla.altura(B.x, B.z) + (i < yaVistos || nieblas[i].disipando >= 0 ? 4 : 13.5), B.z).project(camara);
+      v.set(B.x, isla.altura(B.x, B.z) + (i < yaVistos || nieblas[i].disipando >= 0 ? 8 : 27), B.z).project(camara);
       const et = nombres[i];
       et.style.display = v.z < 1 && (biomaAbierto < 0 || biomaAbierto === i) ? "" : "none";
       et.style.transform = `translate(-50%, -50%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
