@@ -19,14 +19,39 @@ export function crearCielo(): THREE.Mesh {
       medio: { value: new THREE.Color(tema.cielo.medio) },
       horizonte: { value: new THREE.Color(tema.cielo.horizonte) },
       abajo: { value: new THREE.Color(tema.cielo.abajo) },
+      estrellas: { value: tema.estrellas },
+      tiempo: { value: 0 },
     },
     vertexShader: /* glsl */ `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: /* glsl */ `
       uniform vec3 arriba; uniform vec3 medio; uniform vec3 horizonte; uniform vec3 abajo;
+      uniform float estrellas; uniform float tiempo;
       varying vec3 vDir;
+      float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       void main(){
-        float y = vDir.y;
+        vec3 d = normalize(vDir);
+        float y = d.y;
         vec3 c = y > 0.0 ? mix(horizonte, mix(medio, arriba, smoothstep(0.25, 0.9, y)), smoothstep(0.0, 0.25, y)) : mix(horizonte, abajo, smoothstep(0.0, -0.45, y));
+        if (estrellas > 0.0) {
+          // estrellas: una por celda (en dos tamaños), que titilan; más hacia arriba
+          for (int k = 0; k < 2; k++) {
+            float esc = k == 0 ? 180.0 : 70.0;
+            vec3 q = d * esc;
+            vec3 celda = floor(q);
+            float h = hash(celda + float(k) * 13.0);
+            if (h > (k == 0 ? 0.86 : 0.93)) {
+              vec3 centro = celda + 0.5 + (vec3(hash(celda + 1.7), hash(celda + 2.9), hash(celda + 4.1)) - 0.5) * 0.6;
+              float dist = length(q - centro);
+              float tam = k == 0 ? 0.16 : 0.22;
+              float brillo = smoothstep(tam, 0.0, dist) * (0.6 + 0.4 * sin(tiempo * (1.5 + h * 4.0) + h * 40.0));
+              vec3 tinte = mix(vec3(1.0, 0.92, 0.8), vec3(0.8, 0.9, 1.0), hash(celda + 7.3));
+              c += tinte * brillo * estrellas * smoothstep(-0.1, 0.25, y) * (k == 0 ? 1.4 : 2.2);
+            }
+          }
+          // nebulosa suave
+          float neb = sin(d.x * 3.1 + d.z * 1.7) * sin(d.y * 4.3 - d.x * 2.2) * 0.5 + 0.5;
+          c += mix(vec3(0.5, 0.2, 0.7), vec3(0.2, 0.4, 0.8), d.x * 0.5 + 0.5) * pow(neb, 3.0) * 0.18 * estrellas * smoothstep(0.0, 0.5, y);
+        }
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -72,20 +97,20 @@ export function crearLuces(escena: THREE.Scene, sombras: boolean, tamSombra = 40
  * Material para lo que está muy lejos: se ilumina de verdad (tiene volumen), pero se mezcla con el color
  * del cielo según `bruma` (perspectiva aérea), en vez de la niebla normal que lo borraría.
  */
-function lejano(color: number, bruma: number, o: { emisivo?: number; brillo?: number; rugosidad?: number } = {}): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: o.rugosidad ?? 0.85, fog: false });
+export function lejano(color: number, bruma: number, o: { emisivo?: number; brillo?: number; rugosidad?: number; vertices?: boolean; plano?: boolean } = {}): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: o.rugosidad ?? 0.85, fog: false, vertexColors: o.vertices ?? false, flatShading: o.plano ?? false });
   if (o.emisivo != null) {
     m.emissive = new THREE.Color(o.emisivo);
     m.emissiveIntensity = o.brillo ?? 1;
   }
-  const c = new THREE.Color(0xe9dcf6);
+  const c = new THREE.Color(tema.niebla).lerp(new THREE.Color(0xffffff), 0.15);
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace(
       "#include <dithering_fragment>",
       `#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}), ${bruma.toFixed(2)});`,
     );
   };
-  m.customProgramCacheKey = () => `lejano-${bruma}`;
+  m.customProgramCacheKey = () => `lejano-${bruma}-${c.getHexString()}`;
   return m;
 }
 

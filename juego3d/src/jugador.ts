@@ -510,6 +510,9 @@ export class Jugador {
     const mag = Math.min(1, Math.hypot(mx, mz));
     let vmax = VMAX;
     let acel = this.enSuelo ? ACEL_SUELO : ACEL_AIRE;
+    // en el hielo se acelera y se frena mucho más lento (resbala)
+    const hielo = this.enSuelo && !!this.suelo?.resbala;
+    if (hielo) acel *= 0.2;
     const est = this.estado;
     if (est === "agachado") vmax = 2.4;
     if (est === "carga") vmax = 3.2;
@@ -560,7 +563,7 @@ export class Jugador {
         }
       } else if (this.enSuelo) {
         const r = this.rapidez;
-        const nueva = Math.max(0, r - FRENO * h);
+        const nueva = Math.max(0, r - FRENO * (hielo ? 0.06 : 1) * h);
         if (r > 0) {
           this.vel.x *= nueva / r;
           this.vel.z *= nueva / r;

@@ -250,7 +250,7 @@ export class CapaNeblina {
       uT: { value: 0 },
       opacidad: { value: opacidad },
       escala: { value: escala },
-      color: { value: new THREE.Color(0xeef4ff) },
+      color: { value: new THREE.Color(tema.niebla).lerp(new THREE.Color(0xffffff), 0.55) },
       ...nieblaUniformes(),
     };
     const mat = new THREE.ShaderMaterial({
@@ -304,7 +304,7 @@ export class HaloNeblina {
   private giro: number;
   constructor(x: number, y: number, z: number, w: number, d: number, semilla: number) {
     if (!HaloNeblina.mat) {
-      HaloNeblina.u = { uT: { value: 0 }, ...nieblaUniformes() };
+      HaloNeblina.u = { uT: { value: 0 }, colHalo: { value: new THREE.Color() }, ...nieblaUniformes() };
       HaloNeblina.mat = new THREE.ShaderMaterial({
         uniforms: HaloNeblina.u,
         transparent: true,
@@ -321,7 +321,7 @@ export class HaloNeblina {
             gl_Position = projectionMatrix * mv;
           }`,
         fragmentShader: /* glsl */ `
-          uniform float uT; uniform vec3 colNiebla; uniform float nieblaCerca; uniform float nieblaLejos;
+          uniform float uT; uniform vec3 colNiebla; uniform vec3 colHalo; uniform float nieblaCerca; uniform float nieblaLejos;
           varying vec2 vUv; varying float vDist; varying vec3 vMundo;
           ${RUIDO}
           void main(){
@@ -333,7 +333,7 @@ export class HaloNeblina {
             float n = fbm(vec2(ang * 1.6 + uT * 0.05, r * 3.0 - uT * 0.08) + vMundo.xz * 0.05);
             float a = anillo * smoothstep(0.3, 0.75, n) * 0.75 * smoothstep(5.0, 16.0, vDist);
             float lejos = smoothstep(nieblaCerca, nieblaLejos, vDist);
-            vec3 c = mix(vec3(0.98, 0.96, 1.0), colNiebla, lejos);
+            vec3 c = mix(colHalo, colNiebla, lejos);
             gl_FragColor = vec4(c, a);
           }`,
       });
@@ -344,6 +344,7 @@ export class HaloNeblina {
     this.malla.position.set(x, y, z);
     this.malla.renderOrder = -1;
     this.malla.userData.sinAO = true;
+    (HaloNeblina.u!.colHalo.value as THREE.Color).set(tema.niebla).lerp(new THREE.Color(0xfaf6ff), tema.estrellas > 0.5 || tema.mar === "lava" ? 0.25 : 0.85);
     this.giro = (semilla % 2 ? 1 : -1) * (0.03 + (semilla % 5) * 0.008);
   }
   static actualizarTodos(t: number, escena: THREE.Scene) {

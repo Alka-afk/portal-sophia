@@ -4,7 +4,8 @@
  */
 import { Entrada } from "./entrada";
 import { Juego, type AvisosUI, type Hud, type Resumen } from "./juego";
-import { NIVELES } from "./niveles";
+import { NIVELES, REINOS } from "./niveles";
+import { dibujarMapa, type Mapa } from "./mapa";
 import type { LetreroDef } from "./tipos";
 import type { Calidad } from "./post";
 import { VERSION } from "./version";
@@ -28,17 +29,34 @@ function esLiviano(): boolean {
   return false;
 }
 
-/** Capítulo a jugar: ?nivel=N (1…), y hasta dónde llegó (se guarda al terminar cada capítulo). */
-const CLAVE_AVANCE = "reino:avance";
-const numNivel = Math.min(NIVELES.length, Math.max(1, Number(params.get("nivel")) || 1));
-const NIVEL = NIVELES[numNivel - 1];
+/**
+ * Nivel a jugar: ?nivel=N (1…21: siete reinos de tres niveles), y hasta dónde llegó (se guarda al terminar
+ * cada nivel). Si no se dice, se juega el último nivel abierto.
+ */
+const CLAVE_AVANCE = "reino:mapa";
+const CLAVE_VISTOS = "reino:mapa-vistos";
 function avance(): number {
   try {
-    return Math.max(1, Number(localStorage.getItem(CLAVE_AVANCE)) || 1);
+    const v = Number(localStorage.getItem(CLAVE_AVANCE));
+    if (v) return Math.min(NIVELES.length, Math.max(1, v));
+    // avance de antes del mapa (un nivel por capítulo): el capítulo k pasa a ser el reino k
+    const viejo = Number(localStorage.getItem("reino:avance")) || 1;
+    return Math.min(NIVELES.length, (viejo - 1) * 3 + 1);
   } catch {
     return 1;
   }
 }
+function vistos(): number {
+  try {
+    return Number(localStorage.getItem(CLAVE_VISTOS)) || 1;
+  } catch {
+    return 1;
+  }
+}
+const numNivel = Math.min(NIVELES.length, Math.max(1, Number(params.get("nivel")) || avance()));
+const NIVEL = NIVELES[numNivel - 1];
+const REINO = REINOS[NIVEL.reino ?? 0];
+const ETAPA = NIVEL.etapa ?? 1;
 function irANivel(n: number) {
   const q = new URLSearchParams(location.search);
   q.set("nivel", String(n));
@@ -165,15 +183,18 @@ const ui: AvisosUI = {
   fin(r: Resumen) {
     $("hud").classList.add("oculto");
     $("tactil").classList.add("oculto");
-    $("fin-amigo").textContent = `¡${r.amigo} se unió a tu aventura!`;
-    $("fin-titulo").textContent = `¡Capítulo ${NIVEL.numero} completado!`;
+    const jefe = ETAPA === 3;
+    $("fin-amigo").textContent = r.amigo ? `¡${r.amigo} se unió a tu aventura!` : `${REINO.nombre} · Nivel ${ETAPA} de 3`;
+    $("fin-titulo").textContent = jefe ? `¡${REINO.nombre} liberado!` : "¡Nivel completado!";
     const sig = NIVELES[numNivel];
     try {
       if (sig) localStorage.setItem(CLAVE_AVANCE, String(Math.max(avance(), numNivel + 1)));
     } catch {
       /* sin almacenamiento */
     }
-    $("fin-nota").textContent = sig ? `Sigue: Capítulo ${sig.numero} · ${sig.nombre}.` : "¡Por ahora llegaste al final! Pronto: la Fortaleza Tormenta.";
+    const sigReino = sig ? REINOS[sig.reino ?? 0].nombre : "";
+    $("fin-nota").textContent = !sig ? "¡Liberaste los siete reinos! Pronto: la Fortaleza Tormenta." : jefe ? `En el mapa se abrieron las nubes: ¡apareció el ${sigReino}!` : `Sigue: ${sig.nombre}${sig.etapa === 3 ? " (¡el jefe del reino!)" : ""}.`;
+    $("btn-fin-mapa").classList.toggle("suave", !jefe);
     $("btn-siguiente-cap").classList.toggle("oculto", !sig);
     $("fin-cristales").textContent = `${r.cristales}/${r.totalCristales}`;
     $("fin-nubotines").textContent = `${r.nubotines}/${r.totalNubotines}`;
@@ -260,7 +281,7 @@ prepararTactil();
 
 /* ---------------- cinemática ---------------- */
 for (const el of document.querySelectorAll(".version")) el.textContent = VERSION;
-$("pie-capitulo").textContent = `Capítulo ${NIVEL.numero} · ${NIVEL.nombre}`;
+$("pie-capitulo").textContent = `${REINO.nombre} · Nivel ${ETAPA}: ${NIVEL.nombre}`;
 const uiCine = {
   subtitulo(texto: string | null) {
     const el = $("cine-texto");
@@ -289,14 +310,14 @@ function verCinematica() {
 
 /* ---------------- flujo ---------------- */
 let juego: Juego | null = null;
-let estado: "carga" | "titulo" | "capitulos" | "cine" | "jugando" | "pausa" | "controles" | "fin" = "carga";
+let estado: "carga" | "titulo" | "mapa" | "cine" | "jugando" | "pausa" | "controles" | "fin" = "carga";
 let volverDeControles: "titulo" | "pausa" = "titulo";
 
 function ir(e: typeof estado) {
   estado = e;
   $("titulo").classList.toggle("oculto", e !== "titulo");
   $("cine").classList.toggle("oculto", e !== "cine");
-  $("capitulos").classList.toggle("oculto", e !== "capitulos");
+  $("mapa").classList.toggle("oculto", e !== "mapa");
   $("pausa").classList.toggle("oculto", e !== "pausa");
   $("controles").classList.toggle("oculto", e !== "controles");
   $("hud").classList.toggle("oculto", e !== "jugando" && e !== "pausa");
@@ -308,9 +329,9 @@ function empezarCapitulo() {
   ir("jugando");
   juego!.comenzar();
   const c = $("capitulo");
-  $("cap-numero").textContent = String(NIVEL.numero);
+  $("cap-numero").textContent = `${ETAPA} de 3`;
   $("cap-nombre").textContent = NIVEL.nombre;
-  $("cap-meta").textContent = NIVEL.meta;
+  $("cap-meta").textContent = `${REINO.nombre} · ${NIVEL.meta}`;
   c.classList.remove("oculto");
   tarjetaHasta = Date.now() + 3300;
   setTimeout(() => c.classList.add("oculto"), 3700);
@@ -333,26 +354,52 @@ $("btn-comenzar").onclick = () => {
   if (numNivel === 1) verCinematica();
   else empezarCapitulo();
 };
-// capítulos: se puede jugar cualquiera de los que ya se abrieron
-function armarCapitulos() {
-  const lista = $("lista-capitulos");
-  lista.innerHTML = "";
-  const hasta = avance();
-  NIVELES.forEach((n, i) => {
-    const b = document.createElement("button");
-    const abierto = i + 1 <= hasta;
-    b.className = `boton ${i + 1 === numNivel ? "" : "suave"} chico`;
-    b.disabled = !abierto;
-    b.textContent = abierto ? `${n.numero}. ${n.nombre}` : `${n.numero}. 🔒`;
-    b.onclick = () => (i + 1 === numNivel ? ir("titulo") : irANivel(i + 1));
-    lista.append(b);
-  });
+// el mapa del mundo: se puede jugar cualquier nivel ya abierto
+let volverDelMapa: "titulo" | "fin" = "titulo";
+let mapa: Mapa | null = null;
+function cerrarMapa() {
+  mapa?.cerrar();
+  mapa = null;
+  if (juego) juego.dormido = false;
+  juego?.pausar(false);
 }
-$("btn-capitulos").onclick = () => {
-  armarCapitulos();
-  ir("capitulos");
+function abrirMapa(desde: "titulo" | "fin") {
+  volverDelMapa = desde;
+  if (desde === "fin") $("fin").classList.add("oculto");
+  ir("mapa");
+  // el juego se pausa mientras se ve el mapa (el mapa tiene su propio dibujo 3D)
+  juego?.pausar(true);
+  if (juego) juego.dormido = true;
+  mapa = dibujarMapa($("mapa-lienzo"), $("mapa-panel"), {
+    avance: avance(),
+    actual: desde === "fin" ? Math.min(NIVELES.length, numNivel + 1) : numNivel,
+    vistos: vistos(),
+    alJugar: (n) => {
+      if (n === numNivel && volverDelMapa === "titulo") {
+        cerrarMapa();
+        ir("titulo");
+        $("btn-comenzar").click();
+      } else irANivel(n);
+    },
+    alVer: (k) => {
+      try {
+        localStorage.setItem(CLAVE_VISTOS, String(Math.max(vistos(), k)));
+      } catch {
+        /* sin almacenamiento */
+      }
+    },
+  });
+  $("mapa-lienzo").focus();
+}
+$("btn-capitulos").onclick = () => abrirMapa("titulo");
+$("btn-fin-mapa").onclick = () => abrirMapa("fin");
+$("btn-cerrar-mapa").onclick = () => {
+  cerrarMapa();
+  if (volverDelMapa === "fin") {
+    ir("fin");
+    $("fin").classList.remove("oculto");
+  } else ir("titulo");
 };
-$("btn-cerrar-capitulos").onclick = () => ir("titulo");
 $("btn-siguiente-cap").onclick = () => irANivel(numNivel + 1);
 $("btn-saltar-cine").onclick = () => juego?.saltarCinematica();
 $("btn-controles").onclick = () => {

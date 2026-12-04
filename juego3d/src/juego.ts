@@ -5,7 +5,7 @@
  */
 import { Champi, Erizo, Escudero, Pajarin } from "./bichos";
 import { Geiser, Ventarron } from "./mecanicas";
-import { ComandanteGranizo, SargentoVentisca, type Jefe } from "./jefes";
+import { ComandanteGranizo, PIELES_GRANIZO, PIELES_VENTISCA, SargentoVentisca, type Jefe } from "./jefes";
 import * as THREE from "three";
 import { Sonido } from "./audio";
 import { CENTRO, Cinnabot } from "./cinnabot";
@@ -15,12 +15,14 @@ import type { Mandos } from "./entrada";
 import { arbol, casa, geoCorazon, texturaMarcaX, plastico, azar } from "./geometrias";
 import { Jugador, RADIO, ALTURA, type EventoJugador } from "./jugador";
 import { crearCielo, crearLuces, Fortaleza, type Luces } from "./mundo";
-import { tema, usarTema } from "./tema";
+import { TEMAS, tema, usarTema, type NombreTema } from "./tema";
+import { crearDecorado, type Decorado } from "./reinos";
 import { CapaNeblina, HaloNeblina, NubesSuaves } from "./nubes";
 import { Post, type Calidad } from "./post";
 import { Cinematica, type UICine } from "./cinematica";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Pradera, type IslaVerde } from "./pradera";
+import { Meta } from "./objetos";
 import { Arco, Argolla, Baldosas, Bandera, Boton, Caja, Canon, Cascada, Corriente, crearArcoiris, crearEnredadera, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
 import { PunoResorte } from "./guantes";
 import { puntoDeBandera, type Ataque, type LetreroDef, type NivelDef, type P3, type Suelo } from "./tipos";
@@ -40,7 +42,8 @@ export interface Resumen {
   nubotines: number;
   totalNubotines: number;
   tiempo: number;
-  amigo: string;
+  /** El amigo rescatado (solo en los niveles con jefe). */
+  amigo?: string;
 }
 export interface AvisosUI {
   hud(h: Hud): void;
@@ -142,12 +145,13 @@ export class Juego implements Mundo {
   private cascadas: Cascada[] = [];
   private cielo!: THREE.Mesh;
   private fortaleza!: Fortaleza;
+  private decorado: Decorado | null = null;
   private pradera!: Pradera;
   private plats: PlatViva[] = [];
   private cajas: Caja[] = [];
   private suelos: Suelo[] = [];
   private enemigos: Enemigo[] = [];
-  private jefe!: Jefe;
+  private jefe: Jefe | null = null;
   private monedas: Moneda[] = [];
   private mMonedas!: THREE.InstancedMesh;
   private sueltas: MonedaSuelta[] = [];
@@ -169,7 +173,9 @@ export class Juego implements Mundo {
   private corazones: Corazon[] = [];
   private cristales: Cristal[] = [];
   private jaulas: Jaula[] = [];
-  private amigo!: Jaula;
+  private amigo: Jaula | null = null;
+  /** Meta de los niveles sin jefe (la Puerta Estrella). */
+  private meta: Meta | null = null;
   private banderas: Bandera[] = [];
   private potenciadores: { obj: Potenciador; hasta: number }[] = [];
   private argollas: Argolla[] = [];
@@ -253,7 +259,9 @@ export class Juego implements Mundo {
     this.camara = new THREE.PerspectiveCamera(40, 1, 0.5, 1400);
     this.particulas = new Particulas(this.renderer.getPixelRatio());
     // la ambientación del capítulo (colores, luz, adornos) se elige antes de armar el mundo
-    usarTema(nivel.tema);
+    // ?reino=nieve (para probar): cambia el reino sin cambiar el capítulo
+    const reinoPrueba = typeof location !== "undefined" ? new URLSearchParams(location.search).get("reino") : null;
+    usarTema((reinoPrueba && reinoPrueba in TEMAS ? reinoPrueba : nivel.tema) as NombreTema | undefined);
     NubesSuaves.deTema();
     this.escena.fog = new THREE.Fog(tema.niebla, 70, 190);
     this.escena.background = new THREE.Color(tema.niebla);
@@ -298,7 +306,10 @@ export class Juego implements Mundo {
     this.neblinas = [new CapaNeblina(-6.5, 0.22, 0.03), new CapaNeblina(-12, 0.3, 0.022)];
     for (const c of this.neblinas) e.add(c.malla);
     this.fortaleza = new Fortaleza(0, -16, -270);
-    e.add(this.fortaleza.grupo);
+    // la Fortaleza Tormenta se ve desde el Reino de las Nubes; los otros reinos tienen su propio decorado
+    if (tema.fondo === "nubes") e.add(this.fortaleza.grupo);
+    this.decorado = crearDecorado(tema.fondo, n.arena?.z ?? n.puerta?.z ?? -150);
+    if (this.decorado) e.add(this.decorado.grupo);
     e.add(this.particulas.puntos, this.ondas.grupo);
 
 
@@ -307,7 +318,7 @@ export class Juego implements Mundo {
       const v = new PlatViva(p, i * 7.3 + 1);
       this.plats.push(v);
       // cascadas en las islas de pasto grandes (por debajo del pasto, hacia los lados que mira la cámara)
-      if ((p.tipo ?? "nube") === "pasto" && Math.min(p.w, p.d) >= 12 && !p.mueve) {
+      if ((p.tipo ?? "nube") === "pasto" && Math.min(p.w, p.d) >= 12 && !p.mueve && tema.cascada !== "ninguna" && tema.isla !== "ladrillo") {
         const ang = Math.PI * (this.cascadas.length % 2 ? 0.72 : 0.28);
         const nx = Math.cos(ang) / (p.w / 2),
           nz = Math.sin(ang) / (p.d / 2);
@@ -342,7 +353,8 @@ export class Juego implements Mundo {
       ...n.nubotines.map((c) => ({ x: c.x, z: c.z, r: 0.8 })),
       ...n.banderas.map((c) => ({ x: c.x, z: c.z, r: 0.5 })),
       ...n.marcas.map((c) => ({ x: c.x, z: c.z, r: 0.9 })),
-      { x: n.amigo.x, z: n.amigo.z, r: 1.4 },
+      ...(n.amigo ? [{ x: n.amigo.x, z: n.amigo.z, r: 1.4 }] : []),
+      ...(n.puerta ? [{ x: n.puerta.x, z: n.puerta.z, r: 2.2 }] : []),
     ];
     const islas: IslaVerde[] = [];
     n.plataformas.forEach((p) => {
@@ -413,10 +425,17 @@ export class Juego implements Mundo {
     });
     this.rescatados = n.nubotines.map(() => false);
     // el amigo (jaula grande con candado)
-    this.amigo = new Jaula(n.amigo.x, n.amigo.y, n.amigo.z, n.amigo.nombre, { grande: true, colorBot: 0xfff4fb });
-    e.add(this.amigo.grupo);
-    const am = this.amigo;
-    this.obstaculos.push({ x: n.amigo.x, z: n.amigo.z, r: am.radio + 0.05, y0: n.amigo.y - 0.5, y1: n.amigo.y + 3, activo: () => !am.rota });
+    if (n.amigo) {
+      const am = new Jaula(n.amigo.x, n.amigo.y, n.amigo.z, n.amigo.nombre, { grande: true, colorBot: 0xfff4fb });
+      this.amigo = am;
+      e.add(am.grupo);
+      this.obstaculos.push({ x: n.amigo.x, z: n.amigo.z, r: am.radio + 0.05, y0: n.amigo.y - 0.5, y1: n.amigo.y + 3, activo: () => !am.rota });
+    }
+    // la meta de los niveles sin jefe
+    if (n.puerta) {
+      this.meta = new Meta(n.puerta.x, n.puerta.y, n.puerta.z);
+      e.add(this.meta.grupo);
+    }
     // poderes, argollas, corrientes, botones y pelotas
     for (const d of n.potenciadores ?? []) {
       const o = new Potenciador(d.x, d.y, d.z);
@@ -519,15 +538,18 @@ export class Juego implements Mundo {
       e.add(en.grupo, en.sombra);
     });
     const ar = n.arena;
-    this.jefe =
+    if (ar) {
+    const jefe =
       ar.tipo === "ventisca"
-        ? new SargentoVentisca(ar.x, ar.y, ar.z, ar.radio, ar.jefe)
+        ? new SargentoVentisca(ar.x, ar.y, ar.z, ar.radio, ar.jefe, (ar.piel ?? "sargento") as keyof typeof PIELES_VENTISCA)
         : ar.tipo === "granizo"
-          ? new ComandanteGranizo(ar.x, ar.y, ar.z, ar.radio, ar.jefe)
+          ? new ComandanteGranizo(ar.x, ar.y, ar.z, ar.radio, ar.jefe, (ar.piel ?? "hielo") as keyof typeof PIELES_GRANIZO)
           : new CapitanTrueno(ar.x, ar.y, ar.z, ar.radio, ar.jefe, ar.estilo ?? 1);
-    this.jefe.dir = 0;
-    this.enemigos.push(this.jefe);
-    e.add(this.jefe.grupo, this.jefe.sombra);
+    jefe.dir = 0;
+    this.jefe = jefe;
+    this.enemigos.push(jefe);
+    e.add(jefe.grupo, jefe.sombra);
+    }
 
     // Cinnabot y su sombrita
     e.add(this.cinnabot.raiz);
@@ -676,8 +698,8 @@ export class Juego implements Mundo {
     this.textos.mostrar("¡KO!", x, y + 4.8, z, "#7f6bff", 1.4);
     this.ui.jefeFin();
     this.sonido.cancion("pradera");
-    this.ui.aviso(`¡${this.nivel.arena.jefe} derrotado!`, `El candado de la jaula de ${this.nivel.amigo.nombre} se soltó.`, "info");
-    this.amigo.quitarCandado();
+    this.ui.aviso(`¡${this.nivel.arena?.jefe} derrotado!`, this.nivel.amigo ? `El candado de la jaula de ${this.nivel.amigo.nombre} se soltó.` : "", "info");
+    this.amigo?.quitarCandado();
     const c = this.cristales.findIndex((k, i) => this.nivel.cristales[i].oculto === "jefe" && !k.visible);
     if (c >= 0) {
       this.cristales[c].x = x;
@@ -834,7 +856,14 @@ export class Juego implements Mundo {
   }
 
   /* ============================ el cuadro ============================ */
+  /** Mientras se ve el mapa, el juego no se dibuja (ahorra batería; el mapa tiene su propio lienzo). */
+  dormido = false;
+
   private cuadro() {
+    if (this.dormido) {
+      this.ultimoCuadro = performance.now();
+      return;
+    }
     const ahora = performance.now();
     let dt = Math.min(0.05, (ahora - this.ultimoCuadro) / 1000);
     this.ultimoCuadro = ahora;
@@ -1023,7 +1052,7 @@ export class Juego implements Mundo {
         this.sonido.tocar("pisoton");
       } else this.romperCaja(c);
     }
-    for (const jl of [...this.jaulas, this.amigo]) {
+    for (const jl of [...this.jaulas, ...(this.amigo ? [this.amigo] : [])]) {
       if (jl.rota || !alcance(jl.x, jl.y, jl.z, jl.radio)) continue;
       const clave = `jaula-${a.id}`;
       if ((jl as unknown as Record<string, boolean>)[clave]) continue;
@@ -1062,7 +1091,7 @@ export class Juego implements Mundo {
     if (jl.cerrada) {
       jl.golpear();
       this.sonido.tocar("pisoton");
-      this.ui.aviso("Está cerrada", `El candado de ${this.nivel.arena.jefe} no se rompe… ¡derrótalo primero!`, "info");
+      this.ui.aviso("Está cerrada", `El candado de ${this.nivel.arena?.jefe ?? "el Barón"} no se rompe… ¡derrótalo primero!`, "info");
       return;
     }
     const rota = jl.golpear();
@@ -1082,6 +1111,20 @@ export class Juego implements Mundo {
     this.emitirHud(true);
   }
 
+  /** Llegó a la Puerta Estrella: termina el nivel (sin amigo que rescatar). */
+  private llegarMeta() {
+    if (this.terminado) return;
+    this.terminado = true;
+    this.sonido.cancion("victoria");
+    this.sonido.tocar("rescate");
+    this.escenaFinal = 0;
+    this.jugador.quieto = true;
+    this.meta?.cruzar();
+    const m = this.nivel.puerta!;
+    this.particulas.emitir(m.x, m.y + 2, m.z, { n: 60, color: [0xffffff, 0xfff27a, 0xff9fd0, 0x9ef0ff], vel: 8, arriba: 5, tam: 0.45, vida: 1 });
+    this.textos.mostrar("¡META!", m.x, m.y + 4.5, m.z, "#ff7fb0", 1.4);
+  }
+
   private rescatarAmigo() {
     this.terminado = true;
     this.sonido.cancion("victoria");
@@ -1098,18 +1141,28 @@ export class Juego implements Mundo {
     const t = this.escenaFinal;
     const j = this.jugador;
     const a = this.amigo;
+    if (!a) {
+      // nivel con meta: Cinnabot celebra y aparece el resumen
+      if (antes < 0.2 && t >= 0.2) this.cinnabot.expresar("celebra", 3);
+      if (antes < 3.4 && t >= 3.4 && !this.pendienteFin) {
+        this.pendienteFin = true;
+        this.ui.fin(this.resumen());
+      }
+      return;
+    }
     // Cinnabot mira a Copito
     j.dir = Math.atan2(a.x - j.pos.x, a.z - j.pos.z);
     const lineas = this.nivel.final ?? ["¡Cinnabot! ¡Sabía que vendrías a buscarme!", "El Barón Granizo se llevó a los demás a su Fortaleza Tormenta…", "¡Vamos juntos! Yo te sigo."];
-    if (antes < 0.3 && t >= 0.3) this.ui.dialogo(this.nivel.amigo.nombre, lineas[0]);
+    const nombre = this.nivel.amigo?.nombre ?? "";
+    if (antes < 0.3 && t >= 0.3) this.ui.dialogo(nombre, lineas[0]);
     if (antes < 3.2 && t >= 3.2) {
       this.cinnabot.expresar("celebra", 2.5);
       this.sonido.tocar("cristal");
-      this.ui.dialogo(this.nivel.amigo.nombre, lineas[1]);
+      this.ui.dialogo(nombre, lineas[1]);
     }
     if (antes < 7 && t >= 7) {
       this.cinnabot.expresar("feliz", 3);
-      this.ui.dialogo(this.nivel.amigo.nombre, lineas[2]);
+      this.ui.dialogo(nombre, lineas[2]);
     }
     if (antes < 10.2 && t >= 10.2 && !this.pendienteFin) {
       this.pendienteFin = true;
@@ -1125,7 +1178,7 @@ export class Juego implements Mundo {
       nubotines: this.rescatados.filter(Boolean).length,
       totalNubotines: this.jaulas.length,
       tiempo: this.tiempo,
-      amigo: this.nivel.amigo.nombre,
+      amigo: this.nivel.amigo?.nombre,
     };
   }
 
@@ -1134,10 +1187,10 @@ export class Juego implements Mundo {
     const j = this.jugador;
     // despertar al jefe al entrar a la arena
     const ar = this.nivel.arena;
-    if (!this.jefe.despierto && Math.hypot(j.pos.x - ar.x, j.pos.z - ar.z) < ar.radio - 1.5 && Math.abs(j.pos.y - ar.y) < 2 && j.enSuelo) {
+    if (ar && this.jefe && !this.jefe.despierto && Math.hypot(j.pos.x - ar.x, j.pos.z - ar.z) < ar.radio - 1.5 && Math.abs(j.pos.y - ar.y) < 2 && j.enSuelo) {
       this.jefe.despertar(this);
       this.sonido.cancion("jefe");
-      this.ui.aviso(ar.jefe, `¡El guardián de ${this.nivel.amigo.nombre} despertó!`, "info");
+      this.ui.aviso(ar.jefe, this.nivel.amigo ? `¡El guardián de ${this.nivel.amigo.nombre} despertó!` : "¡El guardián despertó!", "info");
     }
     for (const e of this.enemigos) {
       if (!e.vivo) continue;
@@ -1246,8 +1299,14 @@ export class Juego implements Mundo {
     });
     // jaulas
     for (const jl of this.jaulas) jl.actualizar(dt, this.t);
-    this.amigo.actualizar(dt, this.t);
-    if (this.amigo.rota && this.escenaFinal >= 0) {
+    this.amigo?.actualizar(dt, this.t);
+    // la meta
+    if (this.meta) {
+      this.meta.actualizar(dt, this.t);
+      const m = this.nivel.puerta!;
+      if (!this.terminado && Math.hypot(m.x - j.pos.x, m.z - j.pos.z) < 1.6 && j.pos.y > m.y - 0.5 && j.pos.y < m.y + 3.5) this.llegarMeta();
+    }
+    if (this.amigo && this.amigo.rota && this.escenaFinal >= 0) {
       // Copito sale y salta alrededor de Cinnabot
       const b = this.amigo.bot.grupo;
       const k = this.escenaFinal;
@@ -1424,7 +1483,7 @@ export class Juego implements Mundo {
     const cands: Cand[] = [];
     for (const e of this.enemigos) if (e.activo) cands.push({ p: new THREE.Vector3(e.x, e.y + e.altura * 0.5, e.z) });
     for (const c of this.cajas) if (c.activa) cands.push({ p: new THREE.Vector3(c.x, c.y + (c.grande ? 0.85 : 0.55), c.z) });
-    for (const jl of [...this.jaulas, this.amigo]) if (!jl.rota) cands.push({ p: new THREE.Vector3(jl.x, jl.y + 0.8, jl.z) });
+    for (const jl of [...this.jaulas, ...(this.amigo ? [this.amigo] : [])]) if (!jl.rota) cands.push({ p: new THREE.Vector3(jl.x, jl.y + 0.8, jl.z) });
     for (const p of this.pelotas) if (p.malla.visible) cands.push({ p: p.p.clone() });
     for (const a of this.argollas) cands.push({ p: a.punto.clone(), argolla: a });
     let mejor: Cand | null = null;
@@ -1648,7 +1707,7 @@ export class Juego implements Mundo {
     j.colocar(c.x, c.y + 0.5, c.z, Math.PI);
     j.invulnerable = 1.2;
     // si estaba peleando con el jefe, el jefe vuelve a dormirse con toda su vida (como en Odyssey)
-    if (this.jefe.despierto && this.jefe.vivo && this.jefe.vida > 0) {
+    if (this.jefe && this.jefe.despierto && this.jefe.vivo && this.jefe.vida > 0) {
       this.jefe.reiniciar(this);
       this.ui.jefeFin();
       this.sonido.cancion("pradera");
@@ -1668,7 +1727,7 @@ export class Juego implements Mundo {
       c.actualizar(dt);
       if (this.liviano || Math.hypot(c.arriba.x - this.camFoco.x, c.arriba.z - this.camFoco.z) > 40) continue;
       // espuma arriba y bruma abajo
-      if (Math.random() < 0.6) this.particulas.emitir(c.arriba.x, c.arriba.y, c.arriba.z, { n: 1, color: [0xffffff, 0xe8f6ff], vel: 0.8, arriba: 0.4, tam: 0.3, vida: 0.5, gravedad: 3, radio: 0.5 });
+      if (Math.random() < 0.6) this.particulas.emitir(c.arriba.x, c.arriba.y, c.arriba.z, { n: 1, color: tema.cascada === "lava" ? [0xffc04a, 0xff7a2a] : [0xffffff, 0xe8f6ff], vel: 0.8, arriba: 0.4, tam: 0.3, vida: 0.5, gravedad: 3, radio: 0.5 });
       if (Math.random() < 0.25) this.particulas.emitir(c.abajo.x, c.abajo.y, c.abajo.z, { n: 1, color: [0xffffff, 0xeaf6ff], vel: 0.6, arriba: 0.3, tam: 1.2, vida: 1.6, gravedad: -0.1, radio: 1 });
     }
     // lo que flota en el aire según el tema: pétalos, hojas de otoño o luciérnagas
@@ -1678,10 +1737,20 @@ export class Juego implements Mundo {
         this.particulas.emitir(f.x - 14 + Math.random() * 6, f.y + 2 + Math.random() * 5, f.z + (Math.random() - 0.5) * 20, { n: 1, color: [0xff9cc8, 0xffb8d8, 0xffd2e6], vel: 0.3, arriba: -0.2, tam: 0.2, vida: 7, gravedad: 0.05, viento: 2.2 });
       else if (tema.ambiente === "hojas" && Math.random() < 0.3)
         this.particulas.emitir(f.x - 14 + Math.random() * 8, f.y + 3 + Math.random() * 6, f.z + (Math.random() - 0.5) * 22, { n: 1, color: [0xff9a52, 0xffc94a, 0xe8604c, 0xd9a84a], vel: 0.3, arriba: -0.6, tam: 0.3, vida: 7, gravedad: 0.12, viento: 2.8 });
+      else if (tema.ambiente === "nieve" && Math.random() < 0.9)
+        this.particulas.emitir(f.x + (Math.random() - 0.5) * 34, f.y + 6 + Math.random() * 6, f.z + (Math.random() - 0.5) * 26, { n: 1, color: [0xffffff, 0xf2f8ff, 0xe6f2ff], vel: 0.25, arriba: -1.1, tam: 0.14 + Math.random() * 0.12, vida: 6, gravedad: 0.02, viento: 0.9 });
+      else if (tema.ambiente === "brasas" && Math.random() < 0.6)
+        this.particulas.emitir(f.x + (Math.random() - 0.5) * 30, f.y - 3 + Math.random() * 3, f.z + (Math.random() - 0.5) * 22, { n: 1, color: [0xff8a3a, 0xffc04a, 0xff5a2a], vel: 0.4, arriba: 1.6, tam: 0.12 + Math.random() * 0.1, vida: 4, gravedad: -0.1, viento: 0.6 });
+      else if (tema.ambiente === "estrellas" && Math.random() < 0.6)
+        this.particulas.emitir(f.x + (Math.random() - 0.5) * 30, f.y + Math.random() * 6, f.z + (Math.random() - 0.5) * 24, { n: 1, color: [0xfff6c0, 0x9ae8ff, 0xffb8f0, 0xffffff], vel: 0.15, arriba: 0.15, tam: 0.18, vida: 2.5, gravedad: -0.02 });
+      else if (tema.ambiente === "chispas" && Math.random() < 0.45)
+        this.particulas.emitir(f.x + (Math.random() - 0.5) * 30, f.y + Math.random() * 5, f.z + (Math.random() - 0.5) * 22, { n: 1, color: [0xff9ab8, 0xffd07a, 0x9ae8a6, 0x8fd3ff, 0xc8a8ff], vel: 0.2, arriba: 0.3, tam: 0.16, vida: 3, gravedad: -0.02 });
       else if (tema.ambiente === "luciernagas" && Math.random() < 0.5)
         this.particulas.emitir(f.x + (Math.random() - 0.5) * 26, f.y + 0.4 + Math.random() * 2.5, f.z + (Math.random() - 0.5) * 20, { n: 1, color: [0xfff27a, 0xd8ff8a, 0xffe0a0], vel: 0.3, arriba: 0.1, tam: 0.16, vida: 4, gravedad: -0.02, viento: 0.3 });
     }
-    if (this.fortaleza.actualizar(dt) && !this.modoTitulo && this.jugador.pos.z < -120) this.sonido.tocar("trueno");
+    if (tema.fondo === "nubes" && this.fortaleza.actualizar(dt) && !this.modoTitulo && this.jugador.pos.z < -120) this.sonido.tocar("trueno");
+    this.decorado?.actualizar(dt, this.t);
+    (this.cielo.material as THREE.ShaderMaterial).uniforms.tiempo.value = this.t;
     this.pradera.actualizar(this.t, this.jugador.pos);
     for (const c of this.corrientes) c.actualizar(dt, this.modoTitulo ? this.jugador.pos : this.camFoco);
     this.post.tiempo(this.t);
@@ -1787,7 +1856,7 @@ export class Juego implements Mundo {
     this.mirarAdelante.lerp(new THREE.Vector3(j.vel.x * 0.3, 0, j.vel.z * 0.22), 1 - Math.exp(-dt * 2.5));
     const meta = new THREE.Vector3(j.pos.x + this.mirarAdelante.x, this.camY, j.pos.z + this.mirarAdelante.z - 1);
     // en la pelea, la cámara encuadra a los dos (un poco corrida hacia el jefe)
-    if (this.jefe.despierto && this.jefe.vivo) {
+    if (this.jefe && this.jefe.despierto && this.jefe.vivo) {
       meta.x += (this.jefe.x - meta.x) * 0.3;
       meta.z += (this.jefe.z - meta.z) * 0.3;
     }
@@ -1810,7 +1879,7 @@ export class Juego implements Mundo {
     // y una leve inclinación: mirando al fondo, la cámara baja un pelo para ver más adelante
     this.inclina += (Math.max(0, -Math.cos(j.dir)) * 0.9 - this.inclina) * (1 - Math.exp(-dt * 1.3));
     off.y -= this.inclina;
-    if (this.jefe.despierto && this.jefe.vivo) off.multiplyScalar(1.15);
+    if (this.jefe && this.jefe.despierto && this.jefe.vivo) off.multiplyScalar(1.15);
     // acercamiento en la cámara lenta del golpe final
     this.zoomLento += ((this.lento > 0 ? 1 : 0) - this.zoomLento) * (1 - Math.exp(-dt * (this.lento > 0 ? 10 : 2)));
     off.multiplyScalar(1 - this.zoomLento * 0.45);
@@ -1864,8 +1933,10 @@ export class Juego implements Mundo {
       puno: () => this.puno.estado,
       botones: () => this.botones.map((b) => ({ activo: b.activo, logrado: b.logrado, resta: b.resta })),
       romperAmigo: () => {
-        this.amigo.quitarCandado();
-        for (let i = 0; i < 5; i++) this.golpearJaula(this.amigo);
+        const a = this.amigo;
+        if (!a) return this.llegarMeta();
+        a.quitarCandado();
+        for (let i = 0; i < 5; i++) this.golpearJaula(a);
       },
     };
   }

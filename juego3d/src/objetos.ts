@@ -5,6 +5,8 @@
 import * as THREE from "three";
 import { geoEstrella, geoIsla, geoIslaRoca, nubeMat, plastico, texturaArcoiris, texturaCaritaBot, texturaLetrero } from "./geometrias";
 import { texAgua } from "./texturas";
+import { tema } from "./tema";
+import { extrasIsla, losaLadrillo, materialHielo, torreLadrillo } from "./estilosIsla";
 import { ALTURA_BOCA, type P3, type PlataformaDef, type Suelo, type TipoSuelo } from "./tipos";
 
 const COLOR_TAPA: Record<TipoSuelo, number> = {
@@ -42,6 +44,8 @@ export class PlatViva implements Suelo {
   dy = 0;
   dz = 0;
   activa = true;
+  /** Hielo: resbala (casi no frena). */
+  resbala = false;
   private base: { x: number; y: number; z: number };
   private mueve?: PlataformaDef["mueve"];
   private pisadaT = -1;
@@ -59,14 +63,33 @@ export class PlatViva implements Suelo {
     this.z = def.z;
     this.base = { x: def.x, y: def.y, z: def.z };
     this.mueve = def.mueve;
-    let mTapa: THREE.Mesh, mNube: THREE.Mesh;
+    this.resbala = def.hielo ?? false;
+    let mTapa: THREE.Mesh, mNube: THREE.Object3D;
+    const ladrillo = tema.isla === "ladrillo";
     if (this.tipo === "pasto" && this.forma === "elipse") {
-      // isla de pasto sobre roca flotante
-      const { tapa, roca } = geoIslaRoca(def.w, def.d, semilla, this.alto);
+      // isla de pasto sobre roca flotante (o sobre una torre de ladrillos, en el reino del castillo)
+      const { tapa, roca, prof } = geoIslaRoca(def.w, def.d, semilla, this.alto);
       const m = materialesRoca();
-      mTapa = new THREE.Mesh(tapa, m.matPasto);
-      mNube = new THREE.Mesh(roca, m.matRoca);
-      mNube.castShadow = true;
+      mTapa = new THREE.Mesh(tapa, this.resbala ? materialHielo() : m.matPasto);
+      if (ladrillo) mNube = torreLadrillo(def.w, def.d, this.alto, semilla);
+      else {
+        mNube = new THREE.Mesh(roca, m.matRoca);
+        mNube.castShadow = true;
+        for (const x of extrasIsla(def.w, def.d, prof, semilla)) this.visual.add(x);
+      }
+    } else if (ladrillo && (this.tipo === "nube" || this.tipo === "movil" || this.tipo === "cae")) {
+      // losas de ladrillo en vez de nubes
+      const l = losaLadrillo(def.w, def.d, this.alto, this.forma);
+      mTapa = l.children[1] as THREE.Mesh;
+      mNube = l;
+      if (this.tipo === "cae") mTapa.material = plastico(0xffe08a, { rugosidad: 0.55 });
+    } else if (this.tipo === "nube" || this.tipo === "movil" || this.tipo === "cae") {
+      // nubes del color del reino (las que se caen, un poco amarillas)
+      const { tapa, nube } = geoIsla(def.w, def.d, this.forma, semilla, this.alto);
+      const t = new THREE.Color(tema.plataforma.tapa);
+      if (this.tipo === "cae") t.lerp(new THREE.Color(0xffe07a), 0.4);
+      mTapa = new THREE.Mesh(tapa, plastico(t.getHex()));
+      mNube = new THREE.Mesh(nube, nubeMat(this.tipo === "cae" ? new THREE.Color(tema.plataforma.nube).lerp(new THREE.Color(0xfff2c8), 0.4).getHex() : tema.plataforma.nube));
     } else {
       const { tapa, nube } = geoIsla(def.w, def.d, this.forma, semilla, this.alto);
       mTapa = new THREE.Mesh(tapa, plastico(COLOR_TAPA[this.tipo]));
@@ -75,6 +98,7 @@ export class PlatViva implements Suelo {
     mTapa.receiveShadow = true;
     mTapa.castShadow = true;
     mNube.receiveShadow = true;
+    if (mTapa.parent) mTapa.removeFromParent();
     if (this.tipo === "puente") {
       // bordillos de piedra a los lados del puente
       matPiedra ??= plastico(0xf0dccd, { rugosidad: 0.5 });
@@ -1034,10 +1058,12 @@ export class Cascada {
     this.alfa = base.clone();
     this.alfa.needsUpdate = true;
     this.alfa.repeat.set(1, largo / 6);
-    const malla = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, alphaMap: this.alfa, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    // en el reino del volcán, la cascada es de lava (brilla)
+    const lava = tema.cascada === "lava";
+    const malla = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: lava ? new THREE.Color(0xffb04a).multiplyScalar(2) : 0xffffff, alphaMap: this.alfa, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: !lava }));
     malla.userData.sinAO = true;
     // una capa de fondo más azul y suave, para que el agua tenga cuerpo
-    const fondo = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x8fd0ff, vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }));
+    const fondo = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: lava ? new THREE.Color(0xff5a1a).multiplyScalar(1.6) : 0x8fd0ff, vertexColors: true, transparent: true, opacity: lava ? 0.8 : 0.45, depthWrite: false, side: THREE.DoubleSide, toneMapped: !lava }));
     fondo.position.z = -0.05;
     fondo.userData.sinAO = true;
     this.grupo.add(fondo, malla);
@@ -1224,5 +1250,63 @@ export class Baldosas {
       this.luz[i] = Math.max(0, l - dt * 2.2);
       this.mats[i].emissiveIntensity = 0.05 + this.luz[i] * 1.4;
     });
+  }
+}
+
+/* ============================ la meta ============================ */
+/**
+ * La Puerta Estrella: la meta de los niveles sin jefe. Un arco de arcoíris con una estrella gigante que
+ * gira y brilla en el medio; al cruzarla, la estrella explota en chispas.
+ */
+export class Meta {
+  readonly grupo = new THREE.Group();
+  private estrella: THREE.Mesh;
+  private anillo: THREE.Group;
+  private cruzada = 0;
+  constructor(x: number, y: number, z: number) {
+    const colores = [0xff8fa8, 0xffb36b, 0xffe27a, 0x9fe8a6, 0x8fd3ff, 0xa9a2ff];
+    this.anillo = new THREE.Group();
+    colores.forEach((c, i) => {
+      const t = new THREE.Mesh(new THREE.TorusGeometry(2.1 - i * 0.13, 0.075, 8, 48, Math.PI), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.3 }));
+      t.castShadow = true;
+      this.anillo.add(t);
+    });
+    for (const lado of [-1, 1]) {
+      const pie = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.4, 16), plastico(0xffffff, { rugosidad: 0.4 }));
+      pie.position.set(lado * 1.75, 0.2, 0);
+      pie.castShadow = true;
+      this.grupo.add(pie);
+    }
+    this.anillo.position.y = 0.2;
+    const forma = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 0.42 : 0.95;
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      if (i === 0) forma.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else forma.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const g = new THREE.ExtrudeGeometry(forma, { depth: 0.3, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 2 });
+    g.center();
+    this.estrella = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xfff27a, emissive: 0xffd04a, emissiveIntensity: 1.1, roughness: 0.25, metalness: 0.2 }));
+    this.estrella.position.y = 1.4;
+    this.estrella.castShadow = true;
+    const halo = new THREE.Mesh(new THREE.CircleGeometry(1.5, 32), new THREE.MeshBasicMaterial({ color: 0xfff6c0, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
+    halo.position.y = 1.4;
+    halo.userData.sinAO = true;
+    this.grupo.add(this.anillo, this.estrella, halo);
+    this.grupo.position.set(x, y, z);
+  }
+  cruzar() {
+    this.cruzada = 0.001;
+  }
+  actualizar(dt: number, t: number) {
+    this.estrella.rotation.y = t * 2;
+    this.estrella.position.y = 1.4 + Math.sin(t * 2.5) * 0.15;
+    if (this.cruzada > 0) {
+      this.cruzada += dt;
+      const k = Math.min(1, this.cruzada / 0.6);
+      this.estrella.scale.setScalar(Math.max(0.01, 1 + k * 0.6 - k * k * 1.6));
+      this.estrella.rotation.y = t * 12;
+    }
   }
 }

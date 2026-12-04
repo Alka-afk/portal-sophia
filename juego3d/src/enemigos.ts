@@ -697,6 +697,8 @@ export const ESTILOS_JEFE: Record<number, EstiloJefe> = {
   1: { cuerpo: 0x8584b8, gorro: 0x2f3f7a, vida: 3, planes: [["salto", "salto", "salto"], ["salto", "salto", "embiste"], ["salto", "rayos", "salto", "embiste"]] },
   2: { cuerpo: 0x8fc7e8, gorro: 0x3a6f9a, vida: 3, planes: [["embiste", "salto", "embiste"], ["salto", "embiste", "rayos"], ["rayos", "embiste", "salto", "embiste"]] },
   3: { cuerpo: 0xb08ad8, gorro: 0x5a2f7a, vida: 4, planes: [["salto", "rayos", "salto"], ["embiste", "rayos", "salto"], ["rayos", "salto", "embiste", "rayos"], ["salto", "rayos", "embiste", "rayos", "salto"]] },
+  // capítulo 5: el Caballero Trueno del Castillo Celeste (más vida y más rayos)
+  4: { cuerpo: 0xc8b8e8, gorro: 0xd04a7a, vida: 4, planes: [["salto", "rayos", "embiste"], ["rayos", "salto", "rayos", "embiste"], ["embiste", "rayos", "salto", "rayos"], ["rayos", "embiste", "rayos", "salto", "rayos"]] },
 };
 
 /** Marca en el suelo que avisa dónde va a caer algo (el jefe o un rayo): late y se cierra. */

@@ -59,7 +59,7 @@
         <div class="logo grande"><span>Cinnabot</span><small>y el Reino Nublar</small></div>
         <div class="menu">
           <button class="boton" id="btn-comenzar">Comenzar</button>
-          <button class="boton suave" id="btn-capitulos">Capítulos</button>
+          <button class="boton suave" id="btn-capitulos">Mapa</button>
           <button class="boton suave" id="btn-controles">Controles</button>
         </div>
         <p class="pie">Versión <span class="version"></span> · <span id="pie-capitulo">Capítulo 1</span></p>
@@ -74,16 +74,16 @@
         <button class="boton suave chico" id="btn-saltar-cine">Saltar ⏭</button>
       </div>
 
-      <div id="capitulos" class="pantalla oculto">
-        <div class="panel">
-          <h2>Capítulos</h2>
-          <div class="menu" id="lista-capitulos"></div>
-          <button class="boton suave chico" id="btn-cerrar-capitulos">Volver</button>
-        </div>
+      <!-- el mapa del mundo: los siete reinos (los que faltan descubrir, tapados por nubes) -->
+      <div id="mapa" class="pantalla oculto">
+        <h2 class="mapa-titulo">Mapa del Reino Nublar</h2>
+        <div id="mapa-lienzo" tabindex="0"></div>
+        <div id="mapa-panel" class="panel"></div>
+        <button class="boton suave chico" id="btn-cerrar-mapa">Volver</button>
       </div>
 
       <div id="capitulo" class="oculto">
-        <small>Capítulo <span id="cap-numero"></span></small>
+        <small>Nivel <span id="cap-numero"></span></small>
         <b id="cap-nombre"></b>
         <span id="cap-meta"></span>
       </div>
@@ -130,7 +130,7 @@
       <div id="fin" class="pantalla oculto">
         <div class="panel ancho">
           <div class="fin-estrella">✦</div>
-          <h2 id="fin-titulo">¡Capítulo completado!</h2>
+          <h2 id="fin-titulo">¡Nivel completado!</h2>
           <p id="fin-amigo"></p>
           <div class="fin-datos">
             <div><b id="fin-cristales"></b><small>Cristales</small></div>
@@ -139,7 +139,8 @@
             <div><b id="fin-tiempo"></b><small>Tiempo</small></div>
           </div>
           <p class="nota" id="fin-nota"></p>
-          <button class="boton" id="btn-siguiente-cap">Siguiente capítulo ➜</button>
+          <button class="boton" id="btn-siguiente-cap">Siguiente nivel ➜</button>
+          <button class="boton suave" id="btn-fin-mapa">Ver el mapa 🗺️</button>
           <button class="boton suave" id="btn-otra-vez">Jugar otra vez</button>
         </div>
       </div>

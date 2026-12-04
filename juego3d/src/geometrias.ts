@@ -134,7 +134,7 @@ export function geoIsla(w: number, d: number, forma: "elipse" | "caja", semilla:
 
 /* ------------------------------ islas de roca ------------------------------ */
 /** Ruido suave y repetible (para la roca). */
-function ruido(x: number, y: number, s: number) {
+export function ruido(x: number, y: number, s: number) {
   const h = (i: number, j: number) => {
     const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453;
     return v - Math.floor(v);
@@ -410,6 +410,8 @@ export function arbol(semilla: number): THREE.Group {
   const rnd = azar(semilla);
   const g = new THREE.Group();
   if (!matTronco || matTronco.color.getHex() !== tema.tronco) matTronco = new THREE.MeshStandardMaterial({ color: tema.tronco, roughness: 0.6 });
+  if (tema.arbol === "pino") return pino(semilla, rnd);
+  if (tema.arbol === "cristal") return arbolCristal(semilla, rnd);
   // tronco un poco curvo
   const tg = new THREE.CylinderGeometry(0.15, 0.27, 2, 10, 6);
   const tp = tg.getAttribute("position");
@@ -452,7 +454,8 @@ export function arbol(semilla: number): THREE.Group {
   sombrearPorAltura(geo, cy - 1, cy + 0.9, 0.7);
   // el color sale del número de árbol (no del azar, que con semillas parecidas repetía siempre el mismo)
   const h = Math.sin(semilla * 12.9898) * 43758.5453;
-  const copa = new THREE.Mesh(geo, materialFollaje(tema.copas[Math.floor((h - Math.floor(h)) * tema.copas.length)]));
+  const colorCopa = tema.copas[Math.floor((h - Math.floor(h)) * tema.copas.length)];
+  const copa = new THREE.Mesh(geo, tema.arbol === "brasa" ? materialBrasa(colorCopa) : materialFollaje(colorCopa));
   copa.castShadow = true;
   // la copa gira y escala desde su centro (para la animación)
   geo.translate(0, -cy, 0);
@@ -633,4 +636,107 @@ export function texturaOjosEnojados(color = "#2b2350", cerrados = false): THREE.
       c.restore();
     }
   });
+}
+
+
+/* ------------------------------ árboles de otros reinos ------------------------------ */
+const matsArbol = new Map<string, THREE.Material>();
+/** Copa de brasas (reino del volcán): brilla desde adentro. */
+function materialBrasa(color: number): THREE.MeshStandardMaterial {
+  const k = `brasa-${color}`;
+  if (!matsArbol.has(k)) matsArbol.set(k, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, roughness: 0.5, vertexColors: true }));
+  return matsArbol.get(k) as THREE.MeshStandardMaterial;
+}
+
+/** Pino nevado: tronco y tres o cuatro pisos de ramas con nieve en las puntas. Mide ~3,8. */
+function pino(semilla: number, rnd: () => number): THREE.Group {
+  const g = new THREE.Group();
+  const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.22, 1.2, 8), matTronco!);
+  tronco.position.y = 0.6;
+  tronco.castShadow = true;
+  g.add(tronco);
+  const pisos = 3 + Math.floor(rnd() * 2);
+  const partes: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < pisos; i++) {
+    const k = i / pisos;
+    const r = 1.25 * (1 - k * 0.72);
+    const alto = 1.25 * (1 - k * 0.35);
+    const c = new THREE.ConeGeometry(r, alto, 16, 3);
+    // bordes ondulados
+    const p = c.getAttribute("position");
+    for (let j = 0; j < p.count; j++) {
+      const a = Math.atan2(p.getZ(j), p.getX(j));
+      const f = 1 + 0.08 * Math.sin(a * 8 + semilla);
+      p.setX(j, p.getX(j) * f);
+      p.setZ(j, p.getZ(j) * f);
+    }
+    c.translate(0, 1.2 + k * 2.3 + alto / 2, 0);
+    partes.push(c.toNonIndexed());
+  }
+  const geo = mergeGeometries(partes)!;
+  geo.computeVertexNormals();
+  // nieve arriba de cada piso (los vértices que miran hacia arriba y quedan en la parte alta de su piso)
+  const p = geo.getAttribute("position");
+  const n = geo.getAttribute("normal");
+  const col = new Float32Array(p.count * 3);
+  const verde = new THREE.Color(tema.copas[Math.floor(rnd() * tema.copas.length)]),
+    nieve = new THREE.Color(0xffffff),
+    c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const piso = Math.min(pisos - 1, Math.floor(((y - 1.2) / 2.3) * pisos));
+    const k0 = piso / pisos;
+    const base = 1.2 + k0 * 2.3;
+    const alto = 1.25 * (1 - k0 * 0.35);
+    const arriba = (y - base) / alto;
+    c.copy(verde).multiplyScalar(0.75 + 0.35 * Math.min(1, Math.max(0, arriba)));
+    if (n.getY(i) > 0.3 && arriba > 0.15) c.lerp(nieve, Math.min(1, (arriba - 0.15) * 2.5));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const k = "pino";
+  if (!matsArbol.has(k)) matsArbol.set(k, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.75 }));
+  // la copa se anima desde su centro, como la de los árboles de algodón
+  const cy = 2.4;
+  geo.translate(0, -cy, 0);
+  const copa = new THREE.Mesh(geo, matsArbol.get(k)!);
+  copa.position.y = cy;
+  copa.castShadow = true;
+  g.add(copa);
+  g.scale.setScalar(0.9 + rnd() * 0.35);
+  g.userData.copa = copa;
+  return g;
+}
+
+/** Árbol de cristal (reino estelar): tronco torcido y una copa de cristales que brillan. */
+function arbolCristal(semilla: number, rnd: () => number): THREE.Group {
+  const g = new THREE.Group();
+  const tg = new THREE.CylinderGeometry(0.1, 0.24, 2.2, 8, 6);
+  const tp = tg.getAttribute("position");
+  for (let i = 0; i < tp.count; i++) tp.setX(i, tp.getX(i) + Math.sin((tp.getY(i) + 1.1) * 2) * 0.12);
+  tg.translate(0, 1.1, 0);
+  tg.computeVertexNormals();
+  const tronco = new THREE.Mesh(tg, matTronco!);
+  tronco.castShadow = true;
+  g.add(tronco);
+  const color = tema.copas[Math.floor(Math.abs(Math.sin(semilla * 12.9898)) * tema.copas.length) % tema.copas.length];
+  const partes: THREE.BufferGeometry[] = [];
+  const cy = 2.7;
+  for (let i = 0; i < 9; i++) {
+    const c = new THREE.OctahedronGeometry(0.28 + rnd() * 0.3, 0);
+    c.scale(0.7, 1.9, 0.7);
+    const dir = new THREE.Vector3((rnd() - 0.5) * 1.6, 0.6 + rnd(), (rnd() - 0.5) * 1.6).normalize();
+    c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+    c.translate(dir.x * 0.55, dir.y * 0.5 - 0.1, dir.z * 0.55);
+    partes.push(c.toNonIndexed());
+  }
+  const k = `cristal-${color}`;
+  if (!matsArbol.has(k)) matsArbol.set(k, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.85, roughness: 0.2, flatShading: true }));
+  const copa = new THREE.Mesh(mergeGeometries(partes)!, matsArbol.get(k)!);
+  copa.position.y = cy;
+  copa.castShadow = true;
+  g.add(copa);
+  g.scale.setScalar(0.9 + rnd() * 0.3);
+  g.userData.copa = copa;
+  return g;
 }
