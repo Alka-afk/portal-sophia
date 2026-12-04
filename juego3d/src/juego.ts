@@ -3,6 +3,9 @@
  * la cámara (fija en ángulo, alejada, desde arriba e inclinada; solo sigue a Cinnabot) y avisa a la
  * interfaz (main.ts) de todo lo que pasa.
  */
+import { Champi, Erizo, Escudero, Pajarin } from "./bichos";
+import { Geiser, Ventarron } from "./mecanicas";
+import { ComandanteGranizo, SargentoVentisca, type Jefe } from "./jefes";
 import * as THREE from "three";
 import { Sonido } from "./audio";
 import { CENTRO, Cinnabot } from "./cinnabot";
@@ -11,7 +14,8 @@ import { CapitanTrueno, Chispin, Enemigo, Granicero, Nubarron, type Mundo } from
 import type { Mandos } from "./entrada";
 import { arbol, casa, geoCorazon, texturaMarcaX, plastico, azar } from "./geometrias";
 import { Jugador, RADIO, ALTURA, type EventoJugador } from "./jugador";
-import { COLOR_NIEBLA, crearCielo, crearLuces, Fortaleza, type Luces } from "./mundo";
+import { crearCielo, crearLuces, Fortaleza, type Luces } from "./mundo";
+import { tema, usarTema } from "./tema";
 import { CapaNeblina, HaloNeblina, NubesSuaves } from "./nubes";
 import { Post, type Calidad } from "./post";
 import { Cinematica, type UICine } from "./cinematica";
@@ -143,7 +147,7 @@ export class Juego implements Mundo {
   private cajas: Caja[] = [];
   private suelos: Suelo[] = [];
   private enemigos: Enemigo[] = [];
-  private jefe!: CapitanTrueno;
+  private jefe!: Jefe;
   private monedas: Moneda[] = [];
   private mMonedas!: THREE.InstancedMesh;
   private sueltas: MonedaSuelta[] = [];
@@ -170,6 +174,8 @@ export class Juego implements Mundo {
   private potenciadores: { obj: Potenciador; hasta: number }[] = [];
   private argollas: Argolla[] = [];
   private corrientes: Corriente[] = [];
+  private ventarrones: Ventarron[] = [];
+  private geiseres: Geiser[] = [];
   private botones: { obj: Boton; tiempo: number; cristal: number; monedas: { malla: THREE.Mesh; x: number; y: number; z: number; tomada: boolean }[]; activo: boolean; resta: number; logrado: boolean }[] = [];
   private pelotas: Pelota[] = [];
   private canones: { obj: Canon; hacia: P3; alto: number; dur: number }[] = [];
@@ -246,8 +252,11 @@ export class Juego implements Mundo {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.camara = new THREE.PerspectiveCamera(40, 1, 0.5, 1400);
     this.particulas = new Particulas(this.renderer.getPixelRatio());
-    this.escena.fog = new THREE.Fog(COLOR_NIEBLA, 70, 190);
-    this.escena.background = new THREE.Color(COLOR_NIEBLA);
+    // la ambientación del capítulo (colores, luz, adornos) se elige antes de armar el mundo
+    usarTema(nivel.tema);
+    NubesSuaves.deTema();
+    this.escena.fog = new THREE.Fog(tema.niebla, 70, 190);
+    this.escena.background = new THREE.Color(tema.niebla);
     // reflejos: un «estudio» suave como mapa de entorno (el plástico y las monedas brillan con él)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -424,6 +433,16 @@ export class Juego implements Mundo {
       e.add(c.grupo);
       this.corrientes.push(c);
     }
+    for (const d of n.ventarrones ?? []) {
+      const v = new Ventarron(d);
+      e.add(v.grupo);
+      this.ventarrones.push(v);
+    }
+    for (const d of n.geiseres ?? []) {
+      const g = new Geiser(d);
+      e.add(g.grupo);
+      this.geiseres.push(g);
+    }
     const matAzul = plastico(0x5aa0ff, { metal: 0.7, rugosidad: 0.25, emisivo: 0x2f6bff, brillo: 0.6 });
     for (const d of n.botones ?? []) {
       const b = new Boton(d.x, d.y, d.z);
@@ -491,11 +510,21 @@ export class Juego implements Mundo {
       let en: Enemigo;
       if (d.tipo === "nubarron") en = new Nubarron(d.x, d.y, d.z, d.radio, i + 1);
       else if (d.tipo === "chispin") en = new Chispin(d.x, d.y, d.z, d.hasta);
+      else if (d.tipo === "pajarin") en = new Pajarin(d.x, d.y, d.z, d.color);
+      else if (d.tipo === "champi") en = new Champi(d.x, d.y, d.z, d.color);
+      else if (d.tipo === "erizo") en = new Erizo(d.x, d.y, d.z);
+      else if (d.tipo === "escudero") en = new Escudero(d.x, d.y, d.z);
       else en = new Granicero(d.x, d.y, d.z, i + 3);
       this.enemigos.push(en);
       e.add(en.grupo, en.sombra);
     });
-    this.jefe = new CapitanTrueno(n.arena.x, n.arena.y, n.arena.z, n.arena.radio, n.arena.jefe, n.arena.estilo ?? 1);
+    const ar = n.arena;
+    this.jefe =
+      ar.tipo === "ventisca"
+        ? new SargentoVentisca(ar.x, ar.y, ar.z, ar.radio, ar.jefe)
+        : ar.tipo === "granizo"
+          ? new ComandanteGranizo(ar.x, ar.y, ar.z, ar.radio, ar.jefe)
+          : new CapitanTrueno(ar.x, ar.y, ar.z, ar.radio, ar.jefe, ar.estilo ?? 1);
     this.jefe.dir = 0;
     this.enemigos.push(this.jefe);
     e.add(this.jefe.grupo, this.jefe.sombra);
@@ -734,8 +763,18 @@ export class Juego implements Mundo {
             z = p.z + fz * 0.75 - Math.sin(j.dir) * k * 0.45;
           this.particulas.emitir(x, p.y + 0.75 + i * 0.03, z, { n: 1, color: [0xffffff, 0xbff3ff], vel: 0.3, arriba: 0, tam: 0.26 - i * 0.02, vida: 0.18 + i * 0.02, gravedad: 0 });
         }
+        if (ev.n === 3) {
+          // remate: anillo de chispas alrededor y un tono más agudo
+          this.sonido.tocar("salto3");
+          this.ondas.lanzar(p.x, p.y + 0.2, p.z, 1.6, 0xfff3c4, 0.3);
+          this.particulas.emitir(p.x, p.y + 0.7, p.z, { n: 18, color: [0xfff07a, 0xffffff, 0x9ef0ff], vel: 5, arriba: 1.5, tam: 0.3, vida: 0.35, gravedad: 0, plano: true, radio: 0.6 });
+        }
         break;
       }
+      case "picada":
+        this.sonido.tocar("giro");
+        this.particulas.emitir(p.x, p.y + 0.5, p.z, { n: 12, color: [0xffffff, 0x9ef0ff], vel: 2, arriba: 0.5, tam: 0.35, vida: 0.35, gravedad: 0 });
+        break;
       case "rueda":
         this.sonido.tocar("derrape");
         this.polvo(0.8, 8);
@@ -879,6 +918,14 @@ export class Juego implements Mundo {
     }
     if (j.viento > 0 && j.estado === "planeo" && Math.random() < 0.5) this.particulas.emitir(j.pos.x, j.pos.y, j.pos.z, { n: 1, color: 0xd8f6ff, vel: 1.5, arriba: 5, tam: 0.25, vida: 0.5, gravedad: 0, radio: 0.5 });
 
+    // ventarrones (empujan de lado) y géiseres (lanzan hacia arriba)
+    for (const v of this.ventarrones) v.actualizar(dt, j, this.particulas);
+    for (const g of this.geiseres)
+      g.actualizar(dt, j, this.particulas, () => {
+        this.sonido.tocar("resorte");
+        this.particulas.emitir(j.pos.x, j.pos.y, j.pos.z, { n: 14, color: [0xffffff, 0xc8f4ff], vel: 4, arriba: 4, tam: 0.35, vida: 0.6 });
+      });
+
     // física en pasos fijos
     j.entrada(this.terminado ? this.mandosVacios : m);
     this.acumulado += dt;
@@ -891,6 +938,8 @@ export class Juego implements Mundo {
       pasos++;
     }
     if (pasos >= 12) this.acumulado = 0;
+    // el empuje de este cuadro ya se usó; los ventarrones y el jefe lo vuelven a poner
+    j.empuje.set(0, 0);
 
     this.actualizarCanones(dt);
     this.actualizarMinijuegos(dt);
@@ -1622,10 +1671,15 @@ export class Juego implements Mundo {
       if (Math.random() < 0.6) this.particulas.emitir(c.arriba.x, c.arriba.y, c.arriba.z, { n: 1, color: [0xffffff, 0xe8f6ff], vel: 0.8, arriba: 0.4, tam: 0.3, vida: 0.5, gravedad: 3, radio: 0.5 });
       if (Math.random() < 0.25) this.particulas.emitir(c.abajo.x, c.abajo.y, c.abajo.z, { n: 1, color: [0xffffff, 0xeaf6ff], vel: 0.6, arriba: 0.3, tam: 1.2, vida: 1.6, gravedad: -0.1, radio: 1 });
     }
-    // pétalos que el viento lleva por el aire
-    if (!this.liviano && Math.random() < 0.12) {
+    // lo que flota en el aire según el tema: pétalos, hojas de otoño o luciérnagas
+    if (!this.liviano) {
       const f = this.modoTitulo ? this.jugador.pos : this.camFoco;
-      this.particulas.emitir(f.x - 14 + Math.random() * 6, f.y + 2 + Math.random() * 5, f.z + (Math.random() - 0.5) * 20, { n: 1, color: [0xff9cc8, 0xffb8d8, 0xffd2e6], vel: 0.3, arriba: -0.2, tam: 0.2, vida: 7, gravedad: 0.05, viento: 2.2 });
+      if (tema.ambiente === "petalos" && Math.random() < 0.12)
+        this.particulas.emitir(f.x - 14 + Math.random() * 6, f.y + 2 + Math.random() * 5, f.z + (Math.random() - 0.5) * 20, { n: 1, color: [0xff9cc8, 0xffb8d8, 0xffd2e6], vel: 0.3, arriba: -0.2, tam: 0.2, vida: 7, gravedad: 0.05, viento: 2.2 });
+      else if (tema.ambiente === "hojas" && Math.random() < 0.3)
+        this.particulas.emitir(f.x - 14 + Math.random() * 8, f.y + 3 + Math.random() * 6, f.z + (Math.random() - 0.5) * 22, { n: 1, color: [0xff9a52, 0xffc94a, 0xe8604c, 0xd9a84a], vel: 0.3, arriba: -0.6, tam: 0.3, vida: 7, gravedad: 0.12, viento: 2.8 });
+      else if (tema.ambiente === "luciernagas" && Math.random() < 0.5)
+        this.particulas.emitir(f.x + (Math.random() - 0.5) * 26, f.y + 0.4 + Math.random() * 2.5, f.z + (Math.random() - 0.5) * 20, { n: 1, color: [0xfff27a, 0xd8ff8a, 0xffe0a0], vel: 0.3, arriba: 0.1, tam: 0.16, vida: 4, gravedad: -0.02, viento: 0.3 });
     }
     if (this.fortaleza.actualizar(dt) && !this.modoTitulo && this.jugador.pos.z < -120) this.sonido.tocar("trueno");
     this.pradera.actualizar(this.t, this.jugador.pos);

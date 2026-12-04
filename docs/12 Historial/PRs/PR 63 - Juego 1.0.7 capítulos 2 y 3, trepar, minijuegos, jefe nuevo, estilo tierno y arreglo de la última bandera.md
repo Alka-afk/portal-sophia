@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 63
 fecha: 2026-12-03
-estado: abierto
+estado: publicado
 rama: juego-capitulos
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]] · [[Pruebas y CI]]
 # PR #63: Juego 1.0.7: capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera
 
-> [!info] 2026-12-03 · abierto · rama `juego-capitulos` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/63)
+> [!info] 2026-12-03 · publicado · rama `juego-capitulos` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/63)
 
 Ale pidió:
 - quitar las texturas y hacerlo más tierno, sin perder lo lindo de los gráficos;

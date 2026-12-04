@@ -60,6 +60,7 @@ export const NIVEL_1: NivelDef = {
   numero: 1,
   nombre: "Pradera Pompón",
   meta: "Rescata a Copito",
+  tema: "primavera",
   inicio: { x: 0, y: 0, z: 3.5 },
   plataformas: [
     // A. Pueblo Pompón
@@ -177,7 +178,7 @@ export const NIVEL_1: NivelDef = {
   ],
   enemigos: [
     { tipo: "nubarron", x: 3.5, y: 1.2, z: -41, radio: 3 },
-    { tipo: "nubarron", x: -2, y: 1.2, z: -44.5, radio: 2.5 },
+    { tipo: "champi", x: -2, y: 1.2, z: -44.5 },
     { tipo: "chispin", x: 2, y: 1.5, z: -53, hasta: { x: 2, z: -63 } },
     { tipo: "nubarron", x: 6.5, y: 1.5, z: -74.5, radio: 1.6 },
     { tipo: "nubarron", x: 8.2, y: 1.5, z: -72.6, radio: 1.4 },
@@ -185,7 +186,9 @@ export const NIVEL_1: NivelDef = {
     { tipo: "granicero", x: -5.5, y: 2, z: -105 },
     { tipo: "granicero", x: 6.5, y: 2, z: -105.5 },
     { tipo: "nubarron", x: 0, y: 2, z: -103, radio: 3 },
+    { tipo: "escudero", x: 2, z: -98, y: 2 },
     { tipo: "chispin", x: -1, y: 8, z: -132.5, hasta: { x: 4, z: -136.8 } },
+    { tipo: "pajarin", x: -3, y: 8, z: -137 },
   ],
   arboles: [
     { x: 9.6, y: 0, z: -1.5 },

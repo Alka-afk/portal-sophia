@@ -13,6 +13,7 @@
  */
 import * as THREE from "three";
 import { azar } from "./geometrias";
+import { tema } from "./tema";
 
 /* ------------------------------ textura de copos (atlas 2×2) ------------------------------ */
 let atlas: THREE.CanvasTexture | null = null;
@@ -180,6 +181,11 @@ export class NubesSuaves {
 
   private static LUZ = new THREE.Color(1.0, 0.99, 0.97);
   private static SOMBRA = new THREE.Color(0.58, 0.67, 0.9);
+  /** Toma los colores de nube del tema del capítulo (antes de crear las nubes). */
+  static deTema() {
+    NubesSuaves.LUZ.setRGB(...tema.nubes.luz);
+    NubesSuaves.SOMBRA.setRGB(...tema.nubes.sombra);
+  }
   private static PLATA = new THREE.Color(1.0, 0.98, 0.95);
   /** Nubes de tormenta (0 = de día, 1 = tormenta): las usa la cinemática. */
   oscurecer(k: number) {

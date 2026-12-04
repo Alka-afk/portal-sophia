@@ -7,7 +7,9 @@
  * El pasto y las flores se mecen con el viento y se apartan cuando Cinnabot pasa por encima (shader).
  */
 import * as THREE from "three";
-import { azar } from "./geometrias";
+import { azar, plastico } from "./geometrias";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { tema, type Adorno } from "./tema";
 
 export interface IslaVerde {
   x: number;
@@ -33,8 +35,8 @@ function geoMechon(hojas: number, semilla: number): THREE.BufferGeometry {
   const pos: number[] = [];
   const col: number[] = [];
   const nor: number[] = [];
-  const base = new THREE.Color(0x5fb85a);
-  const punta = new THREE.Color(0xd0f6a0);
+  const base = new THREE.Color(tema.pasto.hoja);
+  const punta = new THREE.Color(tema.pasto.punta);
   for (let h = 0; h < hojas; h++) {
     const ang = (h / hojas) * Math.PI * 2 + rnd() * 0.8;
     const alto = 0.2 + rnd() * 0.22;
@@ -146,7 +148,7 @@ function geoArbusto(semilla: number): THREE.BufferGeometry {
     const a = (i / 8) * Math.PI * 2 + rnd() * 0.3;
     const alto = i === 0 ? 0.42 : 0.22 + (i % 2) * 0.22;
     b.translate(i === 0 ? 0 : Math.cos(a) * 0.36, alto, i === 0 ? 0 : Math.sin(a) * 0.36);
-    partes.push({ g: b, color: C(alto > 0.4 ? 0x9be08a : alto > 0.3 ? 0x86d47a : 0x6cbf6a) });
+    partes.push({ g: b, color: C(alto > 0.4 ? tema.arbusto[0] : alto > 0.3 ? tema.arbusto[1] : tema.arbusto[2]) });
   }
   for (let i = 0; i < 6; i++) {
     const baya = new THREE.SphereGeometry(0.05, 6, 4);
@@ -235,6 +237,7 @@ export class Pradera {
     const arbustos: Pieza[] = [];
     const piedras: Pieza[] = [];
     const hongos: Pieza[] = [];
+    const adornos: (Pieza & { tipo: Adorno })[] = [];
     const factor = liviano ? 0.35 : 1;
 
     const dentro = (isla: IslaVerde, r: number, a: number) => ({
@@ -245,13 +248,14 @@ export class Pradera {
 
     for (const isla of islas) {
       const area = isla.w * isla.d * (isla.forma === "elipse" ? 0.785 : 1);
-      const n = Math.round(area * 3.4 * isla.densidad * factor);
+      // pasto parejo en toda la isla (no solo en la orilla), en matas: unas más altas y otras bajitas
+      const n = Math.round(area * 6 * Math.max(0.5, isla.densidad) * factor);
       for (let i = 0; i < n; i++) {
-        // más pasto hacia la orilla (como un borde tupido)
-        const r = i % 3 === 0 ? 0.82 + rnd() * 0.14 : Math.sqrt(rnd()) * 0.95;
+        const r = Math.sqrt(rnd()) * 0.96;
         const p = dentro(isla, r, rnd() * Math.PI * 2);
         if (!libre(p.x, p.z)) continue;
-        pasto.push({ ...p, y: isla.y, s: 0.6 + rnd() * 0.6 + (r > 0.8 ? 0.35 : 0), giro: rnd() * 6.28, color: [0xffffff, 0xeefbe8, 0xe3f5ff, 0xfff4e0][Math.floor(rnd() * 4)] });
+        const mata = rnd() < 0.18;
+        pasto.push({ ...p, y: isla.y, s: mata ? 1.1 + rnd() * 0.5 : 0.55 + rnd() * 0.45, giro: rnd() * 6.28, color: [0xffffff, 0xeefbe8, 0xf4ffe8, 0xfff8e8][Math.floor(rnd() * 4)] });
       }
       // (las manchas ya casi no hacen falta: la textura del pasto trae sus propias luces y sombras)
       const nm = 0;
@@ -263,7 +267,7 @@ export class Pradera {
       const ramos = Math.round(area * 0.045 * isla.densidad * factor);
       for (let k = 0; k < ramos; k++) {
         const c = dentro(isla, Math.sqrt(rnd()) * 0.85, rnd() * Math.PI * 2);
-        const colorRamo = [0xff8fc0, 0xffd04a, 0xb99bff, 0xff7a7a, 0x8fc8ff, 0xffffff][Math.floor(rnd() * 6)];
+        const colorRamo = tema.flores[Math.floor(rnd() * tema.flores.length)];
         const margarita = rnd() < 0.45;
         const cuantas = 5 + Math.floor(rnd() * 6);
         for (let i = 0; i < cuantas; i++) {
@@ -279,7 +283,7 @@ export class Pradera {
       for (let i = 0; i < nf; i++) {
         const p = dentro(isla, Math.sqrt(rnd()) * 0.92, rnd() * Math.PI * 2);
         if (!libre(p.x, p.z)) continue;
-        const pieza = { ...p, y: isla.y, s: 0.8 + rnd() * 0.5, giro: rnd() * 6.28, color: [0xff9fc7, 0xffd46b, 0xc8b0ff, 0xff8f8f, 0x9fd4ff][Math.floor(rnd() * 5)] };
+        const pieza = { ...p, y: isla.y, s: 0.8 + rnd() * 0.5, giro: rnd() * 6.28, color: tema.flores[Math.floor(rnd() * tema.flores.length)] };
         (rnd() < 0.5 ? margaritas : tulipanes).push(pieza);
       }
       if (isla.densidad >= 1) {
@@ -294,6 +298,13 @@ export class Pradera {
         for (let i = 0; i < np; i++) {
           const p = dentro(isla, 0.4 + rnd() * 0.55, rnd() * Math.PI * 2);
           if (libre(p.x, p.z, 0.3)) piedras.push({ ...p, y: isla.y, s: 0.12 + rnd() * 0.2, sy: 0.5 + rnd() * 0.3, giro: rnd() * 6.28 });
+        }
+        // adornos del tema (faroles, hongos gigantes, cristales, juncos, troncos)
+        const nad = Math.round(area / 45);
+        for (let i = 0; i < nad; i++) {
+          const p = dentro(isla, 0.62 + rnd() * 0.3, rnd() * Math.PI * 2);
+          if (Math.abs(p.x - isla.x) < 2.2 && Math.hypot((p.x - isla.x) / isla.w, (p.z - isla.z) / isla.d) < 0.4) continue;
+          if (libre(p.x, p.z, 0.8)) adornos.push({ ...p, y: isla.y, s: 0.85 + rnd() * 0.4, giro: rnd() * 6.28, tipo: tema.adornos[Math.floor(rnd() * tema.adornos.length)] });
         }
         const nh = Math.round(area / 55);
         for (let i = 0; i < nh; i++) {
@@ -376,6 +387,12 @@ export class Pradera {
     instanciar(geoPiedra, matPiedra, piedras.map((p, i) => ({ ...p, color: [0xd9d3f0, 0xe6e0f7, 0xcfd8ee][i % 3] })), false, !liviano);
     instanciar(geoHongo(), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true }), hongos, false, !liviano);
 
+    // adornos del tema: cada tipo es un InstancedMesh con su parte que brilla (el brillo pasa el bloom)
+    for (const tipo of new Set(adornos.map((a) => a.tipo))) {
+      const piezasT = adornos.filter((a) => a.tipo === tipo);
+      for (const [geo, mat, sombra] of geoAdorno(tipo)) instanciar(geo, mat, piezasT, false, sombra && !liviano);
+    }
+
     // mariposas
     const alaTex = texturaAla();
     const nMar = liviano ? 6 : 14;
@@ -444,4 +461,89 @@ function texturaAla(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+/* ------------------------------ adornos del tema ------------------------------ */
+const BRILLO = (c: number, k = 2.2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
+/** Piezas de cada adorno: [geometría, material, ¿da sombra?]. Las partes que brillan pasan el umbral del bloom. */
+function geoAdorno(tipo: Adorno): [THREE.BufferGeometry, THREE.Material, boolean][] {
+  switch (tipo) {
+    case "farol": {
+      const poste = new THREE.CylinderGeometry(0.05, 0.07, 1.5, 8);
+      poste.translate(0, 0.75, 0);
+      const techo = new THREE.ConeGeometry(0.24, 0.2, 8);
+      techo.translate(0, 1.82, 0);
+      const luz = new THREE.SphereGeometry(0.15, 12, 8);
+      luz.translate(0, 1.6, 0);
+      return [
+        [poste, plastico(0x8a6a9a, { rugosidad: 0.5 }), true],
+        [techo, plastico(0x6e5a8a, { rugosidad: 0.4 }), true],
+        [luz, BRILLO(0xffd58a), false],
+      ];
+    }
+    case "hongoGrande": {
+      const pie = new THREE.CylinderGeometry(0.16, 0.24, 0.9, 12);
+      pie.translate(0, 0.45, 0);
+      const som = new THREE.SphereGeometry(0.62, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+      som.scale(1, 0.75, 1);
+      som.translate(0, 0.85, 0);
+      const puntos = new THREE.SphereGeometry(0.08, 8, 6);
+      const ps: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const g = puntos.clone();
+        g.translate(Math.cos(a) * 0.38, 1.18, Math.sin(a) * 0.38);
+        ps.push(g);
+      }
+      return [
+        [pie, plastico(0xfff3e0, { rugosidad: 0.4 }), true],
+        [som, plastico(0xff8a5c, { rugosidad: 0.3 }), true],
+        [mergeGeometries(ps)!, BRILLO(0xfff2b0, 1.8), false],
+      ];
+    }
+    case "cristales": {
+      const ps: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 4; i++) {
+        const g = new THREE.OctahedronGeometry(0.22 + (i % 2) * 0.1, 0);
+        g.scale(0.7, 2, 0.7);
+        g.rotateZ((i - 1.5) * 0.35);
+        g.translate((i - 1.5) * 0.18, 0.4, (i % 2) * 0.15);
+        ps.push(g);
+      }
+      return [[mergeGeometries(ps)!, BRILLO(0xbfa8ff, 1.6), false]];
+    }
+    case "juncos": {
+      const ps: THREE.BufferGeometry[] = [];
+      const puntas: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 5; i++) {
+        const alto = 0.9 + (i % 3) * 0.3;
+        const g = new THREE.CylinderGeometry(0.025, 0.04, alto, 5);
+        g.translate((i - 2) * 0.1, alto / 2, ((i * 7) % 3) * 0.08 - 0.08);
+        ps.push(g);
+        const p = new THREE.CapsuleGeometry(0.06, 0.22, 3, 6);
+        p.translate((i - 2) * 0.1, alto, ((i * 7) % 3) * 0.08 - 0.08);
+        puntas.push(p);
+      }
+      return [
+        [mergeGeometries(ps)!, plastico(0x4fae86, { rugosidad: 0.5 }), true],
+        [mergeGeometries(puntas)!, plastico(0x9a6a4f, { rugosidad: 0.6 }), true],
+      ];
+    }
+    case "tronco": {
+      const g = new THREE.CylinderGeometry(0.3, 0.32, 1.6, 14);
+      g.rotateZ(Math.PI / 2);
+      g.translate(0, 0.3, 0);
+      const anillos = new THREE.CircleGeometry(0.28, 14);
+      const a1 = anillos.clone();
+      a1.rotateY(Math.PI / 2);
+      a1.translate(0.81, 0.3, 0);
+      const a2 = anillos.clone();
+      a2.rotateY(-Math.PI / 2);
+      a2.translate(-0.81, 0.3, 0);
+      return [
+        [g, plastico(0xa8714f, { rugosidad: 0.6 }), true],
+        [mergeGeometries([a1, a2])!, plastico(0xf2cfa0, { rugosidad: 0.6 }), false],
+      ];
+    }
+  }
 }

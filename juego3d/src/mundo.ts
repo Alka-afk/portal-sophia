@@ -4,6 +4,7 @@
  * viento y se apartan cuando Cinnabot pasa por encima.
  */
 import * as THREE from "three";
+import { tema } from "./tema";
 import { geoNube } from "./geometrias";
 
 export const COLOR_NIEBLA = 0xcfe0ff;
@@ -14,10 +15,10 @@ export function crearCielo(): THREE.Mesh {
     depthWrite: false,
     fog: false,
     uniforms: {
-      arriba: { value: new THREE.Color(0x3a86f5) },
-      medio: { value: new THREE.Color(0x8cc4ff) },
-      horizonte: { value: new THREE.Color(0xdcecff) },
-      abajo: { value: new THREE.Color(0x7fb0f2) },
+      arriba: { value: new THREE.Color(tema.cielo.arriba) },
+      medio: { value: new THREE.Color(tema.cielo.medio) },
+      horizonte: { value: new THREE.Color(tema.cielo.horizonte) },
+      abajo: { value: new THREE.Color(tema.cielo.abajo) },
     },
     vertexShader: /* glsl */ `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: /* glsl */ `
@@ -41,9 +42,9 @@ export interface Luces {
   borde: THREE.DirectionalLight;
 }
 export function crearLuces(escena: THREE.Scene, sombras: boolean, tamSombra = 4096): Luces {
-  const ambiente = new THREE.HemisphereLight(0xd2e6ff, 0x7fa860, 0.42);
+  const ambiente = new THREE.HemisphereLight(tema.relleno.cielo, tema.relleno.suelo, tema.relleno.intensidad);
   escena.add(ambiente);
-  const sol = new THREE.DirectionalLight(0xffe6bf, 2.7);
+  const sol = new THREE.DirectionalLight(tema.sol.color, tema.sol.intensidad);
   sol.position.set(-9, 22, 12);
   if (sombras) {
     sol.castShadow = true;
@@ -61,7 +62,7 @@ export function crearLuces(escena: THREE.Scene, sombras: boolean, tamSombra = 40
   }
   escena.add(sol, sol.target);
   // luz de borde (fría, desde atrás): dibuja el contorno de los personajes como en las películas
-  const borde = new THREE.DirectionalLight(0xc8dcff, 0.9);
+  const borde = new THREE.DirectionalLight(tema.borde, 0.9);
   borde.position.set(6, 10, -16);
   escena.add(borde, borde.target);
   return { sol, ambiente, borde };
