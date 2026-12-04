@@ -52,7 +52,8 @@ export type EventoJugador =
   | { tipo: "aterriza"; fuerza: number; suelo: Suelo }
   | { tipo: "bomba"; x: number; y: number; z: number }
   | { tipo: "rebote"; suelo: Suelo }
-  | { tipo: "golpe" }
+  | { tipo: "golpe"; n: number }
+  | { tipo: "picada" }
   | { tipo: "giro" }
   | { tipo: "planeo" }
   | { tipo: "herido" }
@@ -118,6 +119,13 @@ export class Jugador {
   private pasoT = 0;
   /** Cuántos golpes lleva (se alternan los brazos). */
   golpes = 0;
+  /** Paso del combo de golpes en el suelo: 1 y 2 son puñetazos, 3 es el remate (vuelta y golpe fuerte). */
+  comboGolpe = 0;
+  private tUltimoGolpe = -9;
+  private reloj = 0;
+  /** En el aire, el primer golpe es una picada (una vez por salto). */
+  private picadaUsada = false;
+  private tPicada = 0;
   /** Con los Guantes Resorte el golpe lo lanza el juego (puño a distancia): aquí no hay golpe cuerpo a cuerpo. */
   conGuantes = false;
   /** Punto al que lo tira el guante enganchado a una argolla. */
@@ -125,6 +133,8 @@ export class Jugador {
   private idRueda = 0;
   /** Corriente de aire de este cuadro (0 = nada): sube mucho si planea dentro. */
   viento = 0;
+  /** Empuje lateral de afuera (ventarrones, el soplo del Sargento Ventisca), en unidades por segundo. */
+  readonly empuje = new THREE.Vector2();
   readonly ataques: Ataque[] = [];
   alEvento: (e: EventoJugador) => void = () => {};
 
@@ -221,6 +231,9 @@ export class Jugador {
   rebotar(v = 13) {
     this.vel.y = v;
     this.enSuelo = false;
+    // que el botón de saltar (si está apretado) no cambie el rebote por un salto normal más bajo
+    this.coyote = 0;
+    this.buffer = 0;
     this.planeoResta = PLANEO_MAX;
     this.giroAireUsado = false;
     this.cambiar(v > 15 ? "mortal" : "aire");
@@ -412,20 +425,45 @@ export class Jugador {
       }
     }
 
-    /* ---------------- golpe y giro ---------------- */
-    if (this.golpePendiente && !bloqueado && e !== "bomba" && e !== "bombaCae" && e !== "enganche" && this.enfriaGolpe <= 0 && this.tGiro <= 0) {
+    /* ---------------- golpe (combo de tres), picada y giro ---------------- */
+    this.reloj += h;
+    if (this.enSuelo) this.picadaUsada = false;
+    if (this.golpePendiente && !bloqueado && !this.enSuelo && !this.picadaUsada && !this.conGuantes && (e === "aire" || e === "mortal" || e === "voltereta" || e === "planeo") && this.tGiro <= 0) {
+      // picada: se lanza de cabeza hacia adelante, golpeando lo que encuentre
       this.golpePendiente = false;
-      this.tGolpe = 0.26;
-      this.enfriaGolpe = 0.3;
+      this.picadaUsada = true;
+      this.tPicada = 0.34;
+      this.idGolpe = this.idAtaque++;
+      this.vel.x = f.x * 12;
+      this.vel.z = f.z * 12;
+      this.vel.y = Math.max(this.vel.y, 3.2);
+      this.cambiar("picada");
+      this.alEvento({ tipo: "picada" });
+    }
+    if (this.golpePendiente && !bloqueado && e !== "bomba" && e !== "bombaCae" && e !== "enganche" && e !== "picada" && this.enfriaGolpe <= 0 && this.tGiro <= 0) {
+      this.golpePendiente = false;
+      // seguir pegando a tiempo encadena el combo: 1, 2… ¡y remate!
+      this.comboGolpe = this.enSuelo && this.reloj - this.tUltimoGolpe < 0.5 && this.comboGolpe < 3 ? this.comboGolpe + 1 : 1;
+      const remate = this.comboGolpe === 3 && this.enSuelo && !this.conGuantes;
+      this.tGolpe = remate ? 0.42 : 0.26;
+      this.enfriaGolpe = remate ? 0.5 : 0.22;
       this.idGolpe = this.idAtaque++;
       this.golpes++;
       if (this.enSuelo) {
-        this.vel.x += f.x * 3.5;
-        this.vel.z += f.z * 3.5;
+        const empuje = remate ? 7 : 3.5;
+        this.vel.x += f.x * empuje;
+        this.vel.z += f.z * empuje;
+        if (remate) this.vel.y = 4.5;
       }
-      if (e !== "largo" && e !== "planeo") this.cambiar("golpe");
-      this.alEvento({ tipo: "golpe" });
+      if (e !== "largo" && e !== "planeo") this.cambiar(remate ? "remate" : "golpe");
+      this.alEvento({ tipo: "golpe", n: remate ? 3 : this.comboGolpe });
       if (this.conGuantes) this.tGolpe = 0.2;
+      if (remate) this.comboGolpe = 0;
+    }
+    if (this.tPicada > 0) {
+      this.tPicada -= h;
+      this.ataques.push({ tipo: "golpe", x: this.pos.x + f.x * 0.5, y: this.pos.y + 0.5, z: this.pos.z + f.z * 0.5, radio: 0.95, id: this.idGolpe, fuerte: true });
+      if (this.tPicada <= 0 && this.estado === "picada") this.cambiar(this.enSuelo ? "quieto" : "aire");
     }
     this.golpePendiente = false;
     if (this.golpePrev && e !== "bomba" && e !== "bombaCae" && !bloqueado && this.tGiro <= 0) {
@@ -447,9 +485,17 @@ export class Jugador {
     if (this.estado === "carga" && !this.golpePrev) this.cambiar(this.enSuelo ? "quieto" : "aire");
     if (this.tGolpe > 0) {
       this.tGolpe -= h;
-      const t = 0.26 - this.tGolpe;
-      if (t > 0.03 && t < 0.2 && !this.conGuantes) this.ataques.push({ tipo: "golpe", x: this.pos.x + f.x * 0.75, y: this.pos.y + 0.65, z: this.pos.z + f.z * 0.75, radio: 0.8, id: this.idGolpe });
-      if (this.tGolpe <= 0 && this.estado === "golpe") this.cambiar(this.enSuelo ? "quieto" : "aire");
+      this.tUltimoGolpe = this.reloj;
+      if (this.estado === "remate") {
+        // remate: una vuelta completa que pega alrededor y adelante, fuerte
+        const t = 0.42 - this.tGolpe;
+        if (t > 0.08 && t < 0.34) this.ataques.push({ tipo: "golpe", x: this.pos.x + f.x * 0.6, y: this.pos.y + 0.6, z: this.pos.z + f.z * 0.6, radio: 1.3, id: this.idGolpe, fuerte: true });
+        if (this.tGolpe <= 0) this.cambiar(this.enSuelo ? "quieto" : "aire");
+      } else {
+        const t = 0.26 - this.tGolpe;
+        if (t > 0.03 && t < 0.2 && !this.conGuantes) this.ataques.push({ tipo: "golpe", x: this.pos.x + f.x * 0.75, y: this.pos.y + 0.65, z: this.pos.z + f.z * 0.75, radio: 0.8, id: this.idGolpe });
+        if (this.tGolpe <= 0 && this.estado === "golpe") this.cambiar(this.enSuelo ? "quieto" : "aire");
+      }
     }
     if (this.tGiro > 0) {
       this.tGiro -= h;
@@ -637,6 +683,10 @@ export class Jugador {
     this.pos.x += this.vel.x * h;
     this.pos.y += this.vel.y * h;
     this.pos.z += this.vel.z * h;
+    if (!this.volando) {
+      this.pos.x += this.empuje.x * h;
+      this.pos.z += this.empuje.y * h;
+    }
 
     let mejor: Suelo | null = null;
     for (const s of suelos) {
@@ -670,6 +720,7 @@ export class Jugador {
         this.suelo = null;
         this.planeoResta = PLANEO_MAX;
         this.giroAireUsado = false;
+        this.picadaUsada = false;
         this.cambiar("mortal");
         this.alEvento({ tipo: "rebote", suelo: mejor });
       }
@@ -686,7 +737,7 @@ export class Jugador {
       const st = this.estado;
       if (st === "aterriza" && this.tEstado > 0.16) this.cambiar("quieto");
       if (st === "derrape" && this.tEstado > 0.24) this.cambiar(r > 0.4 ? "corre" : "quieto");
-      if (st === "aire" || st === "planeo" || st === "mortal" || st === "voltereta" || st === "largo" || st === "enganche") this.cambiar(r > 0.4 ? "corre" : "quieto");
+      if (st === "aire" || st === "planeo" || st === "mortal" || st === "voltereta" || st === "largo" || st === "enganche" || st === "picada") this.cambiar(r > 0.4 ? "corre" : "quieto");
       if (this.estado === "quieto" && r > 0.4) this.cambiar("corre");
       if (this.estado === "corre" && r <= 0.4) this.cambiar("quieto");
       if (this.estado === "corre") {
@@ -709,6 +760,7 @@ export class Jugador {
     this.corteHecho = estado !== "aire";
     this.planeoResta = PLANEO_MAX;
     this.giroAireUsado = false;
+    this.picadaUsada = false;
     this.cambiar(estado);
   }
 

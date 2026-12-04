@@ -6,7 +6,7 @@ tags: [portal-sophia, extras, sorpresa, juego]
 
 El juego sorpresa para Sophia: un plataformas 3D con **Cinnabot de protagonista**. Por ahora está **en obra y aparte del portal**. Vive en `juego3d/`, no se publica en sophii.netlify.app y el botón rojo «?» sigue mostrando solo la pantalla [[Sorpresa en mantención]]. Cuando esté terminado, se conecta a ese botón.
 
-**Versión actual: 1.0.7.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61, 1.0.6 = #62, 1.0.7 = #63.
+**Versión actual: 1.0.8.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61, 1.0.6 = #62, 1.0.7 = #63, 1.0.8 = #64.
 
 ## Cómo probarlo (en el PC de Ale)
 - `npm run juego` y abrir http://localhost:5180.
@@ -67,7 +67,8 @@ Se revisaron reseñas y análisis de **Astro Bot** (2024) y **Super Mario Odysse
 | Saltar | Espacio / K | A / ✕ | salto variable (soltar antes corta la subida) |
 | Planear (orejas hélice) | mantener Espacio en el aire | mantener A | cruzar huecos grandes; las chispas de abajo dañan |
 | Triple salto | saltar al caer, corriendo, 3 veces | — | cada salto más alto; el tercero con mortal |
-| Golpe | **E** / clic | X / ☐ | enemigos, jaulas, cajas, árboles (los brazos se alternan) |
+| Golpe / combo | **E** / clic | X / ☐ | enemigos, jaulas, cajas, árboles. Tres golpes seguidos en el suelo hacen un **combo**: dos puñetes y un **remate** (Cinnabot gira entero con los brazos arriba, avanza y suelta un anillo de chispas). El remate es un golpe **fuerte** |
+| Picada | E en el aire | X en el aire | se lanza en diagonal hacia adelante con los brazos estirados (una vez por salto). También es un golpe **fuerte** y sirve para alargar un salto |
 | Giro | mantener E y soltar | mantener X | barre alrededor; en el aire da un saltito (una vez); al cargar del todo Cinnabot brilla dorado |
 | Agacharse | Shift / C / L | B / ◯ / gatillos | — |
 | Voltereta | quieto: agacharse + saltar | — | salto alto (≈ 3,9) |
@@ -129,6 +130,10 @@ En total: 5 cristales, 6 Nubotines (Pipo, Nieve, Bombón, Lunita, Tofu y Rayito)
   - Se pisa o se golpea.
 - **Chispín**: pincha, no se pisa. Cada ~3 s brilla, tiembla y suelta una **descarga** en anillo que hay que esquivar. Se golpea, se gira o se planea encima.
 - **Granicero**: se infla (cierra los ojos), dispara con retroceso un granizo en curva y marca en el suelo dónde cae; la marca se cierra a medida que baja.
+- **Pajarín** (desde el PR #64): pájaro de nube que da vueltas en lo alto. Si te ve, aletea rapidísimo (aviso) y se lanza en **picada** hacia donde estás. Después queda mareado en el suelo: ahí se pisa o se golpea.
+- **Champi**: hongo que te sigue a saltos (se agacha antes de saltar). Al caer suelta una **onda** corta que hay que saltar.
+- **Erizo de hielo**: bolita de púas que **rueda** hacia ti. No se pisa. Un golpe normal solo lo **aturde** (dice «¡Clink!» y esconde las púas: ahí sí se pisa); el remate del combo, la picada, el giro o la bomba lo derrotan de una.
+- **Escudero**: Nubarrón con **escudo** de hielo que siempre te da la cara. Los golpes de frente rebotan («¡Bloqueo!») y te empujan. Se le gana por la espalda, con el giro, con la bomba, con un golpe fuerte o saltándole encima.
 - **Capitán Trueno**:
   - sus ondas tienen rayos que corren;
   - con 1 golpe recibido suelta 2 ondas seguidas, y con 2 golpes, 3;
@@ -142,39 +147,58 @@ Terrazas altas donde se aprende a **trepar**. Recorrido:
 3. **Prado de la pelota** (bandera 1): el **arco de fútbol**. Meter un gol hace aparecer el Cristal del gol.
 4. Puente de los Chispines → isla de las **baldosas musicales**: pisar una para empezar, mirar las luces y repetir la melodía (3, 4 y 5 notas). Al terminar aparece el Cristal de la melodía; si te equivocas, vuelve a empezar.
 5. **La torre**: dos enredaderas seguidas con Nubarrones en el medio. Arriba, la bandera 2 y un **cañón** a la copa del Árbol Gigante (secreta, con el Nubotín Bellota, un cristal y otro cañón para volver).
-6. Nubes que se caen, el **mirador** (bandera 3), la nube rebote hacia una islita alta con un cristal, y la arena del **Sargento Ventisca**.
+6. Nubes que se caen, el **mirador** (bandera 3) y la nube rebote hacia una islita alta con un cristal.
+7. **El Valle del Viento** (desde el PR #64):
+   - la **pradera ventosa**, con un **ventarrón** de lado, un Escudero y un Nubarrón;
+   - islitas en zigzag (una se cae) con el viento soplando hacia el otro lado: hay que saltar en la calma. Un Pajarín vigila la última, que tiene el Cristal del ventarrón;
+   - el **prado de los Champis** (bandera 4), con dos Champis y un Erizo;
+   - el puente a la arena del **Sargento Ventisca**.
 
-5 cristales, 5 Nubotines (Ramita, Musgo, Piña, Bellota y Hojita).
+6 cristales, 6 Nubotines (Ramita, Musgo, Piña, Bellota, Hojita y Remolino), 4 banderas.
 
 ## Capítulo 3 · Lago del Rocío (meta: rescatar a Gotita)
 1. **Orilla** (inicio) con el **botón azul**: juntar las 8 monedas azules a tiempo da un cristal.
 2. Una islita y un **ascensor** que sube a la isla alta; puente con Chispín.
 3. **Isla del Lago** (bandera 1): **baldosas musicales**, una **corriente de aire** a la islita del Cristal del viento (con arcoíris) y una **cadena de cañones**: un cañón deja en otro cañón, y ese en el pie de la torre.
 4. **Torre** con enredadera (bandera 2), una islita y un **ascensor que baja** al prado del **arco** (otro gol, otro cristal).
-5. **Mirador** (bandera 3) y la arena del **Comandante Granizo**.
+5. **Mirador** (bandera 3).
+6. **Los Géiseres** (desde el PR #64):
+   - la **cuenca**, con un Erizo, un Champi y un **géiser**: cuando burbujea hay que pararse encima y el chorro lanza a la **isla alta** (saltando no se llega);
+   - una nube que se cae y una islita con un Pajarín;
+   - el **prado helado** (bandera 4), con un Escudero, un Erizo, un Granicero y otro géiser que lleva a una islita secreta (Cristal del géiser);
+   - el puente a la arena del **Comandante Granizo**.
 
-5 cristales, 5 Nubotines (Gotín, Rocío, Burbuja, Charquito y Llovizna).
+6 cristales, 6 Nubotines (Gotín, Rocío, Burbuja, Charquito, Llovizna y Vapor), 4 banderas.
 
 **Capítulos y avance**: en el título, «Capítulos» muestra los capítulos; los que no se han abierto tienen candado. Al terminar uno se guarda el avance en el navegador y aparece «Siguiente capítulo ➜». La cinemática de la historia sale solo antes del capítulo 1.
 
 ## Los guardianes
-Una sola clase (`CapitanTrueno` en `enemigos.ts`) con tres estilos (color, vida y plan de ataques). Cada guardián sigue un **plan** de ataques según cuántos golpes lleva; al terminarlo queda **mareado** («¡AHORA!») y ahí se le puede pegar o pisar. Los ataques siempre **avisan** antes:
-- **Salto**: se agacha, salta alto y cae sobre una **marca rosada** que aparece donde está Cinnabot; al caer suelta ondas (dobles o triples cuando está enojado).
-- **Embestida**: escarba el suelo brillando rosado y corre en línea recta. Si choca con la orilla de la arena queda mareado («¡PLAF!»): esquivarlo es la forma de ganarle.
-- **Rayos**: levanta los brazos brillando amarillo y aparecen **marcas amarillas** alrededor de Cinnabot; después caen rayos ahí (dos tandas).
-- Al recibir un golpe parpadea, dice algo («¡AUCH!», «¡Ya verás!») y vuelve al centro de un salto. Cada golpe lo hace más rápido.
-- La cámara encuadra a Cinnabot y al guardián.
+Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes era una sola clase con tres colores). Todos avisan antes de atacar, se ponen más rápidos con cada golpe, vuelven al centro al recibir uno y, si Cinnabot pierde, se duermen otra vez con toda la vida. La cámara encuadra a los dos.
 
-| Guardián | Capítulo | Vida | Estilo |
-|---|---|---|---|
-| Capitán Trueno | 1 | 3 | saltos; luego embestida; al final rayos |
-| Sargento Ventisca | 2 | 3 | embiste mucho (celeste) |
-| Comandante Granizo | 3 | 4 | de todo: saltos, embestidas y rayos (morado) |
+**Capitán Trueno** (capítulo 1, 3 golpes; `CapitanTrueno` en `enemigos.ts`). Sigue un **plan** de ataques; al terminarlo queda **mareado** («¡AHORA!»):
+- **Salto**: se agacha, salta alto y cae sobre una **marca rosada** donde está Cinnabot; al caer suelta ondas (dobles o triples cuando está enojado).
+- **Embestida**: escarba el suelo brillando rosado y corre en línea recta. Si choca con la orilla queda mareado («¡PLAF!»).
+- **Rayos**: levanta los brazos brillando amarillo, aparecen **marcas amarillas** alrededor de Cinnabot y caen rayos ahí.
+
+**Sargento Ventisca** (capítulo 2, 3 golpes; `jefes.ts`): un búho de nube con quepis que revolotea sobre la arena.
+- **Plumas**: echa las alas atrás brillando rosado y lanza **abanicos de plumas** a la altura del suelo: hay que saltarlas.
+- **Soplido**: se infla y sopla un **ventarrón** que empuja a Cinnabot hacia la orilla (se ven las ráfagas). Hay que correr en contra. Enojado, sopla también plumas.
+- **Picada**: sube alto, aparece una **marca celeste** donde está Cinnabot y se lanza encima. Al caer queda con el **pico enterrado** («¡AHORA!»): ese es el momento de pegarle o pisarlo.
+
+**Comandante Granizo** (capítulo 3, 4 golpes; `jefes.ts`): una nube de hielo con corona de carámbanos que **flota fuera de alcance**.
+- **Bombas**: tira 2 o 3 **bombas de hielo** sobre marcas. Se quedan en el suelo con la mecha prendida (parpadean cada vez más rápido) y explotan. **Golpearlas las devuelve**: si una le pega, cae **mareado** al suelo y ahí se le puede pegar.
+- **Granizada**: brilla celeste y caen granizos sobre muchas marcas (siempre una donde está Cinnabot).
+- **Picos de hielo**: una o dos filas de picos que salen del suelo uno tras otro, desde el comandante hacia Cinnabot (cada pico avisa con su marca).
 
 ## Cómo se ve
 - **Cámara** alejada e inclinada, desde unos 39° (antes ~47°): más baja, con más horizonte y profundidad. Sigue la altura del suelo, no cada salto (así se leen mejor los saltos), y mira un poco hacia donde vas. En la pelea con el jefe se aleja un poco más.
   - Gira hacia donde mira Cinnabot (hasta ±12°, un poco más si corre) y baja un poco al mirar al fondo. Los controles giran con ella, así que «arriba» sigue siendo adelante.
   - Se mece apenas, como cámara en mano, y abre el lente con la velocidad (salto largo, cañón, rodar).
+- **Ambientaciones** (desde el PR #64, `tema.ts`): cada capítulo tiene la suya, con su cielo, su luz, el color del pasto, la roca, los árboles, las flores y las nubes, adornos propios y algo flotando en el aire:
+  - capítulo 1, **primavera**: verde y rosado, con pétalos;
+  - capítulo 2, **otoño**: árboles naranjos y amarillos, faroles, troncos y hojas que caen;
+  - capítulo 3, **atardecer**: cielo lila y rosado, pasto menta, árboles azules, hongos grandes, cristales que brillan y luciérnagas.
+- **Pasto parejo** (desde el PR #64): antes se juntaba en la orilla y el centro quedaba pelado; ahora cubre toda la isla, con matas más altas repartidas.
 - **Islas tiernas** (desde el PR #63, sin texturas «realistas»: colores pastel con degradados en los vértices):
   - las islas de pasto flotan sobre una **roca de caramelo** en capas (musgo menta arriba, franjas durazno y crema, lila hacia la punta), con piedras redondas que sobresalen;
   - el suelo es **pasto liso** más claro al centro y más oscuro en la orilla, con borde redondeado y **flecos de pasto** que cuelgan por la orilla;
@@ -249,7 +273,11 @@ Una sola clase (`CapitanTrueno` en `enemigos.ts`) con tres estilos (color, vida 
 - `src/jugador.ts`: física y movimientos.
 - `src/cinnabot.ts`: modelo, propulsor y animación.
 - `src/cara.ts`: cara (copia de clase3d).
-- `src/enemigos.ts`: Nubarrón, Chispín, Granicero y los guardianes (una sola clase con tres estilos).
+- `src/enemigos.ts`: Nubarrón, Chispín, Granicero, el Capitán Trueno y la marca que avisa en el suelo.
+- `src/bichos.ts`: Pajarín, Champi, Erizo de hielo y Escudero.
+- `src/jefes.ts`: el Sargento Ventisca y el Comandante Granizo (y lo común a los guardianes).
+- `src/mecanicas.ts`: ventarrones (viento de lado a ratos, con molinetes) y géiseres.
+- `src/tema.ts`: las ambientaciones de cada capítulo (colores del cielo, la luz, el pasto, la roca, los árboles y las nubes, adornos y lo que flota en el aire).
 - `src/objetos.ts`: plataformas vivas (islas de roca, nubes y puentes), cajas, jaulas, cristales, banderas, letreros, cañones de nube, arcoíris, cascadas, enredaderas, el arco de fútbol y las baldosas musicales.
 - `src/mundo.ts`: cielo, luces y fortaleza.
 - `src/post.ts`: postprocesado y niveles de calidad.
@@ -270,7 +298,9 @@ Una sola clase (`CapitanTrueno` en `enemigos.ts`) con tres estilos (color, vida 
   - que la corriente de aire lleve a la islita del Cristal del viento (y sin ella no);
   - que rodar funcione;
   - que todo esté parado sobre su isla;
-  - que la islita del cañón se alcance saltando, que cada cañón deje a Cinnabot en su isla pasando por sus monedas, y que la Isla Arcoíris no se alcance saltando (ni con salto largo, voltereta o bomba).
+  - que la islita del cañón se alcance saltando, que cada cañón deje a Cinnabot en su isla pasando por sus monedas, y que la Isla Arcoíris no se alcance saltando (ni con salto largo, voltereta o bomba);
+  - que los géiseres del capítulo 3 lancen a sus islas (y saltando no se llegue), que el ventarrón empuje al soplar y no en la calma;
+  - que el Erizo, el Escudero, el Comandante Granizo y el Sargento Ventisca se derroten cada uno a su manera.
 
 ## Pendiente
 - Capítulos 4 y 5 y la Fortaleza Tormenta (con sus jefes y amigos).
@@ -287,3 +317,4 @@ Una sola clase (`CapitanTrueno` en `enemigos.ts`) con tres estilos (color, vida 
 - [[PR 61 - Juego 1.0.5 gráficos como la ilustración islas de roca, pasto con textura, árboles y cascadas|PR #61]]: Ale mandó una imagen de referencia y aclaró que quería los gráficos así (antes solo habían cambiado las nubes): islas de roca, pasto con textura, árboles tipo algodón, arbustos, flores, cascadas y cielo azul. Después pidió la iluminación de la imagen: sol, sombras y rayos de sol en las nubes.
 - [[PR 62 - Juego 1.0.6 todas las islas de roca, nubes de dibujo, sombras más marcadas y casitas con tejas|PR #62]]: Ale dijo que todavía se veía raro (las nubes de fondo, el sol, las sombras, la decoración, el pasto): todas las islas pasan a roca, nubes de borde definido, sombras más marcadas, menos velo del sol y casitas con tejas.
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|PR #63]]: Ale pidió quitar las texturas y hacerlo más tierno sin perder lo lindo, arreglar la última bandera del capítulo 1 (te tiraba al vacío), una pelea con el jefe menos tosca, y más capítulos, más largos, con cosas de escalar y minijuegos.
+- [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|PR #64]]: Ale dijo que el juego era muy fácil, con niveles cortos y enemigos y jefes repetidos, que las islas tenían mucho pasto en la orilla y casi nada al medio, y que se veía apagado, «como de Roblox». Pidió más mecánicas, niveles más largos, una ambientación por capítulo, más enemigos con habilidades distintas y que Cinnabot hiciera más cosas, con animaciones distintas por golpe.

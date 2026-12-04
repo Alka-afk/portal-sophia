@@ -33,7 +33,11 @@ export interface PlataformaDef {
 export type EnemigoDef =
   | { tipo: "nubarron"; x: number; y: number; z: number; radio?: number }
   | { tipo: "chispin"; x: number; y: number; z: number; hasta: { x: number; z: number } }
-  | { tipo: "granicero"; x: number; y: number; z: number };
+  | { tipo: "granicero"; x: number; y: number; z: number }
+  | { tipo: "pajarin"; x: number; y: number; z: number; color?: number }
+  | { tipo: "champi"; x: number; y: number; z: number; color?: number }
+  | { tipo: "erizo"; x: number; y: number; z: number }
+  | { tipo: "escudero"; x: number; y: number; z: number };
 
 export interface LetreroDef extends P3 {
   titulo: string;
@@ -61,7 +65,9 @@ export interface NivelDef {
   arboles: P3[];
   casas: (P3 & { techo: number; giro?: number })[];
   /** Arena del guardián: `estilo` elige su color y su plan de ataques (ver ESTILOS_JEFE). */
-  arena: P3 & { radio: number; jefe: string; estilo?: number };
+  arena: P3 & { radio: number; jefe: string; estilo?: number; /** Qué guardián: el Capitán Trueno (por defecto), el Sargento Ventisca o el Comandante Granizo. */ tipo?: "trueno" | "ventisca" | "granizo" };
+  /** Ambientación (colores, luz, adornos y lo que flota en el aire): ver tema.ts. */
+  tema?: import("./tema").NombreTema;
   /** Lo que dice el amigo al ser rescatado (tres líneas). */
   final?: [string, string, string];
   /** Cápsulas de poder (como en Astro Bot): el poder dura hasta tocar la bandera `hasta`. */
@@ -70,6 +76,10 @@ export interface NivelDef {
   argollas?: P3[];
   /** Columnas de viento: planeando dentro, Cinnabot sube. */
   corrientes?: (P3 & { radio: number; alto: number })[];
+  /** Zonas de viento lateral a ratos (empujan a Cinnabot): ver mecanicas.ts. */
+  ventarrones?: import("./mecanicas").VentarronDef[];
+  /** Géiseres: burbujean y lanzan un chorro que sube a Cinnabot muy alto. */
+  geiseres?: import("./mecanicas").GeiserDef[];
   /** Botón de monedas azules: juntarlas todas antes de que se acabe el tiempo da el cristal indicado. */
   botones?: (P3 & { tiempo: number; monedas: P3[]; cristal: number })[];
   /** Cañones de nube: Cinnabot se mete y sale disparado en arco hasta `hacia` (`alto` = cuánto sube el arco). */
@@ -129,6 +139,8 @@ export interface Ataque {
   bajo?: number;
   /** Identificador del ataque: un mismo golpe no le pega dos veces a lo mismo. */
   id: number;
+  /** Golpe fuerte (el remate del combo o la picada): rompe defensas y lanza más lejos. */
+  fuerte?: boolean;
 }
 
 /** ¿(x, z) cae dentro de la huella de la plataforma? (`margen` agranda o achica). */

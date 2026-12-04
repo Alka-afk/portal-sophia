@@ -13,6 +13,11 @@ import { ALTURA_BOCA, dentroDe, puntoDeBandera, type NivelDef } from "../juego3d
 import { NIVEL_2 } from "../juego3d/src/nivel2.ts";
 import { NIVEL_3 } from "../juego3d/src/nivel3.ts";
 import { NIVELES } from "../juego3d/src/niveles.ts";
+import { Geiser, Ventarron } from "../juego3d/src/mecanicas.ts";
+import { Erizo, Escudero } from "../juego3d/src/bichos.ts";
+import { ComandanteGranizo, SargentoVentisca } from "../juego3d/src/jefes.ts";
+import type { Mundo } from "../juego3d/src/enemigos.ts";
+import type { Ataque } from "../juego3d/src/tipos.ts";
 
 let n = 0;
 const ok = (m: string) => console.log(`  ✅ ${++n}. ${m}`);
@@ -423,7 +428,13 @@ revisarCapitulo(NIVEL_2, [
   [11, 12],
   [12, 13],
   [13, 14],
-  [14, 15],
+  [14, 19],
+  [19, 20],
+  [20, 21],
+  [21, 22],
+  [22, 23],
+  [23, 24],
+  [24, 15],
   [13, 17],
 ]);
 ok("capítulo 2 (Bosque de Algodón): todo sobre su isla, el camino se hace, las tres enredaderas se trepan (y saltando no se llega) y los cañones aterrizan");
@@ -441,7 +452,12 @@ revisarCapitulo(NIVEL_3, [
   [12, 13],
   [13, 14],
   [14, 15],
-  [15, 16],
+  [15, 17],
+  [18, 19],
+  [19, 20],
+  [20, 21],
+  [21, 22],
+  [22, 16],
 ]);
 ok("capítulo 3 (Lago del Rocío): todo sobre su isla, el camino se hace (con los ascensores en su punta), la enredadera se trepa y la cadena de cañones aterriza");
 
@@ -469,4 +485,172 @@ ok("capítulo 3 (Lago del Rocío): todo sobre su isla, el camino se hace (con lo
   }
   assert.ok(llego, "la corriente del capítulo 3 no lleva a la islita");
   ok("capítulo 3: la corriente de aire lleva planeando a la islita del Cristal del viento");
+}
+
+
+// 17. capítulo 3: el géiser lanza a Cinnabot a la isla alta (y saltando no se llega)
+{
+  const lista = NIVEL_3.plataformas.map((p, i) => new PlatViva(p, i));
+  for (const [gi, destino] of [
+    [0, 18],
+    [1, 23],
+  ] as const) {
+    const g = new Geiser(NIVEL_3.geiseres![gi]);
+    const alta = lista[destino];
+    const j = new Jugador();
+    j.colocar(g.d.x, g.d.y, g.d.z);
+    j.paso(H, nada, lista);
+    let llego = false;
+    for (let t = 0; t < 10 && !llego; t += H) {
+      g.actualizar(H, j, { emitir() {} } as never, () => {});
+      const arriba = j.pos.y > alta.top + 0.6;
+      const dx = alta.x - j.pos.x,
+        dz = alta.z - j.pos.z;
+      const l = Math.hypot(dx, dz) || 1;
+      const m = { ...nada, salto: !j.enSuelo, x: arriba ? dx / l : 0, z: arriba ? dz / l : 0 };
+      if (arriba && alta.contiene(j.pos.x, j.pos.z, -0.6)) (m.x = 0), (m.z = 0);
+      j.entrada(m);
+      j.paso(H, m, lista);
+      if (j.enSuelo && j.suelo === alta) llego = true;
+    }
+    assert.ok(llego, `el géiser ${gi} del capítulo 3 no lleva a la isla ${destino}`);
+  }
+  // sin géiser no se llega a la isla alta
+  const k = new Jugador();
+  const g0 = NIVEL_3.geiseres![0];
+  k.colocar(g0.x, g0.y, g0.z);
+  k.paso(H, nada, lista);
+  let maxY = 0;
+  for (let i = 0; i < 240; i++) {
+    const m = { ...nada, salto: true, agacha: i < 3 };
+    k.entrada(m);
+    k.paso(H, m, lista);
+    maxY = Math.max(maxY, k.pos.y);
+  }
+  assert.ok(maxY < lista[18].top - 0.3, "la isla alta del capítulo 3 se alcanza saltando");
+  ok("capítulo 3: los géiseres lanzan a la isla alta y a la islita secreta (saltando no se llega)");
+}
+
+// 18. capítulo 2: el ventarrón empuja de lado cuando sopla y no en la calma
+{
+  const lista = NIVEL_2.plataformas.map((p, i) => new PlatViva(p, i));
+  const v = new Ventarron({ ...NIVEL_2.ventarrones![0], fase: 0, fuerza: 4 });
+  const j = new Jugador();
+  j.colocar(-3, 15, -148);
+  j.paso(H, nada, lista);
+  const x0 = j.pos.x;
+  for (let t = 0; t < 1.5; t += H) {
+    v.actualizar(H, j, { emitir() {} } as never);
+    j.entrada(nada);
+    j.paso(H, nada, lista);
+    j.empuje.set(0, 0);
+  }
+  assert.ok(j.pos.x - x0 > 3, `el ventarrón no empujó (${j.pos.x - x0})`);
+  // en la calma no empuja (sopla 2,4 s y se calma 1,6 s)
+  for (let t = 1.5; t < 2.45; t += H) {
+    v.actualizar(H, j, { emitir() {} } as never);
+    j.entrada(nada);
+    j.paso(H, nada, lista);
+    j.empuje.set(0, 0);
+  }
+  const x1 = j.pos.x;
+  for (let t = 0; t < 1.4; t += H) {
+    v.actualizar(H, j, { emitir() {} } as never);
+    j.entrada(nada);
+    j.paso(H, nada, lista);
+    j.empuje.set(0, 0);
+  }
+  assert.ok(j.pos.x - x1 < 1.2, `el ventarrón empujó en la calma (${j.pos.x - x1})`);
+  ok("capítulo 2: el ventarrón empuja de lado al soplar y se calma");
+}
+
+// 19. enemigos nuevos y jefes: cada uno se derrota a su manera
+{
+  const lista = NIVEL_3.plataformas.map((p, i) => new PlatViva(p, i));
+  const j = new Jugador();
+  let derrotado = false;
+  const mundo = {
+    escena: new THREE.Scene(),
+    jugador: j,
+    particulas: { emitir() {} },
+    ondas: {},
+    sonido: { tocar() {}, cancion() {} },
+    t: 0,
+    alturaSuelo: (x: number, z: number, y: number) => {
+      const s = lista.filter((p) => p.contiene(x, z) && p.top <= y + 0.5).sort((a, b) => b.top - a.top)[0];
+      return s ? s.top : null;
+    },
+    soltarMonedas() {},
+    sacudir() {},
+    pausaGolpe() {},
+    jefeVida() {},
+    jefeDerrotado: () => (derrotado = true),
+    texto3D() {},
+    rayo() {},
+  } as unknown as Mundo;
+  let id = 1000;
+  const golpe = (x: number, y: number, z: number, extra: Partial<Ataque> = {}): Ataque => ({ tipo: "golpe", x, y, z, radio: 0.9, id: id++, ...extra });
+  const correr = (e: { actualizar(dt: number, m: Mundo): void }, s: number, hasta?: () => boolean) => {
+    for (let t = 0; t < s; t += 1 / 60) {
+      (mundo as { t: number }).t += 1 / 60;
+      e.actualizar(1 / 60, mundo);
+      if (hasta?.()) return true;
+    }
+    return false;
+  };
+
+  // erizo: el golpe normal lo aturde (sin púas), el remate lo derrota
+  j.colocar(-5, 14, -150);
+  const er = new Erizo(-5, 14, -153);
+  correr(er, 0.1);
+  er.recibir(golpe(er.x, 14.6, er.z), mundo);
+  assert.ok(er.activo && !er.pinchudo, "el golpe normal debería aturdir al erizo (y esconder las púas)");
+  correr(er, 3);
+  assert.ok(er.pinchudo, "el erizo debería volver a sacar las púas");
+  er.recibir(golpe(er.x, 14.6, er.z, { fuerte: true }), mundo);
+  assert.ok(!er.activo, "el remate debería derrotar al erizo");
+
+  // escudero: de frente el escudo bloquea; por la espalda cae
+  j.colocar(-5, 14, -150);
+  const es = new Escudero(-5, 14, -155);
+  correr(es, 2);
+  es.recibir(golpe(es.x, 14.8, es.z + 1), mundo);
+  assert.ok(es.activo, "el escudo debería parar el golpe de frente");
+  j.colocar(-5, 14, -158);
+  es.recibir(golpe(es.x, 14.8, es.z - 1), mundo);
+  assert.ok(!es.activo, "el golpe por la espalda debería derrotar al escudero");
+
+  // Comandante Granizo: solo se le pega devolviéndole una bomba
+  j.colocar(-5, 17, -222);
+  const gr = new ComandanteGranizo(-5, 17, -228, 13, "Comandante Granizo");
+  gr.despertar(mundo);
+  gr.recibir(golpe(gr.x, 18, gr.z), mundo);
+  assert.equal(gr.vida, 4, "el comandante no debería recibir golpes flotando");
+  const bombas = (gr as unknown as { bombas: { modo: string; malla: THREE.Mesh }[] }).bombas;
+  assert.ok(
+    correr(gr, 12, () => bombas.some((b) => b.modo === "suelo")),
+    "el comandante debería tirar una bomba",
+  );
+  const b = bombas.find((k) => k.modo === "suelo")!;
+  assert.equal(gr.alcanza(golpe(b.malla.position.x, b.malla.position.y, b.malla.position.z)), false);
+  assert.ok(
+    correr(gr, 3, () => gr.mareado),
+    "la bomba devuelta debería marear al comandante",
+  );
+  gr.recibir(golpe(gr.x, 17.6, gr.z), mundo);
+  assert.equal(gr.vida, 3, "mareado, el golpe debería quitarle vida");
+
+  // Sargento Ventisca: después de su picada queda clavado (mareado)
+  j.colocar(-5, 17, -222);
+  j.invulnerable = 1e9;
+  const ve = new SargentoVentisca(-5, 17, -228, 13, "Sargento Ventisca");
+  ve.despertar(mundo);
+  assert.ok(
+    correr(ve, 20, () => ve.mareado),
+    "el sargento debería quedar clavado después de la picada",
+  );
+  ve.pisado(mundo);
+  assert.equal(ve.vida, 2, "pisarlo clavado debería quitarle vida");
+  ok("Erizo, Escudero, Comandante Granizo y Sargento Ventisca se derrotan cada uno a su manera");
+  void derrotado;
 }

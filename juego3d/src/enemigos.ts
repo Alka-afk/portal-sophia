@@ -700,7 +700,7 @@ export const ESTILOS_JEFE: Record<number, EstiloJefe> = {
 };
 
 /** Marca en el suelo que avisa dónde va a caer algo (el jefe o un rayo): late y se cierra. */
-class Marca {
+export class Marca {
   readonly grupo = new THREE.Group();
   private aro: THREE.Mesh;
   private disco: THREE.Mesh;

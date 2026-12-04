@@ -4,6 +4,7 @@
  * Todo es geometría hecha aquí (sin modelos externos), salvo Cinnabot.
  */
 import * as THREE from "three";
+import { tema } from "./tema";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /* ------------------------------ materiales ------------------------------ */
@@ -220,9 +221,9 @@ export function geoIslaRoca(w: number, d: number, semilla: number, alto: number)
   {
     const p = tapa.getAttribute("position");
     const col = new Float32Array(p.count * 3);
-    const centro = new THREE.Color(0xb6ee8e),
-      orilla = new THREE.Color(0x84d06a),
-      lado = new THREE.Color(0x6cbf5a);
+    const centro = new THREE.Color(tema.pasto.centro),
+      orilla = new THREE.Color(tema.pasto.orilla),
+      lado = new THREE.Color(tema.pasto.lado);
     const c = new THREE.Color();
     for (let i = 0; i < p.count; i++) {
       const r = Math.hypot(p.getX(i) / a, p.getZ(i) / b);
@@ -283,10 +284,10 @@ export function geoIslaRoca(w: number, d: number, semilla: number, alto: number)
   const col = new Float32Array(pr.count * 3);
   const per = Math.max(5, Math.round((Math.PI * (a + b)) / 5) * 5); // vueltas enteras de textura: sin costura
   // roca de caramelo: musgo menta arriba, capas durazno y crema, y lila hacia la punta
-  const musgo = new THREE.Color(0x9ee08a),
-    piedra = new THREE.Color(0xf6d9c6),
-    crema = new THREE.Color(0xfbe9d8),
-    hondo = new THREE.Color(0xc4b2ea);
+  const musgo = new THREE.Color(tema.roca.musgo),
+    piedra = new THREE.Color(tema.roca.piedra),
+    crema = new THREE.Color(tema.roca.crema),
+    hondo = new THREE.Color(tema.roca.hondo);
   const c = new THREE.Color();
   for (let i = 0; i < pr.count; i++) {
     const x = pr.getX(i),
@@ -378,7 +379,6 @@ export function geoCorazon(tam = 0.5): THREE.BufferGeometry {
 }
 
 /* ------------------------------ decoración ------------------------------ */
-const COPAS = [0xd3b4ff, 0xffb0d4, 0xffe27a, 0xffc4dd, 0xb9eb94];
 const matsCopa = new Map<number, THREE.MeshStandardMaterial>();
 let matTronco: THREE.MeshStandardMaterial | null = null;
 /** Material de las copas: liso y aterciopelado (brillo «sheen» en los bordes), compartido por color. */
@@ -409,7 +409,7 @@ export function sombrearPorAltura(g: THREE.BufferGeometry, y0: number, y1: numbe
 export function arbol(semilla: number): THREE.Group {
   const rnd = azar(semilla);
   const g = new THREE.Group();
-  matTronco ??= new THREE.MeshStandardMaterial({ color: 0xc89a7c, roughness: 0.6 });
+  if (!matTronco || matTronco.color.getHex() !== tema.tronco) matTronco = new THREE.MeshStandardMaterial({ color: tema.tronco, roughness: 0.6 });
   // tronco un poco curvo
   const tg = new THREE.CylinderGeometry(0.15, 0.27, 2, 10, 6);
   const tp = tg.getAttribute("position");
@@ -452,7 +452,7 @@ export function arbol(semilla: number): THREE.Group {
   sombrearPorAltura(geo, cy - 1, cy + 0.9, 0.7);
   // el color sale del número de árbol (no del azar, que con semillas parecidas repetía siempre el mismo)
   const h = Math.sin(semilla * 12.9898) * 43758.5453;
-  const copa = new THREE.Mesh(geo, materialFollaje(COPAS[Math.floor((h - Math.floor(h)) * COPAS.length)]));
+  const copa = new THREE.Mesh(geo, materialFollaje(tema.copas[Math.floor((h - Math.floor(h)) * tema.copas.length)]));
   copa.castShadow = true;
   // la copa gira y escala desde su centro (para la animación)
   geo.translate(0, -cy, 0);
@@ -503,6 +503,8 @@ export function casa(techo: number): THREE.Group {
 
 /* ------------------------------ texturas de canvas ------------------------------ */
 function lienzo(w: number, h: number, dibujar: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  // en las pruebas (Node) no hay lienzo: una textura vacía basta
+  if (typeof document === "undefined") return new THREE.CanvasTexture(undefined as unknown as HTMLCanvasElement);
   const cv = document.createElement("canvas");
   cv.width = w;
   cv.height = h;

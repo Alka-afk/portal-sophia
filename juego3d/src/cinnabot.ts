@@ -21,6 +21,8 @@ export type EstadoAnim =
   | "aire"
   | "planeo"
   | "golpe"
+  | "remate"
+  | "picada"
   | "carga"
   | "giro"
   | "bomba"
@@ -308,6 +310,7 @@ export class Cinnabot {
     } else this.giroAcum = 0;
     let instante = false;
     if (estado === "enganche") rx = 0.9;
+    if (estado === "picada") rx = 1.35;
     if (estado === "vuela") {
       // disparado por el cañón: «de superhéroe», girando como tornillo al salir
       rx = 1.25;
@@ -460,6 +463,26 @@ export class Cinnabot {
         expresion = "feliz";
         break;
       }
+      case "remate": {
+        // vuelta completa con los dos puños arriba (uppercut giratorio)
+        const k = Math.min(1, pose.t / 0.4);
+        ry = k * Math.PI * 2;
+        brazoL.x = brazoR.x = -2.6 * Math.sin(k * Math.PI);
+        brazoL.z = -0.5;
+        brazoR.z = 0.5;
+        orejaX = -0.6;
+        expresion = "feliz";
+        break;
+      }
+      case "picada": {
+        // de cabeza hacia adelante, puños por delante
+        brazoL.x = brazoR.x = -3;
+        brazoL.z = -0.15;
+        brazoR.z = 0.15;
+        orejaX = -1;
+        expresion = "sorprendido";
+        break;
+      }
       case "golpe": {
         const k = Math.sin(Math.min(1, pose.t / 0.22) * Math.PI);
         const der = (pose.lado ?? 0) % 2 === 0;
@@ -594,13 +617,13 @@ export class Cinnabot {
 
     // ---- aplicar (con suavizado para que nada salte de golpe) ----
     this.pivote.rotation.x = instante ? rx : lerp(this.pivote.rotation.x, rx, suave(dt, 14));
-    this.pivote.rotation.y = estado === "giro" || estado === "celebra" || estado === "herido" ? ry : lerp(this.pivote.rotation.y, ry, suave(dt, estado === "golpe" ? 40 : 10));
+    this.pivote.rotation.y = estado === "giro" || estado === "celebra" || estado === "herido" || estado === "remate" ? ry : lerp(this.pivote.rotation.y, ry, suave(dt, estado === "golpe" ? 40 : 10));
     this.pivote.rotation.z = estado === "vuela" ? rz : lerp(this.pivote.rotation.z, rz, suave(dt, 8));
     // flota: sube y baja suave sobre su cojín de luz
     const flota = estado === "rueda" || estado === "agachado" ? 0 : Math.sin(t * 2.6) * 0.035 + (estado === "corre" ? Math.sin(this.fasePaso * 0.5) * 0.03 : 0);
     this.pivote.position.y = lerp(this.pivote.position.y, CENTRO - bajar + flota, suave(dt, 10));
 
-    const k = suave(dt, estado === "golpe" || estado === "giro" ? 40 : 16);
+    const k = suave(dt, estado === "golpe" || estado === "giro" || estado === "remate" || estado === "picada" ? 40 : 16);
     const act = (n: string, x: number, y: number, z: number) => {
       const p = this.partes[n];
       if (!p) return;
@@ -640,7 +663,7 @@ export class Cinnabot {
     const cab = this.partes.Cabeza;
     const giroCabeza = cab ? cab.nodo.rotation.y - cab.base.y : 0;
     this.cara.mirarX = THREE.MathUtils.clamp(aLado * -0.01 + giroCabeza * 1.2, -0.7, 0.7);
-    this.cara.boca = estado === "golpe" || estado === "giro" ? 0.6 : 0;
+    this.cara.boca = estado === "golpe" || estado === "giro" || estado === "remate" || estado === "picada" ? 0.6 : 0;
     this.cara.actualizar(dt);
 
     // ---- destellos ----
