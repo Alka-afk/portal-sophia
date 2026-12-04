@@ -25,7 +25,7 @@ import * as THREE from "three";
 import { fbm, h2 } from "./mapaIsla";
 import { islita } from "./mapaDecor";
 import { caritaFeliz, crearBot } from "./objetos";
-import { geoCumulo, matNube, medidasNube, nube, type FormaNube } from "./nubesBonitas";
+import { alfombraNubes, nube, type FormaNube } from "./nubesBonitas";
 
 type Animar = ((t: number) => void)[];
 
@@ -885,7 +885,10 @@ export function crearCinnaria(animar: Animar): Cinnaria {
     }
     for (const d of dirigibles) {
       const a = t * d.v + d.f;
-      d.o.position.set(C.x + Math.cos(a) * d.r, d.y + Math.sin(t * 0.4 + d.f) * 3, C.z + Math.sin(a) * d.r * 0.85);
+      // al pasar por delante de la cámara se meten hacia la isla y suben (así nunca la tapan)
+      const frente = Math.pow(Math.max(0, Math.cos(a - haciaCam)), 2);
+      const r = d.r * (1 - 0.45 * frente);
+      d.o.position.set(C.x + Math.cos(a) * r, d.y + 6 * frente + Math.sin(t * 0.4 + d.f) * 3, C.z + Math.sin(a) * r * 0.85);
       d.o.rotation.y = -a + (d.v > 0 ? Math.PI : 0);
     }
     for (const i of islitas) i.is.position.y = i.y0 + Math.sin(t * 0.35 + i.f) * 1.4;
@@ -893,109 +896,66 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   sombra(base);
   sombra(lob);
 
-  /* ---- nubes alrededor: muchas y de formas distintas ----
-   * - un mar espeso abajo, en dos capas (cúmulos, bancos largos y copos redondos);
-   * - al fondo, torres de nube y cumulonimbos con cima de yunque, todos con la punta rosada;
-   * - un muro de bancos de nubes alrededor (abierto por donde mira la cámara);
-   * - platos lenticulares en lo alto, copos que flotan entre las islitas y algunos corazones de nube. */
+  /* ---- nubes alrededor ----
+   * - abajo, un MAR DE NUBES continuo (cúpulas sobre cúpulas) que recibe la sombra de la isla;
+   * - cúmulos grandes que salen de ese mar, con sombra propia;
+   * - al fondo, torres y cumulonimbos con yunque, con la cima tibia (se ven detrás de la ciudad);
+   * - unos pocos copos que flotan entre las islitas. */
   const haciaCam = Math.atan2(178, 155); // por donde llega la cámara (la vista está más abajo)
   const delante = (a: number, margen: number) => Math.abs(Math.atan2(Math.sin(a - haciaCam), Math.cos(a - haciaCam))) < margen;
-  const matMar = matNube({ luz: 0xfffaf7, sombra: 0xd6cdf2 });
-  // cada forma del mar: su geometría y cómo se escala con el tamaño s (ancho, alto, fondo)
-  const formasMar: { geo: THREE.BufferGeometry; esc: (s: number, out: THREE.Vector3) => THREE.Vector3 }[] = [];
-  const conMedidas = (geo: THREE.BufferGeometry, w: number, h: number, d: number) => {
-    const t = medidasNube(geo)!;
-    formasMar.push({ geo, esc: (s2, out) => out.set((w * s2) / t.x, (h * s2) / t.y, (d * s2) / t.z) });
+  const PISO = C.y - 100; // altura del mar de nubes
+  const alfombra = alfombraNubes(1100, 34, 7, { luz: 0xfffaf4, sombra: 0xaeaade });
+  alfombra.position.set(C.x, PISO, C.z);
+  g.add(alfombra);
+  const matAlfombra = alfombra.material as THREE.ShaderMaterial;
+  const nubesGrandes: THREE.Mesh[] = [];
+  const conSombra = (m: THREE.Mesh) => {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    nubesGrandes.push(m);
+    return m;
   };
-  for (const v2 of [3, 4, 5]) formasMar.push({ geo: geoCumulo(v2, "plana", "bajo"), esc: (s2, out) => out.set(s2, s2 * 0.5, s2 * 0.75) });
-  conMedidas(geoCumulo(1, "banco", "bajo"), 3.4, 0.55, 1);
-  conMedidas(geoCumulo(6, "banco", "bajo"), 2.8, 0.6, 0.9);
-  conMedidas(geoCumulo(2, "redonda", "bajo"), 1.5, 1.05, 1.3);
-  conMedidas(geoCumulo(7, "redonda", "bajo"), 1.3, 1.1, 1.2);
-  const nF = formasMar.length;
-  const datosMar: { a: number; r: number; y: number; s: number; v: number; giro: number; cual: number; i: number }[] = [];
-  const porForma = formasMar.map(() => 0);
-  for (let k = 0; k < 210; k++) {
-    const cual = k % nF;
-    // capa de abajo (espesa) y una capa de arriba más rala que pasa bajo la isla
-    const arriba = k % 5 === 0;
-    const r = arriba ? 95 + rnd() * 200 : 80 + rnd() * 360;
-    const sz = (arriba ? 12 : 16) + rnd() * (arriba ? 14 : 28) + (r / 440) * 14;
-    datosMar.push({ a: rnd() * Math.PI * 2, r, y: arriba ? C.y - 46 - rnd() * 18 : C.y - 78 - rnd() * 36, s: sz, v: 0.003 + rnd() * 0.006, giro: rnd() * Math.PI * 2, cual, i: porForma[cual]++ });
-  }
-  const mares = formasMar.map((f, j) => {
-    const im = new THREE.InstancedMesh(f.geo, matMar, porForma[j]);
-    im.frustumCulled = false;
-    g.add(im);
-    return im;
-  });
-  // al fondo (del otro lado de donde mira la cámara): torres y cumulonimbos con yunque, con la punta rosada
-  const torresNube = new THREE.Group();
-  for (let k = 0; k < 7; k++) {
-    const a = haciaCam + Math.PI + (k - 3) * 0.42 + (rnd() - 0.5) * 0.15;
-    const d = 360 + rnd() * 150;
-    const yunque = k % 2 === 0;
-    const alto = yunque ? 210 + rnd() * 70 : 140 + rnd() * 80;
-    const t = nube(k, yunque ? 230 + rnd() * 60 : 150 + rnd() * 50, alto, { forma: yunque ? "yunque" : "alta", luz: 0xfff0f7, sombra: 0xd8cbf0, fondo: yunque ? 150 : 110 });
-    t.position.set(C.x + Math.cos(a) * d, C.y - 100, C.z + Math.sin(a) * d);
-    // el yunque se estira «con el viento» hacia un lado; las torres giran al azar
-    t.rotation.y = yunque ? -a + (rnd() - 0.5) * 0.6 : rnd() * Math.PI * 2;
-    torresNube.add(t);
-    // cúmulos y copos al pie de cada una
-    for (let j = 0; j < 3; j++) {
-      const forma = j === 2 ? "redonda" : "plana";
-      const c = nube(k * 3 + j, forma === "redonda" ? 50 + rnd() * 20 : 80 + rnd() * 40, forma === "redonda" ? 40 + rnd() * 10 : 34 + rnd() * 12, { forma, luz: 0xfff6fa, sombra: 0xd8cbf0, detalle: "medio" });
-      const aj = a + (j - 1) * (0.1 + rnd() * 0.06);
-      c.position.set(C.x + Math.cos(aj) * (d - 40 - rnd() * 30), C.y - 104 + (forma === "redonda" ? 20 : 0), C.z + Math.sin(aj) * (d - 40));
-      c.rotation.y = rnd() * Math.PI * 2;
-      torresNube.add(c);
-    }
-  }
-  g.add(torresNube);
-  // muro de bancos de nubes alrededor, en dos alturas (abierto adelante para que se vea la isla)
-  const muro = new THREE.Group();
-  for (let k = 0; k < 30; k++) {
-    const a = (k / 30) * Math.PI * 2 + rnd() * 0.15;
-    if (delante(a, 0.75)) continue;
-    const d = 250 + rnd() * 90;
-    const b2 = nube(k, 110 + rnd() * 70, 30 + rnd() * 18, { forma: "banco", detalle: "bajo", luz: 0xfffaf8, sombra: 0xd4cef2, fondo: 40 + rnd() * 20 });
-    b2.position.set(C.x + Math.cos(a) * d, C.y - 72 + (k % 2) * 34 + rnd() * 12, C.z + Math.sin(a) * d);
-    b2.rotation.y = Math.PI / 2 - a + (rnd() - 0.5) * 0.3; // a lo largo del anillo
-    muro.add(b2);
-  }
-  g.add(muro);
-  // platos lenticulares en lo alto, que giran despacito
-  const platos: THREE.Mesh[] = [];
-  for (let k = 0; k < 5; k++) {
-    // tres al fondo (se ven sobre la ciudad) y dos a los lados
-    const a = k < 3 ? haciaCam + Math.PI + (k - 1) * 0.5 + (rnd() - 0.5) * 0.15 : haciaCam + (k === 3 ? 1.9 : -1.9);
-    const d = k < 3 ? 230 + rnd() * 90 : 200 + rnd() * 60;
-    const pl = nube(k, 80 + rnd() * 50, 22 + rnd() * 10, { forma: "lenticular", detalle: "medio", luz: k % 2 ? 0xfff2f8 : 0xf6f4ff, sombra: 0xd6d0f4 });
-    pl.position.set(C.x + Math.cos(a) * d, C.y + 100 + rnd() * 50, C.z + Math.sin(a) * d);
-    g.add(pl);
-    platos.push(pl);
-  }
-  // copos redondos y corazones de nube que flotan entre las islitas (sin taparlas ni tapar la vista)
-  const flotan: { o: THREE.Mesh; base: THREE.Vector3; f: number; corazon: boolean; giro: number }[] = [];
-  const sitiosOcupados = sitiosIslitas.map(([a, d, y, r]) => ({ p: new THREE.Vector3(C.x + Math.cos(a) * d, C.y + y, C.z + Math.sin(a) * d), r }));
-  for (let k = 0, intento = 0; k < 34 && intento < 400; intento++) {
-    const corazon = k % 6 === 5;
+  // cúmulos que salen del mar (la base queda hundida en él)
+  for (let k = 0, intento = 0; k < 15 && intento < 200; intento++) {
     const a = rnd() * Math.PI * 2;
-    const d = RADIO + 25 + rnd() * 150;
-    if (delante(a, 0.6) && d < 260) continue;
-    const ancho = corazon ? 16 + rnd() * 10 : 16 + rnd() * 22;
-    const p2 = new THREE.Vector3(C.x + Math.cos(a) * d, C.y - 30 + rnd() * 110, C.z + Math.sin(a) * d);
-    if (sitiosOcupados.some((i) => i.p.distanceTo(p2) < i.r * 1.8 + ancho)) continue;
-    if (flotan.some((f) => f.base.distanceTo(p2) < ancho * 1.4)) continue;
+    const d = 170 + rnd() * 380;
+    if (delante(a, 0.5) && d < 420) continue;
     k++;
-    const o = corazon
-      ? nube(k, ancho, ancho * 0.9, { forma: "corazon", detalle: "medio", luz: 0xffeef6, sombra: 0xf2c4dc })
-      : nube(k, ancho, ancho * (0.75 + rnd() * 0.2), { forma: "redonda", detalle: "medio", luz: 0xfffbf8, sombra: 0xd8d2f4 });
+    const ancho = 70 + rnd() * 80 + d * 0.08;
+    const c = conSombra(nube(k, ancho, ancho * (0.45 + rnd() * 0.3), { luz: 0xfffaf3, sombra: 0xaeaade, detalle: d < 320 ? "alto" : "medio" }));
+    c.position.set(C.x + Math.cos(a) * d, PISO + 8 - rnd() * 6, C.z + Math.sin(a) * d);
+    c.rotation.y = rnd() * Math.PI * 2;
+    g.add(c);
+  }
+  // al fondo (del otro lado de donde mira la cámara): torres y cumulonimbos con yunque
+  for (let k = 0; k < 4; k++) {
+    const a = haciaCam + Math.PI + (k - 1.5) * 0.62 + (rnd() - 0.5) * 0.12;
+    const d = 640 + rnd() * 140;
+    const yunque = k === 2;
+    const ancho = yunque ? 230 + rnd() * 40 : 170 + rnd() * 50;
+    const t = conSombra(nube(k, ancho, ancho * (yunque ? 1.2 : 0.95 + rnd() * 0.3), { forma: yunque ? "yunque" : "alta", luz: 0xfff4ee, sombra: 0xbcb3e4 }));
+    t.position.set(C.x + Math.cos(a) * d, PISO - 12, C.z + Math.sin(a) * d);
+    t.rotation.y = rnd() * Math.PI * 2;
+    g.add(t);
+  }
+  // copos que flotan entre las islitas (pocos, sin taparlas ni tapar la vista)
+  const flotan: { o: THREE.Mesh; base: THREE.Vector3; f: number; giro: number }[] = [];
+  const sitiosOcupados = sitiosIslitas.map(([a, d, y, r]) => ({ p: new THREE.Vector3(C.x + Math.cos(a) * d, C.y + y, C.z + Math.sin(a) * d), r }));
+  for (let k = 0, intento = 0; k < 9 && intento < 300; intento++) {
+    const a = rnd() * Math.PI * 2;
+    const d = RADIO + 40 + rnd() * 140;
+    if (delante(a, 0.7)) continue;
+    const ancho = 18 + rnd() * 20;
+    const p2 = new THREE.Vector3(C.x + Math.cos(a) * d, C.y - 25 + rnd() * 90, C.z + Math.sin(a) * d);
+    if (sitiosOcupados.some((i) => i.p.distanceTo(p2) < i.r * 2 + ancho)) continue;
+    if (flotan.some((f) => f.base.distanceTo(p2) < 60)) continue;
+    k++;
+    const o = nube(k, ancho, ancho * (0.6 + rnd() * 0.25), { detalle: "medio", luz: 0xfffbf6, sombra: 0xb4aedf });
     o.position.copy(p2);
-    const giro = corazon ? Math.PI / 2 - haciaCam + (rnd() - 0.5) * 0.5 : rnd() * Math.PI * 2;
-    o.rotation.y = giro;
+    o.castShadow = true;
+    const giro = rnd() * Math.PI * 2;
     g.add(o);
-    flotan.push({ o, base: p2, f: rnd() * 6, corazon, giro });
+    flotan.push({ o, base: p2, f: rnd() * 6, giro });
   }
   const textura = manchita();
   const neblinas: { s: THREE.Sprite; a: number; r: number; y: number; v: number }[] = [];
@@ -1015,17 +975,11 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   puntos.frustumCulled = false;
   g.add(puntos);
   animar.push((t) => {
-    datosMar.forEach((d, k) => {
-      const a = d.a + t * d.v;
-      q.setFromAxisAngle(ARRIBA, d.giro - a);
-      m4.compose(v.set(C.x + Math.cos(a) * d.r, d.y + Math.sin(t * 0.3 + k) * 1.5, C.z + Math.sin(a) * d.r * 0.85), q, formasMar[d.cual].esc(d.s, sv));
-      mares[d.cual].setMatrixAt(d.i, m4);
-    });
-    for (const im of mares) im.instanceMatrix.needsUpdate = true;
-    platos.forEach((pl, k) => (pl.rotation.y = t * 0.02 * (k % 2 ? 1 : -1) + k));
+    // el mar de nubes gira muy despacito; los copos se mecen
+    alfombra.rotation.y = t * 0.004;
     for (const f of flotan) {
       f.o.position.set(f.base.x + Math.sin(t * 0.15 + f.f) * 4, f.base.y + Math.sin(t * 0.4 + f.f) * 2.5, f.base.z + Math.cos(t * 0.12 + f.f) * 4);
-      f.o.rotation.y = f.giro + Math.sin(t * (f.corazon ? 0.5 : 0.08) + f.f) * (f.corazon ? 0.25 : 0.4);
+      f.o.rotation.y = f.giro + Math.sin(t * 0.08 + f.f) * 0.4;
     }
     for (const n of neblinas) {
       const a = n.a + t * n.v;
@@ -1044,20 +998,17 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   const vista = { pos: new THREE.Vector3(C.x + 155, C.y + 84, C.z + 178), mira: new THREE.Vector3(C.x - 8, C.y + 16, C.z - 10) };
   const haciaCamara = Math.atan2(vista.pos.z - C.z, vista.pos.x - C.x);
   const nubes: { o: THREE.Mesh; base: THREE.Vector3; dir: THREE.Vector3; mat: THREE.ShaderMaterial; esc: THREE.Vector3 }[] = [];
-  const formasTelon: FormaNube[] = ["plana", "redonda", "banco", "plana", "redonda"];
-  for (let k = 0; k < 84; k++) {
-    // un anillo alrededor y una cortina del lado por donde llega la cámara
-    const cortina = k < 38;
-    const a = cortina ? haciaCamara + (rnd() - 0.5) * 2.2 : rnd() * Math.PI * 2;
-    const d = cortina ? 75 + rnd() * 85 : RADIO + 10 + rnd() * 45;
-    const forma = formasTelon[k % formasTelon.length];
-    const ancho = forma === "redonda" ? 28 + rnd() * 22 : forma === "banco" ? 70 + rnd() * 40 : 36 + rnd() * 34;
-    const alto = forma === "redonda" ? ancho * (0.75 + rnd() * 0.2) : forma === "banco" ? 22 + rnd() * 10 : ancho * (0.42 + rnd() * 0.16);
-    const n = nube(k, ancho, alto, { forma, detalle: "medio", luz: 0xfffbf8, sombra: 0xd6d2f4 });
+  for (let k = 0; k < 34; k++) {
+    // un anillo alrededor y una cortina del lado por donde llega la cámara: cúmulos grandes y bien formados
+    const cortina = k < 16;
+    const a = cortina ? haciaCamara + (k / 15 - 0.5) * 2 + (rnd() - 0.5) * 0.15 : (k / 18) * Math.PI * 2 + rnd() * 0.3;
+    const d = cortina ? 95 + rnd() * 60 : RADIO + 25 + rnd() * 35;
+    const forma: FormaNube = k % 5 === 4 ? "redonda" : "plana";
+    const ancho = forma === "redonda" ? 45 + rnd() * 20 : 70 + rnd() * 45;
+    const n = nube(k, ancho, ancho * (forma === "redonda" ? 0.8 : 0.5 + rnd() * 0.25), { forma, detalle: "medio", luz: 0xfffaf4, sombra: 0xb0acdf });
     const mat = n.material as THREE.ShaderMaterial;
-    // de frente a la cámara, con un giro al azar para que no se repitan
-    n.rotation.y = -haciaCamara + Math.PI / 2 + (rnd() - 0.5) * 1.2;
-    const p = new THREE.Vector3(C.x + Math.cos(a) * d, C.y - 14 + (rnd() - 0.4) * 34 + (cortina ? 10 : 0), C.z + Math.sin(a) * d);
+    n.rotation.y = rnd() * Math.PI * 2;
+    const p = new THREE.Vector3(C.x + Math.cos(a) * d, C.y - 30 + rnd() * 26 + (cortina ? 8 : 0), C.z + Math.sin(a) * d);
     n.position.copy(p);
     g.add(n);
     const dir = new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a));
@@ -1076,6 +1027,15 @@ export function crearCinnaria(animar: Animar): Cinnaria {
       if (Math.abs(p - revelado) < 0.001) return;
       revelado = p;
       const e = p * p * (3 - 2 * p);
+      // el mar de nubes y las nubes grandes aparecen recién cuando la cámara las cruza (desde abajo
+      // taparían la subida); en el mapa del mundo no se dibujan
+      const o0 = THREE.MathUtils.smoothstep(p, 0.02, 0.3);
+      matAlfombra.uniforms.opacidad.value = o0;
+      alfombra.visible = o0 > 0.001;
+      for (const m of nubesGrandes) {
+        (m.material as THREE.ShaderMaterial).uniforms.opacidad.value = o0;
+        m.visible = o0 > 0.001;
+      }
       for (const n of nubes) {
         n.o.position.copy(n.base).addScaledVector(n.dir, e * 190);
         const o = 1 - Math.max(0, (e - 0.35) / 0.65);

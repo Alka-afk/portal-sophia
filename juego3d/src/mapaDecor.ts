@@ -1483,8 +1483,8 @@ function arbolColosal(p: THREE.Vector3, alto: number, rnd: () => number, animar:
   for (let k = 0; k < 9; k++) {
     const a = (k / 9) * Math.PI * 2 + rnd() * 0.3;
     const ancho = alto * (0.2 + rnd() * 0.08);
-    const n = new THREE.Mesh(geoCumulo(k % 8, "plana", "bajo"), blanco);
-    n.scale.set(ancho / 2, (ancho * 0.4) / 1.3, (ancho * 0.6) / 1.1);
+    const n = new THREE.Mesh(geoCumulo(k, "plana", "bajo", 0.4), blanco);
+    n.scale.setScalar(ancho / 2);
     const d = r0 * 2.2 + ancho * 0.35 + rnd() * alto * 0.06;
     n.position.set(Math.cos(a) * d, alto * 0.47 + (rnd() - 0.5) * alto * 0.05, Math.sin(a) * d);
     // a lo largo del anillo

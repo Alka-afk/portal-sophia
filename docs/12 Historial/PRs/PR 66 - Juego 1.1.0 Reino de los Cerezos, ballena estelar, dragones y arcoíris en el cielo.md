@@ -120,4 +120,15 @@ Lo de adentro de Cinnaria viene después. Se hizo:
 - 34 copos y corazones rosados flotan y se mecen entre las islitas (sin tocarlas ni tapar la vista);
 - el telón que se abre al llegar tiene 84 nubes mezcladas (cúmulos, copos y bancos).
 
+**Nubes rediseñadas.** Ale dijo que con tantas nubes se veían raras y pidió rediseñarlas bien (sombras, densidad, como fuera). Lo raro venía de bolas estiradas (salchichas), bultos todos iguales y luz pareja. Se rehízo `nubesBonitas.ts`:
+- **Forma**: una envolvente con la silueta (cúpula, torre, yunque, copo, banco) cubierta de bolas grandes y algunas chicas; se arma con la proporción pedida y se escala igual en los tres ejes. Se quitaron los lenticulares y los corazones.
+- **Pliegues**: oclusión horneada por vértice entre bolas vecinas.
+- **Luz**: terminador suave, sombra azul lila, rebote del cielo, borde a contraluz y **sombras del sol** (el shader usa el mapa de sombras de three.js).
+- **Cinnaria**:
+  - un mar de nubes continuo (cúpulas sobre cúpulas) que recibe la sombra de la isla y aparece cuando la cámara lo cruza;
+  - 15 cúmulos grandes que salen de él, cuatro torres al fondo (una con yunque) y nueve cúmulos chicos entre las islitas;
+  - un telón de 34 cúmulos bien formados.
+- **Dirigibles**: al pasar por delante de la cámara se meten hacia la isla, para no taparla.
+- En el resto del mapa las mismas nubes quedan sin estirar: el mar, las que tapan los reinos (que además reciben sombra) y el anillo de los árboles colosales.
+
 **Versión 1.1.0.** La isla tarda ~1,7 s en armarse, por partes y en segundo plano.

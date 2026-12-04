@@ -44,7 +44,7 @@ function niebla(isla: Isla, i: number) {
   const g = new THREE.Group();
   const B = BIOMAS[i];
   const tinte = [0xfffbf6, 0xfff6ee, 0xfff4fa, 0xf6faff, 0xfcf6ff, 0xfbf1f4, 0xf3f0ff, 0xfff3f6][i];
-  const material = matNube({ luz: tinte, sombra: 0xc4c6ee });
+  const material = matNube({ luz: tinte, sombra: 0xaab2e0 });
   const copos: { base: THREE.Vector3; fase: number; dir: THREE.Vector3; s: number; giro: number; cual: number; i: number }[] = [];
   const dentro = (x: number, z: number) => isla.bioma(x, z) === i && isla.altura(x, z) > -1;
   // cúmulos solo donde manda su bioma (para no tapar a los vecinos ya descubiertos), sin amontonarse
@@ -62,8 +62,9 @@ function niebla(isla: Isla, i: number) {
     copos.push({ base: new THREE.Vector3(x, Math.max(0.5, isla.altura(x, z)) - 1 + (k % 3) * 2.5, z), fase: k * 0.7, dir: new THREE.Vector3(x - B.x, 0, z - B.z).normalize(), s: tam, giro: h2(z, x) * Math.PI * 2, cual, i: porForma[cual]++ });
   }
   const mallas = [0, 1].map((f) => {
-    const m = new THREE.InstancedMesh(geoCumulo(i + f * 3, "plana", "bajo"), material, Math.max(1, porForma[f]));
+    const m = new THREE.InstancedMesh(geoCumulo(i + f * 3, "plana", "bajo", 0.45), material, Math.max(1, porForma[f]));
     m.count = porForma[f];
+    m.receiveShadow = true;
     m.frustumCulled = false;
     g.add(m);
     return m;
@@ -183,8 +184,8 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
 
   // mar de nubes alrededor y debajo: cúmulos (cuatro formas) que giran despacito
   const nMar = 360;
-  const matMar = matNube({ sombra: 0xd0d0f2 });
-  const mares = [0, 1, 2, 3].map((f) => new THREE.InstancedMesh(geoCumulo(4 + f, "plana", "bajo"), matMar, Math.ceil(nMar / 4)));
+  const matMar = matNube({ sombra: 0xb0b8e4 });
+  const mares = [0, 1, 2, 3].map((f) => new THREE.InstancedMesh(geoCumulo(f, "plana", "bajo", 0.4), matMar, Math.ceil(nMar / 4)));
   const datosMar: { a: number; r: number; y: number; s: number; v: number; giro: number }[] = [];
   for (let k = 0; k < nMar; k++) {
     const lejos = Math.random();
@@ -487,7 +488,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     datosMar.forEach((d, k) => {
       const a = d.a + t * d.v;
       v.set(Math.cos(a) * d.r, d.y + Math.sin(t * 0.4 + k) * 0.35, Math.sin(a) * d.r * 0.85);
-      sv.set(d.s, d.s * 0.5, d.s * 0.75);
+      sv.setScalar(d.s);
       qMar.setFromAxisAngle(arribaMar, d.giro - a);
       mares[k % 4].setMatrixAt(k >> 2, m4.compose(v, qMar, sv));
     });
@@ -503,7 +504,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
         v.set(c.base.x + Math.sin(t * 0.3 + c.fase) * 1.2 + c.dir.x * e * 40, c.base.y + Math.sin(t * 0.5 + c.fase) * 0.5 + e * 12, c.base.z + Math.cos(t * 0.25 + c.fase) * 1.2 + c.dir.z * e * 40);
         qMar.setFromAxisAngle(arribaMar, c.giro + Math.sin(t * 0.1 + c.fase) * 0.08);
         const f = c.s * (1 - e * 0.35);
-        sv.set(f, f * 0.55, f * 0.8);
+        sv.setScalar(f);
         n.mallas[c.cual].setMatrixAt(c.i, m4.compose(v, qMar, sv));
       }
       for (const m of n.mallas) m.instanceMatrix.needsUpdate = true;
