@@ -18,7 +18,15 @@ El juego es un **mapa 3D** (`mapa.ts`): **un solo continente** que flota sobre u
 - Volcán Brasa: roca oscura, ríos de lava que brillan y un volcán con humo y brasas;
 - Estelar: meseta violeta con puntitos que brillan, cristales y un planeta con anillo y luna.
 
-Un **camino de piedritas** une los 21 niveles por todo el continente. Al principio solo se ve el bioma de las Nubes; los demás están cubiertos de **niebla espesa** con un «?».
+Un **camino de piedritas** une los 21 niveles por todo el continente.
+
+Detalles del mapa:
+- pasto, flores, arbustos, rocas, hongos, cristales y chupetines gigantes repartidos por bioma;
+- lagos: uno con nenúfares y un patito, uno congelado, una poza de lava y otra de polvo de estrellas;
+- cascadas que caen por la orilla del continente al mar de nubes (de lava en el volcán);
+- un molino que gira con su cerca, una casita en un árbol gigante, un iglú con muñecos de nieve, la muralla con foso del castillo y un observatorio con rocas que flotan;
+- en el aire, lo propio de cada bioma: polen, hojas que caen, chispitas de colores, nieve, brasas que suben y estrellas; y pájaros volando;
+- al hacer zoom, cada nivel muestra su número en un globito (la corona en el del jefe). Al principio solo se ve el bioma de las Nubes; los demás están cubiertos de **niebla espesa** con un «?».
 - **Vista del mundo**: la cámara mira todo desde arriba y se mece despacito. **Clic en un bioma** → la cámara hace **zoom** hasta él y se eligen sus tres niveles (pedestales sobre el camino y botones abajo). «Ver el mundo» vuelve atrás.
 - Cada reino tiene **tres niveles**: dos niveles de camino que terminan en la **Puerta Estrella** (un arco de arcoíris con una estrella gigante) y un tercero con el **jefe principal** del reino, donde se rescata a un amigo.
 - Al derrotar al jefe, la próxima vez que se abre el mapa **las nubes del reino siguiente se apartan y se desvanecen**, y aparece el reino nuevo con su nombre.

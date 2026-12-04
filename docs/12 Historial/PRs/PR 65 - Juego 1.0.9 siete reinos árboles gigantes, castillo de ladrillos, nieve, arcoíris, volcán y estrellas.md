@@ -26,6 +26,7 @@ Y que el mapa fuera **en 3D**, como una vista del mundo: al hacer clic en un rei
 - Al ver la primera versión (islas separadas), Ale dijo que se veía fea y apagada. Pidió un solo mapa unido pero separado por biomas, con niebla densa en los que faltan descubrir, y más color.
 - Ahora es un solo continente que flota sobre un mar de nubes, con siete biomas de colores vivos que se mezclan en los bordes. Un camino de piedritas une los 21 niveles.
 - Clic en un bioma → zoom a él y se eligen sus niveles.
+- Después pidió más detalle. Se agregaron vegetación por bioma, lagos (de agua, de hielo, de lava y de polvo de estrellas), cascadas por la orilla, un molino, una casita en el árbol, un iglú, la muralla con foso, un observatorio, partículas propias de cada bioma, pájaros y el número de cada nivel en un globito.
 - Siete reinos de **tres niveles** (21 en total). Los dos primeros terminan en la **Puerta Estrella**; el tercero tiene al **jefe** y a un amigo que rescatar.
 - Los biomas sin descubrir están bajo niebla espesa, con su paisaje escondido. Al derrotar al jefe, la niebla del siguiente se disipa y aparecen su paisaje y su nombre.
 - Cinnabot salta sobre el pedestal del nivel elegido. Dorado con estrella en los terminados, corona en los del jefe.
