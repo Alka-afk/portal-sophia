@@ -22,13 +22,22 @@ Después pidió que los reinos estuvieran en un **mapa**: pasar un nivel y avanz
 
 Y que el mapa fuera **en 3D**, como una vista del mundo: al hacer clic en un reino, zoom al reino, y ahí se elige el nivel.
 
-**Mapa del mundo en 3D** (`mapa.ts`, `niveles.ts`, `generador.ts`)
+**Mapa del mundo en 3D** (`mapa.ts`, `mapaIsla.ts`, `mapaDecor.ts`, `niveles.ts`, `generador.ts`)
 - Al ver la primera versión (islas separadas), Ale dijo que se veía fea y apagada. Pidió un solo mapa unido pero separado por biomas, con niebla densa en los que faltan descubrir, y más color.
 - Ahora es un solo continente que flota sobre un mar de nubes, con siete biomas de colores vivos que se mezclan en los bordes. Un camino de piedritas une los 21 niveles.
 - Clic en un bioma → zoom a él y se eligen sus niveles.
 - Después pidió más detalle. Se agregaron vegetación por bioma, lagos (de agua, de hielo, de lava y de polvo de estrellas), cascadas por la orilla, un molino, una casita en el árbol, un iglú, la muralla con foso, un observatorio, partículas propias de cada bioma, pájaros y el número de cada nivel en un globito.
+- Luego pidió que no fuera «por líneas»: **una isla gigante** con los biomas repartidos, detallada, realista y con sombras. El mapa se rehízo así:
+  - **Terreno** (`mapaIsla.ts`): costa irregular con playas y acantilados en capas, y la roca de la isla colgando debajo.
+  - **Biomas**: manchas de forma irregular que se mezclan de a poco, cada una con su relieve (lomas, montañas con crestas, la colina del castillo, el volcán con cráter, la meseta a escalones).
+  - **Camino**: una curva que pasa por los 21 niveles, con el suelo aplanado y pintado.
+  - **Agua**: dos ríos con cauce, puentes y cascadas; el agua tiene orilla con espuma.
+  - **Color y luz**: oclusión ambiental en los valles, sol con sombras grandes y reflejos del cielo.
+  - **Encima** (`mapaDecor.ts`): bosques y claros repartidos con ruido (miles de árboles, pinos, pasto, flores, rocas y cristales con InstancedMesh), el castillo con muralla en su colina, el volcán humeando, el observatorio, el arcoíris enorme, pueblitos y molino.
+  - **Niebla**: en los reinos sin descubrir, además de las nubes, el suelo y el agua se ven blancos de neblina, con el borde suave, y recuperan el color al descubrirlos.
+  - **Tiempo**: la isla se calcula en ~0,4 s (en el PC) y se guarda para las próximas veces.
 - Siete reinos de **tres niveles** (21 en total). Los dos primeros terminan en la **Puerta Estrella**; el tercero tiene al **jefe** y a un amigo que rescatar.
-- Los biomas sin descubrir están bajo niebla espesa, con su paisaje escondido. Al derrotar al jefe, la niebla del siguiente se disipa y aparecen su paisaje y su nombre.
+- Los biomas sin descubrir están bajo niebla espesa, con su paisaje escondido. Al derrotar al jefe, la niebla del siguiente se disipa, su suelo recupera los colores y aparecen su paisaje y su nombre.
 - Cinnabot salta sobre el pedestal del nivel elegido. Dorado con estrella en los terminados, corona en los del jefe.
 - Los 14 niveles de camino se arman por tramos según el reino, con sus mecánicas propias.
 
