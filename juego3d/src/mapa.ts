@@ -1,17 +1,20 @@
 /**
- * El mapa del mundo en 3D: los siete reinos son islas-maqueta que flotan sobre un mar de nubes, cada una con
- * su paisaje en miniatura (pueblito, árboles gigantes, arcoíris, montañas nevadas, castillo, volcán, planeta).
- *  - Vista del mundo: la cámara mira todo desde arriba y se mece despacito. Clic en un reino descubierto →
- *    la cámara hace zoom hasta él y aparecen sus tres niveles (pedestales; el del jefe, con corona).
- *  - En el reino: clic en un nivel (o en su botón) para elegirlo y «¡Jugar!». «Ver el mundo» vuelve atrás.
- *  - Los reinos sin descubrir están tapados por nubes con un «?». Al derrotar al jefe, la próxima vez que se
- *    abre el mapa las nubes del reino nuevo se apartan y se desvanecen, y la cámara va a mostrarlo.
- * Usa su propio lienzo y renderizador (el juego se pausa mientras el mapa está abierto).
+ * El mapa del mundo en 3D: un solo continente que flota sobre un mar de nubes, dividido en siete BIOMAS
+ * (uno por reino) que se mezclan en los bordes:
+ *  - Nubes: lomas verdes con flores, un pueblito y árboles de algodón;
+ *  - Árboles Gigantes: pasto dorado de otoño y un bosque de árboles enormes;
+ *  - Arcoíris: praderas a franjas de colores y arcoíris encima;
+ *  - Cumbres Nevadas: montañas con nieve y pinos;
+ *  - Castillo Celeste: colinas de jardín con el castillo;
+ *  - Volcán Brasa: roca oscura, ríos de lava que brillan y un volcán humeando;
+ *  - Estelar: meseta violeta con puntitos que brillan, cristales y un planeta encima.
+ * Un camino de piedritas une los 21 niveles por todo el continente (pedestales; el del jefe, con corona).
+ * Los biomas sin descubrir están cubiertos de NIEBLA espesa con un «?»; al derrotar al jefe, la niebla del
+ * siguiente se disipa. Clic en un bioma → zoom; ahí se elige el nivel. Usa su propio lienzo y renderizador.
  */
 import * as THREE from "three";
 import { REINOS } from "./niveles";
 import { caritaFeliz, crearBot } from "./objetos";
-import { TEMAS, type NombreTema } from "./tema";
 
 export interface OpcionesMapa {
   /** Hasta qué nivel (1…) se puede jugar. */
@@ -23,316 +26,503 @@ export interface OpcionesMapa {
   alJugar(n: number): void;
   alVer(reinosAbiertos: number): void;
 }
-
-/** Dónde flota cada reino (un camino en espiral que sube). */
-const SITIOS: [number, number, number][] = [
-  [-18, 0, 12],
-  [-4, 1, 15],
-  [11, 0.5, 11],
-  [19, 2, -1],
-  [9, 3, -12],
-  [-7, 2.5, -13],
-  [-19, 4, -3],
-];
-/** Lugar de los tres niveles sobre cada isla. */
-const NODOS: [number, number][] = [
-  [-2.4, 1.6],
-  [0.2, 2.6],
-  [2.6, 0.6],
-];
-
-const mat = (color: number, o: { emisivo?: number; brillo?: number; rugosidad?: number; vertices?: boolean } = {}) =>
-  new THREE.MeshStandardMaterial({ color, roughness: o.rugosidad ?? 0.6, emissive: o.emisivo ?? 0x000000, emissiveIntensity: o.brillo ?? 1, vertexColors: o.vertices ?? false });
-const brilla = (c: number, k = 2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
-
-/** Isla flotante: tapa de pasto y roca en punta con capas (colores del reino). */
-function isla(tema: NombreTema, r: number): THREE.Group {
-  const t = TEMAS[tema];
-  const g = new THREE.Group();
-  const tapa = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.97, 0.45, 48), mat(t.pasto.centro, { rugosidad: 0.8 }));
-  tapa.position.y = -0.22;
-  tapa.receiveShadow = tapa.castShadow = true;
-  const prof = r * 1.5;
-  const roca = new THREE.ConeGeometry(r * 0.98, prof, 48, 10);
-  roca.rotateX(Math.PI);
-  roca.translate(0, -0.45 - prof / 2, 0);
-  const p = roca.getAttribute("position");
-  const col = new Float32Array(p.count * 3);
-  const a = new THREE.Color(t.roca.musgo),
-    b = new THREE.Color(t.roca.piedra),
-    c2 = new THREE.Color(t.roca.crema),
-    d = new THREE.Color(t.roca.hondo),
-    c = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const k = Math.min(1, Math.max(0, (-0.45 - p.getY(i)) / prof));
-    const ang = Math.atan2(p.getZ(i), p.getX(i));
-    const f = 1 + 0.08 * Math.sin(ang * 5 + k * 9) * (1 - k);
-    p.setX(i, p.getX(i) * f);
-    p.setZ(i, p.getZ(i) * f);
-    c.copy(a).lerp(b, Math.min(1, k / 0.12));
-    if (k > 0.12) c.lerp(c2, 0.5 + 0.5 * Math.sin(k * 20));
-    if (k > 0.35) c.lerp(d, (k - 0.35) / 0.65);
-    col.set([c.r, c.g, c.b], i * 3);
-  }
-  roca.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  roca.computeVertexNormals();
-  const mr = new THREE.Mesh(roca, mat(0xffffff, { vertices: true, rugosidad: 0.7 }));
-  mr.castShadow = true;
-  g.add(tapa, mr);
-  return g;
-}
-
-function arbolito(copa: number, tronco: number, s = 1): THREE.Group {
-  const g = new THREE.Group();
-  const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * s, 0.12 * s, 0.7 * s, 8), mat(tronco));
-  tr.position.y = 0.35 * s;
-  const cp = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45 * s, 2), mat(copa, { rugosidad: 0.8 }));
-  cp.position.y = 0.95 * s;
-  tr.castShadow = cp.castShadow = true;
-  g.add(tr, cp);
-  return g;
-}
-function pino(s = 1): THREE.Group {
-  const g = new THREE.Group();
-  const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * s, 0.1 * s, 0.4 * s, 6), mat(0x8f6a58));
-  tr.position.y = 0.2 * s;
-  g.add(tr);
-  for (let i = 0; i < 3; i++) {
-    const c = new THREE.Mesh(new THREE.ConeGeometry((0.5 - i * 0.13) * s, 0.5 * s, 10), mat(i === 2 ? 0xffffff : 0x4f9c84));
-    c.position.y = (0.55 + i * 0.32) * s;
-    c.castShadow = true;
-    g.add(c);
-  }
-  return g;
-}
-
-/** El paisaje en miniatura de cada reino. Devuelve lo que se anima cada cuadro. */
-function paisaje(i: number, g: THREE.Group): (t: number) => void {
-  const t = TEMAS[REINOS[i].tema ?? "primavera"];
-  switch (t.fondo) {
-    case "nubes": {
-      for (const [x, z, c] of [
-        [-1.6, -1.2, 0xffc4dd],
-        [1.2, -1.8, 0xb9eb94],
-      ] as const) {
-        const casa = new THREE.Group();
-        const pared = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.6, 14), mat(0xfffaf4));
-        pared.position.y = 0.3;
-        const techo = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(c));
-        techo.position.y = 0.6;
-        pared.castShadow = techo.castShadow = true;
-        casa.add(pared, techo);
-        casa.position.set(x, 0, z);
-        g.add(casa);
-      }
-      for (const [x, z, k] of [
-        [-3, 0.4, 0],
-        [3.2, -0.6, 1],
-        [0.2, -3, 2],
-      ] as const) {
-        const a = arbolito(t.copas[k], t.tronco);
-        a.position.set(x, 0, z);
-        g.add(a);
-      }
-      return () => {};
-    }
-    case "arboles": {
-      const copas: THREE.Mesh[] = [];
-      for (const [x, z, h, k] of [
-        [-2, -1.6, 5, 0],
-        [1.2, -2.4, 6.5, 1],
-        [3, 0.2, 4.2, 2],
-      ] as const) {
-        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, h, 12), mat(t.tronco));
-        tr.position.set(x, h / 2, z);
-        tr.castShadow = true;
-        const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 2), mat(t.copas[k], { rugosidad: 0.8 }));
-        c.position.set(x, h + 0.6, z);
-        c.scale.y = 0.8;
-        c.castShadow = true;
-        g.add(tr, c);
-        copas.push(c);
-      }
-      const nube = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.35, 10, 32), mat(0xffffff, { rugosidad: 1 }));
-      nube.rotation.x = Math.PI / 2;
-      nube.position.y = 2.4;
-      g.add(nube);
-      return (tt) => copas.forEach((c, k) => (c.rotation.y = Math.sin(tt * 0.6 + k) * 0.1));
-    }
-    case "arcoiris": {
-      [0xff7f9a, 0xffa86b, 0xffe27a, 0x8fe8a0, 0x7fcfff, 0x9a94ff].forEach((c, k) => {
-        const b = new THREE.Mesh(new THREE.TorusGeometry(2.6 - k * 0.16, 0.08, 8, 48, Math.PI), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.4 }));
-        b.position.set(0, 0, -1.4);
-        g.add(b);
-      });
-      for (const s of [-1, 1]) {
-        const n = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 2), mat(0xffffff));
-        n.position.set(s * 2.4, 0.1, -1.4);
-        g.add(n);
-      }
-      const burbujas: THREE.Mesh[] = [];
-      for (let k = 0; k < 4; k++) {
-        const b = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, emissive: [0xff9fd8, 0x9ae8ff, 0xfff27a, 0xc8a8ff][k], emissiveIntensity: 0.6 }));
-        g.add(b);
-        burbujas.push(b);
-      }
-      return (tt) => burbujas.forEach((b, k) => b.position.set(Math.cos(tt * 0.5 + k * 1.6) * 2.6, 1.5 + Math.sin(tt + k) * 0.4, Math.sin(tt * 0.5 + k * 1.6) * 2.2));
-    }
-    case "montanas": {
-      for (const [x, z, h, r] of [
-        [-1.6, -1.8, 3.2, 1.6],
-        [1.2, -2.2, 4.2, 1.9],
-        [3, -0.4, 2.4, 1.2],
-      ] as const) {
-        const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 16), mat(0x9aa8d6, { rugosidad: 0.8 }));
-        m.position.set(x, h / 2, z);
-        const n = new THREE.Mesh(new THREE.ConeGeometry(r * 0.42, h * 0.42, 16), mat(0xffffff));
-        n.position.set(x, h - h * 0.21 + 0.01, z);
-        m.castShadow = true;
-        g.add(m, n);
-      }
-      for (const [x, z] of [
-        [-3, 0.6],
-        [-0.4, 0.4],
-        [2.2, 2],
-      ] as const) {
-        const p = pino(1);
-        p.position.set(x, 0, z);
-        g.add(p);
-      }
-      return () => {};
-    }
-    case "castillo": {
-      const muro = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 1.6), mat(0xfbf2ea));
-      muro.position.set(0, 0.5, -1.6);
-      muro.castShadow = true;
-      g.add(muro);
-      const banderas: THREE.Mesh[] = [];
-      for (const [x, h, r, c] of [
-        [-1.8, 2.6, 0.5, 0xff8fb8],
-        [0, 3.8, 0.7, 0x8fb8ff],
-        [1.8, 2.8, 0.5, 0xc3a2ff],
-      ] as const) {
-        const torre = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, h, 16), mat(0xfbf2ea));
-        torre.position.set(x, h / 2, -1.6);
-        const techo = new THREE.Mesh(new THREE.ConeGeometry(r * 1.25, r * 2, 16), mat(c, { rugosidad: 0.4 }));
-        techo.position.set(x, h + r, -1.6);
-        const ventana = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.14, 2, 6), brilla(0xffd27a, 2));
-        ventana.position.set(x, h * 0.6, -1.6 + r * 0.95);
-        const bandera = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.28), new THREE.MeshBasicMaterial({ color: 0xff6f9a, side: THREE.DoubleSide }));
-        bandera.position.set(x + 0.25, h + r * 2 + 0.25, -1.6);
-        torre.castShadow = techo.castShadow = true;
-        g.add(torre, techo, ventana, bandera);
-        banderas.push(bandera);
-      }
-      return (tt) => banderas.forEach((b, k) => (b.rotation.y = Math.sin(tt * 3 + k) * 0.4));
-    }
-    case "volcan": {
-      const v = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 2.6, 3.4, 24, 1, true), mat(0x3e3036, { rugosidad: 0.9 }));
-      v.position.set(0.4, 1.7, -1.6);
-      v.castShadow = true;
-      const crater = new THREE.Mesh(new THREE.CircleGeometry(0.58, 20), brilla(0xff6a1a, 2.4));
-      crater.rotation.x = -Math.PI / 2;
-      crater.position.set(0.4, 3.35, -1.6);
-      g.add(v, crater);
-      for (let k = 0; k < 3; k++) {
-        const a = 0.6 + k * 0.7;
-        const rio = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 2.6, 2, 6), brilla(0xff7a2a, 2));
-        rio.position.set(0.4 + Math.cos(a) * 1.4, 1.7, -1.6 + Math.sin(a) * 1.4);
-        rio.lookAt(0.4, 3.4, -1.6);
-        rio.rotateX(Math.PI / 2);
-        g.add(rio);
-      }
-      const humo: THREE.Mesh[] = [];
-      for (let k = 0; k < 5; k++) {
-        const h = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4, 1), mat(0x5a4a56, { rugosidad: 1 }));
-        g.add(h);
-        humo.push(h);
-      }
-      const luz = new THREE.PointLight(0xff7a3a, 6, 8, 1.5);
-      luz.position.set(0.4, 4, -1.6);
-      g.add(luz);
-      return (tt) =>
-        humo.forEach((h, k) => {
-          const f = (tt * 0.25 + k / 5) % 1;
-          h.position.set(0.4 + f * 1.2, 3.5 + f * 3, -1.6 - f * 0.4);
-          h.scale.setScalar(0.5 + f * 1.4);
-        });
-    }
-    default: {
-      // estelar: cristales y un planeta con anillo que flota encima
-      for (const [x, z, c] of [
-        [-2.2, -1.2, 0x9ae8ff],
-        [2.4, -1, 0xff9ae8],
-        [0.4, -2.6, 0xc8a8ff],
-      ] as const) {
-        const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.9, flatShading: true }));
-        cr.scale.y = 2.2;
-        cr.position.set(x, 1, z);
-        g.add(cr);
-      }
-      const planeta = new THREE.Group();
-      const esfera = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat(0xffb4d8, { emisivo: 0x6a3a8a, brillo: 0.3 }));
-      const anillo = new THREE.Mesh(new THREE.RingGeometry(1.4, 2, 40), new THREE.MeshBasicMaterial({ color: 0xffe0b8, side: THREE.DoubleSide, transparent: true, opacity: 0.7 }));
-      anillo.rotation.x = -Math.PI / 2 + 0.4;
-      planeta.add(esfera, anillo);
-      planeta.position.set(0, 4.2, -1.2);
-      g.add(planeta);
-      const estrellas: THREE.Mesh[] = [];
-      for (let k = 0; k < 6; k++) {
-        const e = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), brilla(0xfff6c0, 2.5));
-        e.position.set(Math.cos(k) * 3.4, 2 + (k % 3), Math.sin(k * 1.7) * 3);
-        g.add(e);
-        estrellas.push(e);
-      }
-      return (tt) => {
-        planeta.rotation.y = tt * 0.4;
-        planeta.position.y = 4.2 + Math.sin(tt) * 0.2;
-        estrellas.forEach((e, k) => e.scale.setScalar(0.6 + 0.5 * Math.abs(Math.sin(tt * 2 + k))));
-      };
-    }
-  }
-}
-
-/** Nubes que tapan un reino sin descubrir (se apartan al descubrirlo). */
-function tapaNubes(): { g: THREE.Group; copos: { m: THREE.Mesh; dir: THREE.Vector3 }[]; signo: THREE.Sprite; mat: THREE.MeshStandardMaterial } {
-  const g = new THREE.Group();
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true });
-  const copos: { m: THREE.Mesh; dir: THREE.Vector3 }[] = [];
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2;
-    const r = k % 2 ? 3.6 : 2;
-    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.6 + (k % 3) * 0.5, 2), m);
-    c.position.set(Math.cos(a) * r, 0.8 + (k % 4) * 0.6, Math.sin(a) * r);
-    c.castShadow = true;
-    g.add(c);
-    copos.push({ m: c, dir: new THREE.Vector3(Math.cos(a), 0.3, Math.sin(a)) });
-  }
-  const centro = new THREE.Mesh(new THREE.IcosahedronGeometry(2.6, 2), m);
-  centro.position.y = 2.2;
-  g.add(centro);
-  copos.push({ m: centro, dir: new THREE.Vector3(0, 1, 0) });
-  // un «?» flotando
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = 128;
-  const c = cv.getContext("2d")!;
-  c.font = "bold 96px 'Baloo 2', sans-serif";
-  c.textAlign = "center";
-  c.textBaseline = "middle";
-  c.fillStyle = "#9aa8dc";
-  c.fillText("?", 64, 70);
-  const signo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false }));
-  signo.scale.setScalar(2.4);
-  signo.position.y = 5.4;
-  g.add(signo);
-  return { g, copos, signo, mat: m };
-}
-
 export interface Mapa {
   cerrar(): void;
 }
 
-/** Abre el mapa 3D dentro de `contenedor`; `panel` muestra el mundo o el reino elegido con sus niveles. */
+/** Centro de cada bioma en el continente (x, z): el camino va de uno al siguiente. */
+const CENTROS: [number, number][] = [
+  [-25, 13],
+  [-9, 15],
+  [7, 14],
+  [24, 6],
+  [16, -10],
+  [-1, -12],
+  [-20, -7],
+];
+/** Lugar de los tres niveles de cada bioma (respecto de su centro). */
+const NODOS: [number, number][] = [
+  [-3.5, 2.5],
+  [0.5, 3.6],
+  [4, 1],
+];
+const ANCHO = 74,
+  HONDO = 52;
+
+/* ---------------------------- ruido ---------------------------- */
+function h2(x: number, y: number) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function ruido(x: number, y: number) {
+  const ix = Math.floor(x),
+    iy = Math.floor(y);
+  const fx = x - ix,
+    fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx),
+    uy = fy * fy * (3 - 2 * fy);
+  const a = h2(ix, iy),
+    b = h2(ix + 1, iy),
+    c = h2(ix, iy + 1),
+    d = h2(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+const fbm = (x: number, y: number) => ruido(x, y) * 0.55 + ruido(x * 2.1, y * 2.1) * 0.28 + ruido(x * 4.3, y * 4.3) * 0.17;
+
+/** Qué bioma manda en (x, z), el vecino más cercano y cuánto se mezclan (0 = adentro, 0,5 = borde justo). */
+function biomaEn(x: number, z: number) {
+  // bordes ondulados: se deforma un poco el punto
+  const wx = x + (fbm(x * 0.08, z * 0.08) - 0.5) * 7,
+    wz = z + (fbm(x * 0.08 + 9, z * 0.08 + 3) - 0.5) * 7;
+  let a = 0,
+    b = 1,
+    da = 1e9,
+    db = 1e9;
+  CENTROS.forEach(([cx, cz], i) => {
+    const d = Math.hypot(wx - cx, wz - cz);
+    if (d < da) {
+      b = a;
+      db = da;
+      a = i;
+      da = d;
+    } else if (d < db) {
+      b = i;
+      db = d;
+    }
+  });
+  const borde = Math.max(0, 1 - (db - da) / 3) * 0.5;
+  return { a, b, borde };
+}
+
+/** ¿Dentro del continente? (óvalo de bordes ondulados) → 1 adentro … 0 afuera. */
+function dentro(x: number, z: number) {
+  const r = Math.hypot(x / (ANCHO / 2), z / (HONDO / 2));
+  const borde = 0.9 + (fbm(Math.atan2(z, x) * 2 + 4, r) - 0.5) * 0.22;
+  return THREE.MathUtils.smoothstep(borde + 0.06 - r, 0, 0.12);
+}
+
+const C = (h: number) => new THREE.Color(h);
+/** Colores vivos de cada bioma. */
+const PALETA = [
+  { a: C(0x7fde5c), b: C(0xb8f07a) }, // nubes: verde vivo
+  { a: C(0xf0a838), b: C(0xffd65a) }, // árboles gigantes: pasto dorado
+  { a: C(0x8ef0c8), b: C(0xffb0dc) }, // arcoíris (además, franjas)
+  { a: C(0xeef6ff), b: C(0xffffff) }, // nieve
+  { a: C(0x6fd85a), b: C(0x9cf07a) }, // castillo: jardines
+  { a: C(0x3a2a34), b: C(0x5a3e44) }, // volcán
+  { a: C(0x5a3cc8), b: C(0x7a5af0) }, // estelar
+];
+const FRANJAS = [0xff6f8f, 0xffa04a, 0xffe05a, 0x6fe08a, 0x5ac8ff, 0x8f7aff, 0xd07aff].map(C);
+
+function alturaBioma(i: number, x: number, z: number): number {
+  const [cx, cz] = CENTROS[i];
+  const d = Math.hypot(x - cx, z - cz);
+  const n = fbm(x * 0.12, z * 0.12);
+  switch (i) {
+    case 0:
+      return 0.6 + n * 1.6;
+    case 1:
+      return 0.5 + n * 1.2;
+    case 2:
+      return 0.4 + Math.sin(x * 0.35) * Math.cos(z * 0.3) * 0.5 + n * 0.6;
+    case 3: {
+      // montañas: crestas altas lejos del caminito
+      const cresta = Math.pow(1 - Math.abs(fbm(x * 0.09 + 3, z * 0.09) * 2 - 1), 2.2);
+      return 0.8 + cresta * 7 * THREE.MathUtils.smoothstep(d, 4, 9) + n;
+    }
+    case 4:
+      return 1.2 + n + Math.max(0, 1 - Math.hypot(x - cx - 1, z - cz + 3) / 5) * 2.2;
+    case 5: {
+      // el volcán, un poco atrás del centro, con cráter
+      const dv = Math.hypot(x - cx - 1, z - cz + 5);
+      const cono = Math.max(0, 1 - dv / 8) * 8;
+      const crater = dv < 1.6 ? (1.6 - dv) * 2.2 : 0;
+      return 0.5 + n * 0.8 + cono - crater;
+    }
+    default:
+      return 1.6 + Math.round(n * 4) * 0.35; // meseta a escalones
+  }
+}
+
+/** Altura del continente en (x, z) (los biomas mezclados y el borde que cae). */
+function altura(x: number, z: number): number {
+  const { a, b, borde } = biomaEn(x, z);
+  const h = alturaBioma(a, x, z) * (1 - borde) + alturaBioma(b, x, z) * borde;
+  const k = dentro(x, z);
+  // afuera cae hondo (se esconde bajo el mar de nubes)
+  return h * k - (1 - k) * (4 + (1 - k) * 30);
+}
+
+/** Mancha redonda suave (para la niebla). */
+function texturaSuave(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, "rgba(255,255,255,1)");
+  r.addColorStop(0.45, "rgba(255,255,255,0.7)");
+  r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+const mat = (color: number, o: { emisivo?: number; brillo?: number; rugosidad?: number } = {}) => new THREE.MeshStandardMaterial({ color, roughness: o.rugosidad ?? 0.6, emissive: o.emisivo ?? 0, emissiveIntensity: o.brillo ?? 1 });
+const brilla = (c: number, k = 2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
+
+/** El continente: una malla con los colores de cada bioma y brillo propio (lava, estrellitas). */
+function continente(): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(ANCHO + 8, HONDO + 8, 220, 160);
+  g.rotateX(-Math.PI / 2);
+  const p = g.getAttribute("position");
+  const col = new Float32Array(p.count * 3);
+  const luz = new Float32Array(p.count);
+  const c = new THREE.Color(),
+    c2 = new THREE.Color();
+  const color = (i: number, x: number, z: number, y: number, out: THREE.Color): number => {
+    const n = fbm(x * 0.3, z * 0.3);
+    out.copy(PALETA[i].a).lerp(PALETA[i].b, n);
+    let brillo = 0;
+    if (i === 0 && h2(Math.round(x * 3), Math.round(z * 3)) > 0.93) out.set([0xff8fc0, 0xffe27a, 0xffffff, 0xb99bff][Math.floor(h2(x, z) * 4)]); // flores
+    if (i === 1 && n > 0.62) out.lerp(C(0xe8603c), 0.5);
+    if (i === 2) out.lerp(FRANJAS[(((Math.floor((x + z * 0.6) / 2.2) % 7) + 7) % 7)], 0.55);
+    if (i === 3 && y < 1.6) out.lerp(C(0xa8c8f0), 0.35);
+    if (i === 3 && y > 2 && y < 4.5 && n < 0.45) out.lerp(C(0x8a96c4), 0.7);
+    if (i === 4 && Math.abs(Math.sin(x * 0.5) + Math.cos(z * 0.45)) < 0.12) out.set(0xf4e2c8); // caminitos del jardín
+    if (i === 5) {
+      // ríos de lava y la boca del volcán
+      const [cx, cz] = CENTROS[5];
+      const dv = Math.hypot(x - cx - 1, z - cz + 5);
+      const rio = Math.abs(Math.sin(Math.atan2(z - cz + 5, x - cx - 1) * 3 + dv * 0.25 + fbm(x * 0.2, z * 0.2) * 3));
+      if (fbm(x * 0.8, z * 0.8) > 0.72) out.lerp(C(0x7a5a5a), 0.5);
+      if (rio < 0.12 && dv > 1.2) {
+        out.set(0xff7a2a);
+        brillo = 1.4;
+      }
+      if (dv < 1.6) {
+        out.set(0xffa040);
+        brillo = 2;
+      }
+    }
+    if (i === 6 && h2(Math.round(x * 4), Math.round(z * 4)) > 0.95) {
+      out.set(0xfff6c0);
+      brillo = 1.6;
+    }
+    return brillo;
+  };
+  for (let k = 0; k < p.count; k++) {
+    const x = p.getX(k),
+      z = p.getZ(k);
+    const y = altura(x, z);
+    p.setY(k, y);
+    const { a, b, borde } = biomaEn(x, z);
+    const la = color(a, x, z, y, c);
+    const lb = color(b, x, z, y, c2);
+    c.lerp(c2, borde);
+    // el borde que cae: roca de colores
+    const fuera = 1 - dentro(x, z);
+    if (fuera > 0) c.lerp(C(0xe8b8c8).lerp(C(0x9a8ad8), Math.min(1, -y / 4)), Math.min(1, fuera * 1.5));
+    col.set([c.r, c.g, c.b], k * 3);
+    luz[k] = (la * (1 - borde) + lb * borde) * (1 - fuera);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.setAttribute("brillo", new THREE.BufferAttribute(luz, 1));
+  g.computeVertexNormals();
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float brillo;\nvarying float vBrillo;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBrillo = brillo;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBrillo;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vBrillo;");
+  };
+  m.customProgramCacheKey = () => "continente";
+  const malla = new THREE.Mesh(g, m);
+  malla.receiveShadow = true;
+  malla.castShadow = true;
+  malla.name = "continente";
+  return malla;
+}
+
+/** La parte de abajo del continente (roca en punta, como una isla gigante que flota). */
+function fondoRoca(): THREE.Mesh {
+  const g = new THREE.CylinderGeometry(1, 0.15, 1, 64, 8);
+  g.translate(0, -0.5, 0);
+  const p = g.getAttribute("position");
+  const col = new Float32Array(p.count * 3);
+  const c = new THREE.Color();
+  for (let k = 0; k < p.count; k++) {
+    const t = -p.getY(k);
+    const a = Math.atan2(p.getZ(k), p.getX(k));
+    const f = 1 + 0.1 * Math.sin(a * 7 + t * 6) * (1 - t);
+    p.setX(k, p.getX(k) * f);
+    p.setZ(k, p.getZ(k) * f);
+    c.set(0xf2c4d0).lerp(C(0xffd8a8), 0.5 + 0.5 * Math.sin(t * 14)).lerp(C(0x8a7ae0), t);
+    col.set([c.r, c.g, c.b], k * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  m.scale.set(ANCHO * 0.47, 22, HONDO * 0.47);
+  m.position.y = -2.5;
+  return m;
+}
+
+/** Lo que hay encima de cada bioma (árboles, casitas, pinos, arcoíris, castillo, volcán, cristales, planeta). */
+function decorar(G: THREE.Group[], animar: ((t: number) => void)[]) {
+  const enSuelo = (x: number, z: number) => new THREE.Vector3(x, altura(x, z), z);
+  const lejosDeNodos = (x: number, z: number) => !CENTROS.some(([cx, cz]) => NODOS.some(([nx, nz]) => Math.hypot(x - cx - nx, z - cz - nz) < 1.6));
+  const rnd = (() => {
+    let s = 7;
+    return () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  })();
+  /** Puntos al azar dentro del bioma i (lejos de los niveles y de la orilla). */
+  const puntos = (i: number, n: number, radio: number) => {
+    const out: THREE.Vector3[] = [];
+    for (let k = 0; k < n * 8 && out.length < n; k++) {
+      const [cx, cz] = CENTROS[i];
+      const a = rnd() * Math.PI * 2,
+        r = Math.sqrt(rnd()) * radio;
+      const x = cx + Math.cos(a) * r,
+        z = cz + Math.sin(a) * r;
+      if (biomaEn(x, z).a !== i || dentro(x, z) < 0.9 || !lejosDeNodos(x, z)) continue;
+      out.push(enSuelo(x, z));
+    }
+    return out;
+  };
+  const sombra = (o: THREE.Object3D) => o.traverse((m) => ((m as THREE.Mesh).castShadow = true));
+
+  // 0. nubes: árboles de algodón y un pueblito
+  const copas = [0xd3b4ff, 0xffb0d4, 0xffe27a, 0xffc4dd, 0xb9eb94];
+  for (const [k, p] of puntos(0, 14, 9).entries()) {
+    const a = new THREE.Group();
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.8, 8), mat(0xc89a7c));
+    tr.position.y = 0.4;
+    const cp = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 2), mat(copas[k % copas.length], { rugosidad: 0.7 }));
+    cp.position.y = 1.05;
+    a.add(tr, cp);
+    a.position.copy(p);
+    sombra(a);
+    G[0].add(a);
+  }
+  [
+    [-2, -2],
+    [1.5, -3],
+    [3.5, -1],
+  ].forEach(([dx, dz], k) => {
+    const [cx, cz] = CENTROS[0];
+    const casa = new THREE.Group();
+    const pared = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.8, 14), mat(0xfffaf4));
+    pared.position.y = 0.4;
+    const techo = new THREE.Mesh(new THREE.SphereGeometry(0.68, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat([0xff8fb8, 0x8fd0ff, 0xffd36a][k], { rugosidad: 0.4 }));
+    techo.position.y = 0.8;
+    const puerta = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.18, 2, 8), mat(0xc0806a));
+    puerta.position.set(0, 0.3, 0.56);
+    casa.add(pared, techo, puerta);
+    casa.position.copy(enSuelo(cx + dx, cz + dz));
+    sombra(casa);
+    G[0].add(casa);
+  });
+
+  // 1. árboles gigantes de otoño
+  const otono = [0xff8a3a, 0xffc23a, 0xe8503c, 0xffa060];
+  const hojas: THREE.Mesh[] = [];
+  for (const [k, p] of puntos(1, 11, 9).entries()) {
+    const alto = 3.5 + rnd() * 3;
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.45, alto, 10), mat(0x9a5f3f));
+    tr.position.set(p.x, p.y + alto / 2, p.z);
+    const cp = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3 + rnd() * 0.5, 2), mat(otono[k % 4], { rugosidad: 0.7 }));
+    cp.scale.y = 0.8;
+    cp.position.set(p.x, p.y + alto + 0.5, p.z);
+    sombra(tr);
+    sombra(cp);
+    G[1].add(tr, cp);
+    hojas.push(cp);
+  }
+  animar.push((t) => hojas.forEach((h, k) => (h.rotation.y = Math.sin(t * 0.5 + k) * 0.12)));
+
+  // 2. arcoíris encima de las praderas de colores, y nubecitas pastel
+  [
+    [-1, -3, 5, 0.2],
+    [4, 3, 3.2, -0.6],
+  ].forEach(([dx, dz, r, giro]) => {
+    const [cx, cz] = CENTROS[2];
+    const g = new THREE.Group();
+    FRANJAS.forEach((c, j) => g.add(new THREE.Mesh(new THREE.TorusGeometry(r - j * 0.2, 0.1, 8, 56, Math.PI), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.55 }))));
+    g.position.copy(enSuelo(cx + dx, cz + dz));
+    g.rotation.y = giro;
+    G[2].add(g);
+  });
+  for (const p of puntos(2, 10, 8)) {
+    const n = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4 + rnd() * 0.3, 2), mat([0xffd2ea, 0xd8ccff, 0xc8f2ff][Math.floor(rnd() * 3)], { rugosidad: 0.9 }));
+    n.position.set(p.x, p.y + 0.3, p.z);
+    n.scale.y = 0.7;
+    G[2].add(n);
+  }
+
+  // 3. pinos nevados
+  for (const p of puntos(3, 22, 10)) {
+    const g = new THREE.Group();
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.4, 6), mat(0x8f6a58));
+    tr.position.y = 0.2;
+    g.add(tr);
+    for (let i = 0; i < 3; i++) {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(0.55 - i * 0.14, 0.55, 10), mat(i === 2 ? 0xffffff : 0x2f9a78));
+      c.position.y = 0.6 + i * 0.34;
+      g.add(c);
+    }
+    g.position.copy(p);
+    g.scale.setScalar(0.8 + rnd() * 0.6);
+    sombra(g);
+    G[3].add(g);
+  }
+
+  // 4. el Castillo Celeste en su colina, y arbustos de jardín
+  {
+    const [cx, cz] = CENTROS[4];
+    const g = new THREE.Group();
+    const muro = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.5, 1.1, 24), mat(0xfbf2ea));
+    muro.position.y = 0.55;
+    g.add(muro);
+    const banderas: THREE.Mesh[] = [];
+    for (const [x, z, h, r, c] of [
+      [0, 0, 4.4, 0.8, 0xff6fa8],
+      [-1.9, 0.8, 2.8, 0.5, 0x6fb0ff],
+      [1.9, 0.8, 3, 0.5, 0xb88aff],
+      [-1.2, -1.6, 2.4, 0.45, 0xffc24a],
+      [1.3, -1.6, 2.6, 0.45, 0x6fe0b0],
+    ] as const) {
+      const torre = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, h, 16), mat(0xfff6ee));
+      torre.position.set(x, h / 2, z);
+      const techo = new THREE.Mesh(new THREE.ConeGeometry(r * 1.3, r * 2.2, 16), mat(c, { rugosidad: 0.35 }));
+      techo.position.set(x, h + r * 1.1, z);
+      const ventana = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.16, 2, 6), brilla(0xffd27a, 2));
+      ventana.position.set(x, h * 0.62, z + r * 0.92);
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.32), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+      b.position.set(x + 0.3, h + r * 2.2 + 0.3, z);
+      g.add(torre, techo, ventana, b);
+      banderas.push(b);
+    }
+    g.position.copy(enSuelo(cx + 1, cz - 3));
+    sombra(g);
+    G[4].add(g);
+    animar.push((t) => banderas.forEach((b, k) => (b.rotation.y = Math.sin(t * 3 + k) * 0.5)));
+    for (const p of puntos(4, 12, 8)) {
+      const a = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35 + rnd() * 0.2, 2), mat(rnd() < 0.3 ? 0xff9fd0 : 0x4fbf5a, { rugosidad: 0.7 }));
+      a.position.set(p.x, p.y + 0.3, p.z);
+      sombra(a);
+      G[4].add(a);
+    }
+  }
+
+  // 5. volcán: humo, brasas que saltan y rocas
+  {
+    const [cx, cz] = CENTROS[5];
+    const boca = new THREE.Vector3(cx + 1, altura(cx + 1, cz - 5) + 0.6, cz - 5);
+    const humo: THREE.Mesh[] = [];
+    for (let k = 0; k < 7; k++) {
+      const h = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 2), new THREE.MeshStandardMaterial({ color: 0x6a5a66, roughness: 1, transparent: true }));
+      G[5].add(h);
+      humo.push(h);
+    }
+    const luz = new THREE.PointLight(0xff7a2a, 30, 14, 1.6);
+    luz.position.copy(boca).add(new THREE.Vector3(0, 1.5, 0));
+    G[5].add(luz);
+    const brasas: THREE.Mesh[] = [];
+    for (let k = 0; k < 10; k++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), brilla(0xffa04a, 2.5));
+      G[5].add(b);
+      brasas.push(b);
+    }
+    animar.push((t) => {
+      humo.forEach((h, k) => {
+        const f = (t * 0.18 + k / 7) % 1;
+        h.position.set(boca.x + f * 2.5, boca.y + f * 6, boca.z - f * 1.2);
+        h.scale.setScalar(0.6 + f * 2.2);
+        (h.material as THREE.MeshStandardMaterial).opacity = 1 - f * f;
+      });
+      brasas.forEach((b, k) => {
+        const f = (t * 0.5 + k / 10) % 1;
+        const a = k * 2.4;
+        b.position.set(boca.x + Math.cos(a) * f * 2, boca.y + f * 3 - f * f * 2.5, boca.z + Math.sin(a) * f * 2);
+      });
+      luz.intensity = 26 + Math.sin(t * 3) * 6;
+    });
+    for (const p of puntos(5, 10, 9)) {
+      const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4 + rnd() * 0.4, 0), mat(0x2e2228, { rugosidad: 0.9 }));
+      r.position.set(p.x, p.y + 0.2, p.z);
+      sombra(r);
+      G[5].add(r);
+    }
+  }
+
+  // 6. estelar: cristales que brillan y un planeta con anillo (y su luna) encima
+  {
+    const colores = [0x9ae8ff, 0xff9ae8, 0xfff27a, 0xc8a8ff];
+    for (const [k, p] of puntos(6, 14, 8).entries()) {
+      const c = colores[k % 4];
+      const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.35 + rnd() * 0.3, 0), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1, flatShading: true }));
+      cr.scale.y = 2.4;
+      cr.position.set(p.x, p.y + 0.6, p.z);
+      cr.rotation.z = (rnd() - 0.5) * 0.5;
+      G[6].add(cr);
+    }
+    const [cx, cz] = CENTROS[6];
+    const planeta = new THREE.Group();
+    const esfera = new THREE.Mesh(new THREE.SphereGeometry(1.6, 32, 20), mat(0xff9ad0, { emisivo: 0x9a3a8a, brillo: 0.4 }));
+    const anillo = new THREE.Mesh(new THREE.RingGeometry(2.2, 3.1, 48), new THREE.MeshBasicMaterial({ color: 0xffe08a, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }));
+    anillo.rotation.x = -Math.PI / 2 + 0.45;
+    planeta.add(esfera, anillo);
+    planeta.position.set(cx - 2, 8, cz - 3);
+    G[6].add(planeta);
+    const luna = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12), mat(0xfff6c0, { emisivo: 0xffe08a, brillo: 0.8 }));
+    G[6].add(luna);
+    animar.push((t) => {
+      planeta.rotation.y = t * 0.3;
+      planeta.position.y = 8 + Math.sin(t * 0.8) * 0.3;
+      luna.position.set(cx - 2 + Math.cos(t * 0.7) * 4, 8.5, cz - 3 + Math.sin(t * 0.7) * 4);
+    });
+  }
+}
+
+/** Niebla espesa sobre un bioma sin descubrir (muchas manchas suaves que se mueven) y un «?». */
+function niebla(i: number, tex: THREE.Texture) {
+  const g = new THREE.Group();
+  const [cx, cz] = CENTROS[i];
+  const copos: { s: THREE.Sprite; base: THREE.Vector3; fase: number; dir: THREE.Vector3 }[] = [];
+  const tinte = [0xf2f4ff, 0xfff0e6, 0xfff0fa, 0xeef6ff, 0xfaf2ff, 0xe8dce4, 0xe6e0ff][i];
+  // manchas solo dentro de su bioma (para no tapar a los vecinos ya descubiertos)
+  for (let k = 0, intento = 0; k < 95 && intento < 900; intento++) {
+    const a = intento * 2.399,
+      r = Math.sqrt(((intento * 0.618) % 1) + 0.02) * 11;
+    const x = cx + Math.cos(a) * r,
+      z = cz + Math.sin(a) * r;
+    if (biomaEn(x, z).a !== i || dentro(x, z) < 0.5) continue;
+    k++;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: tinte, transparent: true, opacity: 0.97, depthWrite: false }));
+    const base = new THREE.Vector3(x, Math.max(0.5, altura(x, z)) + 0.6 + (k % 5) * 0.9, z);
+    s.position.copy(base);
+    s.scale.setScalar(5.5 + (k % 5) * 1.1);
+    g.add(s);
+    copos.push({ s, base, fase: k * 0.7, dir: new THREE.Vector3(x - cx, 0.4, z - cz).normalize() });
+  }
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 128;
+  const c = cv.getContext("2d")!;
+  c.font = "bold 100px 'Baloo 2', sans-serif";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.lineWidth = 10;
+  c.strokeStyle = "#ffffff";
+  c.strokeText("?", 64, 70);
+  c.fillStyle = "#8f86d8";
+  c.fillText("?", 64, 70);
+  const signo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false }));
+  signo.scale.setScalar(3.2);
+  signo.position.set(cx, 8, cz);
+  signo.renderOrder = 10;
+  g.add(signo);
+  return { g, copos, signo, disipando: -1 };
+}
+
+/** Abre el mapa 3D dentro de `contenedor`; `panel` muestra el mundo o el bioma elegido con sus niveles. */
 export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa): Mapa {
   contenedor.innerHTML = "";
   const lienzo = document.createElement("canvas");
@@ -347,161 +537,166 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.2;
   const escena = new THREE.Scene();
-  escena.fog = new THREE.Fog(0xd4e2ff, 45, 110);
-  const camara = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
-  escena.add(new THREE.HemisphereLight(0xe6f0ff, 0xb8a0d8, 1.1));
-  const sol = new THREE.DirectionalLight(0xfff0dc, 2.4);
-  sol.position.set(-20, 40, 18);
+  escena.fog = new THREE.Fog(0xbcd8ff, 70, 150);
+  const camara = new THREE.PerspectiveCamera(38, 1, 0.1, 500);
+  escena.add(new THREE.HemisphereLight(0xdff0ff, 0xffc8e0, 1.25));
+  const sol = new THREE.DirectionalLight(0xffeccc, 2.8);
+  sol.position.set(-25, 45, 30);
   sol.castShadow = true;
   sol.shadow.mapSize.set(2048, 2048);
-  Object.assign(sol.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, near: 1, far: 120 });
-  sol.shadow.bias = -0.0008;
+  Object.assign(sol.shadow.camera, { left: -45, right: 45, top: 40, bottom: -40, near: 1, far: 140 });
+  sol.shadow.bias = -0.0006;
+  sol.shadow.normalBias = 0.04;
   escena.add(sol);
 
   // cielo con degradado
-  const cielo = new THREE.Mesh(
-    new THREE.SphereGeometry(200, 24, 12),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `varying vec3 vD; void main(){ float y = vD.y; vec3 c = mix(vec3(0.8,0.86,1.0), mix(vec3(0.72,0.84,1.0), vec3(0.36,0.6,0.98), smoothstep(0.1,0.7,y)), smoothstep(-0.2,0.15,y)); gl_FragColor = vec4(c,1.0); }`,
-    }),
+  escena.add(
+    new THREE.Mesh(
+      new THREE.SphereGeometry(260, 24, 12),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+        fragmentShader: `varying vec3 vD; void main(){ float y = vD.y; vec3 c = mix(vec3(0.62,0.8,1.0), mix(vec3(0.6,0.8,1.0), vec3(0.25,0.52,0.98), smoothstep(0.05,0.7,y)), smoothstep(-0.3,0.1,y)); gl_FragColor = vec4(c,1.0); }`,
+      }),
+    ),
   );
-  escena.add(cielo);
 
-  // mar de nubes
-  const geoCopo = new THREE.IcosahedronGeometry(1, 2);
-  const nMar = 300;
-  const mar = new THREE.InstancedMesh(geoCopo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), nMar);
-  const datosMar: { x: number; y: number; z: number; s: number; v: number }[] = [];
-  for (let k = 0; k < nMar; k++) {
-    const a = Math.random() * Math.PI * 2,
-      r = Math.sqrt(Math.random()) * 62;
-    datosMar.push({ x: Math.cos(a) * r, y: -8 - Math.random() * 4, z: Math.sin(a) * r, s: 3 + Math.random() * 4, v: 0.2 + Math.random() * 0.4 });
-  }
-  mar.receiveShadow = true;
+  // el continente
+  const suelo = continente();
+  escena.add(suelo, fondoRoca());
+  const animar: ((t: number) => void)[] = [];
+  // lo de encima de cada bioma (escondido mientras el bioma está bajo la niebla)
+  const decorados = REINOS.map(() => new THREE.Group());
+  escena.add(...decorados);
+  decorar(decorados, animar);
+
+  // mar de nubes alrededor y debajo
+  const nMar = 260;
+  const mar = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xe8eeff, emissiveIntensity: 0.15 }), nMar);
+  const datosMar: { a: number; r: number; y: number; s: number; v: number }[] = [];
+  for (let k = 0; k < nMar; k++) datosMar.push({ a: Math.random() * Math.PI * 2, r: 36 + Math.random() * 50, y: -6 - Math.random() * 6, s: 3 + Math.random() * 5, v: 0.004 + Math.random() * 0.01 });
   escena.add(mar);
 
+  // los niveles y el camino que los une
   const abiertos = Math.min(REINOS.length, Math.floor((o.avance - 1) / 3) + 1);
   const yaVistos = Math.min(o.vistos, abiertos);
-  const animar: ((t: number) => void)[] = [];
-  const islas: THREE.Group[] = [];
-  const nodos: { g: THREE.Group; n: number }[] = [];
-  const tapas: (ReturnType<typeof tapaNubes> & { abriendo: number })[] = [];
-  const nombres: HTMLDivElement[] = [];
-
-  REINOS.forEach((r, i) => {
-    const [x, y, z] = SITIOS[i];
+  const nodos: THREE.Group[] = [];
+  const puntos: THREE.Vector3[] = [];
+  REINOS.forEach((_, i) =>
+    NODOS.forEach(([nx, nz]) => {
+      const x = CENTROS[i][0] + nx,
+        z = CENTROS[i][1] + nz;
+      puntos.push(new THREE.Vector3(x, altura(x, z), z));
+    }),
+  );
+  puntos.forEach((p, k) => {
+    const n = k + 1;
+    const jefe = k % 3 === 2;
+    const hecho = n < o.avance,
+      abierto = n <= o.avance;
     const g = new THREE.Group();
-    g.position.set(x, y, z);
-    g.add(isla(r.tema ?? "primavera", 4.6));
-    animar.push(paisaje(i, g));
-    g.userData.reino = i;
-    g.userData.fase = i * 1.3;
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(jefe ? 0.75 : 0.55, jefe ? 0.85 : 0.65, 0.35, 24),
+      mat(hecho ? 0xffd04a : abierto ? 0xff6fb0 : 0xe2e4f2, { rugosidad: 0.3, emisivo: hecho ? 0xffb020 : abierto ? 0xff4f98 : 0, brillo: 0.35 }),
+    );
+    base.position.y = 0.18;
+    base.castShadow = true;
+    const borde = new THREE.Mesh(new THREE.TorusGeometry(jefe ? 0.8 : 0.6, 0.06, 6, 32), mat(0xffffff));
+    borde.rotation.x = Math.PI / 2;
+    borde.position.y = 0.36;
+    g.add(base, borde);
+    if (jefe) {
+      const oro = mat(0xffd25a, { emisivo: 0xffb020, brillo: 0.6, rugosidad: 0.3 });
+      oro.side = THREE.DoubleSide;
+      const corona = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.33, 0.32, 8, 1, true), oro);
+      corona.position.y = 0.75;
+      g.add(corona);
+      for (let q = 0; q < 5; q++) {
+        const punta = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.24, 6), oro);
+        const a = (q / 5) * Math.PI * 2;
+        punta.position.set(Math.cos(a) * 0.36, 1.03, Math.sin(a) * 0.36);
+        g.add(punta);
+      }
+    } else if (hecho) {
+      const est = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), mat(0xffe066, { emisivo: 0xffc020, brillo: 0.7 }));
+      est.position.y = 0.75;
+      g.add(est);
+    }
+    g.position.copy(p);
+    g.userData.nivel = n;
     escena.add(g);
-    islas.push(g);
-    // los tres niveles (pedestales: rosado = abierto, dorado = terminado, gris = cerrado; corona = jefe)
-    NODOS.forEach(([nx, nz], k) => {
-      const n = i * 3 + k + 1;
-      const jefe = k === 2;
-      const ng = new THREE.Group();
-      const hecho = n < o.avance,
-        abierto = n <= o.avance;
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(jefe ? 0.6 : 0.45, jefe ? 0.7 : 0.55, 0.3, 24), mat(hecho ? 0xffd04a : abierto ? 0xff8fc3 : 0xd8dcf0, { rugosidad: 0.35, emisivo: hecho ? 0xffb020 : abierto ? 0xff6fa8 : 0x000000, brillo: 0.25 }));
-      base.position.y = 0.15;
-      base.castShadow = true;
-      ng.add(base);
-      if (jefe) {
-        const oro = mat(0xffd25a, { emisivo: 0xffb020, brillo: 0.5, rugosidad: 0.3 });
-        oro.side = THREE.DoubleSide;
-        const corona = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.28, 8, 1, true), oro);
-        corona.position.y = 0.6;
-        for (let p = 0; p < 5; p++) {
-          const punta = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 6), oro);
-          const a = (p / 5) * Math.PI * 2;
-          punta.position.set(Math.cos(a) * 0.3, 0.84, Math.sin(a) * 0.3);
-          ng.add(punta);
-        }
-        ng.add(corona);
-      } else if (hecho) {
-        const est = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), mat(0xffe066, { emisivo: 0xffc020, brillo: 0.6 }));
-        est.position.y = 0.6;
-        ng.add(est);
-      }
-      ng.position.set(nx, 0, nz);
-      ng.userData.nivel = n;
-      g.add(ng);
-      nodos.push({ g: ng, n });
-    });
-    // el caminito entre los niveles
-    for (let k = 0; k < 2; k++)
-      for (let s = 1; s < 5; s++) {
-        const [ax, az] = NODOS[k],
-          [bx, bz] = NODOS[k + 1];
-        const pt = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), mat(0xffffff));
-        pt.position.set(ax + ((bx - ax) * s) / 5, 0.05, az + ((bz - az) * s) / 5);
-        g.add(pt);
-      }
-    // nubes que lo tapan
-    const tp = { ...tapaNubes(), abriendo: -1 };
-    tp.g.position.copy(g.position);
-    escena.add(tp.g);
-    if (i < yaVistos) tp.g.visible = false;
-    tapas.push(tp);
-    // nombre (etiqueta en pantalla)
+    nodos.push(g);
+  });
+  // caminito de piedritas entre todos los niveles
+  const piedras: THREE.Vector3[] = [];
+  for (let k = 0; k < puntos.length - 1; k++) {
+    const a = puntos[k],
+      b = puntos[k + 1];
+    const pasos = Math.max(3, Math.round(a.distanceTo(b) / 0.9));
+    for (let s = 1; s < pasos; s++) {
+      const x = a.x + ((b.x - a.x) * s) / pasos + Math.sin(s * 0.9 + k) * 0.25,
+        z = a.z + ((b.z - a.z) * s) / pasos;
+      piedras.push(new THREE.Vector3(x, altura(x, z) + 0.06, z));
+    }
+  }
+  const m4 = new THREE.Matrix4();
+  const camino = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.18, 0.1, 10), mat(0xfff6e8, { rugosidad: 0.5 }), piedras.length);
+  piedras.forEach((p, k) => camino.setMatrixAt(k, m4.makeTranslation(p.x, p.y, p.z)));
+  camino.receiveShadow = true;
+  escena.add(camino);
+
+  // niebla espesa sobre los biomas sin descubrir
+  const tex = texturaSuave();
+  const nieblas = REINOS.map((_, i) => {
+    const n = niebla(i, tex);
+    if (i < yaVistos) n.g.visible = false;
+    else decorados[i].visible = false;
+    escena.add(n.g);
+    return n;
+  });
+
+  // nombres de los biomas
+  const nombres = REINOS.map((r, i) => {
     const et = document.createElement("div");
     et.className = "mapa-etiqueta";
     et.textContent = i < yaVistos ? r.nombre : "???";
     etiquetas.append(et);
-    nombres.push(et);
+    return et;
   });
-  // puentes de nubecitas entre reinos
-  for (let i = 0; i < REINOS.length - 1; i++) {
-    const a = new THREE.Vector3(...SITIOS[i]),
-      b = new THREE.Vector3(...SITIOS[i + 1]);
-    for (let s = 1; s < 8; s++) {
-      const p = a.clone().lerp(b, s / 8);
-      p.y -= 0.6 + Math.sin((s / 8) * Math.PI) * 0.8;
-      const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 1), mat(i + 1 < abiertos ? 0xffffff : 0xdde4f8));
-      c.position.copy(p);
-      escena.add(c);
-    }
-  }
 
   // Cinnabot en el nivel elegido
-  const bot = crearBot(0xffffff, 1.1);
+  const bot = crearBot(0xffffff, 1.2);
   bot.visor.map = caritaFeliz();
   escena.add(bot.grupo);
 
-  // cámara: vista del mundo o zoom a un reino
-  const vistaMundo = { pos: new THREE.Vector3(0, 36, 36), mira: new THREE.Vector3(0, 0, 2) };
+  // cámara
+  const vistaMundo = { pos: new THREE.Vector3(0, 44, 40), mira: new THREE.Vector3(0, 0, 3) };
   const camPos = vistaMundo.pos.clone(),
     camMira = vistaMundo.mira.clone();
   const meta = { pos: vistaMundo.pos.clone(), mira: vistaMundo.mira.clone() };
-  let reinoAbierto = -1;
+  let biomaAbierto = -1;
   let elegido = Math.min(o.actual, o.avance);
   const t0 = performance.now();
 
   function ponerBot(n: number) {
-    const p = new THREE.Vector3();
-    nodos[n - 1].g.getWorldPosition(p);
-    bot.grupo.userData.meta = p.add(new THREE.Vector3(0, 0.3, 0));
+    bot.grupo.userData.meta = puntos[n - 1].clone().add(new THREE.Vector3(0, 0.4, 0));
   }
   function verMundo() {
-    reinoAbierto = -1;
+    biomaAbierto = -1;
     meta.pos.copy(vistaMundo.pos);
     meta.mira.copy(vistaMundo.mira);
     panel.innerHTML = `<div><small>Vista del mundo</small><b>Elige un reino</b><span>${abiertos} de ${REINOS.length} reinos descubiertos</span></div>`;
   }
-  function verReino(i: number) {
-    reinoAbierto = i;
-    const c = islas[i].position;
-    meta.pos.set(c.x + 1, c.y + 11, c.z + 10.5);
-    meta.mira.set(c.x, c.y + 1, c.z - 0.5);
+  function verBioma(i: number) {
+    biomaAbierto = i;
+    const [cx, cz] = CENTROS[i];
+    const y = altura(cx, cz);
+    meta.pos.set(cx + 1, y + 14, cz + 15);
+    meta.mira.set(cx + 0.5, y + 0.5, cz + 1);
     elegir(Math.floor((elegido - 1) / 3) === i ? elegido : Math.min(o.avance, i * 3 + 1), false);
   }
   function elegir(n: number, mover = true) {
@@ -509,7 +704,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
     elegido = n;
     ponerBot(n);
     const i = Math.floor((n - 1) / 3);
-    if (mover && reinoAbierto !== i) return verReino(i);
+    if (mover && biomaAbierto !== i) return verBioma(i);
     const r = REINOS[i];
     panel.innerHTML = "";
     const info = document.createElement("div");
@@ -536,38 +731,35 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
     panel.append(info, lista, jugar, volver);
   }
 
-  // clic en un reino o en un nivel
+  // clic: un nivel (pedestal) o un bioma (donde se toque el suelo)
   const ray = new THREE.Raycaster();
   const puntero = new THREE.Vector2();
   lienzo.addEventListener("pointerdown", (e) => {
     const r = lienzo.getBoundingClientRect();
     puntero.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(puntero, camara);
-    for (const h of ray.intersectObjects([...islas, ...tapas.filter((t) => t.g.visible).map((t) => t.g)], true)) {
-      let ob: THREE.Object3D | null = h.object;
-      let nivel = 0;
-      while (ob && ob.userData.reino === undefined && !islas.includes(ob as THREE.Group) && !tapas.some((t) => t.g === ob)) {
-        if (ob.userData.nivel) nivel = ob.userData.nivel;
-        ob = ob.parent;
-      }
-      if (!ob || ob.userData.reino === undefined) return; // nubes: reino sin descubrir
-      const i = ob.userData.reino as number;
-      if (i >= abiertos) return;
-      if (nivel && reinoAbierto === i) elegir(nivel);
-      else verReino(i);
-      return;
+    const nodo = ray.intersectObjects(nodos, true)[0];
+    if (nodo) {
+      let ob: THREE.Object3D | null = nodo.object;
+      while (ob && !ob.userData.nivel) ob = ob.parent;
+      const n = ob?.userData.nivel as number;
+      if (n && n <= o.avance) return elegir(n);
     }
+    const toque = ray.intersectObject(suelo)[0];
+    if (!toque) return;
+    const i = biomaEn(toque.point.x, toque.point.z).a;
+    if (i < abiertos) verBioma(i);
   });
   contenedor.onkeydown = (e) => {
     if (e.key === "ArrowRight" || e.key === "ArrowUp") elegir(Math.min(o.avance, elegido + 1));
     else if (e.key === "ArrowLeft" || e.key === "ArrowDown") elegir(Math.max(1, elegido - 1));
     else if (e.key === "Enter") {
-      if (reinoAbierto >= 0) o.alJugar(elegido);
-      else verReino(Math.floor((elegido - 1) / 3));
-    } else if (e.key === "Escape" && reinoAbierto >= 0) verMundo();
+      if (biomaAbierto >= 0) o.alJugar(elegido);
+      else verBioma(Math.floor((elegido - 1) / 3));
+    } else if (e.key === "Escape" && biomaAbierto >= 0) verMundo();
   };
 
-  // reinos recién descubiertos: primero el mundo, se abren las nubes y la cámara va al reino nuevo
+  // biomas recién descubiertos: se ve el mundo, la niebla se disipa y la cámara va a mostrarlo
   const nuevos: number[] = [];
   for (let i = yaVistos; i < abiertos; i++) nuevos.push(i);
   ponerBot(elegido);
@@ -576,33 +768,32 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
     nuevos.forEach((i, k) =>
       setTimeout(
         () => {
-          tapas[i].abriendo = 0;
+          nieblas[i].disipando = 0;
+          decorados[i].visible = true;
           nombres[i].textContent = REINOS[i].nombre;
           nombres[i].classList.add("nuevo");
         },
-        1000 + k * 1600,
+        1000 + k * 1800,
       ),
     );
     setTimeout(
       () => {
         o.alVer(abiertos);
-        verReino(nuevos[nuevos.length - 1]);
+        verBioma(nuevos[nuevos.length - 1]);
       },
-      1000 + nuevos.length * 1600 + 1600,
+      1000 + nuevos.length * 1800 + 1800,
     );
   } else {
     o.alVer(abiertos);
-    verReino(Math.floor((elegido - 1) / 3));
+    verBioma(Math.floor((elegido - 1) / 3));
   }
 
   // cuadro a cuadro
   let vivo = true;
   let antes = performance.now();
-  const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const v = new THREE.Vector3();
   const sv = new THREE.Vector3();
-  const bajo = new THREE.Vector3(0, -2.4, 4.6);
   function cuadro() {
     if (!vivo) return;
     requestAnimationFrame(cuadro);
@@ -618,58 +809,48 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
       camara.aspect = w / Math.max(1, h);
       camara.updateProjectionMatrix();
     }
-    // el mar de nubes se mueve despacito
+    // mar de nubes que gira despacito alrededor del continente
     datosMar.forEach((d, k) => {
-      v.set(((d.x + t * d.v + 70) % 140) - 70, d.y + Math.sin(t * 0.4 + k) * 0.2, d.z);
-      sv.set(d.s, d.s * 0.45, d.s);
-      m4.compose(v, q, sv);
-      mar.setMatrixAt(k, m4);
+      const a = d.a + t * d.v;
+      v.set(Math.cos(a) * d.r, d.y + Math.sin(t * 0.4 + k) * 0.25, Math.sin(a) * d.r * 0.8);
+      sv.set(d.s, d.s * 0.5, d.s);
+      mar.setMatrixAt(k, m4.compose(v, q, sv));
     });
     mar.instanceMatrix.needsUpdate = true;
-    // islas que flotan
-    islas.forEach((g, i) => {
-      g.position.y = SITIOS[i][1] + Math.sin(t * 0.6 + g.userData.fase) * 0.25;
-      animar[i](t);
-      tapas[i].g.position.y = g.position.y;
-    });
-    // nubes que se abren: se apartan, crecen y se desvanecen
-    for (const tp of tapas) {
-      if (tp.abriendo < 0) continue;
-      tp.abriendo += dt;
-      const k = Math.min(1, tp.abriendo / 2.4);
+    animar.forEach((f) => f(t));
+    // la niebla se mueve; la que se disipa se aparta, sube y se desvanece
+    for (const n of nieblas) {
+      if (!n.g.visible) continue;
+      const k = n.disipando < 0 ? 0 : Math.min(1, (n.disipando += dt) / 2.8);
       const e = 1 - Math.pow(1 - k, 3);
-      for (const c of tp.copos) {
-        if (!c.m.userData.p0) c.m.userData.p0 = c.m.position.clone();
-        c.m.position.copy(c.m.userData.p0).addScaledVector(c.dir, e * 9);
-        c.m.scale.setScalar(1 + e * 0.6);
+      for (const c of n.copos) {
+        c.s.position.set(c.base.x + Math.sin(t * 0.3 + c.fase) * 0.8 + c.dir.x * e * 10, c.base.y + Math.sin(t * 0.5 + c.fase) * 0.3 + e * 3, c.base.z + Math.cos(t * 0.25 + c.fase) * 0.8 + c.dir.z * e * 10);
+        c.s.material.opacity = 0.97 * (1 - e);
       }
-      tp.mat.opacity = 1 - Math.max(0, (k - 0.25) / 0.75);
-      tp.signo.material.opacity = 1 - Math.min(1, k * 3);
-      if (k >= 1) {
-        tp.g.visible = false;
-        tp.abriendo = -1;
-      }
+      n.signo.material.opacity = 1 - Math.min(1, k * 3);
+      n.signo.position.y = 8 + Math.sin(t * 2) * 0.3;
+      if (k >= 1) n.g.visible = false;
     }
     // Cinnabot salta hacia su nivel
     const mb = bot.grupo.userData.meta as THREE.Vector3 | undefined;
     if (mb) {
       const lejos = bot.grupo.position.distanceTo(mb);
-      bot.grupo.position.lerp(mb, 1 - Math.exp(-dt * 6));
-      bot.grupo.position.y = mb.y + Math.abs(Math.sin(t * 4)) * 0.25 + Math.min(3, lejos * 0.3);
+      bot.grupo.position.lerp(mb, 1 - Math.exp(-dt * 5));
+      bot.grupo.position.y = mb.y + Math.abs(Math.sin(t * 4)) * 0.3 + Math.min(4, lejos * 0.35);
       bot.grupo.rotation.y = Math.sin(t * 1.5) * 0.4;
     }
     // cámara suave (en la vista del mundo se mece un poquito)
     const mp = meta.pos.clone();
-    if (reinoAbierto < 0) mp.x += Math.sin(t * 0.15) * 4;
-    camPos.lerp(mp, 1 - Math.exp(-dt * 2.4));
-    camMira.lerp(meta.mira, 1 - Math.exp(-dt * 2.8));
+    if (biomaAbierto < 0) mp.x += Math.sin(t * 0.12) * 5;
+    camPos.lerp(mp, 1 - Math.exp(-dt * 2.2));
+    camMira.lerp(meta.mira, 1 - Math.exp(-dt * 2.6));
     camara.position.copy(camPos);
     camara.lookAt(camMira);
-    // nombre de cada reino bajo su isla (en el zoom, solo el del reino abierto)
-    islas.forEach((g, i) => {
-      v.copy(g.position).add(bajo).project(camara);
+    // nombres sobre cada bioma (en el zoom, solo el del bioma abierto)
+    CENTROS.forEach(([cx, cz], i) => {
+      v.set(cx, altura(cx, cz) + (i < yaVistos || nieblas[i].disipando >= 0 ? 3.2 : 9.5), cz).project(camara);
       const et = nombres[i];
-      et.style.display = v.z < 1 && (reinoAbierto < 0 || reinoAbierto === i) ? "" : "none";
+      et.style.display = v.z < 1 && (biomaAbierto < 0 || biomaAbierto === i) ? "" : "none";
       et.style.transform = `translate(-50%, -50%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
     });
     renderer.render(escena, camara);
@@ -680,6 +861,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
     cerrar() {
       vivo = false;
       escena.traverse((ob) => (ob as THREE.Mesh).geometry?.dispose());
+      tex.dispose();
       renderer.dispose();
       contenedor.innerHTML = "";
     },

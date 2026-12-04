@@ -9,12 +9,21 @@ El juego sorpresa para Sophia: un plataformas 3D con **Cinnabot de protagonista*
 **Versión actual: 1.0.9.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61, 1.0.6 = #62, 1.0.7 = #63, 1.0.8 = #64, 1.0.9 = #65.
 
 ## El mapa del mundo (desde el PR #65)
-El juego es un **mapa 3D de siete reinos** (`mapa.ts`): islas-maqueta que flotan sobre un mar de nubes, cada una con su paisaje en miniatura (pueblito, árboles gigantes, arcoíris, montañas nevadas, castillo, volcán humeando, planeta con anillo), unidas por puentes de nubecitas. Al principio solo se ve el Reino de las Nubes; los demás están **tapados por nubes** con un «?».
-- **Vista del mundo**: la cámara mira todo desde arriba y se mece despacito. **Clic en un reino** → la cámara hace **zoom** hasta él y aparecen sus tres niveles (pedestales sobre la isla y botones abajo). «Ver el mundo» vuelve atrás.
+El juego es un **mapa 3D** (`mapa.ts`): **un solo continente** que flota sobre un mar de nubes, dividido en **siete biomas** (uno por reino) que se mezclan en los bordes:
+- Nubes: lomas verdes con flores, un pueblito y árboles de algodón;
+- Árboles Gigantes: pasto dorado de otoño y un bosque de árboles enormes;
+- Arcoíris: praderas a franjas de colores con arcoíris encima;
+- Cumbres Nevadas: montañas con nieve y pinos;
+- Castillo Celeste: colinas de jardín con el castillo y sus banderas;
+- Volcán Brasa: roca oscura, ríos de lava que brillan y un volcán con humo y brasas;
+- Estelar: meseta violeta con puntitos que brillan, cristales y un planeta con anillo y luna.
+
+Un **camino de piedritas** une los 21 niveles por todo el continente. Al principio solo se ve el bioma de las Nubes; los demás están cubiertos de **niebla espesa** con un «?».
+- **Vista del mundo**: la cámara mira todo desde arriba y se mece despacito. **Clic en un bioma** → la cámara hace **zoom** hasta él y se eligen sus tres niveles (pedestales sobre el camino y botones abajo). «Ver el mundo» vuelve atrás.
 - Cada reino tiene **tres niveles**: dos niveles de camino que terminan en la **Puerta Estrella** (un arco de arcoíris con una estrella gigante) y un tercero con el **jefe principal** del reino, donde se rescata a un amigo.
 - Al derrotar al jefe, la próxima vez que se abre el mapa **las nubes del reino siguiente se apartan y se desvanecen**, y aparece el reino nuevo con su nombre.
 - En el reino, Cinnabot salta sobre el pedestal del nivel elegido: rosado si está abierto, dorado con estrella si está terminado, gris si falta; el del jefe tiene corona. Se elige con clic (o flechas) y se juega con «¡Jugar!» (o Enter).
-- Al derrotar a un jefe, la próxima vez que se abre el mapa se ve el mundo, **las nubes del reino nuevo se apartan y se desvanecen**, aparece su nombre y la cámara va a mostrarlo.
+- Al derrotar a un jefe, la próxima vez que se abre el mapa se ve el mundo, **la niebla del bioma nuevo se aparta, sube y se desvanece**, aparecen su paisaje y su nombre, y la cámara va a mostrarlo.
 - El mapa tiene su propio dibujo 3D; mientras está abierto, el juego no se dibuja.
 - Se entra al mapa con «Mapa» en el título o con «Ver el mapa» al terminar un nivel.
 - El avance se guarda en el navegador (`reino:mapa`, y `reino:mapa-vistos` para saber qué nubes ya se abrieron). El avance de antes (un capítulo por reino) se convierte solo.
@@ -353,7 +362,7 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - `src/nivel4.ts` … `src/nivel7.ts`: los niveles del jefe de los reinos 4 a 7.
 - `src/generador.ts`: arma los dos niveles de camino de cada reino.
 - `src/niveles.ts`: los siete reinos con sus tres niveles, en orden.
-- `src/mapa.ts`: el mapa del mundo en 3D (islas-maqueta, zoom a cada reino y nubes que se abren).
+- `src/mapa.ts`: el mapa del mundo en 3D (un continente con siete biomas, zoom a cada uno y niebla que se disipa).
 - `src/objetos.ts`: plataformas vivas (islas de roca, nubes y puentes), cajas, jaulas, cristales, banderas, letreros, cañones de nube, arcoíris, cascadas, enredaderas, el arco de fútbol y las baldosas musicales.
 - `src/mundo.ts`: cielo, luces y fortaleza.
 - `src/post.ts`: postprocesado y niveles de calidad.

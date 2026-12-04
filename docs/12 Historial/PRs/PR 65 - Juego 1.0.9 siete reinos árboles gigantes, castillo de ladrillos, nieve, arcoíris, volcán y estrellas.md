@@ -23,9 +23,11 @@ Después pidió que los reinos estuvieran en un **mapa**: pasar un nivel y avanz
 Y que el mapa fuera **en 3D**, como una vista del mundo: al hacer clic en un reino, zoom al reino, y ahí se elige el nivel.
 
 **Mapa del mundo en 3D** (`mapa.ts`, `niveles.ts`, `generador.ts`)
-- Los reinos son islas-maqueta sobre un mar de nubes, con su paisaje en miniatura. Clic en un reino → zoom a él y se eligen sus niveles.
+- Al ver la primera versión (islas separadas), Ale dijo que se veía fea y apagada. Pidió un solo mapa unido pero separado por biomas, con niebla densa en los que faltan descubrir, y más color.
+- Ahora es un solo continente que flota sobre un mar de nubes, con siete biomas de colores vivos que se mezclan en los bordes. Un camino de piedritas une los 21 niveles.
+- Clic en un bioma → zoom a él y se eligen sus niveles.
 - Siete reinos de **tres niveles** (21 en total). Los dos primeros terminan en la **Puerta Estrella**; el tercero tiene al **jefe** y a un amigo que rescatar.
-- Los reinos sin descubrir están tapados por nubes. Al derrotar al jefe, las nubes del reino siguiente se apartan y desaparecen, y aparece su nombre.
+- Los biomas sin descubrir están bajo niebla espesa, con su paisaje escondido. Al derrotar al jefe, la niebla del siguiente se disipa y aparecen su paisaje y su nombre.
 - Cinnabot salta sobre el pedestal del nivel elegido. Dorado con estrella en los terminados, corona en los del jefe.
 - Los 14 niveles de camino se arman por tramos según el reino, con sus mecánicas propias.
 
