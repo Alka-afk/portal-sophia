@@ -24,6 +24,17 @@ El juego es un **mapa 3D**: **una isla gigante** que flota sobre un mar de nubes
 - tres **dragones** largos como serpientes (jade, rojo y lavanda), con cuernos, bigotes, crin dorada y patitas, que vuelan ondulando entre las nubes;
 - una bandada de **grullas** en V.
 
+**Cinnaria** (`mapaCinnaria.ts`, desde el PR #66): la ciudad de Cinnabot flota muy arriba del mapa y normalmente no se ve. El botón **«☁️ Cinnaria»** (arriba a la derecha del mapa) lleva a verla:
+- **Al pasar el cursor**, la cámara sube en ~3,6 s mirando hacia la isla, que aparece tapada por nubes. En la segunda mitad del viaje las nubes se abren y se apartan. Al sacar el cursor, vuelve al mapa.
+- **Con un clic** (o tocando, en el celular) la vista se queda en Cinnaria. Se sale con «🌍 Volver al mapa», con otro clic o con Esc.
+- **La ciudad**:
+  - una plaza blanca con una estatua gigante de Cinnabot y una fuente;
+  - la **Torre Cinnabot**: torre blanca de tres pisos rematada por una cabeza de Cinnabot con la carita encendida;
+  - unas 110 casitas blancas con techos redondos pastel (rosa, celeste, lila, menta, amarillo) y casas-bot (con forma de cabeza de Cinnabot);
+  - calles que salen de la plaza, faroles, árboles de algodón, un arcoíris, cascadas por la orilla e islitas con casas-bot alrededor;
+  - **animalitos robot como Cinnabot**: gatitos, conejitos (que saltan) y perritos que pasean, y pajaritos que vuelan en ronda.
+- Lo de adentro de Cinnaria viene después.
+
 Encima de los reinos **flotan islitas** (de 2 a 4 por reino) con su pasto, árboles, pinos nevados, cristales o lava según el reino de abajo; muchas tienen su propia cascada que cae al vacío.
 
 Cómo está hecha:
@@ -72,8 +83,8 @@ Detalles del mapa:
   - `?depurar` deja `window.__reino` para pruebas (en `npm run juego` está siempre).
 
 ## La historia
-Muy por encima de las nubes flota el **Reino Nublar**, donde vive Cinnabot con sus amigos. Una noche llega el **Barón Granizo** con su Tormenta Gris: quiere conquistar el reino y volverlo todo gris.
-- Encierra a los amigos de Cinnabot: **Copito, Brisa, Gotita, Pompón, Lucero, Ascua, Nébula y Kumo**, cada uno en un reino distinto.
+Cinnabot y sus amigos vienen de **Cinnaria**, una isla-ciudad entre las nubes, muy por encima del **Reino Nublar** (desde el PR #66). Una noche llega el **Barón Granizo** con su Tormenta Gris: quiere el **poder oculto** de Cinnaria.
+- Se lleva a los amigos de Cinnabot (**Copito, Brisa, Gotita, Pompón, Lucero, Ascua, Nébula y Kumo**, cada uno a un reino distinto del Reino Nublar) y a **toda la gente de la ciudad**.
 - Roba los **Cristales Arcoíris**, que mantienen las nubes a flote.
 
 Cinnabot despierta solo… pero con un **propulsor** nuevo que lo lleva flotando a todas partes. Su camino:
@@ -83,7 +94,7 @@ Cinnabot despierta solo… pero con un **propulsor** nuevo que lo lleva flotando
 4. llegar a la **Fortaleza Tormenta** (ya se ve a lo lejos, con relámpagos) y pelear con el Barón.
 
 **La introducción es una cinemática** (`cinematica.ts`) hecha en el mismo motor, de unos 38 s. Tiene franjas de cine y subtítulos cortos, y se salta con «Saltar», Enter o Esc:
-1. Una grúa baja sobre el pueblo: Cinnabot y sus ocho amigos bailan en ronda bajo los cinco Cristales Arcoíris.
+1. Una grúa baja sobre Cinnaria: Cinnabot y sus ocho amigos bailan en ronda bajo los cinco Cristales Arcoíris.
 2. La cámara da la vuelta a la ronda. Cae la noche y Cinnabot se queda dormido (con sus «z»).
 3. El cielo se vuelve tormenta y llega volando el **Barón Granizo**: un nubarrón gigante con corona de hielo, ojos enojados y sonrisa con colmillos. Se ríe («¡JA, JA, JA!»), caen relámpagos, granizo y lluvia, y cambia la música. Los amigos se asustan (carita triste) y Cinnabot sigue durmiendo.
 4. Caen jaulas del cielo sobre cada amigo, los cristales suben en espiral hacia el Barón y todo se va con él.
@@ -256,7 +267,7 @@ Reino Estelar (desde el PR #65). Recorrido:
 
 Cada uno tiene 5 cristales, 5 Nubotines y 3 banderas.
 
-**Avance**: ver «El mapa del mundo» más arriba. (Antes del PR #65, «Capítulos» mostraba una lista; los que no se han abierto tienen candado. Al terminar uno se guarda el avance en el navegador y aparece «Siguiente capítulo ➜». La cinemática de la historia sale solo antes del capítulo 1.
+**Avance**: ver «El mapa del mundo» más arriba. Desde la versión 1.1 el juego **empieza de cero una vez** (clave `reino:progreso`): el avance de antes, de los capítulos viejos o de pruebas, abría reinos de más. Ahora se empieza solo con el Reino de las Nubes. (Antes del PR #65, «Capítulos» mostraba una lista; los que no se han abierto tienen candado. Al terminar uno se guarda el avance en el navegador y aparece «Siguiente capítulo ➜». La cinemática de la historia sale solo antes del capítulo 1.
 
 ## Capítulo 8 · Reino de los Cerezos (meta: rescatar a Kumo)
 Reino de los Cerezos (desde el PR #66): templos antiguos entre montañas de niebla, bambú, cerezos en flor, puertas rojas y faroles de papel. El recorrido es el del capítulo 7 **en espejo** (izquierda ↔ derecha), así que ya está probado que se puede hacer; cambian los nombres, los enemigos, el géiser (de agua) y el guardián:
@@ -399,6 +410,7 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - `src/mapaIsla.ts`: la isla gigante del mapa (relieve, biomas mezclados, camino, ríos, lagos, cascadas, colores y niebla del suelo).
 - `src/mapaDecor.ts`: lo que va encima y debajo de la isla (bosques, pasto, flores, rocas, pueblos, castillo, volcán, observatorio, templos y pagodas, puentes, cascadas, pájaros y la roca de abajo).
 - `src/mapaCielo.ts`: el cielo del mapa (arcoíris, nubes altas, la ballena estelar, los dragones y las grullas).
+- `src/mapaCinnaria.ts`: Cinnaria, la ciudad de Cinnabot arriba del mapa (casas, torre, estatua, animalitos robot y las nubes que se abren).
 - `src/objetos.ts`: plataformas vivas (islas de roca, nubes y puentes), cajas, jaulas, cristales, banderas, letreros, cañones de nube, arcoíris, cascadas, enredaderas, el arco de fútbol y las baldosas musicales.
 - `src/mundo.ts`: cielo, luces y fortaleza.
 - `src/post.ts`: postprocesado y niveles de calidad.
@@ -443,4 +455,4 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|PR #63]]: Ale pidió quitar las texturas y hacerlo más tierno sin perder lo lindo, arreglar la última bandera del capítulo 1 (te tiraba al vacío), una pelea con el jefe menos tosca, y más capítulos, más largos, con cosas de escalar y minijuegos.
 - [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|PR #64]]: Ale dijo que el juego era muy fácil, con niveles cortos y enemigos y jefes repetidos, que las islas tenían mucho pasto en la orilla y casi nada al medio, y que se veía apagado, «como de Roblox». Pidió más mecánicas, niveles más largos, una ambientación por capítulo, más enemigos con habilidades distintas y que Cinnabot hiciera más cosas, con animaciones distintas por golpe.
 - [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|PR #65]]: Ale pidió escenarios distintos, como reinos: árboles gigantes que atraviesan las nubes, un castillo gigante en el cielo con islas de ladrillo, montañas nevadas, arcoíris, un volcán con lava y uno estelar. Después pidió que estuvieran en un mapa 3D con niebla que se disipa, y que el mapa fuera una isla gigante, detallada y realista, con los biomas repartidos (sin líneas) y sombras. Después pidió el mapa más grande y con más detalle, y al final cascadas que caigan al vacío, islas flotando encima, el castillo flotando, árboles gigantes de verdad y una zona con estrellas, con la isla dos veces más grande. (Los últimos cuatro cambios del mapa quedaron fuera del merge del #65 y llegaron con el #66.)
-- [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|PR #66]]: Ale pidió arcoíris y animales pasando por el cielo y las nubes: una ballena voladora estelar, dragones como serpientes voladoras, y el mapa un poco más grande hacia un lado con un bioma de la Asia antigua (templos, bambú). Se hizo un reino completo, el octavo, con sus tres niveles, guardián y amigo. Después Ale dijo que la punta nueva se veía como un bloque pegado: la isla pasó a ser un solo óvalo grande y redondeado, y las cascadas de la orilla bajan pegadas a la pared del acantilado (antes caían por dentro de la pared y no se veían).
+- [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|PR #66]]: Ale pidió arcoíris y animales pasando por el cielo y las nubes: una ballena voladora estelar, dragones como serpientes voladoras, y el mapa un poco más grande hacia un lado con un bioma de la Asia antigua (templos, bambú). Se hizo un reino completo, el octavo, con sus tres niveles, guardián y amigo. Después Ale dijo que la punta nueva se veía como un bloque pegado: la isla pasó a ser un solo óvalo grande y redondeado, y las cascadas de la orilla bajan pegadas a la pared del acantilado (antes caían por dentro de la pared y no se veían). Al final pidió empezar con un solo reino, que la historia parta en Cinnaria (la isla de donde vienen y de donde el Barón se llevó a sus amigos y a toda la ciudad por su poder oculto) y un botón en el mapa que suba la cámara hasta Cinnaria, con nubes que se abren.

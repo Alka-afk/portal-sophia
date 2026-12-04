@@ -15,6 +15,7 @@ import { REINOS } from "./niveles";
 import { caritaFeliz, crearBot } from "./objetos";
 import { BIOMAS, prepararIsla, type Isla } from "./mapaIsla";
 import { decorarIsla } from "./mapaDecor";
+import { crearCinnaria } from "./mapaCinnaria";
 
 export interface OpcionesMapa {
   /** Hasta qué nivel (1…) se puede jugar. */
@@ -179,6 +180,10 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   const fuera = new THREE.Group();
   escena.add(...decorados, fuera);
   decorarIsla(isla, decorados, animar, fuera);
+  // Cinnaria, la ciudad de Cinnabot: muy arriba, tapada por nubes (el botón «Cinnaria» sube a verla)
+  const cinnaria = crearCinnaria(animar);
+  cinnaria.revelar(0);
+  escena.add(cinnaria.grupo);
 
   // mar de nubes alrededor y debajo (bolas de nubes que giran despacito)
   const nMar = 700;
@@ -295,6 +300,51 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   let elegido = Math.min(o.actual, o.avance);
   const t0 = performance.now();
 
+  // Cinnaria: al pasar el cursor por el botón la cámara sube y las nubes se abren; con un clic se queda
+  let enCinnaria = false,
+    fijada = false,
+    revela = 0;
+  // el viaje a Cinnaria va por tiempo (sube con un arranque y una llegada suaves); las nubes se abren en la segunda mitad
+  const viaje = { u: 0, desde: new THREE.Vector3(), desdeMira: new THREE.Vector3() };
+  const btnCinnaria = document.createElement("button");
+  btnCinnaria.className = "boton chico mapa-cinnaria";
+  btnCinnaria.innerHTML = "☁️ Cinnaria";
+  contenedor.append(btnCinnaria);
+  function irCinnaria(si: boolean) {
+    if (si === enCinnaria) return;
+    enCinnaria = si;
+    btnCinnaria.classList.toggle("activo", si);
+    if (si) {
+      viaje.u = 0;
+      viaje.desde.copy(camPos);
+      viaje.desdeMira.copy(camMira);
+    }
+    if (si) {
+      panel.innerHTML = "";
+      const info = document.createElement("div");
+      info.innerHTML = `<small>Entre las nubes</small><b>Cinnaria</b><span>La ciudad de Cinnabot</span>`;
+      const volver = document.createElement("button");
+      volver.className = "boton suave chico";
+      volver.textContent = "🌍 Volver al mapa";
+      volver.onclick = () => {
+        fijada = false;
+        irCinnaria(false);
+      };
+      panel.append(info, volver);
+    } else if (biomaAbierto >= 0) elegir(elegido, false);
+    else verMundo();
+  }
+  btnCinnaria.onpointerenter = (e) => {
+    if (e.pointerType === "mouse") irCinnaria(true);
+  };
+  btnCinnaria.onpointerleave = (e) => {
+    if (e.pointerType === "mouse" && !fijada) irCinnaria(false);
+  };
+  btnCinnaria.onclick = () => {
+    fijada = !fijada || !enCinnaria;
+    irCinnaria(fijada);
+  };
+
   function ponerBot(n: number) {
     bot.grupo.userData.meta = puntos[n - 1].clone().add(new THREE.Vector3(0, 0.7, 0));
   }
@@ -353,6 +403,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   const ray = new THREE.Raycaster();
   const puntero = new THREE.Vector2();
   lienzo.addEventListener("pointerdown", (e) => {
+    if (enCinnaria) return;
     const r = lienzo.getBoundingClientRect();
     puntero.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(puntero, camara);
@@ -374,6 +425,9 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     else if (e.key === "Enter") {
       if (biomaAbierto >= 0) o.alJugar(elegido);
       else verBioma(Math.floor((elegido - 1) / 3));
+    } else if (e.key === "Escape" && enCinnaria) {
+      fijada = false;
+      irCinnaria(false);
     } else if (e.key === "Escape" && biomaAbierto >= 0) verMundo();
   };
 
@@ -459,11 +513,24 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
       bot.grupo.position.y = mb.y + Math.abs(Math.sin(t * 4)) * 0.3 + Math.min(4, lejos * 0.35);
       bot.grupo.rotation.y = Math.sin(t * 1.5) * 0.4;
     }
-    // cámara suave (en la vista del mundo se mece un poquito)
-    const mp = meta.pos.clone();
-    if (biomaAbierto < 0) mp.x += Math.sin(t * 0.12) * 20;
-    camPos.lerp(mp, 1 - Math.exp(-dt * 2.2));
-    camMira.lerp(meta.mira, 1 - Math.exp(-dt * 2.6));
+    if (enCinnaria) {
+      // sube hasta Cinnaria: mira enseguida hacia la isla (tapada por nubes) y las nubes se abren al llegar
+      viaje.u = Math.min(1, viaje.u + dt / 3.6);
+      const u = viaje.u;
+      const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      camPos.lerpVectors(viaje.desde, cinnaria.vista.pos, e);
+      camPos.x += Math.sin(t * 0.15) * 12 * e;
+      camMira.lerpVectors(viaje.desdeMira, cinnaria.vista.mira, 1 - Math.pow(1 - Math.min(1, u * 1.8), 3));
+      revela = THREE.MathUtils.smoothstep(u, 0.5, 0.95);
+    } else {
+      // cámara suave (en la vista del mundo se mece un poquito)
+      const mp = meta.pos.clone();
+      if (biomaAbierto < 0) mp.x += Math.sin(t * 0.12) * 20;
+      camPos.lerp(mp, 1 - Math.exp(-dt * 2.2));
+      camMira.lerp(meta.mira, 1 - Math.exp(-dt * 2.6));
+      revela = Math.max(0, revela - dt * 0.7);
+    }
+    cinnaria.revelar(revela);
     camara.position.copy(camPos);
     camara.lookAt(camMira);
     const lejosCam = camPos.distanceTo(camMira);
@@ -472,14 +539,14 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     sol.position.copy(camMira).addScaledVector(desdeSol, spanSombra + 120);
     nodos.forEach((g, k) => {
       const globo = g.userData.globo as THREE.Sprite;
-      globo.visible = Math.floor(k / 3) === biomaAbierto;
+      globo.visible = Math.floor(k / 3) === biomaAbierto && !enCinnaria;
       globo.position.y = (k % 3 === 2 ? 1.75 : 1.45) + Math.sin(t * 2 + k) * 0.08;
     });
     // nombres sobre cada bioma (en el zoom, solo el del bioma abierto)
     BIOMAS.forEach((B, i) => {
       v.set(B.x, isla.altura(B.x, B.z) + (i < yaVistos || nieblas[i].disipando >= 0 ? 8 : 27), B.z).project(camara);
       const et = nombres[i];
-      et.style.display = v.z < 1 && (biomaAbierto < 0 || biomaAbierto === i) ? "" : "none";
+      et.style.display = v.z < 1 && !enCinnaria && (biomaAbierto < 0 || biomaAbierto === i) ? "" : "none";
       et.style.transform = `translate(-50%, -50%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
     });
     renderer.render(escena, camara);

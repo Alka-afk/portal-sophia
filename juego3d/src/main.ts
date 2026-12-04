@@ -30,18 +30,25 @@ function esLiviano(): boolean {
 }
 
 /**
- * Nivel a jugar: ?nivel=N (1…21: siete reinos de tres niveles), y hasta dónde llegó (se guarda al terminar
+ * Nivel a jugar: ?nivel=N (1…24: ocho reinos de tres niveles), y hasta dónde llegó (se guarda al terminar
  * cada nivel). Si no se dice, se juega el último nivel abierto.
  */
 const CLAVE_AVANCE = "reino:mapa";
 const CLAVE_VISTOS = "reino:mapa-vistos";
+// desde la versión 1.1 el juego empieza de cero una vez: el avance de antes (de los capítulos viejos o de
+// pruebas) abría reinos de más, y se empieza solo con el Reino de las Nubes
+try {
+  if (localStorage.getItem("reino:progreso") !== "2") {
+    for (const k of [CLAVE_AVANCE, CLAVE_VISTOS, "reino:avance"]) localStorage.removeItem(k);
+    localStorage.setItem("reino:progreso", "2");
+  }
+} catch {
+  /* sin almacenamiento: se empieza igual desde el principio */
+}
 function avance(): number {
   try {
     const v = Number(localStorage.getItem(CLAVE_AVANCE));
-    if (v) return Math.min(NIVELES.length, Math.max(1, v));
-    // avance de antes del mapa (un nivel por capítulo): el capítulo k pasa a ser el reino k
-    const viejo = Number(localStorage.getItem("reino:avance")) || 1;
-    return Math.min(NIVELES.length, (viejo - 1) * 3 + 1);
+    return v ? Math.min(NIVELES.length, Math.max(1, v)) : 1;
   } catch {
     return 1;
   }

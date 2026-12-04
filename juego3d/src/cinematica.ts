@@ -2,11 +2,13 @@
  * La introducción como cinemática (en el mismo motor, sin video): seis tomas con cámara que se mueve,
  * personajes animados, la tormenta y subtítulos cortos.
  *
- *  1. 0–7 s    Grúa sobre el pueblo: Cinnabot y sus siete amigos bailan bajo los Cristales Arcoíris.
+ *  1. 0–7 s    Grúa sobre Cinnaria, la ciudad de Cinnabot entre las nubes: Cinnabot y sus ocho amigos bailan
+ *              bajo los Cristales Arcoíris.
  *  2. 7–13 s   Vuelta alrededor de la ronda; se hace de noche y Cinnabot se queda dormido.
  *  3. 13–20 s  Cámara baja mirando al norte: llega el Barón Granizo con su Tormenta Gris (relámpagos,
  *              granizo y lluvia). Cinnabot sigue durmiendo.
- *  4. 20–27 s  Caen jaulas sobre los amigos, los cristales suben en espiral y todo se va con el Barón.
+ *  4. 20–27 s  Caen jaulas sobre los amigos, los cristales suben en espiral y todo se va con el Barón (que se
+ *              lleva a toda la gente de la ciudad por el poder oculto de Cinnaria).
  *  5. 27–31 s  Amanece: Cinnabot, solo, despierta y mira a los lados.
  *  6. 31–38 s  Enciende el propulsor, salta feliz y mira hacia la Fortaleza Tormenta.
  *
@@ -47,10 +49,10 @@ export interface UICine {
 
 const DURACION = 38;
 const SUBTITULOS: [number, number, string][] = [
-  [0.8, 6.6, "Muy por encima de las nubes flota el Reino Nublar…"],
-  [7.2, 12.6, "…donde Cinnabot vivía feliz con sus amigos."],
+  [0.8, 6.6, "Entre las nubes flota Cinnaria, la ciudad de Cinnabot…"],
+  [7.2, 12.6, "…donde vivía feliz con sus amigos y toda su gente."],
   [14, 19.6, "Pero una noche llegó el Barón Granizo con su Tormenta Gris."],
-  [20.4, 26.6, "Encerró a los amigos de Cinnabot y se robó los Cristales Arcoíris."],
+  [20.4, 26.6, "Quería el poder oculto de Cinnaria: se llevó a sus amigos y a toda la ciudad."],
   [27.6, 30.8, "A la mañana siguiente, Cinnabot despertó solo…"],
   [31.4, 37.4, "…pero con su propulsor nuevo, ¡va a traerlos de vuelta!"],
 ];

@@ -1300,7 +1300,7 @@ function manchaSuave() {
 
 const ESTRATOS_ISLITA = [0xd8b09a, 0xf0d2b0, 0xc0907e, 0xe8c4a8, 0xa87a70].map((c) => new THREE.Color(c));
 /** Una isla que flota: arriba un disco de pasto con borde, abajo roca en capas que cuelga con puntas. */
-function islita(radio: number, pasto: number, semilla: number, hondo: number) {
+export function islita(radio: number, pasto: number, semilla: number, hondo: number) {
   const g = new THREE.Group();
   // arriba
   const arriba = new THREE.CylinderGeometry(radio, radio * 0.96, 0.8, 32, 1);

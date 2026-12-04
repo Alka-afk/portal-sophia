@@ -71,4 +71,22 @@ Su detalle está en [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castil
 - **Roca de abajo**: se arma con el contorno de la costa completo (antes se cortaba en un radio de 110) y es más honda.
 - **Grilla**: pasa a 0,7 unidades, ajustada al óvalo (~470 mil vértices), para que no pese tanto. Cámara, sombra, mar de nubes y el cielo se agrandaron con la isla.
 
+**Cinnaria y la historia.** Ale pidió tres cosas:
+- empezar solo con un reino;
+- que en la historia vengan de **Cinnaria**, una isla entre las nubes de donde el Barón se llevó a sus amigos y a toda la ciudad por el poder oculto que tenían;
+- un botón «Cinnaria» en el mapa que, al pasar el cursor, suba la cámara a una isla más lejana que normalmente no se ve. Mientras sube, unas nubes descubren la isla: edificios blancos, rosa pastel, celestes y lilas, muchas casas, todo con temática Cinnabot, con animales también como Cinnabot.
+
+Lo de adentro de Cinnaria viene después. Se hizo:
+- **Avance**: el juego empieza de cero una vez (`reino:progreso`). El avance viejo, de los capítulos o de pruebas, abría reinos de más, y ya no se convierte.
+- **Cinemática** (`cinematica.ts`): los subtítulos cuentan lo de Cinnaria y su poder oculto.
+- **Cinnaria** (`mapaCinnaria.ts`): la isla-ciudad muy arriba del mapa. Tiene:
+  - una plaza con la estatua gigante de Cinnabot y una fuente;
+  - la Torre Cinnabot;
+  - casitas con techos pastel y casas-bot;
+  - calles, faroles, árboles de algodón, un arcoíris, cascadas e islitas;
+  - gatitos, conejitos, perritos y pajaritos robot.
+- **Botón y viaje** (`mapa.ts`):
+  - el botón «☁️ Cinnaria»: con el cursor encima, la cámara sube por tiempo (~3,6 s, con arranque y llegada suaves) mirando a la isla tapada por nubes, que se abren en la segunda mitad;
+  - con un clic o tocando, la vista se queda; se vuelve con «🌍 Volver al mapa» o Esc.
+
 **Versión 1.1.0.** La isla tarda ~1,7 s en armarse, por partes y en segundo plano.
