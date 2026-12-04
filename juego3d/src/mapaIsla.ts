@@ -77,8 +77,12 @@ const suave = THREE.MathUtils.smoothstep;
 const mezcla = THREE.MathUtils.lerp;
 
 /* ---------------------------- el mundo ---------------------------- */
+/** Tamaño de la isla: todo el plano (biomas, niveles, ríos…) se agranda con esto; las alturas, casi no. */
+export const ESCALA = 1.5;
+const E = (p: [number, number]): [number, number] => [p[0] * ESCALA, p[1] * ESCALA];
 /** Centro y radio de cada bioma (en el orden de los reinos). */
-export const BIOMAS: { x: number; z: number; r: number }[] = [
+export const BIOMAS: { x: number; z: number; r: number }[] = (
+  [
   { x: 2, z: 27, r: 15 }, // 0 Nubes (sur)
   { x: -27, z: 15, r: 15 }, // 1 Árboles Gigantes (suroeste)
   { x: -32, z: -12, r: 13 }, // 2 Arcoíris (noroeste)
@@ -86,9 +90,11 @@ export const BIOMAS: { x: number; z: number; r: number }[] = [
   { x: 24, z: 10, r: 14 }, // 4 Castillo Celeste (este)
   { x: 28, z: -20, r: 14 }, // 5 Volcán Brasa (noreste)
   { x: -2, z: -31, r: 13 }, // 6 Estelar (norte)
-];
+  ] as { x: number; z: number; r: number }[]
+).map((b) => ({ x: b.x * ESCALA, z: b.z * ESCALA, r: b.r * ESCALA }));
 /** Los 21 niveles (tres por reino), en el orden del camino. */
-export const NIVELES_MAPA: [number, number][] = [
+export const NIVELES_MAPA: [number, number][] = (
+  [
   [9, 31],
   [2, 32],
   [-6, 29],
@@ -110,21 +116,28 @@ export const NIVELES_MAPA: [number, number][] = [
   [11, -24],
   [2, -29],
   [-8, -31],
-];
+  ] as [number, number][]
+).map(E);
 /** Dónde están el volcán, la colina del castillo y la meseta estelar. */
-export const VOLCAN = { x: 29, z: -22, r: 12, alto: 15 };
-export const COLINA = { x: 26, z: 13, r: 6, alto: 4.5 };
-export const MESETA = { x: -2, z: -33, r: 11 };
+export const VOLCAN = { x: 29 * ESCALA, z: -22 * ESCALA, r: 12 * ESCALA, alto: 19 };
+export const COLINA = { x: 26 * ESCALA, z: 13 * ESCALA, r: 6 * ESCALA, alto: 5.5 };
+export const MESETA = { x: -2 * ESCALA, z: -33 * ESCALA, r: 11 * ESCALA };
 /** Lagos (el de lava está en el volcán; el de estrellas, en la meseta). */
-export const LAGOS: { x: number; z: number; r: number; tipo: "agua" | "hielo" | "lava" | "estrellas" }[] = [
+type Lago = { x: number; z: number; r: number; tipo: "agua" | "hielo" | "lava" | "estrellas" };
+export const LAGOS: Lago[] = (
+  [
   { x: -3, z: 21, r: 3.2, tipo: "agua" },
   { x: -36, z: -19, r: 3, tipo: "agua" },
   { x: -3, z: -14, r: 2.6, tipo: "hielo" },
   { x: 20, z: -24, r: 2.2, tipo: "lava" },
   { x: 5, z: -37, r: 2.4, tipo: "estrellas" },
-];
+    { x: 30, z: 22, r: 2, tipo: "agua" },
+    { x: -26, z: 27, r: 2.2, tipo: "agua" },
+  ] as Lago[]
+).map((l) => ({ ...l, x: l.x * ESCALA, z: l.z * ESCALA, r: l.r * 1.25 }));
 /** Ríos: bajan de las montañas a la orilla. */
-const RIOS: [number, number][][] = [
+const RIOS: [number, number][][] = (
+  [
   [
     [-10, -10],
     [-14, -2],
@@ -145,9 +158,11 @@ const RIOS: [number, number][][] = [
     [22, 42],
     [25, 52],
   ],
-];
+  ] as [number, number][][]
+).map((r) => r.map(E));
 /** Ríos de lava que bajan del cráter. */
-const LAVA: [number, number][][] = [
+const LAVA: [number, number][][] = (
+  [
   [
     [28, -21.5],
     [25, -22.5],
@@ -164,21 +179,22 @@ const LAVA: [number, number][][] = [
     [28.5, -33],
     [27, -42],
   ],
-];
+  ] as [number, number][][]
+).map((r) => r.map(E));
 
 /* ---------------------------- la grilla ---------------------------- */
-export const X0 = -66,
-  Z0 = -56,
+export const X0 = -98,
+  Z0 = -83,
   PASO = 0.4,
-  NX = 331,
-  NZ = 281;
+  NX = 491,
+  NZ = 416;
 /** Hasta dónde baja el acantilado de la orilla (más abajo sigue la roca de la isla). */
 export const FONDO = -16;
 
 /** Un camino muestreado (puntos en el plano) con búsqueda rápida de la distancia (celdas de 3×3). */
 const CELDA = 3,
-  CX = 60,
-  CZ = 50; // celdas: x de -90 a 90, z de -75 a 75
+  CX = 70,
+  CZ = 60; // celdas: x de -105 a 105, z de -90 a 90
 class Curva {
   readonly pts: THREE.Vector2[];
   private celdas: number[][] = Array.from({ length: CX * CZ }, () => []);
@@ -265,9 +281,9 @@ function pesos4(W: Float32Array, k: number, a: number[], b: number[]) {
 /** Forma de la isla: > 0 adentro, 0 en la costa, < 0 afuera. */
 function forma(x: number, z: number) {
   const a = Math.atan2(z, x);
-  const r = Math.hypot(x / 52, z / 44);
+  const r = Math.hypot(x / (52 * ESCALA), z / (44 * ESCALA));
   const ondas = (fbm(Math.cos(a) * 1.6 + 5, Math.sin(a) * 1.6 + 5, 4) - 0.5) * 0.42 + Math.sin(a * 3 + 1) * 0.05;
-  const cerca = (fbm(x * 0.06, z * 0.06) - 0.5) * 0.12;
+  const cerca = (fbm(x * 0.05, z * 0.05) - 0.5) * 0.1 + (fbm(x * 0.15, z * 0.15) - 0.5) * 0.03;
   return 1 - r + ondas + cerca;
 }
 
@@ -295,6 +311,14 @@ export function crearIsla(): Isla {
       const k = j * NX + i;
       const [x, z] = xz(i, j);
       F[k] = forma(x, z);
+      // muy afuera de la isla no hay nada que calcular (ahí no se dibuja)
+      if (F[k] < -0.08) {
+        for (let b = 0; b < 7; b++) W[k * 7 + b] = 1 / 7;
+        H[k] = FONDO - 1;
+        DC[k] = DR[k] = DL[k] = 99;
+        IC[k] = IR[k] = -1;
+        continue;
+      }
       // pesos de los biomas, con la posición deformada por ruido (bordes orgánicos)
       const wx = x + (fbm(x * 0.035, z * 0.035) - 0.5) * 18,
         wz = z + (fbm(x * 0.035 + 40, z * 0.035 + 11) - 0.5) * 18;
@@ -375,8 +399,8 @@ export function crearIsla(): Isla {
     if (DL[k] < 1.2) h -= (1.2 - DL[k]) * 0.35;
     // costa: playa baja y, afuera, acantilado
     const f = F[k];
-    if (f < 0.08) h = mezcla(0.3 + h * 0.2, h, suave(f, 0.02, 0.08));
-    if (f < 0.02) h = Math.max(FONDO, h - (0.02 - f) * 260);
+    if (f < 0.055) h = mezcla(0.3 + h * 0.2, h, suave(f, 0.02, 0.055));
+    if (f < 0.02) h = Math.max(FONDO, h - (0.02 - f) * 260 * ESCALA);
     H[k] = h;
   }
   function nivelLago(l: (typeof LAGOS)[number]) {
@@ -424,6 +448,7 @@ export function crearIsla(): Isla {
     const k = v,
       i = k % NX,
       j = Math.floor(k / NX);
+    if (F[k] < -0.08) continue;
     const [x, z] = xz(i, j);
     const h = H[k];
     const pend = 1 - nrm.getY(v);
@@ -440,22 +465,21 @@ export function crearIsla(): Isla {
     // camino
     if (DC[k] < 1.1 && F[k] > 0.05) {
       const dom = dominante(W, k);
-      const tierra = dom === 4 ? (h2(Math.floor(x * 2.2), Math.floor(z * 2.2)) > 0.5 ? 0xf0e2cc : 0xdccab0) : dom === 5 ? 0x3a3034 : dom === 6 ? 0xc8b8ff : dom === 3 ? 0xe8eef8 : 0xe2c08a;
-      cb.set(tierra);
+      cb.copy(dom === 4 && h2(Math.floor(x * 2.2), Math.floor(z * 2.2)) <= 0.5 ? ADOQUIN2 : TIERRAS[dom]);
       const borde = suave(1.1 - DC[k], 0, 0.35);
       c.lerp(cb, borde);
       if (dom === 6) brillo = Math.max(brillo, 0.35 * borde);
     }
     // lechos de los ríos y lagos (bajo el agua): arena oscura
-    if (DR[k] < 1.6) c.lerp(cb.set(0x8a7a5a), suave(1.6 - DR[k], 0, 0.6) * 0.7);
+    if (DR[k] < 1.6) c.lerp(C_LECHO, suave(1.6 - DR[k], 0, 0.6) * 0.7);
     // lava
     if (DL[k] < 0.9 && F[k] > 0.05) {
-      c.lerp(cb.set(0xff6a1a), suave(0.9 - DL[k], 0, 0.4));
+      c.lerp(C_LAVA, suave(0.9 - DL[k], 0, 0.4));
       brillo = Math.max(brillo, 1.6 * suave(0.9 - DL[k], 0, 0.4));
     }
     // playa y acantilado de la orilla
     const f = F[k];
-    if (f < 0.06 && f > 0.0) c.lerp(cb.set(0xf0d49c), suave(0.06 - f, 0, 0.03) * (1 - W[k * 7 + 5]) * (1 - W[k * 7 + 3] * 0.6) * (1 - W[k * 7 + 6]));
+    if (f < 0.045 && f > 0.0) c.lerp(C_ARENA, suave(0.045 - f, 0, 0.022) * (1 - W[k * 7 + 5]) * (1 - W[k * 7 + 3] * 0.6) * (1 - W[k * 7 + 6]));
     if (f <= 0.02) c.copy(estrato(h, x, z, cb));
     // sombra de los valles
     c.multiplyScalar(AO[k]);
@@ -622,7 +646,7 @@ export function crearIsla(): Isla {
   const costa: THREE.Vector2[] = [];
   for (let a = 0; a < Math.PI * 2; a += Math.PI / 90) {
     let r = 20;
-    while (r < 75 && forma(Math.cos(a) * r, Math.sin(a) * r) > 0.02 + FONDO / 260) r += 0.2;
+    while (r < 110 && forma(Math.cos(a) * r, Math.sin(a) * r) > 0.02 + FONDO / (260 * ESCALA)) r += 0.2;
     costa.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r));
   }
 
@@ -647,7 +671,7 @@ export function crearIsla(): Isla {
       return Math.hypot(dx, dz) / (2 * e);
     },
     firme: (x, z) => {
-      if (forma(x, z) < 0.07) return false;
+      if (forma(x, z) < 0.05) return false;
       return muestra(DR, x, z) > 1.8 && !LAGOS.some((l) => Math.hypot(x - l.x, z - l.z) < l.r + 1.5);
     },
     aCamino: (x, z) => muestra(DC, x, z),
@@ -727,6 +751,21 @@ const PASTO = [
   [col(0x3a2c96), col(0x5e4ad0)], // estelar
 ];
 const ROCA = [col(0xb8a898), col(0xa88a68), col(0xc8a8c8), col(0x76829e), col(0xd0c0b0), col(0x3a2c32), col(0x2e2468)];
+const C_LECHO = col(0x8a7a5a),
+  C_LAVA = col(0xff6a1a),
+  C_ARENA = col(0xf0d49c),
+  C_MUSGO = col(0x7a9a3a),
+  C_HOJAS = col(0xc8502a),
+  C_NIEVE = col(0xf6faff),
+  C_NIEVE2 = col(0xc8d8f0),
+  C_CENIZA = col(0x2a1e22),
+  C_CENIZA2 = col(0x3a2a2e),
+  C_ESTRELLA = col(0xfff6c0),
+  C_HIELO = col(0xeef4ff),
+  C_PURPURA = col(0x8a76c8);
+const TIERRAS = [0xe2c08a, 0xe2c08a, 0xe2c08a, 0xe8eef8, 0xf0e2cc, 0x3a3034, 0xc8b8ff].map(col);
+const ADOQUIN2 = col(0xdccab0);
+const TMP = new THREE.Color();
 const FLORES = [0xff8fc0, 0xffe27a, 0xffffff, 0xb99bff, 0xff6f8f, 0xffa04a, 0x5ac8ff, 0xd07aff].map(col);
 /** Color del bioma b en (x, z) a la altura h con pendiente pend; devuelve cuánto brilla. */
 function colorBioma(b: number, x: number, z: number, h: number, pend: number, out: THREE.Color): number {
@@ -734,8 +773,8 @@ function colorBioma(b: number, x: number, z: number, h: number, pend: number, ou
   out.copy(PASTO[b][0]).lerp(PASTO[b][1], n);
   let brillo = 0;
   if (b === 0 && fbm(x * 0.5 + 3, z * 0.5, 2) > 0.68) out.lerp(FLORES[Math.floor(h2(Math.floor(x * 0.5), Math.floor(z * 0.5)) * 4)], 0.55);
-  if (b === 1 && fbm(x * 0.4, z * 0.4 + 7, 2) > 0.62) out.lerp(col(0x7a9a3a), 0.5); // musgo
-  if (b === 1 && fbm(x * 0.3 + 2, z * 0.3, 2) < 0.3) out.lerp(col(0xc8502a), 0.4); // hojas rojas
+  if (b === 1 && fbm(x * 0.4, z * 0.4 + 7, 2) > 0.62) out.lerp(C_MUSGO, 0.5); // musgo
+  if (b === 1 && fbm(x * 0.3 + 2, z * 0.3, 2) < 0.3) out.lerp(C_HOJAS, 0.4); // hojas rojas
   if (b === 2) {
     // manchones de flores de todos los colores (no franjas)
     const m = fbm(x * 0.22 + 11, z * 0.22 - 4, 3);
@@ -744,13 +783,13 @@ function colorBioma(b: number, x: number, z: number, h: number, pend: number, ou
   if (b === 3) {
     // nieve (con ondas azuladas por el viento) desde media altura; abajo, pasto frío
     const linea = 4.2 + (fbm(x * 0.15, z * 0.15) - 0.5) * 3;
-    const nieve = col(0xf6faff).lerp(col(0xc8d8f0), Math.pow(fbm(x * 0.35 + 5, z * 0.35, 3), 2) * 0.9);
-    out.lerp(nieve, suave(h, linea - 1.2, linea + 0.5));
+    const t = suave(h, linea - 1.2, linea + 0.5);
+    if (t > 0) out.lerp(TMP.copy(C_NIEVE).lerp(C_NIEVE2, Math.pow(fbm(x * 0.35 + 5, z * 0.35, 3), 2) * 0.9), t);
   }
-  if (b === 5 && fbm(x * 0.6, z * 0.6, 2) > 0.66) out.lerp(col(0x2a1e22), 0.6);
-  if (b === 5 && h > 9) out.lerp(col(0x3a2a2e), 0.6);
+  if (b === 5 && fbm(x * 0.6, z * 0.6, 2) > 0.66) out.lerp(C_CENIZA, 0.6);
+  if (b === 5 && h > 9) out.lerp(C_CENIZA2, 0.6);
   if (b === 6 && pend < 0.25 && h2(Math.floor(x * 3), Math.floor(z * 3)) > 0.965) {
-    out.set(0xfff6c0);
+    out.copy(C_ESTRELLA);
     brillo = 1.4;
   }
   // roca en las pendientes fuertes (con algo de nieve encima en las montañas)
@@ -758,9 +797,8 @@ function colorBioma(b: number, x: number, z: number, h: number, pend: number, ou
   if (roca > 0) {
     // roca con vetas (nunca colores negativos: se escala, no se aleja del blanco)
     const vetas = 0.7 + fbm(x * 0.7, z * 0.7, 2) * 0.45 + Math.sin(h * 2.2 + fbm(x * 0.3, z * 0.3) * 4) * 0.12;
-    const r = ROCA[b].clone().multiplyScalar(vetas);
-    out.lerp(r, roca);
-    if (b === 3 && h > 9) out.lerp(col(0xeef4ff), 0.3);
+    out.lerp(TMP.copy(ROCA[b]).multiplyScalar(vetas), roca);
+    if (b === 3 && h > 9) out.lerp(C_HIELO, 0.3);
   }
   return brillo;
 }
@@ -776,7 +814,7 @@ function estrato(h: number, x: number, z: number, out: THREE.Color) {
     .copy(a)
     .lerp(b, suave(f, 0.75, 1))
     .multiplyScalar(0.9 + fbm(x * 0.25, z * 0.25, 2) * 0.18)
-    .lerp(col(0x8a76c8), suave(-h, 2, 15));
+    .lerp(C_PURPURA, suave(-h, 2, 15));
 }
 
 /* ---------------------------- utilidades ---------------------------- */

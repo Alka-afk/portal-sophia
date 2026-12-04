@@ -36,6 +36,12 @@ Y que el mapa fuera **en 3D**, como una vista del mundo: al hacer clic en un rei
   - **Encima** (`mapaDecor.ts`): bosques y claros repartidos con ruido (miles de árboles, pinos, pasto, flores, rocas y cristales con InstancedMesh), el castillo con muralla en su colina, el volcán humeando, el observatorio, el arcoíris enorme, pueblitos y molino.
   - **Niebla**: en los reinos sin descubrir, además de las nubes, el suelo y el agua se ven blancos de neblina, con el borde suave, y recuperan el color al descubrirlos.
   - **Tiempo**: la isla se calcula en ~0,4 s (en el PC) y se guarda para las próximas veces.
+- Después pidió el mapa **más grande** y con algo más de detalle:
+  - la isla creció 1,5 veces de lado (`ESCALA`), con más bosques, dos lagos nuevos, el volcán más alto y la roca de abajo más honda;
+  - el castillo, el molino, la casita del árbol, el iglú, el observatorio y los pueblos se agrandaron;
+  - se agregaron piedritas y faroles junto al camino, ovejas, tocones y troncos, hongos que brillan y globos aerostáticos;
+  - el lienzo del mapa ocupa casi toda la pantalla;
+  - la isla se calcula en ~0,5 s, porque se salta lo que queda lejos de la costa.
 - Siete reinos de **tres niveles** (21 en total). Los dos primeros terminan en la **Puerta Estrella**; el tercero tiene al **jefe** y a un amigo que rescatar.
 - Los biomas sin descubrir están bajo niebla espesa, con su paisaje escondido. Al derrotar al jefe, la niebla del siguiente se disipa, su suelo recupera los colores y aparecen su paisaje y su nombre.
 - Cinnabot salta sobre el pedestal del nivel elegido. Dorado con estrella en los terminados, corona en los del jefe.

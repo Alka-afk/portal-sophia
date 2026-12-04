@@ -55,7 +55,7 @@ function niebla(isla: Isla, i: number, tex: THREE.Texture) {
   const copos: { s: THREE.Sprite; base: THREE.Vector3; fase: number; dir: THREE.Vector3 }[] = [];
   const tinte = [0xf2f4ff, 0xfff0e6, 0xfff0fa, 0xeef6ff, 0xfaf2ff, 0xe8dce4, 0xe6e0ff][i];
   // manchas solo donde manda su bioma (para no tapar a los vecinos ya descubiertos)
-  for (let k = 0, intento = 0; k < 210 && intento < 3500; intento++) {
+  for (let k = 0, intento = 0; k < 330 && intento < 6000; intento++) {
     const a = intento * 2.399,
       r = Math.sqrt(((intento * 0.618) % 1) + 0.01) * B.r * 1.7;
     const x = B.x + Math.cos(a) * r,
@@ -63,9 +63,9 @@ function niebla(isla: Isla, i: number, tex: THREE.Texture) {
     if (isla.bioma(x, z) !== i || isla.altura(x, z) < -1) continue;
     k++;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: tinte, transparent: true, opacity: 0.97, depthWrite: false }));
-    const base = new THREE.Vector3(x, Math.max(0.5, isla.altura(x, z)) + 1 + (k % 5) * 1.1, z);
+    const base = new THREE.Vector3(x, Math.max(0.5, isla.altura(x, z)) + 1.2 + (k % 5) * 1.4, z);
     s.position.copy(base);
-    s.scale.setScalar(8 + (k % 5) * 1.6);
+    s.scale.setScalar(10 + (k % 5) * 2);
     g.add(s);
     copos.push({ s, base, fase: k * 0.7, dir: new THREE.Vector3(x - B.x, 0.4, z - B.z).normalize() });
   }
@@ -81,7 +81,7 @@ function niebla(isla: Isla, i: number, tex: THREE.Texture) {
   c.fillStyle = "#8f86d8";
   c.fillText("?", 64, 70);
   const signo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false }));
-  signo.scale.setScalar(4.2);
+  signo.scale.setScalar(5.5);
   const alto = isla.altura(B.x, B.z) + 11;
   signo.position.set(B.x, alto, B.z);
   signo.renderOrder = 10;
@@ -106,8 +106,8 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   const escena = new THREE.Scene();
-  escena.fog = new THREE.Fog(0xc4dcff, 150, 330);
-  const camara = new THREE.PerspectiveCamera(36, 1, 0.5, 700);
+  escena.fog = new THREE.Fog(0xc4dcff, 210, 480);
+  const camara = new THREE.PerspectiveCamera(36, 1, 0.5, 1100);
   // luz del cielo suave (reflejos) + luz de cielo/suelo + el sol de la tarde con sombras grandes
   const pmrem = new THREE.PMREMGenerator(renderer);
   const ambiente = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -115,10 +115,10 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   escena.environmentIntensity = 0.35;
   escena.add(new THREE.HemisphereLight(0xd8ecff, 0xb8a0b0, 0.9));
   const sol = new THREE.DirectionalLight(0xfff0d8, 3.4);
-  sol.position.set(-48, 62, 38);
+  sol.position.set(-70, 92, 56);
   sol.castShadow = true;
   sol.shadow.mapSize.set(4096, 4096);
-  Object.assign(sol.shadow.camera, { left: -72, right: 72, top: 66, bottom: -66, near: 10, far: 220 });
+  Object.assign(sol.shadow.camera, { left: -104, right: 104, top: 96, bottom: -96, near: 20, far: 320 });
   sol.shadow.bias = -0.0004;
   sol.shadow.normalBias = 0.05;
   sol.shadow.radius = 3;
@@ -127,7 +127,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   // cielo con degradado
   escena.add(
     new THREE.Mesh(
-      new THREE.SphereGeometry(420, 32, 16),
+      new THREE.SphereGeometry(680, 32, 16),
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
@@ -154,18 +154,18 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   decorarIsla(isla, decorados, animar, fuera);
 
   // mar de nubes alrededor y debajo (bolas de nubes que giran despacito)
-  const nMar = 420;
+  const nMar = 620;
   const mar = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xe0e8ff, emissiveIntensity: 0.25 }), nMar);
   const datosMar: { a: number; r: number; y: number; s: number; v: number }[] = [];
   for (let k = 0; k < nMar; k++) {
     const lejos = Math.random();
-    datosMar.push({ a: Math.random() * Math.PI * 2, r: 58 + lejos * 120, y: -20 - Math.random() * 10 - lejos * 10, s: 5 + Math.random() * 7 + lejos * 8, v: 0.002 + Math.random() * 0.006 });
+    datosMar.push({ a: Math.random() * Math.PI * 2, r: 86 + lejos * 180, y: -24 - Math.random() * 12 - lejos * 12, s: 7 + Math.random() * 9 + lejos * 11, v: 0.002 + Math.random() * 0.006 });
   }
   mar.receiveShadow = true;
   escena.add(mar);
   // un piso de nubes muy abajo (se pierde en la neblina)
-  const piso = new THREE.Mesh(new THREE.CircleGeometry(600, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe6eeff, fog: true }));
-  piso.position.y = -34;
+  const piso = new THREE.Mesh(new THREE.CircleGeometry(950, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe6eeff, fog: true }));
+  piso.position.y = -44;
   escena.add(piso);
 
   // los niveles y el camino que los une
@@ -259,7 +259,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
   escena.add(bot.grupo);
 
   // cámara
-  const vistaMundo = { pos: new THREE.Vector3(0, 90, 82), mira: new THREE.Vector3(0, -4, 6) };
+  const vistaMundo = { pos: new THREE.Vector3(0, 128, 116), mira: new THREE.Vector3(0, -6, 9) };
   const camPos = vistaMundo.pos.clone(),
     camMira = vistaMundo.mira.clone();
   const meta = { pos: vistaMundo.pos.clone(), mira: vistaMundo.mira.clone() };
@@ -284,7 +284,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
     c.divideScalar(3);
     let lejos = 0;
     for (let k = 0; k < 3; k++) lejos = Math.max(lejos, Math.hypot(puntos[i * 3 + k].x - c.x, puntos[i * 3 + k].z - c.z));
-    const d = 13 + lejos * 1.1;
+    const d = 10 + lejos * 0.75;
     meta.pos.set(c.x + 1, c.y + d, c.z + d * 1.05);
     meta.mira.set(c.x, c.y + 0.5, c.z + 1);
     elegir(Math.floor((elegido - 1) / 3) === i ? elegido : Math.min(o.avance, i * 3 + 1), false);
@@ -433,7 +433,7 @@ export function dibujarMapa(contenedor: HTMLElement, panel: HTMLElement, o: Opci
     }
     // cámara suave (en la vista del mundo se mece un poquito)
     const mp = meta.pos.clone();
-    if (biomaAbierto < 0) mp.x += Math.sin(t * 0.12) * 7;
+    if (biomaAbierto < 0) mp.x += Math.sin(t * 0.12) * 10;
     camPos.lerp(mp, 1 - Math.exp(-dt * 2.2));
     camMira.lerp(meta.mira, 1 - Math.exp(-dt * 2.6));
     camara.position.copy(camPos);

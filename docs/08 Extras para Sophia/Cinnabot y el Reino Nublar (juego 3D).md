@@ -19,7 +19,7 @@ El juego es un **mapa 3D**: **una isla gigante** que flota sobre un mar de nubes
 - Estelar (norte): una meseta violeta a escalones con estrellitas que brillan, árboles de cristal, un observatorio y un planeta con anillo y luna.
 
 Cómo está hecha:
-- **El terreno** (`mapaIsla.ts`) se calcula una vez sobre una grilla de 0,4 unidades. Tiene:
+- **El terreno** (`mapaIsla.ts`) se calcula una vez sobre una grilla de 0,4 unidades; la isla mide unas 160 × 135 unidades (`ESCALA` agranda todo el plano sin tocar las alturas). Tiene:
   - costa irregular con playas angostas y **acantilados** con capas de roca;
   - debajo, la roca de la isla colgando con puntas;
   - el relieve propio de cada bioma.
@@ -27,8 +27,9 @@ Cómo está hecha:
 - **Ríos y lagos**: dos ríos bajan de las montañas, cavan su cauce, tienen **puentes** donde los cruza el camino y caen en **cascada** por la orilla. El agua tiene orilla clarita con espuma y ondas que brillan.
 - **Colores**: los de cada bioma, roca en las pendientes, nieve en lo alto y sombra suave en los valles (oclusión ambiental calculada con el relieve).
 - **Luz y sombras**: sol de la tarde con sombras grandes (mapa de 4096) y reflejos suaves del cielo.
-- **Encima** (`mapaDecor.ts`) van miles de árboles, pinos, matas de pasto, flores, rocas y cristales, dibujados con InstancedMesh y repartidos con manchas de ruido (bosques y claros), más los lugares especiales (castillo, molino, iglú, observatorio, arcoíris, volcán humeando). En el aire flota lo propio de cada bioma: polen, hojas que caen, chispitas, nieve, brasas y estrellas; y hay pájaros volando.
-- La isla tarda ~0,4 s en calcularse (en el PC) y se guarda para las próximas veces que se abre el mapa.
+- **Encima** (`mapaDecor.ts`) van miles de árboles, pinos, matas de pasto, flores, rocas y cristales, dibujados con InstancedMesh y repartidos con manchas de ruido (bosques y claros), más los lugares especiales (castillo, molino, iglú, observatorio, arcoíris, volcán humeando). También hay piedritas a los lados del camino y faroles cada tanto, rebaños de ovejas, tocones y troncos caídos en el bosque, hongos que brillan en las estrellas y globos aerostáticos que pasean por el cielo (su sombra cruza la isla). En el aire flota lo propio de cada bioma: polen, hojas que caen, chispitas, nieve, brasas y estrellas; y hay pájaros volando.
+- La isla tarda ~0,5 s en calcularse (en el PC): lo que queda muy afuera de la costa no se calcula. Se guarda para las próximas veces que se abre el mapa.
+- El mapa ocupa casi toda la pantalla (hasta 1700 px de ancho).
 
 Detalles del mapa:
 - al hacer zoom, cada nivel muestra su número en un globito (la corona en el del jefe). Al principio solo se ve el bioma de las Nubes; los demás están cubiertos de **niebla espesa** con un «?»: nubes encima, y su suelo y su agua se ven blancos de neblina (sin mostrar lo que hay), con el borde suave igual que los biomas.
@@ -421,4 +422,4 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - [[PR 62 - Juego 1.0.6 todas las islas de roca, nubes de dibujo, sombras más marcadas y casitas con tejas|PR #62]]: Ale dijo que todavía se veía raro (las nubes de fondo, el sol, las sombras, la decoración, el pasto): todas las islas pasan a roca, nubes de borde definido, sombras más marcadas, menos velo del sol y casitas con tejas.
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|PR #63]]: Ale pidió quitar las texturas y hacerlo más tierno sin perder lo lindo, arreglar la última bandera del capítulo 1 (te tiraba al vacío), una pelea con el jefe menos tosca, y más capítulos, más largos, con cosas de escalar y minijuegos.
 - [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|PR #64]]: Ale dijo que el juego era muy fácil, con niveles cortos y enemigos y jefes repetidos, que las islas tenían mucho pasto en la orilla y casi nada al medio, y que se veía apagado, «como de Roblox». Pidió más mecánicas, niveles más largos, una ambientación por capítulo, más enemigos con habilidades distintas y que Cinnabot hiciera más cosas, con animaciones distintas por golpe.
-- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|PR #65]]: Ale pidió escenarios distintos, como reinos: árboles gigantes que atraviesan las nubes, un castillo gigante en el cielo con islas de ladrillo, montañas nevadas, arcoíris, un volcán con lava y uno estelar. Después pidió que estuvieran en un mapa 3D con niebla que se disipa, y al final que el mapa fuera una isla gigante, detallada y realista, con los biomas repartidos (sin líneas) y sombras.
+- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|PR #65]]: Ale pidió escenarios distintos, como reinos: árboles gigantes que atraviesan las nubes, un castillo gigante en el cielo con islas de ladrillo, montañas nevadas, arcoíris, un volcán con lava y uno estelar. Después pidió que estuvieran en un mapa 3D con niebla que se disipa, y que el mapa fuera una isla gigante, detallada y realista, con los biomas repartidos (sin líneas) y sombras. Al final pidió el mapa más grande y con más detalle.

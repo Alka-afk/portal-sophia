@@ -149,9 +149,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #carga-texto { font-weight: 800; color: var(--azul-osc); margin: 0; }
 .menu { display: flex; flex-direction: column; gap: 10px; width: min(300px, 80vw); }
 /* el mapa del mundo (3D, con su propio lienzo) */
-#mapa { background: linear-gradient(180deg, #6fa8f5, #cfe2ff 60%, #ffe3f1); backdrop-filter: none; gap: 10px; padding: 14px; }
+#mapa { background: linear-gradient(180deg, #6fa8f5, #cfe2ff 60%, #ffe3f1); backdrop-filter: none; gap: 8px; padding: 10px; }
 .mapa-titulo { margin: 0; color: #fff; font-size: clamp(22px, 3.4vw, 34px); text-shadow: 0 3px 0 var(--azul), 0 8px 18px rgba(40, 60, 140, 0.35); }
-#mapa-lienzo { position: relative; flex: 1 1 auto; min-height: 0; width: min(1200px, 96vw); border-radius: 26px; overflow: hidden; box-shadow: 0 16px 40px -18px rgba(40, 60, 140, 0.6), inset 0 0 0 4px rgba(255, 255, 255, 0.6); outline: none; background: #bcd6ff; }
+#mapa-lienzo { position: relative; flex: 1 1 auto; min-height: 0; width: min(1700px, 98vw); border-radius: 26px; overflow: hidden; box-shadow: 0 16px 40px -18px rgba(40, 60, 140, 0.6), inset 0 0 0 4px rgba(255, 255, 255, 0.6); outline: none; background: #bcd6ff; }
 .mapa-lienzo3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
 .mapa-etiquetas { position: absolute; inset: 0; pointer-events: none; }
 .mapa-etiqueta { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 800; font-size: clamp(13px, 1.6vw, 18px); color: var(--azul-osc); background: rgba(255, 255, 255, 0.85); padding: 2px 12px; border-radius: 999px; box-shadow: 0 4px 0 #c3cff5; }
@@ -161,7 +161,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .mapa-niveles .boton { font-size: 15px; padding: 8px 14px; line-height: 1.1; }
 .mapa-niveles .boton small { display: block; font-size: 11px; font-weight: 700; opacity: 0.8; }
 .mapa-niveles .boton:disabled { opacity: 0.45; }
-#mapa-panel { display: flex; flex-direction: row; width: auto; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; padding: 10px 18px; max-width: min(1200px, 96vw); }
+#mapa-panel { display: flex; flex-direction: row; width: auto; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; padding: 10px 18px; max-width: min(1700px, 98vw); }
 @media (min-width: 900px) { #mapa-panel { flex-wrap: nowrap; } }
 #mapa-panel small { display: block; font-weight: 700; opacity: 0.7; }
 #mapa-panel b { display: block; font-size: 22px; }
