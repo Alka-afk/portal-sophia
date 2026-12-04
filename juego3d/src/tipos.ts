@@ -28,6 +28,8 @@ export interface PlataformaDef {
   mueve?: { dx?: number; dy?: number; dz?: number; vel: number; fase?: number };
   /** Cuánto pasto y flores le salen (0 = nada). Por defecto según el tipo. */
   flores?: number;
+  /** Lago congelado: el suelo resbala (Cinnabot frena y dobla mucho más lento). */
+  hielo?: boolean;
 }
 
 export type EnemigoDef =
@@ -65,11 +67,16 @@ export interface NivelDef {
   arboles: P3[];
   casas: (P3 & { techo: number; giro?: number })[];
   /** Arena del guardián: `estilo` elige su color y su plan de ataques (ver ESTILOS_JEFE). */
-  arena: P3 & { radio: number; jefe: string; estilo?: number; /** Qué guardián: el Capitán Trueno (por defecto), el Sargento Ventisca o el Comandante Granizo. */ tipo?: "trueno" | "ventisca" | "granizo" };
+  arena?: P3 & { radio: number; jefe: string; estilo?: number; /** Qué guardián: el Capitán Trueno (por defecto), el Sargento Ventisca o el Comandante Granizo. */ tipo?: "trueno" | "ventisca" | "granizo"; /** Versión del guardián (colores y vida): ver PIELES_VENTISCA y PIELES_GRANIZO. */ piel?: string };
   /** Ambientación (colores, luz, adornos y lo que flota en el aire): ver tema.ts. */
   tema?: import("./tema").NombreTema;
   /** Lo que dice el amigo al ser rescatado (tres líneas). */
   final?: [string, string, string];
+  /** Los niveles sin jefe terminan en la Puerta Estrella (aquí). */
+  puerta?: P3;
+  /** En qué reino está (0…6) y qué nivel es dentro de él (1…3; el último tiene al jefe). */
+  reino?: number;
+  etapa?: number;
   /** Cápsulas de poder (como en Astro Bot): el poder dura hasta tocar la bandera `hasta`. */
   potenciadores?: (P3 & { poder: "guantes"; hasta: number })[];
   /** Argollas de las que se engancha el Guante Resorte. */
@@ -97,7 +104,7 @@ export interface NivelDef {
   arcoiris?: (P3 & { radio: number; giro?: number })[];
   /** Pelotas para patear. */
   pelotas?: (P3 & { color?: number })[];
-  amigo: P3 & { nombre: string };
+  amigo?: P3 & { nombre: string };
 }
 
 /** Altura de la boca de los cañones de nube (desde donde sale volando Cinnabot). */
@@ -113,6 +120,8 @@ export function puntoArco(a: P3, b: P3, alto: number, t: number): P3 {
 
 /** Lo que el jugador ve de una plataforma para chocar y pararse. */
 export interface Suelo {
+  /** Hielo: resbala. */
+  resbala?: boolean;
   top: number;
   bottom: number;
   tipo: TipoSuelo;

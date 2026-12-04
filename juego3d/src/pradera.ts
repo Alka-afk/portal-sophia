@@ -249,7 +249,7 @@ export class Pradera {
     for (const isla of islas) {
       const area = isla.w * isla.d * (isla.forma === "elipse" ? 0.785 : 1);
       // pasto parejo en toda la isla (no solo en la orilla), en matas: unas más altas y otras bajitas
-      const n = Math.round(area * 6 * Math.max(0.5, isla.densidad) * factor);
+      const n = Math.round(area * 6 * Math.max(0.5, isla.densidad) * factor * tema.pastoDensidad);
       for (let i = 0; i < n; i++) {
         const r = Math.sqrt(rnd()) * 0.96;
         const p = dentro(isla, r, rnd() * Math.PI * 2);
@@ -264,7 +264,7 @@ export class Pradera {
         manchas.push({ ...p, y: isla.y + 0.012, s: 0.7 + rnd() * 1.4, sy: 0.5 + rnd() * 0.5, giro: rnd() * 6.28, color: [0x5cb83a, 0x67bf42, 0x56b038, 0x6cc546][Math.floor(rnd() * 4)] });
       }
       // flores en ramitos (como canteros): varios centros con 5–10 flores alrededor, más algunas sueltas
-      const ramos = Math.round(area * 0.045 * isla.densidad * factor);
+      const ramos = Math.round(area * 0.045 * isla.densidad * factor * tema.floresDensidad);
       for (let k = 0; k < ramos; k++) {
         const c = dentro(isla, Math.sqrt(rnd()) * 0.85, rnd() * Math.PI * 2);
         const colorRamo = tema.flores[Math.floor(rnd() * tema.flores.length)];
@@ -279,7 +279,7 @@ export class Pradera {
           (margarita || rnd() < 0.25 ? margaritas : tulipanes).push(pieza);
         }
       }
-      const nf = Math.round(area * 0.12 * isla.densidad * factor);
+      const nf = Math.round(area * 0.12 * isla.densidad * factor * tema.floresDensidad);
       for (let i = 0; i < nf; i++) {
         const p = dentro(isla, Math.sqrt(rnd()) * 0.92, rnd() * Math.PI * 2);
         if (!libre(p.x, p.z)) continue;
@@ -300,7 +300,7 @@ export class Pradera {
           if (libre(p.x, p.z, 0.3)) piedras.push({ ...p, y: isla.y, s: 0.12 + rnd() * 0.2, sy: 0.5 + rnd() * 0.3, giro: rnd() * 6.28 });
         }
         // adornos del tema (faroles, hongos gigantes, cristales, juncos, troncos)
-        const nad = Math.round(area / 45);
+        const nad = Math.round(area / (tema.pastoDensidad < 0.5 ? 28 : 45));
         for (let i = 0; i < nad; i++) {
           const p = dentro(isla, 0.62 + rnd() * 0.3, rnd() * Math.PI * 2);
           if (Math.abs(p.x - isla.x) < 2.2 && Math.hypot((p.x - isla.x) / isla.w, (p.z - isla.z) / isla.d) < 0.4) continue;
@@ -510,7 +510,79 @@ function geoAdorno(tipo: Adorno): [THREE.BufferGeometry, THREE.Material, boolean
         g.translate((i - 1.5) * 0.18, 0.4, (i % 2) * 0.15);
         ps.push(g);
       }
-      return [[mergeGeometries(ps)!, BRILLO(0xbfa8ff, 1.6), false]];
+      return [[mergeGeometries(ps)!, BRILLO(tema.brillo, 1.6), false]];
+    }
+    case "munecoNieve": {
+      const cuerpo = mergeGeometries([new THREE.SphereGeometry(0.42, 18, 12).translate(0, 0.38, 0), new THREE.SphereGeometry(0.3, 18, 12).translate(0, 0.98, 0)])!;
+      const nariz = new THREE.ConeGeometry(0.06, 0.28, 8).rotateX(Math.PI / 2).translate(0, 0.98, 0.36);
+      const ojos = mergeGeometries([new THREE.SphereGeometry(0.04, 6, 4).translate(-0.1, 1.06, 0.27), new THREE.SphereGeometry(0.04, 6, 4).translate(0.1, 1.06, 0.27), new THREE.SphereGeometry(0.035, 6, 4).translate(0, 0.62, 0.38), new THREE.SphereGeometry(0.035, 6, 4).translate(0, 0.45, 0.41)])!;
+      const gorro = mergeGeometries([new THREE.CylinderGeometry(0.2, 0.22, 0.3, 14).translate(0, 1.36, 0), new THREE.CylinderGeometry(0.3, 0.3, 0.04, 14).translate(0, 1.22, 0)])!;
+      const bufanda = new THREE.TorusGeometry(0.25, 0.06, 6, 18).rotateX(Math.PI / 2).translate(0, 0.76, 0);
+      return [
+        [cuerpo, plastico(0xffffff, { rugosidad: 0.7 }), true],
+        [nariz, plastico(0xff8a3a), false],
+        [ojos, plastico(0x2b2350), false],
+        [gorro, plastico(0x5a6ad8), true],
+        [bufanda, plastico(0xff6f9a), false],
+      ];
+    }
+    case "pinito": {
+      const tronco = new THREE.CylinderGeometry(0.06, 0.08, 0.3, 6).translate(0, 0.15, 0);
+      const copa = mergeGeometries([new THREE.ConeGeometry(0.42, 0.7, 10).translate(0, 0.6, 0), new THREE.ConeGeometry(0.3, 0.55, 10).translate(0, 0.98, 0)])!;
+      const nieve = mergeGeometries([new THREE.ConeGeometry(0.2, 0.25, 10).translate(0, 1.15, 0), new THREE.ConeGeometry(0.3, 0.12, 10).translate(0, 0.86, 0)])!;
+      return [
+        [tronco, plastico(0x8f6a58), false],
+        [copa, plastico(tema.copas[0], { rugosidad: 0.7 }), true],
+        [nieve, plastico(0xffffff, { rugosidad: 0.7 }), false],
+      ];
+    }
+    case "banderin": {
+      const palo = new THREE.CylinderGeometry(0.035, 0.04, 2, 6).translate(0, 1, 0);
+      const bola = new THREE.SphereGeometry(0.07, 8, 6).translate(0, 2.03, 0);
+      const tela = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 1.95, 0), new THREE.Vector3(0.7, 1.75, 0), new THREE.Vector3(0, 1.55, 0)]);
+      tela.computeVertexNormals();
+      return [
+        [palo, plastico(0xf6e8da), true],
+        [bola, plastico(0xffd25a, { emisivo: 0xffb020, brillo: 0.4 }), false],
+        [tela, new THREE.MeshStandardMaterial({ color: 0xff6f9a, side: THREE.DoubleSide, roughness: 0.6 }), false],
+      ];
+    }
+    case "maceta": {
+      const maceta = new THREE.CylinderGeometry(0.32, 0.24, 0.42, 14).translate(0, 0.21, 0);
+      const borde = new THREE.TorusGeometry(0.32, 0.05, 6, 16).rotateX(Math.PI / 2).translate(0, 0.42, 0);
+      const bola = new THREE.IcosahedronGeometry(0.42, 2).translate(0, 0.82, 0);
+      const flores = mergeGeometries([0, 1, 2, 3, 4].map((i) => new THREE.SphereGeometry(0.07, 6, 4).translate(Math.cos(i * 1.3) * 0.33, 0.85 + Math.sin(i * 2.1) * 0.2, Math.sin(i * 1.3) * 0.33)))!;
+      return [
+        [mergeGeometries([maceta, borde.toNonIndexed().index ? borde : borde])!, plastico(0xe6ad94, { rugosidad: 0.6 }), true],
+        [bola, plastico(tema.arbusto[0], { rugosidad: 0.7 }), true],
+        [flores, plastico(0xff8fb8), false],
+      ];
+    }
+    case "rocaBrasa": {
+      const roca = new THREE.DodecahedronGeometry(0.5, 1);
+      roca.scale(1, 0.7, 1);
+      roca.translate(0, 0.28, 0);
+      const grieta = mergeGeometries([0, 1, 2].map((i) => new THREE.BoxGeometry(0.06, 0.04, 0.6).rotateY(i * 1.1).translate(0, 0.62, 0)))!;
+      const humo = new THREE.SphereGeometry(0.09, 6, 4).translate(0.1, 0.66, 0.05);
+      return [
+        [roca, plastico(0x3e3036, { rugosidad: 0.9 }), true],
+        [mergeGeometries([grieta, humo.toNonIndexed().index ? humo : humo])!, BRILLO(0xff6a1a, 2.4), false],
+      ];
+    }
+    case "estrellita": {
+      const palo = new THREE.CylinderGeometry(0.025, 0.03, 1.1, 5).translate(0, 0.55, 0);
+      const forma = new THREE.Shape();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? 0.12 : 0.28;
+        const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+        if (i === 0) forma.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else forma.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      const estrella = new THREE.ExtrudeGeometry(forma, { depth: 0.08, bevelEnabled: false }).translate(0, 1.3, -0.04);
+      return [
+        [palo, plastico(0x9a8ad8), false],
+        [estrella, BRILLO(0xfff27a, 2), false],
+      ];
     }
     case "juncos": {
       const ps: THREE.BufferGeometry[] = [];

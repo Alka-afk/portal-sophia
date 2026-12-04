@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 64
 fecha: 2026-12-03
-estado: abierto
+estado: publicado
 rama: juego-mundos
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]] · [[Pruebas y CI]] · [[Mapa de archivos]]
 # PR #64: Juego 1.0.8: ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres
 
-> [!info] 2026-12-03 · abierto · rama `juego-mundos` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/64)
+> [!info] 2026-12-03 · publicado · rama `juego-mundos` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/64)
 
 Ale dijo que el juego era muy fácil, que los niveles eran cortos y que los enemigos y los jefes se repetían. También que las islas tenían mucho pasto en la orilla y casi nada en el medio, y que se veía apagado, «como de Roblox». Pidió más mecánicas por nivel, niveles más largos, una ambientación por capítulo, más enemigos con habilidades distintas y que Cinnabot pudiera hacer más cosas, con animaciones distintas por golpe.
 

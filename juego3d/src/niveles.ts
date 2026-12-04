@@ -1,7 +1,114 @@
-/** Todos los capítulos, en orden (el número de cada uno es su posición + 1). */
+/**
+ * El mapa del mundo: siete reinos, de tres niveles cada uno. Los dos primeros son niveles de camino
+ * (generador.ts) que terminan en la Puerta Estrella; el tercero es el del jefe del reino (nivel1 … nivel7),
+ * donde se rescata a un amigo. Al derrotar al jefe se abren las nubes del mapa y aparece el reino siguiente.
+ * `NIVELES` es la lista de todos en orden: el número de cada uno es su posición + 1 (lo que va en ?nivel=).
+ */
 import type { NivelDef } from "./tipos";
+import { armarNivel, type ReinoGen } from "./generador";
 import { NIVEL_1 } from "./nivel1";
 import { NIVEL_2 } from "./nivel2";
 import { NIVEL_3 } from "./nivel3";
+import { NIVEL_4 } from "./nivel4";
+import { NIVEL_5 } from "./nivel5";
+import { NIVEL_6 } from "./nivel6";
+import { NIVEL_7 } from "./nivel7";
+import { TEMAS } from "./tema";
 
-export const NIVELES: NivelDef[] = [NIVEL_1, NIVEL_2, NIVEL_3];
+const REINOS_GEN: ReinoGen[] = [
+  {
+    tema: "primavera",
+    nombres: ["Colinas de Algodón", "Saltos del Viento"],
+    enemigos: ["nubarron", "champi", "nubarron", "granicero"],
+    planes: [
+      ["islitas", "prado", "viajera", "prado"],
+      ["islitas", "prado", "caen", "prado", "puente", "viajera"],
+    ],
+    especiales: ["canon"],
+  },
+  {
+    tema: "otono",
+    nombres: ["Raíces Doradas", "Ramas del Cielo"],
+    enemigos: ["champi", "pajarin", "nubarron", "escudero"],
+    planes: [
+      ["islitas", "prado", "terraza", "caen", "prado"],
+      ["ventarron", "prado", "terraza", "caen", "prado", "puente"],
+    ],
+    especiales: ["corriente", "corriente"],
+    color: 0xffb06a,
+  },
+  {
+    tema: "atardecer",
+    nombres: ["Valle de los Colores", "Puentes de Caramelo"],
+    enemigos: ["champi", "pajarin", "erizo", "champi"],
+    planes: [
+      ["islitas", "prado", "viajera", "prado"],
+      ["caen", "prado", "viajera", "prado", "puente", "caen"],
+    ],
+    especiales: ["corriente", "geiser"],
+    color: 0xff9fd8,
+  },
+  {
+    tema: "nieve",
+    nombres: ["Pinar Nevado", "Paso de la Ventisca"],
+    enemigos: ["erizo", "pajarin", "champi", "escudero"],
+    planes: [
+      ["islitas", "prado", "ventarron", "prado"],
+      ["ventarron", "prado", "terraza", "caen", "prado", "puente"],
+    ],
+    especiales: ["hielo", "canon", "hielo"],
+    color: 0xcfe8ff,
+  },
+  {
+    tema: "castillo",
+    nombres: ["Jardines del Castillo", "Torres Altas"],
+    enemigos: ["escudero", "champi", "pajarin", "granicero"],
+    planes: [
+      ["islitas", "prado", "viajera", "prado", "puente"],
+      ["prado", "terraza", "caen", "prado", "ascensor", "viajera"],
+    ],
+    especiales: ["canon"],
+    color: 0xff8fb8,
+  },
+  {
+    tema: "volcan",
+    nombres: ["Campos de Ceniza", "Ríos de Lava"],
+    enemigos: ["champi", "erizo", "escudero", "granicero"],
+    planes: [
+      ["islitas", "prado", "caen", "prado"],
+      ["caen", "prado", "ascensor", "caen", "prado", "puente"],
+    ],
+    especiales: ["llamas", "corriente", "llamas"],
+    color: 0xff7a3a,
+  },
+  {
+    tema: "estelar",
+    nombres: ["Polvo de Estrellas", "Cinturón de Asteroides"],
+    enemigos: ["pajarin", "escudero", "erizo", "champi"],
+    planes: [
+      ["islitas", "prado", "viajera", "prado"],
+      ["ventarron", "prado", "caen", "prado", "bajada", "viajera"],
+    ],
+    especiales: ["geiser", "geiser"],
+    color: 0xb8a8ff,
+  },
+];
+const JEFES = [NIVEL_1, NIVEL_2, NIVEL_3, NIVEL_4, NIVEL_5, NIVEL_6, NIVEL_7];
+
+export interface Reino {
+  nombre: string;
+  tema: NivelDef["tema"];
+  niveles: NivelDef[];
+}
+export const REINOS: Reino[] = REINOS_GEN.map((g, i) => {
+  const jefe = JEFES[i];
+  jefe.reino = i;
+  jefe.etapa = 3;
+  return { nombre: TEMAS[g.tema].reino, tema: g.tema, niveles: [armarNivel(i, 1, g), armarNivel(i, 2, g), jefe] };
+});
+
+export const NIVELES: NivelDef[] = REINOS.flatMap((r) => r.niveles);
+NIVELES.forEach((n, i) => (n.numero = i + 1));
+
+/** Índice (en NIVELES, desde 0) del primer nivel de cada reino. */
+export const PRIMERO_DE_REINO = REINOS.map((_, i) => i * 3);

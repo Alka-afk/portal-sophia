@@ -12,7 +12,12 @@ import { NIVEL_1 } from "../juego3d/src/nivel1.ts";
 import { ALTURA_BOCA, dentroDe, puntoDeBandera, type NivelDef } from "../juego3d/src/tipos.ts";
 import { NIVEL_2 } from "../juego3d/src/nivel2.ts";
 import { NIVEL_3 } from "../juego3d/src/nivel3.ts";
-import { NIVELES } from "../juego3d/src/niveles.ts";
+import { NIVEL_4 } from "../juego3d/src/nivel4.ts";
+import { NIVEL_5 } from "../juego3d/src/nivel5.ts";
+import { NIVEL_6 } from "../juego3d/src/nivel6.ts";
+import { NIVEL_7 } from "../juego3d/src/nivel7.ts";
+import { NIVELES, REINOS } from "../juego3d/src/niveles.ts";
+import { RECORRIDOS } from "../juego3d/src/generador.ts";
 import { Geiser, Ventarron } from "../juego3d/src/mecanicas.ts";
 import { Erizo, Escudero } from "../juego3d/src/bichos.ts";
 import { ComandanteGranizo, SargentoVentisca } from "../juego3d/src/jefes.ts";
@@ -353,7 +358,7 @@ function revisarCapitulo(n: NivelDef, camino: [number, number, Plan?, { dx?: num
   for (const c of [...n.nubotines, ...n.cajas, ...n.banderas, ...n.letreros, ...n.arboles, ...n.casas, ...n.corazones, ...(n.pelotas ?? []), ...(n.canones ?? []), ...(n.canones ?? []).map((c) => c.hacia), ...(n.arcos ?? []), ...(n.baldosas ?? []), ...(n.botones ?? []), ...(n.corrientes ?? [])])
     assert.ok(sobre(c), `capítulo ${n.numero}: fuera de su isla: ${JSON.stringify(c)}`);
   for (const e of n.enemigos) assert.ok(sobre(e), `capítulo ${n.numero}: enemigo fuera: ${JSON.stringify(e)}`);
-  assert.ok(sobre(n.amigo) && sobre(n.inicio), `capítulo ${n.numero}: amigo o inicio fuera`);
+  assert.ok((!n.amigo || sobre(n.amigo)) && (!n.puerta || sobre(n.puerta)) && sobre(n.inicio), `capítulo ${n.numero}: amigo, puerta o inicio fuera`);
   // 2) cada salto del camino principal (las plataformas que se mueven, en la punta que toca)
   for (const [a, b, plan, mover] of camino) {
     const copia = mover
@@ -654,3 +659,119 @@ ok("capítulo 3 (Lago del Rocío): todo sobre su isla, el camino se hace (con lo
   ok("Erizo, Escudero, Comandante Granizo y Sargento Ventisca se derrotan cada uno a su manera");
   void derrotado;
 }
+
+
+// 20. capítulos 4 a 7 (un reino cada uno): todo sobre su isla y el camino principal se hace
+revisarCapitulo(NIVEL_4, [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13, "planeo", { dy: -6 }], [13, 14], [14, 15], [15, 16], [16, 17]]);
+revisarCapitulo(NIVEL_5, [[0, 1], [1, 2], [2, 3, "planeo", { dx: 7 }], [3, 4], [4, 5], [5, 6], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13, "planeo", { dx: -10 }], [13, 14], [14, 15], [15, 16]]);
+revisarCapitulo(NIVEL_6, [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 8], [8, 9, "planeo", { dy: 6 }], [9, 10], [10, 11], [11, 12], [12, 14], [14, 15], [15, 16], [16, 17, "planeo", { dx: 6 }], [17, 18], [18, 19], [19, 20]]);
+revisarCapitulo(NIVEL_7, [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8, "planeo", { dx: 8 }], [8, 9], [9, 11], [11, 12, "planeo", { dy: -6 }], [12, 13], [13, 14], [14, 15], [15, 16], [16, 17], [17, 18], [18, 19]]);
+ok("capítulos 4 a 7 (nieve, castillo, volcán y estrellas): todo sobre su isla, el camino se hace, la enredadera se trepa y los cañones aterrizan");
+
+// 21. los géiseres y las corrientes de los reinos nuevos llevan a sus islas
+{
+  const casos: [NivelDef, "geiser" | "corriente", number, number][] = [
+    [NIVEL_6, "corriente", 0, 7],
+    [NIVEL_6, "geiser", 4, 13],
+    [NIVEL_7, "geiser", 0, 5],
+    [NIVEL_7, "corriente", 0, 10],
+  ];
+  for (const [n, tipo, k, destino] of casos) {
+    const lista = n.plataformas.map((p, i) => new PlatViva(p, i));
+    const alta = lista[destino];
+    const j = new Jugador();
+    const g = tipo === "geiser" ? new Geiser(n.geiseres![k]) : null;
+    const c = tipo === "corriente" ? n.corrientes![k] : null;
+    const o = g ? g.d : c!;
+    j.colocar(o.x, o.y, o.z);
+    j.paso(H, nada, lista);
+    let llego = false;
+    for (let t = 0; t < 10 && !llego; t += H) {
+      g?.actualizar(H, j, { emitir() {} } as never, () => {});
+      const arriba = j.pos.y > alta.top + (g ? 0.6 : 1);
+      const dx = alta.x - j.pos.x,
+        dz = alta.z - j.pos.z;
+      const l = Math.hypot(dx, dz) || 1;
+      const m = { ...nada, salto: g ? !j.enSuelo : t < 0.05 || !arriba || !j.enSuelo, x: arriba ? dx / l : 0, z: arriba ? dz / l : 0 };
+      if (arriba && alta.contiene(j.pos.x, j.pos.z, -0.6)) (m.x = 0), (m.z = 0), (m.salto = false);
+      if (c) j.viento = Math.hypot(j.pos.x - c.x, j.pos.z - c.z) < c.radio && j.pos.y < c.y + c.alto + 0.5 ? 0.9 : 0;
+      j.entrada(m);
+      j.paso(H, m, lista);
+      if (t > 0.3 && j.enSuelo && j.suelo === alta) llego = true;
+    }
+    assert.ok(llego, `capítulo ${n.numero}: ${tipo} ${k} no lleva a la isla ${destino}`);
+  }
+  ok("los géiseres y corrientes de los capítulos 6 y 7 llevan a sus islas");
+}
+
+// 22. el hielo resbala y las llamaradas queman
+{
+  const frenar = (hielo: boolean) => {
+    const lista = [new PlatViva({ x: 0, y: 0, z: 0, w: 40, d: 40, tipo: "pasto", hielo }, 1)];
+    const j = new Jugador();
+    j.colocar(0, 0, 10);
+    j.paso(H, nada, lista);
+    for (let t = 0; t < 1.5; t += H) {
+      const m = { ...nada, z: -1 };
+      j.entrada(m);
+      j.paso(H, m, lista);
+    }
+    const z0 = j.pos.z;
+    for (let t = 0; t < 2; t += H) {
+      j.entrada(nada);
+      j.paso(H, nada, lista);
+    }
+    return z0 - j.pos.z;
+  };
+  const enPasto = frenar(false),
+    enHielo = frenar(true);
+  assert.ok(enHielo > enPasto * 3, `en el hielo debería resbalar más (pasto ${enPasto.toFixed(2)}, hielo ${enHielo.toFixed(2)})`);
+  const lista = NIVEL_6.plataformas.map((p, i) => new PlatViva(p, i));
+  const g = new Geiser(NIVEL_6.geiseres![0]);
+  const j = new Jugador();
+  j.colocar(g.d.x, g.d.y, g.d.z);
+  j.paso(H, nada, lista);
+  const vidas = j.vidas;
+  for (let t = 0; t < 3.5; t += H) {
+    g.actualizar(H, j, { emitir() {} } as never, () => {});
+    j.entrada(nada);
+    j.paso(H, nada, lista);
+  }
+  assert.ok(j.vidas < vidas, "la llamarada debería quemar");
+  ok("el hielo resbala (frena mucho más lento) y las llamaradas queman");
+}
+
+
+// 23. los niveles de camino de los siete reinos (armados por generador.ts): todo sobre su isla, el camino
+//     se hace, las enredaderas se trepan, los cañones aterrizan y los géiseres y corrientes llevan a su islita
+for (const r of REINOS)
+  for (const n of r.niveles.slice(0, 2)) {
+    const rec = RECORRIDOS.get(n)!;
+    revisarCapitulo(n, rec.camino);
+    for (const s of rec.secretos) {
+      const lista = n.plataformas.map((p, i) => new PlatViva(p, i));
+      const alta = lista[s.destino];
+      const j = new Jugador();
+      const g = s.tipo === "geiser" ? new Geiser(n.geiseres![s.k]) : null;
+      const c = s.tipo === "corriente" ? n.corrientes![s.k] : null;
+      const o = g ? g.d : c!;
+      j.colocar(o.x, o.y, o.z);
+      j.paso(H, nada, lista);
+      let llego = false;
+      for (let t = 0; t < 10 && !llego; t += H) {
+        g?.actualizar(H, j, { emitir() {} } as never, () => {});
+        const arriba = j.pos.y > alta.top + (g ? 0.6 : 1);
+        const dx = alta.x - j.pos.x,
+          dz = alta.z - j.pos.z;
+        const l = Math.hypot(dx, dz) || 1;
+        const m = { ...nada, salto: g ? !j.enSuelo : t < 0.05 || !arriba || !j.enSuelo, x: arriba ? dx / l : 0, z: arriba ? dz / l : 0 };
+        if (arriba && alta.contiene(j.pos.x, j.pos.z, -0.6)) (m.x = 0), (m.z = 0), (m.salto = false);
+        if (c) j.viento = Math.hypot(j.pos.x - c.x, j.pos.z - c.z) < c.radio && j.pos.y < c.y + c.alto + 0.5 ? 0.9 : 0;
+        j.entrada(m);
+        j.paso(H, m, lista);
+        if (t > 0.3 && j.enSuelo && j.suelo === alta) llego = true;
+      }
+      assert.ok(llego, `${n.nombre}: ${s.tipo} ${s.k} no lleva a su islita`);
+    }
+  }
+ok(`los ${REINOS.length * 2} niveles de camino de los reinos: todo sobre su isla, el camino se hace y los secretos se alcanzan`);

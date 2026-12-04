@@ -1,0 +1,60 @@
+---
+tags: [portal-sophia, historial, pr]
+pr: 65
+fecha: 2026-12-03
+estado: abierto
+rama: juego-reinos
+---
+↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]] · [[Pruebas y CI]] · [[Mapa de archivos]]
+# PR #65: Juego 1.0.9: mapa de siete reinos (árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas)
+
+> [!info] 2026-12-03 · abierto · rama `juego-reinos` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/65)
+
+Ale pidió escenarios distintos que se sintieran como reinos diferentes, y que se vieran bien:
+- árboles gigantes que atraviesan las nubes;
+- un castillo gigante en el cielo, con islas de ladrillo en vez de islas flotantes;
+- montañas nevadas, con nieve;
+- arcoíris;
+- un volcán con lava;
+- uno estelar.
+
+Después pidió que los reinos estuvieran en un **mapa**: pasar un nivel y avanzar al siguiente, derrotar al jefe principal del reino tras unos cuantos niveles, y que en el mapa, lleno de nubes, las nubes desaparezcan y se descubra el reino nuevo.
+
+Y que el mapa fuera **en 3D**, como una vista del mundo: al hacer clic en un reino, zoom al reino, y ahí se elige el nivel.
+
+**Mapa del mundo en 3D** (`mapa.ts`, `niveles.ts`, `generador.ts`)
+- Los reinos son islas-maqueta sobre un mar de nubes, con su paisaje en miniatura. Clic en un reino → zoom a él y se eligen sus niveles.
+- Siete reinos de **tres niveles** (21 en total). Los dos primeros terminan en la **Puerta Estrella**; el tercero tiene al **jefe** y a un amigo que rescatar.
+- Los reinos sin descubrir están tapados por nubes. Al derrotar al jefe, las nubes del reino siguiente se apartan y desaparecen, y aparece su nombre.
+- Cinnabot salta sobre el pedestal del nivel elegido. Dorado con estrella en los terminados, corona en los del jefe.
+- Los 14 niveles de camino se arman por tramos según el reino, con sus mecánicas propias.
+
+**Reinos** (`tema.ts`, `reinos.ts`, `estilosIsla.ts`)
+Cada capítulo es un reino, con su cielo, su luz y sus colores, y además:
+- un **decorado gigante** alrededor: árboles enormes con copas de otoño, el Castillo Celeste con torres y banderas, montañas nevadas, arcoíris gigantes, un volcán humeando con ríos de lava y mar de lava, o el espacio (estrellas que titilan, planeta con anillos, luna, asteroides y estrellas fugaces);
+- **islas propias**: roca de caramelo, nieve con carámbanos y lagos de hielo, torres de ladrillo con techo hacia abajo, roca volcánica con vetas de lava, o roca violeta con cristales;
+- **árboles propios** (pinos nevados, árboles de brasa, árboles de cristal) y **adornos** (muñecos de nieve, banderines, macetas, rocas de brasa, estrellitas);
+- algo **flotando en el aire**: nieve, brasas, estrellitas o chispitas de colores.
+
+Los capítulos 2 y 3 pasan a ser el Reino de los Árboles Gigantes y el Reino Arcoíris.
+
+**Niveles del jefe nuevos** (reinos 4 a 7)
+- **4 · Cumbres Escarcha** (Pompón): lagos de hielo que resbalan, ventarrones, enredadera y el **Búho Escarcha**.
+- **5 · Castillo Celeste** (Lucero): torres y losas de ladrillo, losas viajeras, botón azul, baldosas, torre secreta y el **Caballero Trueno**.
+- **6 · Volcán Brasa** (Ascua): **llamaradas** que queman, aire caliente, géiser y el **Duque Magma**.
+- **7 · Reino Estelar** (Nébula): géiser de estrellas, corriente, viento solar y el **Gran Nebulón**.
+
+Los guardianes de los capítulos 4 a 7 son versiones, con más vida, de los de los capítulos 1 a 3.
+
+**Otros cambios**
+- La cinemática muestra a los siete amigos.
+- «Capítulos» pasa a ser «Mapa», y al terminar un nivel aparece «Ver el mapa».
+- `?reino=…` permite probar un reino en cualquier capítulo.
+
+**Pruebas**
+- Los niveles del jefe de los reinos 4 a 7 completos.
+- Los 14 niveles de camino, de punta a punta, con sus islitas secretas.
+- Sus géiseres y corrientes.
+- El hielo resbala y las llamaradas queman.
+
+Versión **1.0.9**.

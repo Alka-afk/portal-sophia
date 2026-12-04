@@ -243,6 +243,11 @@ interface Pluma {
   vz: number;
   vida: number;
 }
+/** Colores de cada versión del búho: el sargento (capítulo 2) y el búho de escarcha (capítulo 4). */
+export const PIELES_VENTISCA = {
+  sargento: { cuerpo: 0xeaf2ff, alas: 0xb7d4f5, gorro: 0x3a6f9a, visera: 0x24496a, pluma: 0xffc4dd },
+  escarcha: { cuerpo: 0xffffff, alas: 0xa8dcff, gorro: 0x6fc8ff, visera: 0x3a8fd0, pluma: 0x9ae8ff },
+};
 const PLANES_VENTISCA = [
   ["plumas", "soplo", "picada"],
   ["plumas", "soplo", "plumas", "picada"],
@@ -253,7 +258,7 @@ export class SargentoVentisca extends Guardian {
   private alas: THREE.Mesh[] = [];
   private plumas: Pluma[] = [];
   private geoPluma: THREE.BufferGeometry;
-  private matPluma = plastico(0xffffff, { emisivo: 0xffc4dd, brillo: 0.35 });
+  private matPluma: THREE.MeshStandardMaterial;
   private marca = new Marca(0x7fd0ff);
   private desde = new THREE.Vector3();
   private hasta = new THREE.Vector3();
@@ -261,13 +266,15 @@ export class SargentoVentisca extends Guardian {
   private tiro = 0;
   private enEscena = false;
 
-  constructor(x: number, y: number, z: number, arena: number, nombre: string) {
-    super(x, y, z, arena, nombre, 3);
+  constructor(x: number, y: number, z: number, arena: number, nombre: string, piel: keyof typeof PIELES_VENTISCA = "sargento") {
+    super(x, y, z, arena, nombre, piel === "escarcha" ? 4 : 3);
+    const P = PIELES_VENTISCA[piel];
+    this.matPluma = plastico(0xffffff, { emisivo: P.pluma, brillo: 0.35 });
     this.radio = 1.7;
     this.altura = 3.2;
-    this.durMareo = 3.4;
-    const cMat = plasticoUnico(0xeaf2ff, { rugosidad: 0.55 });
-    const bMat = plasticoUnico(0xb7d4f5, { rugosidad: 0.5 });
+    this.durMareo = piel === "escarcha" ? 3 : 3.4;
+    const cMat = plasticoUnico(P.cuerpo, { rugosidad: 0.55 });
+    const bMat = plasticoUnico(P.alas, { rugosidad: 0.5 });
     this.mats.push(cMat, bMat);
     const cuerpo = new THREE.Mesh(geoBolaNube(1.4, 31), cMat);
     cuerpo.position.y = 1.6;
@@ -288,9 +295,9 @@ export class SargentoVentisca extends Guardian {
       k.rotation.z = -0.4 * s;
       return k;
     });
-    const quepis = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.45, 20), plastico(0x3a6f9a));
+    const quepis = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.45, 20), plastico(P.gorro));
     quepis.position.set(0, 3.0, 0);
-    const visera = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), plastico(0x24496a));
+    const visera = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), plastico(P.visera));
     visera.scale.set(1, 0.25, 0.8);
     visera.position.set(0, 2.8, 0.55);
     for (let i = 0; i < 2; i++) {
@@ -557,6 +564,12 @@ interface Pico {
   x: number;
   z: number;
 }
+/** Colores de cada versión de la nube comandante: de hielo (capítulo 3), de magma (6) y de estrellas (7). */
+export const PIELES_GRANIZO = {
+  hielo: { cuerpo: 0xc8dcf2, hielo: 0xd6f2ff, brilloHielo: 0x8fd8ff, bomba: 0xe6f6ff, brilloBomba: 0x6fc8ff, cejas: 0x5a7fb0, grito: "¡BRRR!" },
+  magma: { cuerpo: 0x4e3e46, hielo: 0xffa04a, brilloHielo: 0xff5a1a, bomba: 0x3a2c30, brilloBomba: 0xff6a1a, cejas: 0x2a1e24, grito: "¡FSSSH!" },
+  estrella: { cuerpo: 0x7a6ad8, hielo: 0xfff4a8, brilloHielo: 0xffd04a, bomba: 0xc8b8ff, brilloBomba: 0x9ae8ff, cejas: 0x3a2a8a, grito: "¡ZUUUM!" },
+};
 const PLANES_GRANIZO = [
   ["bombas", "lluvia", "bombas"],
   ["picos", "bombas", "lluvia", "bombas"],
@@ -572,16 +585,19 @@ export class ComandanteGranizo extends Guardian {
   private geoBomba = new THREE.IcosahedronGeometry(0.55, 1);
   private geoGranizo = new THREE.IcosahedronGeometry(0.3, 0);
   private geoPico = new THREE.ConeGeometry(0.45, 1.8, 6);
-  private matHielo = plastico(0xd6f2ff, { emisivo: 0x8fd8ff, brillo: 0.35, rugosidad: 0.15 });
+  private matHielo: THREE.MeshStandardMaterial;
+  private piel: (typeof PIELES_GRANIZO)[keyof typeof PIELES_GRANIZO];
   private tiro = 0;
   private corona: THREE.Group;
 
-  constructor(x: number, y: number, z: number, arena: number, nombre: string) {
-    super(x, y, z, arena, nombre, 4);
+  constructor(x: number, y: number, z: number, arena: number, nombre: string, piel: keyof typeof PIELES_GRANIZO = "hielo") {
+    super(x, y, z, arena, nombre, piel === "hielo" ? 4 : 5);
+    const P = (this.piel = PIELES_GRANIZO[piel]);
+    this.matHielo = plastico(P.hielo, { emisivo: P.brilloHielo, brillo: piel === "hielo" ? 0.35 : 0.8, rugosidad: 0.15 });
     this.radio = 1.8;
     this.altura = 3;
-    this.durMareo = 3.6;
-    const cMat = plasticoUnico(0xc8dcf2, { rugosidad: 0.4 });
+    this.durMareo = piel === "hielo" ? 3.6 : 3.2;
+    const cMat = plasticoUnico(P.cuerpo, { rugosidad: 0.4 });
     this.mats.push(cMat);
     const cuerpo = new THREE.Mesh(geoBolaNube(1.55, 53), cMat);
     cuerpo.position.y = 1.6;
@@ -591,7 +607,7 @@ export class ComandanteGranizo extends Guardian {
     o.position.set(0, 1.8, 1.45);
     // cejas de hielo y bigote de carámbanos
     const cejas = [-1, 1].map((s) => {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.14), plastico(0x5a7fb0));
+      const c = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.14), plastico(P.cejas));
       c.position.set(0.45 * s, 2.35, 1.4);
       c.rotation.z = 0.35 * s;
       return c;
@@ -624,7 +640,7 @@ export class ComandanteGranizo extends Guardian {
 
   protected alDespertar(m: Mundo) {
     m.sonido.tocar("trueno");
-    m.texto3D("¡BRRR!", this.x, this.y + 5, this.z, "#4a8fd0", 1.3);
+    m.texto3D(this.piel.grito, this.x, this.y + 5, this.z, "#4a8fd0", 1.3);
   }
 
   protected limpiar(m: Mundo) {
@@ -674,7 +690,7 @@ export class ComandanteGranizo extends Guardian {
   private tirarBomba(m: Mundo) {
     const j = m.jugador;
     const p = this.dentro(j.pos.x + (Math.random() - 0.5) * 2, j.pos.z + (Math.random() - 0.5) * 2, 2);
-    const malla = new THREE.Mesh(this.geoBomba, plasticoUnico(0xe6f6ff, { emisivo: 0x6fc8ff, brillo: 0.3, rugosidad: 0.2 }));
+    const malla = new THREE.Mesh(this.geoBomba, plasticoUnico(this.piel.bomba, { emisivo: this.piel.brilloBomba, brillo: 0.3, rugosidad: 0.2 }));
     malla.castShadow = true;
     malla.position.set(this.x, this.y + 1, this.z);
     const marca = new Marca(0x6fc8ff);
@@ -706,7 +722,7 @@ export class ComandanteGranizo extends Guardian {
       } else if (b.modo === "suelo") {
         // mecha: parpadea cada vez más rápido
         const k = b.t / MECHA;
-        mat.emissive.setHex(Math.sin(b.t * (6 + k * 30)) > 0 ? 0xff5c8a : 0x6fc8ff);
+        mat.emissive.setHex(Math.sin(b.t * (6 + k * 30)) > 0 ? 0xff5c8a : this.piel.brilloBomba);
         mat.emissiveIntensity = 0.3 + k * 0.6;
         b.malla.scale.setScalar(1 + Math.max(0, Math.sin(b.t * (6 + k * 30))) * 0.08 * (1 + k));
         b.marca.latir(1 - k * 0.3, m.t);

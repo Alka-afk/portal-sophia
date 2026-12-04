@@ -2,7 +2,7 @@
  * La introducción como cinemática (en el mismo motor, sin video): seis tomas con cámara que se mueve,
  * personajes animados, la tormenta y subtítulos cortos.
  *
- *  1. 0–7 s    Grúa sobre el pueblo: Cinnabot y sus cinco amigos bailan bajo los Cristales Arcoíris.
+ *  1. 0–7 s    Grúa sobre el pueblo: Cinnabot y sus siete amigos bailan bajo los Cristales Arcoíris.
  *  2. 7–13 s   Vuelta alrededor de la ronda; se hace de noche y Cinnabot se queda dormido.
  *  3. 13–20 s  Cámara baja mirando al norte: llega el Barón Granizo con su Tormenta Gris (relámpagos,
  *              granizo y lluvia). Cinnabot sigue durmiendo.
@@ -60,6 +60,8 @@ const AMIGOS = [
   { nombre: "Gotita", color: 0x9fd3ff },
   { nombre: "Pompón", color: 0xffb8d9 },
   { nombre: "Lucero", color: 0xfff09a },
+  { nombre: "Ascua", color: 0xffb08a },
+  { nombre: "Nébula", color: 0xc8b8ff },
 ];
 
 const suave = (x: number) => x * x * (3 - 2 * x);
@@ -188,17 +190,17 @@ export class Cinematica {
     const f = e.escena.fog as THREE.Fog;
     this.original = { niebla: f.color.clone(), sol: e.luces.sol.intensity, amb: e.luces.ambiente.intensity, borde: e.luces.borde.intensity, fondo: (e.escena.background as THREE.Color | null)?.clone() ?? null };
     for (const o of e.ocultar) o.visible = false;
-    // los cinco amigos en ronda alrededor de Cinnabot
+    // los siete amigos en ronda alrededor de Cinnabot
     AMIGOS.forEach((a, i) => {
       const ang = -Math.PI / 2 + (i / AMIGOS.length) * Math.PI * 2;
       const bot = crearBot(a.color, 1.35);
       bot.visor.map = caritaFeliz();
-      const base = new THREE.Vector3(this.c.x + Math.cos(ang) * 2.3, this.c.y, this.c.z + Math.sin(ang) * 2.3);
+      const base = new THREE.Vector3(this.c.x + Math.cos(ang) * 2.7, this.c.y, this.c.z + Math.sin(ang) * 2.7);
       bot.grupo.position.copy(base);
       const jaula = jaulita();
       jaula.visible = false;
       this.actores.add(bot.grupo, jaula);
-      this.amigos.push({ bot, base, jaula, fase: i * 1.3, tCae: 20.6 + i * 0.55 });
+      this.amigos.push({ bot, base, jaula, fase: i * 1.3, tCae: 20.6 + i * 0.45 });
     });
     // los cinco Cristales Arcoíris girando sobre la ronda
     const tex = texturaArcoiris();

@@ -6,7 +6,29 @@ tags: [portal-sophia, extras, sorpresa, juego]
 
 El juego sorpresa para Sophia: un plataformas 3D con **Cinnabot de protagonista**. Por ahora está **en obra y aparte del portal**. Vive en `juego3d/`, no se publica en sophii.netlify.app y el botón rojo «?» sigue mostrando solo la pantalla [[Sorpresa en mantención]]. Cuando esté terminado, se conecta a ese botón.
 
-**Versión actual: 1.0.8.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61, 1.0.6 = #62, 1.0.7 = #63, 1.0.8 = #64.
+**Versión actual: 1.0.9.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61, 1.0.6 = #62, 1.0.7 = #63, 1.0.8 = #64, 1.0.9 = #65.
+
+## El mapa del mundo (desde el PR #65)
+El juego es un **mapa 3D de siete reinos** (`mapa.ts`): islas-maqueta que flotan sobre un mar de nubes, cada una con su paisaje en miniatura (pueblito, árboles gigantes, arcoíris, montañas nevadas, castillo, volcán humeando, planeta con anillo), unidas por puentes de nubecitas. Al principio solo se ve el Reino de las Nubes; los demás están **tapados por nubes** con un «?».
+- **Vista del mundo**: la cámara mira todo desde arriba y se mece despacito. **Clic en un reino** → la cámara hace **zoom** hasta él y aparecen sus tres niveles (pedestales sobre la isla y botones abajo). «Ver el mundo» vuelve atrás.
+- Cada reino tiene **tres niveles**: dos niveles de camino que terminan en la **Puerta Estrella** (un arco de arcoíris con una estrella gigante) y un tercero con el **jefe principal** del reino, donde se rescata a un amigo.
+- Al derrotar al jefe, la próxima vez que se abre el mapa **las nubes del reino siguiente se apartan y se desvanecen**, y aparece el reino nuevo con su nombre.
+- En el reino, Cinnabot salta sobre el pedestal del nivel elegido: rosado si está abierto, dorado con estrella si está terminado, gris si falta; el del jefe tiene corona. Se elige con clic (o flechas) y se juega con «¡Jugar!» (o Enter).
+- Al derrotar a un jefe, la próxima vez que se abre el mapa se ve el mundo, **las nubes del reino nuevo se apartan y se desvanecen**, aparece su nombre y la cámara va a mostrarlo.
+- El mapa tiene su propio dibujo 3D; mientras está abierto, el juego no se dibuja.
+- Se entra al mapa con «Mapa» en el título o con «Ver el mapa» al terminar un nivel.
+- El avance se guarda en el navegador (`reino:mapa`, y `reino:mapa-vistos` para saber qué nubes ya se abrieron). El avance de antes (un capítulo por reino) se convierte solo.
+- Los niveles de camino los arma `generador.ts` con tramos según el reino: islitas, nubes que se caen, plataformas viajeras, ascensores, terrazas con enredadera, puentes y prados con enemigos, más lo propio del reino (lagos de hielo, ventarrones, llamaradas, géiseres, corrientes y cañones a islitas secretas). Cada uno tiene 3 cristales y 3 Nubotines. Salen siempre iguales, y las pruebas recorren el camino de todos.
+
+| Reino | Nivel 1 | Nivel 2 | Nivel 3 (jefe) |
+|---|---|---|---|
+| de las Nubes | Colinas de Algodón | Saltos del Viento | Pradera Pompón (Capitán Trueno) |
+| de los Árboles Gigantes | Raíces Doradas | Ramas del Cielo | Bosque de Algodón (Sargento Ventisca) |
+| Arcoíris | Valle de los Colores | Puentes de Caramelo | Lago del Rocío (Comandante Granizo) |
+| de las Cumbres Nevadas | Pinar Nevado | Paso de la Ventisca | Cumbres Escarcha (Búho Escarcha) |
+| del Castillo Celeste | Jardines del Castillo | Torres Altas | Castillo Celeste (Caballero Trueno) |
+| del Volcán Brasa | Campos de Ceniza | Ríos de Lava | Volcán Brasa (Duque Magma) |
+| Estelar | Polvo de Estrellas | Cinturón de Asteroides | Reino Estelar (Gran Nebulón) |
 
 ## Cómo probarlo (en el PC de Ale)
 - `npm run juego` y abrir http://localhost:5180.
@@ -19,7 +41,7 @@ El juego sorpresa para Sophia: un plataformas 3D con **Cinnabot de protagonista*
 
 ## La historia
 Muy por encima de las nubes flota el **Reino Nublar**, donde vive Cinnabot con sus amigos. Una noche llega el **Barón Granizo** con su Tormenta Gris: quiere conquistar el reino y volverlo todo gris.
-- Encierra a los amigos de Cinnabot: **Copito, Brisa, Gotita, Pompón y Lucero**.
+- Encierra a los amigos de Cinnabot: **Copito, Brisa, Gotita, Pompón, Lucero, Ascua y Nébula**, cada uno en un reino distinto.
 - Roba los **Cristales Arcoíris**, que mantienen las nubes a flote.
 
 Cinnabot despierta solo… pero con un **propulsor** nuevo que lo lleva flotando a todas partes. Su camino:
@@ -29,21 +51,23 @@ Cinnabot despierta solo… pero con un **propulsor** nuevo que lo lleva flotando
 4. llegar a la **Fortaleza Tormenta** (ya se ve a lo lejos, con relámpagos) y pelear con el Barón.
 
 **La introducción es una cinemática** (`cinematica.ts`) hecha en el mismo motor, de unos 38 s. Tiene franjas de cine y subtítulos cortos, y se salta con «Saltar», Enter o Esc:
-1. Una grúa baja sobre el pueblo: Cinnabot y sus cinco amigos bailan en ronda bajo los cinco Cristales Arcoíris.
+1. Una grúa baja sobre el pueblo: Cinnabot y sus siete amigos bailan en ronda bajo los cinco Cristales Arcoíris.
 2. La cámara da la vuelta a la ronda. Cae la noche y Cinnabot se queda dormido (con sus «z»).
 3. El cielo se vuelve tormenta y llega volando el **Barón Granizo**: un nubarrón gigante con corona de hielo, ojos enojados y sonrisa con colmillos. Se ríe («¡JA, JA, JA!»), caen relámpagos, granizo y lluvia, y cambia la música. Los amigos se asustan (carita triste) y Cinnabot sigue durmiendo.
 4. Caen jaulas del cielo sobre cada amigo, los cristales suben en espiral hacia el Barón y todo se va con él.
 5. Amanece: Cinnabot, solo, despierta y mira a los lados.
 6. Enciende el propulsor, salta («¡Vamos!»), se da vuelta y la cámara se pone detrás de él mirando la Fortaleza Tormenta a lo lejos. Entonces empieza el capítulo.
 
-| Capítulo | Lugar | Amigo | Guardián | Estado |
-|---|---|---|---|---|
-| 1 | Pradera Pompón | Copito | Capitán Trueno | ✅ hecho |
-| 2 | Bosque de Algodón | Brisa | Sargento Ventisca | ✅ hecho |
-| 3 | Lago del Rocío | Gotita | Comandante Granizo | ✅ hecho |
-| 4 | Montañas Merengue | Pompón | (por diseñar) | idea |
-| 5 | Torre de las Auroras | Lucero | (por diseñar) | idea |
-| Final | Fortaleza Tormenta | — | **Barón Granizo** | idea |
+| Capítulo | Reino | Lugar | Amigo | Guardián | Estado |
+|---|---|---|---|---|---|
+| 1 | de las Nubes | Pradera Pompón | Copito | Capitán Trueno | ✅ hecho |
+| 2 | de los Árboles Gigantes | Bosque de Algodón | Brisa | Sargento Ventisca | ✅ hecho |
+| 3 | Arcoíris | Lago del Rocío | Gotita | Comandante Granizo | ✅ hecho |
+| 4 | de las Cumbres Nevadas | Cumbres Escarcha | Pompón | Búho Escarcha | ✅ hecho |
+| 5 | del Castillo Celeste | Castillo Celeste | Lucero | Caballero Trueno | ✅ hecho |
+| 6 | del Volcán Brasa | Volcán Brasa | Ascua | Duque Magma | ✅ hecho |
+| 7 | Estelar | Reino Estelar | Nébula | Gran Nebulón | ✅ hecho |
+| Final | — | Fortaleza Tormenta | — | **Barón Granizo** | idea |
 
 ## De dónde salen las mecánicas
 Se revisaron reseñas y análisis de **Astro Bot** (2024) y **Super Mario Odyssey** (2017). Las ideas que se tomaron:
@@ -170,7 +194,36 @@ Terrazas altas donde se aprende a **trepar**. Recorrido:
 
 6 cristales, 6 Nubotines (Gotín, Rocío, Burbuja, Charquito, Llovizna y Vapor), 4 banderas.
 
-**Capítulos y avance**: en el título, «Capítulos» muestra los capítulos; los que no se han abierto tienen candado. Al terminar uno se guarda el avance en el navegador y aparece «Siguiente capítulo ➜». La cinemática de la historia sale solo antes del capítulo 1.
+## Capítulo 4 · Cumbres Escarcha (meta: rescatar a Pompón)
+Reino de las Cumbres Nevadas (desde el PR #65). Recorrido:
+1. **Aldea Nevada** (inicio, dos casitas) y el **lago congelado**: el hielo resbala (Cinnabot tarda en frenar y en doblar) y dos Erizos ruedan por él.
+2. Islitas con **ventarrón** de lado y el **Prado de los Pinos** (bandera 1). Un cañón lleva al **Pico Secreto** (cristal) y otro vuelve.
+3. **Enredadera** a la terraza de la cumbre (cristal), nubes que se caen y otro **lago congelado** con un Escudero y Erizos (bandera 2, cristal).
+4. Ascensor que baja al **Valle Blanco** con el **arco** (gol), el mirador (bandera 3), un puente con ventarrón y la arena del **Búho Escarcha**.
+
+## Capítulo 5 · Castillo Celeste (meta: rescatar a Lucero)
+Reino del Castillo Celeste (desde el PR #65): cada isla es una **torre de ladrillos** que flota, con su techo de pizarra hacia abajo y ventanas encendidas; las plataformas sueltas son **losas de ladrillo**. Recorrido:
+1. **El Patio** (inicio) con el **botón azul**, y una losa viajera.
+2. **La Galería** (bandera 1) con las **baldosas musicales**, un puente y **el Torreón**.
+3. **La Muralla**: enredadera por el muro, losas que se caen y **las Almenas** (bandera 2), con un cañón a la **Torre del Tesoro** (secreta).
+4. Una losa que viaja de lado, **el Gran Salón** con el **arco** (bandera 3) y la arena del **Caballero Trueno**.
+
+## Capítulo 6 · Volcán Brasa (meta: rescatar a Ascua)
+Reino del Volcán Brasa (desde el PR #65). Recorrido:
+1. **La Base** (inicio) y el **Campo de Llamaradas**: bocas que burbujean con chispas y después soplan fuego (queman); hay que pasar en la calma.
+2. Rocas que se caen y **el Cráter** (bandera 1): una **corriente de aire caliente** sube a la islita del cristal.
+3. Un **ascensor** a **la Cornisa** (cristal), una roca que se cae y **el Río de Fuego** (bandera 2), con otra llamarada junto al puente y un **géiser** que lanza a la islita secreta.
+4. Una roca viajera (cristal), el mirador (bandera 3) y la arena del **Duque Magma**.
+
+## Capítulo 7 · Reino Estelar (meta: rescatar a Nébula)
+Reino Estelar (desde el PR #65). Recorrido:
+1. **El Muelle Estelar** (inicio), islitas (una se cae) y **la Nebulosa** (bandera 1), con un **géiser de polvo de estrellas** que lanza a **la Isla Alta** (cristal).
+2. Una nube que se cae, una plataforma viajera (cristal) y **el Anillo** (bandera 2), con una **corriente** a la islita secreta.
+3. Un ascensor que baja, un puente con **viento solar** de lado, islitas y el mirador (bandera 3), y la arena del **Gran Nebulón**.
+
+Cada uno tiene 5 cristales, 5 Nubotines y 3 banderas.
+
+**Avance**: ver «El mapa del mundo» más arriba. (Antes del PR #65, «Capítulos» mostraba una lista; los que no se han abierto tienen candado. Al terminar uno se guarda el avance en el navegador y aparece «Siguiente capítulo ➜». La cinemática de la historia sale solo antes del capítulo 1.
 
 ## Los guardianes
 Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes era una sola clase con tres colores). Todos avisan antes de atacar, se ponen más rápidos con cada golpe, vuelven al centro al recibir uno y, si Cinnabot pierde, se duermen otra vez con toda la vida. La cámara encuadra a los dos.
@@ -190,14 +243,31 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - **Granizada**: brilla celeste y caen granizos sobre muchas marcas (siempre una donde está Cinnabot).
 - **Picos de hielo**: una o dos filas de picos que salen del suelo uno tras otro, desde el comandante hacia Cinnabot (cada pico avisa con su marca).
 
+**Las versiones de los capítulos 4 a 7** (desde el PR #65) usan las mismas peleas con otros colores y más vida:
+- **Búho Escarcha** (capítulo 4): el búho de la ventisca, blanco y celeste, con 4 golpes y menos tiempo clavado;
+- **Caballero Trueno** (capítulo 5): el Capitán Trueno con 4 golpes y muchos más rayos;
+- **Duque Magma** (capítulo 6): la nube comandante de roca y magma, con 5 golpes y bombas de magma;
+- **Gran Nebulón** (capítulo 7): la nube comandante de estrellas, con 5 golpes y bombas de polvo estelar.
+
 ## Cómo se ve
 - **Cámara** alejada e inclinada, desde unos 39° (antes ~47°): más baja, con más horizonte y profundidad. Sigue la altura del suelo, no cada salto (así se leen mejor los saltos), y mira un poco hacia donde vas. En la pelea con el jefe se aleja un poco más.
   - Gira hacia donde mira Cinnabot (hasta ±12°, un poco más si corre) y baja un poco al mirar al fondo. Los controles giran con ella, así que «arriba» sigue siendo adelante.
   - Se mece apenas, como cámara en mano, y abre el lente con la velocidad (salto largo, cañón, rodar).
-- **Ambientaciones** (desde el PR #64, `tema.ts`): cada capítulo tiene la suya, con su cielo, su luz, el color del pasto, la roca, los árboles, las flores y las nubes, adornos propios y algo flotando en el aire:
-  - capítulo 1, **primavera**: verde y rosado, con pétalos;
-  - capítulo 2, **otoño**: árboles naranjos y amarillos, faroles, troncos y hojas que caen;
-  - capítulo 3, **atardecer**: cielo lila y rosado, pasto menta, árboles azules, hongos grandes, cristales que brillan y luciérnagas.
+- **Siete reinos** (desde el PR #65, `tema.ts` y `reinos.ts`; antes, en el PR #64, eran tres ambientaciones de colores). Cada capítulo es un reino distinto, con su cielo, su luz y sus colores, un decorado gigante alrededor, sus propias islas y árboles, y algo flotando en el aire:
+
+| Reino | Capítulo | Alrededor | Islas | Árboles | En el aire |
+|---|---|---|---|---|---|
+| de las Nubes | 1 | mar de nubes y la Fortaleza Tormenta | roca de caramelo | de algodón | pétalos |
+| de los Árboles Gigantes | 2 | árboles enormes que atraviesan las nubes, con copas de otoño | roca de caramelo | de algodón de otoño | hojas |
+| Arcoíris | 3 | arcoíris gigantes, nubecitas de colores y burbujas | roca de caramelo | de algodón pastel | chispitas de colores |
+| de las Cumbres Nevadas | 4 | montañas con las puntas nevadas | nieve con carámbanos; lagos de hielo | pinos nevados | nieve |
+| del Castillo Celeste | 5 | el castillo gigante (torres, banderas, ventanas) y torrecitas que flotan | torres de ladrillo con techo hacia abajo | de algodón verde | chispitas |
+| del Volcán Brasa | 6 | un volcán humeando con ríos de lava, volcancitos y un mar de lava | roca volcánica con vetas de lava | de brasas (brillan) | brasas que suben |
+| Estelar | 7 | noche con estrellas que titilan, planeta con anillos, luna, asteroides de cristal y estrellas fugaces | roca violeta con cristales | de cristal | estrellitas |
+
+  - Cada reino cambia también las flores, los arbustos, las nubes de las plataformas, la neblina y los adornos (faroles, hongos, cristales, muñecos de nieve, pinitos, banderines, macetas, rocas de brasa, estrellitas en un palito).
+  - En el volcán, las cascadas son de lava; en la nieve y en las estrellas no hay cascadas.
+  - Para probar: `?nivel=N` (1 a 21) abre ese nivel, y `?reino=nieve` (o `castillo`, `volcan`, `estelar`, `otono`, `atardecer`, `primavera`) cambia el reino sin cambiar el nivel.
 - **Pasto parejo** (desde el PR #64): antes se juntaba en la orilla y el centro quedaba pelado; ahora cubre toda la isla, con matas más altas repartidas.
 - **Islas tiernas** (desde el PR #63, sin texturas «realistas»: colores pastel con degradados en los vértices):
   - las islas de pasto flotan sobre una **roca de caramelo** en capas (musgo menta arriba, franjas durazno y crema, lila hacia la punta), con piedras redondas que sobresalen;
@@ -276,8 +346,14 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - `src/enemigos.ts`: Nubarrón, Chispín, Granicero, el Capitán Trueno y la marca que avisa en el suelo.
 - `src/bichos.ts`: Pajarín, Champi, Erizo de hielo y Escudero.
 - `src/jefes.ts`: el Sargento Ventisca y el Comandante Granizo (y lo común a los guardianes).
-- `src/mecanicas.ts`: ventarrones (viento de lado a ratos, con molinetes) y géiseres.
-- `src/tema.ts`: las ambientaciones de cada capítulo (colores del cielo, la luz, el pasto, la roca, los árboles y las nubes, adornos y lo que flota en el aire).
+- `src/mecanicas.ts`: ventarrones (viento de lado a ratos, con molinetes), géiseres, llamaradas y géiseres de estrellas.
+- `src/tema.ts`: los siete reinos (colores, decorado, estilo de islas y árboles, adornos y lo que flota en el aire).
+- `src/reinos.ts`: el decorado gigante de cada reino (árboles gigantes, castillo, montañas, arcoíris, volcán, espacio).
+- `src/estilosIsla.ts`: islas de nieve, de lava, de cristal y torres de ladrillo; losas de ladrillo; hielo resbaloso.
+- `src/nivel4.ts` … `src/nivel7.ts`: los niveles del jefe de los reinos 4 a 7.
+- `src/generador.ts`: arma los dos niveles de camino de cada reino.
+- `src/niveles.ts`: los siete reinos con sus tres niveles, en orden.
+- `src/mapa.ts`: el mapa del mundo en 3D (islas-maqueta, zoom a cada reino y nubes que se abren).
 - `src/objetos.ts`: plataformas vivas (islas de roca, nubes y puentes), cajas, jaulas, cristales, banderas, letreros, cañones de nube, arcoíris, cascadas, enredaderas, el arco de fútbol y las baldosas musicales.
 - `src/mundo.ts`: cielo, luces y fortaleza.
 - `src/post.ts`: postprocesado y niveles de calidad.
@@ -300,10 +376,13 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
   - que todo esté parado sobre su isla;
   - que la islita del cañón se alcance saltando, que cada cañón deje a Cinnabot en su isla pasando por sus monedas, y que la Isla Arcoíris no se alcance saltando (ni con salto largo, voltereta o bomba);
   - que los géiseres del capítulo 3 lancen a sus islas (y saltando no se llegue), que el ventarrón empuje al soplar y no en la calma;
-  - que el Erizo, el Escudero, el Comandante Granizo y el Sargento Ventisca se derroten cada uno a su manera.
+  - que el Erizo, el Escudero, el Comandante Granizo y el Sargento Ventisca se derroten cada uno a su manera;
+  - los capítulos 4 a 7 completos (objetos sobre sus islas, camino principal, enredaderas y cañones), sus géiseres y corrientes, que el hielo resbale y que las llamaradas quemen;
+  - los 14 niveles de camino de los reinos: todo sobre su isla, el camino de punta a punta hasta la Puerta Estrella, y que los géiseres y corrientes lleven a sus islitas secretas.
 
 ## Pendiente
-- Capítulos 4 y 5 y la Fortaleza Tormenta (con sus jefes y amigos).
+- La Fortaleza Tormenta y el Barón Granizo.
+- Guardianes propios para los capítulos 4 a 7 (por ahora son versiones de los de los capítulos 1 a 3).
 - Que Copito acompañe a Cinnabot en los capítulos siguientes.
 - Conectarlo al botón «?» del portal cuando esté listo.
 
@@ -318,3 +397,4 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - [[PR 62 - Juego 1.0.6 todas las islas de roca, nubes de dibujo, sombras más marcadas y casitas con tejas|PR #62]]: Ale dijo que todavía se veía raro (las nubes de fondo, el sol, las sombras, la decoración, el pasto): todas las islas pasan a roca, nubes de borde definido, sombras más marcadas, menos velo del sol y casitas con tejas.
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|PR #63]]: Ale pidió quitar las texturas y hacerlo más tierno sin perder lo lindo, arreglar la última bandera del capítulo 1 (te tiraba al vacío), una pelea con el jefe menos tosca, y más capítulos, más largos, con cosas de escalar y minijuegos.
 - [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|PR #64]]: Ale dijo que el juego era muy fácil, con niveles cortos y enemigos y jefes repetidos, que las islas tenían mucho pasto en la orilla y casi nada al medio, y que se veía apagado, «como de Roblox». Pidió más mecánicas, niveles más largos, una ambientación por capítulo, más enemigos con habilidades distintas y que Cinnabot hiciera más cosas, con animaciones distintas por golpe.
+- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|PR #65]]: Ale pidió escenarios distintos, como reinos: árboles gigantes que atraviesan las nubes, un castillo gigante en el cielo con islas de ladrillo, montañas nevadas, arcoíris, un volcán con lava y uno estelar.

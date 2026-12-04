@@ -2,6 +2,7 @@
  * Mecánicas de nivel nuevas (PR #64):
  *  - Ventarrón: zona donde el viento sopla de lado a ratos. Avisa con unas pocas rayitas, después sopla
  *    fuerte y empuja a Cinnabot (cuidado con las orillas). Se cruza en las pausas o agachado tras un árbol.
+ *  - Llamarada (géiser con `fuego`): en el reino del volcán, burbujea con chispas y sopla fuego que quema.
  *  - Géiser: boca de agua tibia que burbujea (aviso) y lanza un chorro alto que te sube como un resorte.
  *    Sirve para llegar a islas altas: hay que pararse encima justo a tiempo.
  */
@@ -141,6 +142,10 @@ export interface GeiserDef {
   fase?: number;
   /** Velocidad con la que lanza hacia arriba. */
   fuerza?: number;
+  /** Llamarada (reino del volcán): en vez de lanzar, quema. Avisa con chispas y humo. */
+  fuego?: boolean;
+  /** Polvo de estrellas (reino estelar): lanza igual, pero se ve como un chorro de estrellas. */
+  estrellas?: boolean;
 }
 
 export class Geiser {
@@ -151,6 +156,7 @@ export class Geiser {
   private periodo: number;
   readonly fuerza: number;
   private lanzo = false;
+  private colores: number[];
   constructor(readonly d: GeiserDef) {
     this.periodo = d.periodo ?? 3.4;
     this.t = d.fase ?? 0;
@@ -158,22 +164,24 @@ export class Geiser {
     // anillo de piedritas redondas
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2;
-      const p = new THREE.Mesh(new THREE.SphereGeometry(0.22 + (i % 3) * 0.04, 10, 8), plastico(i % 2 ? 0xd8cfe0 : 0xc6bcd2, { rugosidad: 0.7 }));
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.22 + (i % 3) * 0.04, 10, 8), plastico(d.fuego ? (i % 2 ? 0x45363e : 0x5a4650) : i % 2 ? 0xd8cfe0 : 0xc6bcd2, { rugosidad: 0.7 }));
       p.scale.y = 0.6;
       p.position.set(d.x + Math.cos(a) * 0.85, d.y + 0.08, d.z + Math.sin(a) * 0.85);
       p.castShadow = true;
       this.grupo.add(p);
     }
-    const charco = new THREE.Mesh(new THREE.CircleGeometry(0.75, 24), new THREE.MeshBasicMaterial({ color: 0x8fe3ff, transparent: true, opacity: 0.85 }));
+    const fuego = d.fuego ?? false;
+    this.colores = fuego ? [0xff8a3a, 0xffd04a, 0xff5a2a] : d.estrellas ? [0xfff27a, 0x9ae8ff, 0xffb8f0] : [0xffffff, 0xc8f4ff];
+    const charco = new THREE.Mesh(new THREE.CircleGeometry(0.75, 24), new THREE.MeshBasicMaterial({ color: fuego ? new THREE.Color(0xff6a1a).multiplyScalar(1.8) : d.estrellas ? 0xb8a8ff : 0x8fe3ff, transparent: true, opacity: 0.85, toneMapped: !fuego }));
     charco.rotation.x = -Math.PI / 2;
     charco.position.set(d.x, d.y + 0.04, d.z);
     charco.userData.sinAO = true;
     const g = new THREE.CylinderGeometry(0.45, 0.7, 1, 20, 1, true);
     g.translate(0, 0.5, 0);
-    this.chorro = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xc8f4ff, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
+    this.chorro = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: fuego ? new THREE.Color(0xff8a2a).multiplyScalar(2) : d.estrellas ? new THREE.Color(0xd8c8ff).multiplyScalar(1.4) : 0xc8f4ff, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, toneMapped: !(fuego || d.estrellas) }));
     this.chorro.position.set(d.x, d.y, d.z);
     this.chorro.userData.sinAO = true;
-    this.espuma = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
+    this.espuma = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 10), new THREE.MeshBasicMaterial({ color: fuego ? new THREE.Color(0xffc04a).multiplyScalar(2) : 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: !fuego }));
     this.espuma.userData.sinAO = true;
     this.grupo.add(charco, this.chorro, this.espuma);
   }
@@ -194,18 +202,23 @@ export class Geiser {
     let alto = 0;
     if (k < 0.25) {
       // burbujas de aviso
-      if (Math.random() < dt * (10 + k * 60)) part.emitir(d.x + (Math.random() - 0.5) * 0.9, d.y + 0.1, d.z + (Math.random() - 0.5) * 0.9, { n: 1, color: [0xffffff, 0xc8f4ff], vel: 0.3, arriba: 1.5 + k * 6, tam: 0.22, vida: 0.4 });
+      if (Math.random() < dt * (10 + k * 60)) part.emitir(d.x + (Math.random() - 0.5) * 0.9, d.y + 0.1, d.z + (Math.random() - 0.5) * 0.9, { n: 1, color: this.colores, vel: 0.3, arriba: 1.5 + k * 6, tam: 0.22, vida: 0.4 });
       alto = k * 1.2;
     } else if (k < 0.6) {
       const s = Math.min(1, (k - 0.25) / 0.05, (0.6 - k) / 0.08);
       alto = 6.5 * s;
-      if (Math.random() < dt * 40) part.emitir(d.x, d.y + alto, d.z, { n: 2, color: [0xffffff, 0xc8f4ff], vel: 2.5, arriba: 2, tam: 0.35, vida: 0.6 });
+      if (Math.random() < dt * 40) part.emitir(d.x, d.y + alto, d.z, { n: 2, color: this.colores, vel: 2.5, arriba: 2, tam: 0.35, vida: 0.6 });
     } else this.lanzo = false;
     this.chorro.visible = alto > 0.05;
     this.chorro.scale.set(1 + Math.sin(this.t * 30) * 0.05, Math.max(0.01, alto), 1 + Math.cos(this.t * 27) * 0.05);
     this.espuma.visible = alto > 0.5;
     this.espuma.position.set(d.x, d.y + alto, d.z);
     this.espuma.scale.setScalar(0.8 + Math.sin(this.t * 22) * 0.15);
+    // la llamarada quema a quien esté en el fuego
+    if (d.fuego) {
+      if (this.activo && Math.hypot(j.pos.x - d.x, j.pos.z - d.z) < 0.95 && j.pos.y > d.y - 0.4 && j.pos.y < d.y + alto) j.herir({ x: d.x, z: d.z + 0.01 });
+      return;
+    }
     // lanza a Cinnabot si está en el chorro
     if (this.activo && !this.lanzo && Math.hypot(j.pos.x - d.x, j.pos.z - d.z) < 0.95 && j.pos.y > d.y - 0.4 && j.pos.y < d.y + alto && !j.volando) {
       j.rebotar(this.fuerza);
