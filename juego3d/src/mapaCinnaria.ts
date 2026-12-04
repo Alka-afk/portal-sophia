@@ -3,17 +3,26 @@
  * encima de la cámara); el botón «Cinnaria» del mapa sube la cámara hasta ella y, mientras sube, las nubes
  * que la tapan se abren.
  *
- * La ciudad (todo con el estilo de Cinnabot: cabezas redondeadas con pantalla y orejitas de cápsula):
- *  - una plaza blanca al centro con una estatua gigante de Cinnabot y una fuente;
- *  - la Torre Cinnabot: una torre blanca rematada por una cabeza de Cinnabot con la carita encendida;
- *  - muchas casitas blancas con techos redondos rosa pastel, celestes, lilas y menta, y casas-bot (con forma
- *    de cabeza de Cinnabot, pantalla de ventana y orejas);
- *  - calles que salen de la plaza, faroles, árboles de algodón, un arcoíris, cascadas por la orilla e islitas
- *    alrededor;
- *  - animalitos robot como Cinnabot: gatitos, conejitos y perritos que pasean, y pajaritos que vuelan.
- * Por ahora la gente de la ciudad no está (el Barón Granizo se la llevó); lo de adentro viene después.
+ * La isla no es pareja: tiene una isla grande, un lóbulo más bajo con un lago, y dos terrazas altas unidas
+ * por escaleras.
+ *  - Arriba, en la terraza grande, está el palacio: la Torre Cinnabot (rematada por su cabeza con la carita
+ *    encendida), agujas de alturas distintas y una cúpula. Encima flota el CRISTAL DE CINNARIA (el poder
+ *    oculto), que gira y brilla con cristalitos en órbita.
+ *  - Abajo hay una plaza con la estatua gigante de Cinnabot y una fuente, calles que serpentean y unas 130
+ *    casitas blancas con techos pastel, torrecitas y casas-bot (cabezas de Cinnabot), árboles de algodón y
+ *    faroles. La terraza chica tiene un jardín con glorieta.
+ *  - Por debajo cuelgan cristales pastel; caen cascadas por las orillas y desde las terrazas.
+ *  - Alrededor:
+ *    - islitas a distintas alturas, algunas unidas con puentes colgantes;
+ *    - dirigibles con carita y globos;
+ *    - un mar de nubes abajo, nubes enormes al fondo y neblina que pasa;
+ *    - chispitas que suben.
+ *  - Animales: gatitos, conejitos y perritos robot que pasean, una bandada de pajaritos que vuela junta,
+ *    mariposas, ballenitas pastel y medusas que brillan.
+ * La gente de la ciudad no está (el Barón Granizo se la llevó); lo de adentro viene después.
  */
 import * as THREE from "three";
+import { fbm, h2 } from "./mapaIsla";
 import { islita } from "./mapaDecor";
 import { caritaFeliz, crearBot } from "./objetos";
 
@@ -32,75 +41,241 @@ export interface Cinnaria {
 }
 
 const PASTEL = [0xff9ec8, 0x8ec8ff, 0xc0a0ff, 0x9fe8c8, 0xffe08a];
+const PASTO = 0xbdf0cc;
+
+/* ---- el terreno: isla grande, lóbulo bajo y dos terrazas (en coordenadas relativas al centro) ---- */
+const LOBULO = { x: 52, z: 30, r: 36, baja: 7 };
+const TERRAZAS = [
+  { x: -24, z: -26, r: 27, alto: 11 }, // la del palacio
+  { x: 30, z: -36, r: 15, alto: 5 }, // la del jardín
+];
+const PLAZA = { x: 6, z: 20, r: 12 };
+/** Borde ondulado (igual para el lado y la tapa de cada terraza). */
+const ondaBorde = (a: number, semilla: number) => 1 + (fbm(Math.cos(a) * 1.3 + semilla, Math.sin(a) * 1.3 + semilla * 0.7, 3) - 0.5) * 0.22;
+function enTerraza(x: number, z: number) {
+  for (const t of TERRAZAS) {
+    const a = Math.atan2(z - t.z, x - t.x);
+    if (Math.hypot(x - t.x, z - t.z) < t.r * ondaBorde(a, t.r)) return t;
+  }
+  return null;
+}
+/** Altura del suelo (relativa a la tapa de la isla grande) y si ahí hay suelo. */
+function suelo(x: number, z: number): number | null {
+  const t = enTerraza(x, z);
+  if (t) return t.alto;
+  if (Math.hypot(x, z) < RADIO - 3) return 0;
+  if (Math.hypot(x - LOBULO.x, z - LOBULO.z) < LOBULO.r - 3) return -LOBULO.baja;
+  return null;
+}
 
 export function crearCinnaria(animar: Animar): Cinnaria {
   const g = new THREE.Group();
   let s = 777;
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const C = CINNARIA;
-  const base = islita(RADIO, 0xbdf0cc, 99, RADIO * 1.2);
-  base.position.copy(C);
-  g.add(base);
   const arriba = C.y + 0.4;
+  const P = (x: number, z: number, dy = 0) => new THREE.Vector3(C.x + x, arriba + (suelo(x, z) ?? 0) + dy, C.z + z);
   const sombra = (o: THREE.Object3D) => o.traverse((m) => ((m as THREE.Mesh).castShadow = (m as THREE.Mesh).receiveShadow = true));
-  const mat = (c: number, o: { emisivo?: number; brillo?: number; rugosidad?: number } = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.rugosidad ?? 0.55, emissive: o.emisivo ?? 0, emissiveIntensity: o.brillo ?? 1 });
+  const mat = (c: number, o: { emisivo?: number; brillo?: number; rugosidad?: number; metal?: number } = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.rugosidad ?? 0.55, metalness: o.metal ?? 0, emissive: o.emisivo ?? 0, emissiveIntensity: o.brillo ?? 1 });
   const blanco = mat(0xfffaf6);
-  const piedra = mat(0xf4eef8, { rugosidad: 0.8 });
   const brilla = (c: number, k = 1.6) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
   const ocupado: [number, number, number][] = [];
-  const libre = (x: number, z: number, r: number) => Math.hypot(x, z) < RADIO - r - 3 && !ocupado.some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < r + or);
+  const libre = (x: number, z: number, r: number) => suelo(x, z) !== null && !ocupado.some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < r + or);
+  const reservar = (x: number, z: number, r: number) => ocupado.push([x, z, r]);
+
+  /* ---- la isla grande y el lóbulo ---- */
+  const base = islita(RADIO, PASTO, 99, RADIO * 1.25);
+  base.position.copy(C);
+  g.add(base);
+  const lob = islita(LOBULO.r, PASTO, 41, LOBULO.r * 1.2);
+  lob.position.set(C.x + LOBULO.x, C.y - LOBULO.baja, C.z + LOBULO.z);
+  g.add(lob);
+  // terrazas: paredes de roca en capas y tapa de pasto
+  const ESTRATOS = [0xf6dcd4, 0xffeede, 0xe8c8d8, 0xf0dcf0, 0xd8c0e0].map((c) => new THREE.Color(c));
+  TERRAZAS.forEach((t, k) => {
+    const lado = new THREE.CylinderGeometry(t.r, t.r * 1.06, t.alto + 0.6, 64, 6, true);
+    const p = lado.getAttribute("position");
+    const col: number[] = [];
+    const c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getZ(i), p.getX(i));
+      const o = ondaBorde(a, t.r) * (1 + (h2(Math.round(a * 20), Math.round(p.getY(i) * 3) + k) - 0.5) * 0.04);
+      p.setX(i, p.getX(i) * o);
+      p.setZ(i, p.getZ(i) * o);
+      c.copy(ESTRATOS[Math.floor(p.getY(i) * 0.7 + 10 + k) % 5]);
+      col.push(c.r, c.g, c.b);
+    }
+    lado.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    lado.computeVertexNormals();
+    const pared = new THREE.Mesh(lado, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }));
+    pared.position.set(C.x + t.x, arriba + t.alto / 2 - 0.3, C.z + t.z);
+    const tapaGeo = new THREE.CircleGeometry(t.r, 64).rotateX(-Math.PI / 2);
+    const pt = tapaGeo.getAttribute("position");
+    for (let i = 0; i < pt.count; i++) {
+      const a = Math.atan2(pt.getZ(i), pt.getX(i));
+      const o = ondaBorde(a, t.r);
+      pt.setX(i, pt.getX(i) * o);
+      pt.setZ(i, pt.getZ(i) * o);
+    }
+    tapaGeo.computeVertexNormals();
+    const tapa = new THREE.Mesh(tapaGeo, mat(PASTO, { rugosidad: 0.85 }));
+    tapa.position.set(C.x + t.x, arriba + t.alto, C.z + t.z);
+    sombra(pared);
+    sombra(tapa);
+    g.add(pared, tapa);
+  });
+  // escaleras: de la plaza a la terraza del palacio, a la del jardín y bajando al lóbulo
+  const piedra = mat(0xf4eef8, { rugosidad: 0.8 });
+  const escalera = (desde: THREE.Vector2, hacia: THREE.Vector2, sube: number, ancho: number) => {
+    const n = Math.max(4, Math.round(Math.abs(sube) * 1.4));
+    const dir = hacia.clone().sub(desde);
+    const ang = Math.atan2(dir.x, dir.y);
+    for (let k = 0; k < n; k++) {
+      const f = (k + 0.5) / n;
+      const x = desde.x + dir.x * f,
+        z = desde.y + dir.y * f;
+      const peldano = new THREE.Mesh(new THREE.BoxGeometry(ancho, 0.5, dir.length() / n + 0.2), piedra);
+      peldano.position.set(C.x + x, arriba + sube * f - 0.1 + (sube < 0 ? 0 : 0), C.z + z);
+      peldano.rotation.y = ang;
+      peldano.castShadow = peldano.receiveShadow = true;
+      g.add(peldano);
+      reservar(x, z, ancho * 0.7);
+    }
+  };
+  escalera(new THREE.Vector2(-6, 2), new THREE.Vector2(-13, -6), 11, 5);
+  escalera(new THREE.Vector2(22, -14), new THREE.Vector2(26, -23), 5, 4);
+  escalera(new THREE.Vector2(36, 18), new THREE.Vector2(46, 24), -7, 4.5);
+
+  /* ---- calles que serpentean ---- */
+  const calles: THREE.Vector2[][] = [];
+  const calle = (pts: [number, number][], ancho: number, dy = 0) => {
+    const curva = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+    const muestras = curva.getSpacedPoints(Math.max(20, Math.round(curva.getLength() / 1.5)));
+    calles.push(muestras.map((p) => new THREE.Vector2(p.x, p.z)));
+    const pos: number[] = [],
+      ind: number[] = [];
+    muestras.forEach((p, k) => {
+      const a = muestras[Math.max(0, k - 1)],
+        b = muestras[Math.min(muestras.length - 1, k + 1)];
+      const d = new THREE.Vector2(b.x - a.x, b.z - a.z).normalize();
+      const y = arriba + (suelo(p.x, p.z) ?? 0) + dy + 0.06;
+      pos.push(C.x + p.x - d.y * ancho, y, C.z + p.z + d.x * ancho, C.x + p.x + d.y * ancho, y, C.z + p.z - d.x * ancho);
+      if (k > 0) ind.push((k - 1) * 2, k * 2, (k - 1) * 2 + 1, (k - 1) * 2 + 1, k * 2, k * 2 + 1);
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(ind);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat(0xfffcf8, { rugosidad: 0.9 }));
+    m.receiveShadow = true;
+    g.add(m);
+  };
+  calle(
+    [
+      [PLAZA.x, PLAZA.z],
+      [-2, 8],
+      [-6, 2],
+    ],
+    1.6,
+  );
+  calle(
+    [
+      [PLAZA.x + 10, PLAZA.z - 4],
+      [20, 4],
+      [22, -14],
+    ],
+    1.4,
+  );
+  calle(
+    [
+      [PLAZA.x + 10, PLAZA.z + 4],
+      [26, 22],
+      [36, 18],
+    ],
+    1.4,
+  );
+  calle(
+    [
+      [PLAZA.x - 11, PLAZA.z + 3],
+      [-20, 30],
+      [-38, 32],
+      [-52, 18],
+      [-58, 0],
+      [-50, -10],
+    ],
+    1.3,
+  );
+  calle(
+    [
+      [PLAZA.x - 2, PLAZA.z + 12],
+      [0, 44],
+      [-14, 56],
+    ],
+    1.2,
+  );
+  calle(
+    [
+      [46, 24],
+      [56, 32],
+      [52, 46],
+      [40, 52],
+    ],
+    1.2,
+  );
+  calle(
+    [
+      [-13, -6],
+      [-20, -14],
+      [-24, -26],
+    ],
+    1.4,
+  );
+  const cercaDeCalle = (x: number, z: number, d: number) => calles.some((c) => c.some((p) => Math.hypot(p.x - x, p.y - z) < d));
 
   /* ---- la plaza con la estatua y la fuente ---- */
-  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(15, 15.5, 0.5, 48), piedra);
-  plaza.position.set(C.x, arriba + 0.05, C.z);
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(PLAZA.r, PLAZA.r + 0.5, 0.5, 48), piedra);
+  plaza.position.copy(P(PLAZA.x, PLAZA.z, 0.05));
   g.add(plaza);
-  const borde = new THREE.Mesh(new THREE.TorusGeometry(15.2, 0.35, 8, 64), mat(0xffd8ec));
-  borde.rotation.x = Math.PI / 2;
-  borde.position.set(C.x, arriba + 0.3, C.z);
-  g.add(borde);
-  ocupado.push([0, 0, 15.5]);
-  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 2.4, 24), mat(0xe8e0f4));
-  pedestal.position.set(C.x, arriba + 1.3, C.z - 4);
+  reservar(PLAZA.x, PLAZA.z, PLAZA.r + 1);
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3, 2.4, 24), mat(0xe8e0f4));
+  pedestal.position.copy(P(PLAZA.x - 3, PLAZA.z - 2, 1.3));
   g.add(pedestal);
-  const estatua = crearBot(0xffffff, 8);
+  const estatua = crearBot(0xffffff, 7);
   estatua.visor.map = caritaFeliz();
-  estatua.grupo.position.set(C.x, arriba + 2.5, C.z - 4);
+  estatua.grupo.position.copy(P(PLAZA.x - 3, PLAZA.z - 2, 2.5));
+  estatua.grupo.rotation.y = 0.7;
   g.add(estatua.grupo);
-  // fuente: dos tazas y un chorro que sube y baja
   const fuente = new THREE.Group();
-  const taza = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.4, 0.9, 32, 1, true), mat(0xffffff));
+  const taza = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.4, 0.9, 32, 1, true), mat(0xffffff));
   taza.material.side = THREE.DoubleSide;
-  const agua = new THREE.Mesh(new THREE.CircleGeometry(3.9, 32).rotateX(-Math.PI / 2), mat(0x8fd8ff, { emisivo: 0x4ab8ff, brillo: 0.3, rugosidad: 0.1 }));
+  const agua = new THREE.Mesh(new THREE.CircleGeometry(2.9, 32).rotateX(-Math.PI / 2), mat(0x8fd8ff, { emisivo: 0x4ab8ff, brillo: 0.3, rugosidad: 0.1 }));
   agua.position.y = 0.3;
-  const chorro = new THREE.Mesh(new THREE.ConeGeometry(0.35, 3, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0xc8f0ff, transparent: true, opacity: 0.7, emissive: 0x8fd8ff, emissiveIntensity: 0.3 }));
+  const chorro = new THREE.Mesh(new THREE.ConeGeometry(0.3, 2.6, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0xc8f0ff, transparent: true, opacity: 0.7, emissive: 0x8fd8ff, emissiveIntensity: 0.3 }));
   fuente.add(taza, agua, chorro);
-  fuente.position.set(C.x, arriba + 0.5, C.z + 7);
+  fuente.position.copy(P(PLAZA.x + 5, PLAZA.z + 4, 0.5));
   g.add(fuente);
-  animar.push((t) => {
-    chorro.scale.y = 0.8 + Math.sin(t * 3) * 0.2;
-    chorro.position.y = 1.6 * chorro.scale.y;
-  });
 
-  /* ---- la Torre Cinnabot (detrás de la plaza) ---- */
+  /* ---- el palacio en la terraza alta ---- */
+  const T0 = TERRAZAS[0];
+  const cristal = new THREE.Group();
   {
-    const tz = C.z - 26;
     const torre = new THREE.Group();
     const pisos = [
-      [7, 12],
-      [5.6, 10],
-      [4.4, 9],
+      [7, 13],
+      [6, 11],
+      [5, 10],
+      [4.2, 9],
     ];
     let y = 0;
     pisos.forEach(([r, h], k) => {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r, h, 32), blanco);
-      p.position.y = y + h / 2;
-      const anillo = new THREE.Mesh(new THREE.TorusGeometry(r * 0.96, 0.35, 8, 40), mat(PASTEL[k]));
+      const piso = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r, h, 32), blanco);
+      piso.position.y = y + h / 2;
+      const anillo = new THREE.Mesh(new THREE.TorusGeometry(r * 0.96, 0.4, 8, 40), mat(PASTEL[k]));
       anillo.rotation.x = Math.PI / 2;
       anillo.position.y = y + h;
-      torre.add(p, anillo);
-      // ventanas redondas que brillan
+      torre.add(piso, anillo);
       for (let w = 0; w < 10; w++) {
-        const a = (w / 10) * Math.PI * 2;
+        const a = (w / 10) * Math.PI * 2 + k;
         const v = new THREE.Mesh(new THREE.CircleGeometry(0.55, 14), brilla(0xffe6a8, 1.3));
         v.position.set(Math.cos(a) * r * 0.97, y + h * 0.55, Math.sin(a) * r * 0.97);
         v.lookAt(Math.cos(a) * r * 2, y + h * 0.55, Math.sin(a) * r * 2);
@@ -108,54 +283,170 @@ export function crearCinnaria(animar: Animar): Cinnaria {
       }
       y += h;
     });
-    // la cabeza de Cinnabot arriba, mirando a la plaza
-    const cabeza = crearBot(0xffffff, 14);
+    const cabeza = crearBot(0xffffff, 15);
     cabeza.visor.map = caritaFeliz();
-    cabeza.grupo.position.y = y - 6;
+    cabeza.grupo.position.y = y - 6.5;
+    cabeza.grupo.rotation.y = 0.8;
     torre.add(cabeza.grupo);
-    torre.position.set(C.x, arriba, tz);
+    torre.position.copy(P(T0.x - 4, T0.z - 4));
+    sombra(torre);
     g.add(torre);
-    ocupado.push([0, -26, 9]);
-    animar.push((t) => (cabeza.grupo.rotation.y = Math.sin(t * 0.4) * 0.25));
+    reservar(T0.x - 4, T0.z - 4, 9);
+    // agujas de alturas distintas alrededor, y una cúpula grande
+    const agujas: [number, number, number, number, number][] = [
+      [T0.x + 9, T0.z - 10, 3, 26, 0],
+      [T0.x - 16, T0.z + 4, 2.6, 22, 1],
+      [T0.x + 12, T0.z + 6, 2.2, 17, 2],
+      [T0.x - 10, T0.z - 17, 2, 14, 3],
+      [T0.x + 3, T0.z + 14, 1.8, 12, 4],
+      [T0.x - 19, T0.z - 8, 1.6, 10, 0],
+    ];
+    for (const [x, z, r, h, c] of agujas) {
+      const a = new THREE.Group();
+      const cuerpo = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, h, 24), blanco);
+      cuerpo.position.y = h / 2;
+      const balcon = new THREE.Mesh(new THREE.TorusGeometry(r * 1.05, 0.25, 6, 28), mat(PASTEL[(c + 2) % 5]));
+      balcon.rotation.x = Math.PI / 2;
+      balcon.position.y = h * 0.7;
+      const techo = rnd() < 0.5 ? new THREE.Mesh(new THREE.ConeGeometry(r * 1.25, r * 3.2, 24), mat(PASTEL[c], { rugosidad: 0.35 })) : new THREE.Mesh(new THREE.SphereGeometry(r * 1.15, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(PASTEL[c], { rugosidad: 0.35 }));
+      techo.position.y = h + (techo.geometry.type === "ConeGeometry" ? r * 1.6 : 0);
+      const punta = new THREE.Mesh(new THREE.SphereGeometry(r * 0.25, 10, 8), mat(0xffd04a, { metal: 0.4, rugosidad: 0.3 }));
+      punta.position.y = h + (techo.geometry.type === "ConeGeometry" ? r * 3.25 : r * 1.2);
+      a.add(cuerpo, balcon, techo, punta);
+      for (let w = 0; w < 4; w++) {
+        const ang = (w / 4) * Math.PI * 2 + c;
+        const v = new THREE.Mesh(new THREE.CircleGeometry(0.4, 12), brilla(0xffe6a8, 1.2));
+        v.position.set(Math.cos(ang) * r * 0.93, h * 0.5, Math.sin(ang) * r * 0.93);
+        v.lookAt(Math.cos(ang) * r * 2, h * 0.5, Math.sin(ang) * r * 2);
+        a.add(v);
+      }
+      a.position.copy(P(x, z));
+      sombra(a);
+      g.add(a);
+      reservar(x, z, r + 1.5);
+    }
+    const cupula = new THREE.Group();
+    const sala = new THREE.Mesh(new THREE.CylinderGeometry(8, 8.5, 6, 40), blanco);
+    sala.position.y = 3;
+    const domo = new THREE.Mesh(new THREE.SphereGeometry(8.2, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xffb8d8, { rugosidad: 0.3 }));
+    domo.position.y = 6;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 6, 10), mat(0xffffff));
+      col.position.set(Math.cos(a) * 8.7, 3, Math.sin(a) * 8.7);
+      cupula.add(col);
+    }
+    cupula.add(sala, domo);
+    cupula.position.copy(P(T0.x + 6, T0.z + 8));
+    sombra(cupula);
+    g.add(cupula);
+    reservar(T0.x + 6, T0.z + 8, 10);
+    // el Cristal de Cinnaria flota encima de la torre: gira, brilla y tiene cristalitos en órbita
+    const cuerpoCristal = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0).scale(5, 10, 5), new THREE.MeshStandardMaterial({ color: 0xffd8f4, emissive: 0xff8ad8, emissiveIntensity: 0.9, roughness: 0.15, metalness: 0.2, flatShading: true }));
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(11, 0.35, 8, 80), brilla(0xffe0ff, 1.4));
+    halo.rotation.x = Math.PI / 2.4;
+    const halo2 = new THREE.Mesh(new THREE.TorusGeometry(14, 0.2, 8, 80), brilla(0xbfe8ff, 1.3));
+    halo2.rotation.x = Math.PI / 1.8;
+    cristal.add(cuerpoCristal, halo, halo2);
+    const orbita: THREE.Mesh[] = [];
+    for (let k = 0; k < 7; k++) {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0).scale(0.9, 1.8, 0.9), new THREE.MeshStandardMaterial({ color: PASTEL[k % 5], emissive: PASTEL[k % 5], emissiveIntensity: 0.8, flatShading: true }));
+      cristal.add(m);
+      orbita.push(m);
+    }
+    const luz = new THREE.PointLight(0xffb8f0, 900, 120, 1.6);
+    cristal.add(luz);
+    const yCristal = torre.position.y + y + 16;
+    cristal.position.set(torre.position.x, yCristal, torre.position.z);
+    g.add(cristal);
+    animar.push((t) => {
+      cuerpoCristal.rotation.y = t * 0.6;
+      cristal.position.y = yCristal + Math.sin(t * 0.8) * 2;
+      halo.rotation.z = t * 0.3;
+      halo2.rotation.z = -t * 0.2;
+      orbita.forEach((m, k) => {
+        const a = t * (0.6 + k * 0.05) + (k / 7) * Math.PI * 2;
+        m.position.set(Math.cos(a) * 16, Math.sin(a * 2 + k) * 3, Math.sin(a) * 16);
+        m.rotation.y = t * 2 + k;
+      });
+      luz.intensity = 800 + Math.sin(t * 2) * 150;
+      cabeza.grupo.rotation.y = 0.8 + Math.sin(t * 0.4) * 0.25;
+    });
   }
 
-  /* ---- calles que salen de la plaza ---- */
-  const calle = mat(0xffffff, { rugosidad: 0.9 });
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
-    const largo = RADIO - 20;
-    const c = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, largo), calle);
-    c.position.set(C.x + Math.cos(a) * (15 + largo / 2), arriba + 0.02, C.z + Math.sin(a) * (15 + largo / 2));
-    c.rotation.y = -a + Math.PI / 2;
-    g.add(c);
+  /* ---- el jardín de la terraza chica: glorieta, laguna y árboles ---- */
+  const T1 = TERRAZAS[1];
+  {
+    const glorieta = new THREE.Group();
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 4, 8), mat(0xffffff));
+      col.position.set(Math.cos(a) * 3.4, 2, Math.sin(a) * 3.4);
+      glorieta.add(col);
+    }
+    const techo = new THREE.Mesh(new THREE.SphereGeometry(4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xc0a0ff, { rugosidad: 0.35 }));
+    techo.position.y = 4;
+    const piso = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, 0.3, 24), piedra);
+    glorieta.add(techo, piso);
+    glorieta.position.copy(P(T1.x + 3, T1.z - 2));
+    sombra(glorieta);
+    g.add(glorieta);
+    reservar(T1.x + 3, T1.z - 2, 5);
   }
-  const anilloCalle = new THREE.Mesh(new THREE.RingGeometry(38, 41, 96).rotateX(-Math.PI / 2), calle);
-  anilloCalle.position.set(C.x, arriba + 0.03, C.z);
-  g.add(anilloCalle);
+  // lago del lóbulo con su puente
+  {
+    const lx = LOBULO.x + 6,
+      lz = LOBULO.z + 6;
+    const lago = new THREE.Mesh(new THREE.CircleGeometry(11, 40).rotateX(-Math.PI / 2), mat(0x8fd8ff, { emisivo: 0x4aa8ff, brillo: 0.25, rugosidad: 0.1 }));
+    lago.position.copy(P(lx, lz, 0.08));
+    g.add(lago);
+    reservar(lx, lz, 12);
+    const curva = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-12, 0, 0), new THREE.Vector3(0, 4, 0), new THREE.Vector3(12, 0, 0));
+    const puente = new THREE.Group();
+    for (let k = 0; k <= 14; k++) {
+      const p = curva.getPoint(k / 14);
+      const tabla = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 2.4), mat(0xffb8d8));
+      tabla.position.copy(p);
+      const tg = curva.getTangent(k / 14);
+      tabla.rotation.z = Math.atan2(tg.y, tg.x);
+      puente.add(tabla);
+    }
+    for (const z of [-1.2, 1.2]) puente.add(new THREE.Mesh(new THREE.TubeGeometry(curva, 30, 0.1, 5).translate(0, 0.9, z), mat(0xffffff)));
+    puente.position.copy(P(lx, lz, 0.1));
+    puente.rotation.y = 0.5;
+    sombra(puente);
+    g.add(puente);
+  }
 
-  /* ---- casitas y casas-bot ---- */
+  /* ---- casitas, torrecitas y casas-bot (repartidas sin orden) ---- */
   const geoMuro = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const geoTecho = new THREE.SphereGeometry(0.62, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.05, 0.8, 1.05);
   const geoPuerta = new THREE.CapsuleGeometry(0.14, 0.22, 4, 8).translate(0, 0.25, 0.505);
   const geoVentana = new THREE.CircleGeometry(0.12, 12);
-  const casas: { x: number; z: number; ang: number; s: number; bot: boolean; techo: number }[] = [];
-  for (let k = 0; k < 900 && casas.length < 110; k++) {
-    const a = rnd() * Math.PI * 2,
-      d = 18 + Math.sqrt(rnd()) * (RADIO - 22);
-    const x = Math.cos(a) * d,
-      z = Math.sin(a) * d;
-    // no encima de las calles
-    const enCalle = [...Array(8)].some((_, j) => {
-      const b = (j / 8) * Math.PI * 2 + Math.PI / 8;
-      const proy = x * Math.cos(b) + z * Math.sin(b);
-      return proy > 0 && Math.abs(-x * Math.sin(b) + z * Math.cos(b)) < 3.2;
-    });
-    const sz = 3 + rnd() * 2.2;
-    if (enCalle || Math.abs(d - 39.5) < 3 || !libre(x, z, sz * 0.75)) continue;
-    ocupado.push([x, z, sz * 0.75]);
-    casas.push({ x, z, ang: Math.atan2(-x, -z), s: sz, bot: rnd() < 0.3, techo: PASTEL[Math.floor(rnd() * PASTEL.length)] });
+  const casas: { x: number; z: number; y: number; ang: number; s: number; alto: number; tipo: number; techo: number }[] = [];
+  for (let k = 0; k < 3000 && casas.length < 135; k++) {
+    const x = (rnd() * 2 - 1) * 95,
+      z = (rnd() * 2 - 1) * 85;
+    const sz = 2.6 + rnd() * 2.4;
+    if (!libre(x, z, sz * 0.75) || cercaDeCalle(x, z, 2.4 + sz * 0.5)) continue;
+    const y = suelo(x, z)!;
+    if (suelo(x + sz, z) !== y || suelo(x - sz, z) !== y || suelo(x, z + sz) !== y || suelo(x, z - sz) !== y) continue;
+    reservar(x, z, sz * 0.75);
+    // miran hacia la calle más cercana (o a la plaza)
+    let mejor = 1e9,
+      ang = 0;
+    for (const c of calles)
+      for (const p of c) {
+        const d = Math.hypot(p.x - x, p.y - z);
+        if (d < mejor) {
+          mejor = d;
+          ang = Math.atan2(p.x - x, p.y - z);
+        }
+      }
+    const r = rnd();
+    casas.push({ x, z, y, ang, s: sz, alto: sz * (0.8 + rnd() * 0.9), tipo: r < 0.22 ? 1 : r < 0.36 ? 2 : 0, techo: PASTEL[Math.floor(rnd() * PASTEL.length)] });
   }
-  const normales = casas.filter((c) => !c.bot);
+  const normales = casas.filter((c) => c.tipo === 0);
   const m4 = new THREE.Matrix4(),
     q = new THREE.Quaternion(),
     e = new THREE.Euler(),
@@ -165,71 +456,81 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   const muros = new THREE.InstancedMesh(geoMuro, mat(0xffffff, { rugosidad: 0.7 }), normales.length);
   const techos = new THREE.InstancedMesh(geoTecho, mat(0xffffff, { rugosidad: 0.4 }), normales.length);
   const puertas = new THREE.InstancedMesh(geoPuerta, mat(0xffffff, { rugosidad: 0.5 }), normales.length);
+  const ventanas = new THREE.InstancedMesh(geoVentana, brilla(0xffe6a8, 1.2), normales.length * 2);
   normales.forEach((c, k) => {
-    const alto = c.s * (0.8 + (k % 3) * 0.25);
     q.setFromEuler(e.set(0, c.ang, 0));
-    m4.compose(v.set(C.x + c.x, arriba, C.z + c.z), q, sv.set(c.s, alto, c.s));
+    const pie = new THREE.Vector3(C.x + c.x, arriba + c.y, C.z + c.z);
+    m4.compose(pie, q, sv.set(c.s, c.alto, c.s));
     muros.setMatrixAt(k, m4);
+    m4.compose(pie, q, sv.set(c.s, c.s, c.s));
     puertas.setMatrixAt(k, m4);
-    m4.compose(v.set(C.x + c.x, arriba + alto, C.z + c.z), q, sv.set(c.s, c.s, c.s));
+    m4.compose(v.copy(pie).setY(pie.y + c.alto), q, sv.set(c.s, c.s, c.s));
     techos.setMatrixAt(k, m4);
     techos.setColorAt(k, col.set(c.techo));
     puertas.setColorAt(k, col.set(c.techo).offsetHSL(0, 0, -0.15));
     muros.setColorAt(k, col.set(k % 4 ? 0xfffaf6 : 0xf6eeff));
+    for (const lado of [-1, 1]) {
+      const dx = Math.cos(c.ang) * 0.3 * lado * c.s,
+        dz = -Math.sin(c.ang) * 0.3 * lado * c.s;
+      m4.compose(v.set(pie.x + dx + Math.sin(c.ang) * c.s * 0.505, pie.y + c.alto * 0.62, pie.z + dz + Math.cos(c.ang) * c.s * 0.505), q, sv.set(c.s, c.s, c.s));
+      ventanas.setMatrixAt(k * 2 + (lado > 0 ? 1 : 0), m4);
+    }
   });
   for (const m of [muros, techos, puertas]) {
     m.castShadow = m.receiveShadow = true;
     g.add(m);
   }
-  // ventanitas encendidas (dos por casa, a los lados de la puerta)
-  const ventanas = new THREE.InstancedMesh(geoVentana, brilla(0xffe6a8, 1.2), normales.length * 2);
-  normales.forEach((c, k) => {
-    const alto = c.s * (0.8 + (k % 3) * 0.25);
-    for (const lado of [-1, 1]) {
-      q.setFromEuler(e.set(0, c.ang, 0));
-      const dx = Math.cos(c.ang) * 0.3 * lado * c.s,
-        dz = -Math.sin(c.ang) * 0.3 * lado * c.s;
-      m4.compose(v.set(C.x + c.x + dx + Math.sin(c.ang) * c.s * 0.505, arriba + alto * 0.62, C.z + c.z + dz + Math.cos(c.ang) * c.s * 0.505), q, sv.set(c.s, c.s, c.s));
-      ventanas.setMatrixAt(k * 2 + (lado > 0 ? 1 : 0), m4);
-    }
-  });
   g.add(ventanas);
-  // casas-bot: una cabeza de Cinnabot como casa (pantalla de ventana, orejitas y puerta)
-  for (const c of casas.filter((c) => c.bot)) {
+  // torrecitas redondas con techo de cono
+  for (const c of casas.filter((c) => c.tipo === 2)) {
+    const t = new THREE.Group();
+    const r = c.s * 0.42,
+      h = c.alto * 1.8;
+    const cuerpo = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, h, 20), blanco);
+    cuerpo.position.y = h / 2;
+    const techo = new THREE.Mesh(new THREE.ConeGeometry(r * 1.3, r * 2.6, 20), mat(c.techo, { rugosidad: 0.4 }));
+    techo.position.y = h + r * 1.3;
+    const v1 = new THREE.Mesh(new THREE.CircleGeometry(r * 0.3, 12), brilla(0xffe6a8, 1.2));
+    v1.position.set(0, h * 0.65, r * 1.01);
+    t.add(cuerpo, techo, v1);
+    t.position.set(C.x + c.x, arriba + c.y, C.z + c.z);
+    t.rotation.y = c.ang;
+    sombra(t);
+    g.add(t);
+  }
+  // casas-bot: una cabeza de Cinnabot como casa
+  for (const c of casas.filter((c) => c.tipo === 1)) {
     const casa = crearBot(c.techo, c.s * 1.4);
     casa.visor.map = caritaFeliz();
-    casa.grupo.position.set(C.x + c.x, arriba - 0.25 * c.s * 1.4, C.z + c.z);
+    casa.grupo.position.set(C.x + c.x, arriba + c.y - 0.25 * c.s * 1.4, C.z + c.z);
     casa.grupo.rotation.y = c.ang;
     sombra(casa.grupo);
     g.add(casa.grupo);
-    const puerta = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.18, 4, 8), mat(0xffffff));
-    puerta.position.set(0, 0.42, 0.24);
-    casa.grupo.add(puerta);
   }
 
-  /* ---- árboles de algodón, faroles y flores ---- */
+  /* ---- árboles de algodón y faroles ---- */
   const geoCopa = new THREE.IcosahedronGeometry(1, 1);
   const geoTronco = new THREE.CylinderGeometry(0.12, 0.18, 1.6, 6).translate(0, 0.8, 0);
-  const arboles: { x: number; z: number; s: number }[] = [];
-  for (let k = 0; k < 600 && arboles.length < 90; k++) {
-    const a = rnd() * Math.PI * 2,
-      d = 16 + Math.sqrt(rnd()) * (RADIO - 18);
-    const x = Math.cos(a) * d,
-      z = Math.sin(a) * d;
-    if (!libre(x, z, 1.4)) continue;
-    ocupado.push([x, z, 1.4]);
-    arboles.push({ x, z, s: 1 + rnd() * 0.9 });
+  const arboles: { x: number; z: number; y: number; s: number }[] = [];
+  for (let k = 0; k < 4000 && arboles.length < 160; k++) {
+    const x = (rnd() * 2 - 1) * 95,
+      z = (rnd() * 2 - 1) * 85;
+    // en bosquecitos (manchas de ruido), no parejos
+    if (fbm(x * 0.06 + 3, z * 0.06, 2) < 0.48 || !libre(x, z, 1.3) || cercaDeCalle(x, z, 2.2)) continue;
+    reservar(x, z, 1.3);
+    arboles.push({ x, z, y: suelo(x, z)!, s: 0.9 + rnd() * 1.1 });
   }
   const troncos = new THREE.InstancedMesh(geoTronco, mat(0xd8b89a), arboles.length);
   const copas = new THREE.InstancedMesh(geoCopa, mat(0xffffff, { rugosidad: 0.8 }), arboles.length * 2);
   arboles.forEach((a, k) => {
-    m4.compose(v.set(C.x + a.x, arriba, C.z + a.z), q.identity(), sv.setScalar(a.s));
+    const pie = new THREE.Vector3(C.x + a.x, arriba + a.y, C.z + a.z);
+    m4.compose(pie, q.identity(), sv.setScalar(a.s));
     troncos.setMatrixAt(k, m4);
-    m4.compose(v.set(C.x + a.x, arriba + 2.2 * a.s, C.z + a.z), q, sv.setScalar(1.25 * a.s));
+    m4.compose(v.copy(pie).setY(pie.y + 2.2 * a.s), q, sv.setScalar(1.25 * a.s));
     copas.setMatrixAt(k * 2, m4);
-    m4.compose(v.set(C.x + a.x + 0.6 * a.s, arriba + 1.8 * a.s, C.z + a.z + 0.3 * a.s), q, sv.setScalar(0.85 * a.s));
+    m4.compose(v.set(pie.x + 0.6 * a.s, pie.y + 1.8 * a.s, pie.z + 0.3 * a.s), q, sv.setScalar(0.85 * a.s));
     copas.setMatrixAt(k * 2 + 1, m4);
-    const c = PASTEL[k % PASTEL.length];
+    const c = PASTEL[Math.floor(h2(Math.round(a.x * 0.15), Math.round(a.z * 0.15)) * 5)];
     copas.setColorAt(k * 2, col.set(c));
     copas.setColorAt(k * 2 + 1, col.set(c).offsetHSL(0, 0, 0.05));
   });
@@ -237,19 +538,24 @@ export function crearCinnaria(animar: Animar): Cinnaria {
     m.castShadow = m.receiveShadow = true;
     g.add(m);
   }
-  const geoPalo = new THREE.CylinderGeometry(0.08, 0.1, 2.6, 6).translate(0, 1.3, 0);
-  const geoLuz = new THREE.SphereGeometry(0.32, 12, 8).translate(0, 2.75, 0);
   const faroles: THREE.Vector3[] = [];
-  for (let k = 0; k < 32; k++) {
-    const a = (k / 32) * Math.PI * 2;
-    faroles.push(new THREE.Vector3(C.x + Math.cos(a) * 16.3, arriba, C.z + Math.sin(a) * 16.3));
+  for (const c of calles)
+    for (let k = 3; k < c.length; k += 7) {
+      const a = c[k - 1],
+        b = c[k];
+      const d = new THREE.Vector2(b.x - a.x, b.y - a.y).normalize();
+      const lado = k % 14 < 7 ? 1 : -1;
+      const x = b.x - d.y * 2.4 * lado,
+        z = b.y + d.x * 2.4 * lado;
+      if (suelo(x, z) === null) continue;
+      faroles.push(P(x, z));
+    }
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    faroles.push(P(PLAZA.x + Math.cos(a) * (PLAZA.r + 1.2), PLAZA.z + Math.sin(a) * (PLAZA.r + 1.2)));
   }
-  for (let k = 0; k < 40; k++) {
-    const a = (k / 40) * Math.PI * 2;
-    faroles.push(new THREE.Vector3(C.x + Math.cos(a) * 42, arriba, C.z + Math.sin(a) * 42));
-  }
-  const palos = new THREE.InstancedMesh(geoPalo, mat(0xffffff), faroles.length);
-  const luces = new THREE.InstancedMesh(geoLuz, brilla(0xffd8f0, 1.5), faroles.length);
+  const palos = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.1, 2.6, 6).translate(0, 1.3, 0), mat(0xffffff), faroles.length);
+  const luces = new THREE.InstancedMesh(new THREE.SphereGeometry(0.32, 12, 8).translate(0, 2.75, 0), brilla(0xffd8f0, 1.5), faroles.length);
   faroles.forEach((p, k) => {
     m4.compose(p, q.identity(), sv.setScalar(1));
     palos.setMatrixAt(k, m4);
@@ -258,133 +564,423 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   palos.castShadow = true;
   g.add(palos, luces);
 
-  /* ---- arcoíris sobre la ciudad ---- */
+  /* ---- arcoíris (de lado, sobre el lóbulo) ---- */
   [0xff5a7a, 0xff9a3a, 0xffe04a, 0x5ad87a, 0x4ab8ff, 0x7a6aff, 0xc86aff].forEach((c, j) => {
-    const a = new THREE.Mesh(new THREE.TorusGeometry(52 - j * 1.4, 0.7, 8, 96, Math.PI), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5, transparent: true, opacity: 0.8, depthWrite: false }));
-    a.position.set(C.x, arriba - 2, C.z - 8);
-    a.rotation.y = 0.2;
+    const a = new THREE.Mesh(new THREE.TorusGeometry(40 - j * 1.2, 0.6, 8, 96, Math.PI), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5, transparent: true, opacity: 0.8, depthWrite: false }));
+    a.position.set(C.x + 55, arriba - 12, C.z + 10);
+    a.rotation.y = 1.25;
     g.add(a);
   });
 
-  /* ---- cascadas por la orilla ---- */
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * Math.PI * 2 + 0.6;
-    const largo = 160;
-    const geo = new THREE.PlaneGeometry(5, largo, 1, 20).translate(0, -largo / 2, 0);
+  /* ---- cristales que cuelgan por debajo ---- */
+  for (let k = 0; k < 16; k++) {
+    const a = rnd() * Math.PI * 2,
+      d = Math.sqrt(rnd()) * RADIO * 0.7;
+    const largo = 6 + rnd() * 12;
+    const m = new THREE.Mesh(new THREE.ConeGeometry(1 + rnd() * 1.2, largo, 6).rotateX(Math.PI), new THREE.MeshStandardMaterial({ color: PASTEL[k % 5], emissive: PASTEL[k % 5], emissiveIntensity: 0.6, roughness: 0.2, flatShading: true }));
+    // justo bajo la roca (la roca se angosta hacia abajo)
+    const bajo = 6 + (d / RADIO) * -4 + (1 - d / RADIO) * RADIO * 0.9;
+    m.position.set(C.x + Math.cos(a) * d, C.y - bajo - largo / 2 + 4, C.z + Math.sin(a) * d);
+    g.add(m);
+  }
+
+  /* ---- cascadas: desde las orillas al vacío, desde la terraza y hacia el lóbulo ---- */
+  const cascada = (x: number, y: number, z: number, ang: number, ancho: number, largo: number) => {
+    const geo = new THREE.PlaneGeometry(ancho, largo, 1, 24).translate(0, -largo / 2, 0);
+    const p = geo.getAttribute("position");
+    for (let i = 0; i < p.count; i++) p.setZ(i, Math.sqrt(Math.max(0, -p.getY(i))) * 0.5 + 0.5);
     const m = new THREE.Mesh(
       geo,
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        uniforms: { tiempo: { value: 0 } },
+        uniforms: { tiempo: { value: 0 }, largo: { value: largo } },
         vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-        fragmentShader: `uniform float tiempo; varying vec2 vUv;
+        fragmentShader: `uniform float tiempo; uniform float largo; varying vec2 vUv;
           float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
           void main(){ float r = h(vec2(floor(vUv.x * 10.0), 1.0));
-            float b = fract(vUv.y * 8.0 + tiempo * (1.0 + r * 0.6) + r);
+            float b = fract(vUv.y * largo * 0.06 + tiempo * (1.0 + r * 0.6) + r);
             vec3 c = mix(vec3(0.62, 0.86, 1.0), vec3(1.0), smoothstep(0.6, 1.0, b) * 0.7);
-            float a = (0.7 + 0.3 * r) * smoothstep(0.0, 0.6, vUv.y) * (1.0 - smoothstep(0.35, 0.5, abs(vUv.x - 0.5)));
+            float a = (0.7 + 0.3 * r) * smoothstep(0.0, min(0.6, 20.0 / largo), vUv.y) * (1.0 - smoothstep(0.35, 0.5, abs(vUv.x - 0.5)));
             gl_FragColor = vec4(c, a); }`,
       }),
     );
-    m.position.set(C.x + Math.cos(a) * (RADIO + 1.5), arriba, C.z + Math.sin(a) * (RADIO + 1.5));
-    m.rotation.y = -a + Math.PI / 2;
+    m.position.set(x, y, z);
+    m.rotation.y = ang;
     g.add(m);
     animar.push((t) => ((m.material as THREE.ShaderMaterial).uniforms.tiempo.value = t));
+  };
+  for (const a of [0.35, 1.9, 2.6, 3.7, 4.4, 5.6]) {
+    const r = RADIO * ondaBorde(a, 99) * 0.98;
+    cascada(C.x + Math.cos(a) * r, arriba - 0.2, C.z + Math.sin(a) * r, -a + Math.PI / 2, 3 + (a % 1) * 3, 180);
   }
+  for (const a of [0.9, 2.2]) {
+    const r = T0.r * ondaBorde(a, T0.r);
+    cascada(C.x + T0.x + Math.cos(a) * r, arriba + T0.alto, C.z + T0.z + Math.sin(a) * r, -a + Math.PI / 2, 2.6, T0.alto);
+  }
+  cascada(C.x + LOBULO.x + 30, arriba - LOBULO.baja, C.z + LOBULO.z - 12, -0.4 + Math.PI / 2, 4, 170);
 
-  /* ---- islitas alrededor, con casitas ---- */
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2 + 0.3;
-    const r = 7 + rnd() * 5;
-    const is = islita(r, 0xbdf0cc, k * 13 + 5, r * 1.3);
-    const d = RADIO + 22 + rnd() * 20;
-    const y0 = C.y + (rnd() - 0.3) * 30;
-    is.position.set(C.x + Math.cos(a) * d, y0, C.z + Math.sin(a) * d);
-    const casita = crearBot(PASTEL[k % PASTEL.length], r * 0.5);
-    casita.visor.map = caritaFeliz();
-    casita.grupo.position.y = 0.4 - 0.25 * r * 0.5;
-    is.add(casita.grupo);
+  /* ---- islitas alrededor (a distintas alturas), algunas con puente colgante ---- */
+  const madera = mat(0xd8b89a, { rugosidad: 0.85 });
+  const puenteColgante = (a: THREE.Vector3, b: THREE.Vector3) => {
+    const medio = a.clone().lerp(b, 0.5);
+    medio.y -= a.distanceTo(b) * 0.12;
+    const curva = new THREE.QuadraticBezierCurve3(a, medio, b);
+    const n = Math.round(a.distanceTo(b) / 1.3);
+    for (let k = 1; k < n; k++) {
+      const p = curva.getPoint(k / n);
+      const tg = curva.getTangent(k / n);
+      const tabla = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.15, 0.9), madera);
+      tabla.position.copy(p);
+      tabla.lookAt(p.clone().add(tg));
+      tabla.castShadow = true;
+      g.add(tabla);
+    }
+    const lado = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3(0, 1, 0)).normalize().multiplyScalar(1.2);
+    for (const sgn of [-1, 1]) {
+      const off = lado.clone().multiplyScalar(sgn).add(new THREE.Vector3(0, 1, 0));
+      const cuerda = new THREE.QuadraticBezierCurve3(a.clone().add(off), medio.clone().add(off), b.clone().add(off));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(cuerda, 30, 0.07, 4), mat(0xfff0e0)));
+    }
+  };
+  const islitas: { is: THREE.Group; y0: number; f: number }[] = [];
+  const sitiosIslitas: [number, number, number, number, boolean][] = [
+    // ángulo, distancia, altura, radio, con puente
+    [0.2, 105, 8, 12, true],
+    [1.2, 120, 26, 8, false],
+    [2.0, 110, -6, 14, true],
+    [2.8, 150, 40, 7, false],
+    [3.4, 115, 14, 10, true],
+    [4.1, 170, -30, 16, false],
+    [4.7, 118, 30, 9, false],
+    [5.3, 112, 4, 11, true],
+    [5.9, 190, 52, 6, false],
+    [3.0, 215, -48, 12, false],
+    [3.9, 205, 60, 8, false],
+  ];
+  sitiosIslitas.forEach(([a, d, y, r, conPuente], k) => {
+    const is = islita(r, PASTO, k * 13 + 5, r * 1.4);
+    const p = new THREE.Vector3(C.x + Math.cos(a) * d, C.y + y, C.z + Math.sin(a) * d);
+    is.position.copy(p);
+    // casita-bot, torrecita o árboles encima
+    if (k % 3 === 0) {
+      const casita = crearBot(PASTEL[k % 5], r * 0.45);
+      casita.visor.map = caritaFeliz();
+      casita.grupo.position.y = 0.4 - 0.25 * r * 0.45;
+      is.add(casita.grupo);
+    } else if (k % 3 === 1) {
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.22, r * 0.25, r * 1.4, 16), blanco);
+      t.position.y = r * 0.7 + 0.4;
+      const techo = new THREE.Mesh(new THREE.ConeGeometry(r * 0.32, r * 0.7, 16), mat(PASTEL[k % 5]));
+      techo.position.y = r * 1.4 + r * 0.35 + 0.4;
+      is.add(t, techo);
+    }
+    for (let j = 0; j < Math.round(r / 3); j++) {
+      const ar = new THREE.Mesh(geoCopa, mat(PASTEL[(k + j) % 5], { rugosidad: 0.8 }));
+      const aa = j * 2.1 + k,
+        dd = r * 0.55;
+      ar.position.set(Math.cos(aa) * dd, 2 + j * 0.2, Math.sin(aa) * dd);
+      ar.scale.setScalar(1.3 + (j % 2) * 0.4);
+      const tr = new THREE.Mesh(geoTronco, mat(0xd8b89a));
+      tr.position.set(Math.cos(aa) * dd, 0.4, Math.sin(aa) * dd);
+      is.add(ar, tr);
+    }
+    if (k % 2 === 0 && !conPuente) {
+      const geo = new THREE.PlaneGeometry(1.6, 70, 1, 10).translate(0, -35, 0);
+      const caida = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+      caida.position.set(r * 0.95, 0.2, 0);
+      caida.rotation.y = Math.PI / 2;
+      is.add(caida);
+    }
     sombra(is);
     g.add(is);
-    animar.push((t) => (is.position.y = y0 + Math.sin(t * 0.4 + k) * 1.2));
-  }
+    if (conPuente) {
+      // puente desde la orilla de la isla grande hasta esta islita (fijo: la islita no se mece)
+      const orilla = new THREE.Vector3(C.x + Math.cos(a) * RADIO * 0.95, arriba, C.z + Math.sin(a) * RADIO * 0.95);
+      const llega = new THREE.Vector3(p.x - Math.cos(a) * r * 0.9, p.y + 0.4, p.z - Math.sin(a) * r * 0.9);
+      puenteColgante(orilla, llega);
+    } else islitas.push({ is, y0: p.y, f: k });
+  });
 
-  /* ---- animalitos robot ---- */
-  const bichos: { o: THREE.Group; patas: THREE.Object3D[]; r: number; a0: number; v: number; cx: number; cz: number; salta: number }[] = [];
-  const tipos = ["gato", "conejo", "perro"] as const;
-  for (let k = 0; k < 24; k++) {
-    const tipo = tipos[k % 3];
-    const o = animalito(tipo, PASTEL[(k * 2) % PASTEL.length]);
-    o.cuerpo.scale.setScalar(2.2 + rnd() * 0.6);
-    sombra(o.cuerpo);
-    g.add(o.cuerpo);
-    // pasean en círculos por la plaza o por la calle de afuera
-    const enPlaza = k < 10;
-    bichos.push({
-      o: o.cuerpo,
-      patas: o.patas,
-      r: enPlaza ? 9 + rnd() * 4 : 39.5 + (rnd() - 0.5) * 1.6,
-      a0: rnd() * Math.PI * 2,
-      v: (0.08 + rnd() * 0.08) * (enPlaza ? 1.6 : 1) * (rnd() < 0.5 ? 1 : -1),
-      cx: C.x,
-      cz: C.z,
-      salta: tipo === "conejo" ? 1 : 0,
+  /* ---- dirigibles con carita y globos ---- */
+  const dirigibles: { o: THREE.Group; r: number; v: number; y: number; f: number }[] = [];
+  for (let k = 0; k < 3; k++) {
+    const o = new THREE.Group();
+    const cuerpo = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16).scale(4.5, 2.2, 2.2), mat(k === 1 ? 0xffd8ec : 0xffffff, { rugosidad: 0.4 }));
+    cuerpo.rotation.y = Math.PI / 2;
+    const cara = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.4), new THREE.MeshBasicMaterial({ map: caritaFeliz() }));
+    cara.position.set(0, 0.3, 4.35);
+    const gondola = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 2.6), mat(PASTEL[k + 1]));
+    gondola.position.y = -2.6;
+    for (const lado of [-1, 1]) {
+      const aleta = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.6, 1.4), mat(PASTEL[k]));
+      aleta.position.set(lado * 1.3, 0.6, -4);
+      aleta.rotation.z = lado * 0.5;
+      o.add(aleta);
+    }
+    const helice = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 0.1), mat(0xffffff));
+    helice.position.set(0, -2.6, -1.6);
+    o.add(cuerpo, cara, gondola, helice);
+    o.scale.setScalar(2.6);
+    sombra(o);
+    g.add(o);
+    dirigibles.push({ o, r: 120 + k * 45, v: 0.05 - k * 0.012, y: C.y + 34 + k * 18, f: k * 2.1 });
+    animar.push((t) => (helice.rotation.z = t * 12));
+  }
+  for (let k = 0; k < 5; k++) {
+    const globo = new THREE.Group();
+    const tela = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 12).scale(1, 1.15, 1), mat(PASTEL[k], { rugosidad: 0.5 }));
+    tela.position.y = 3.2;
+    const cara = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: caritaFeliz() }));
+    cara.position.set(0, 3.2, 2.2);
+    const canasta = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.4, 0.6, 8), mat(0xd8b89a));
+    globo.add(tela, cara, canasta);
+    globo.scale.setScalar(1.6);
+    sombra(globo);
+    g.add(globo);
+    const r = 85 + k * 22,
+      v = 0.04 + k * 0.008,
+      y = C.y + 20 + k * 9;
+    animar.push((t) => {
+      const a = t * v + k * 1.3;
+      globo.position.set(C.x + Math.cos(a) * r, y + Math.sin(t * 0.5 + k) * 2, C.z + Math.sin(a) * r * 0.85);
+      globo.rotation.y = -a;
     });
   }
-  // pajaritos robot que vuelan en ronda sobre la ciudad
-  const pajaros: { o: THREE.Group; alas: THREE.Object3D[]; r: number; v: number; y: number; f: number }[] = [];
-  for (let k = 0; k < 10; k++) {
+
+  /* ---- animalitos que pasean, bandada, mariposas, ballenitas y medusas ---- */
+  const bichos: { o: THREE.Group; patas: THREE.Object3D[]; camino: THREE.Vector2[]; v: number; f: number; salta: number }[] = [];
+  const tipos = ["gato", "conejo", "perro"] as const;
+  for (let k = 0; k < 30; k++) {
+    const tipo = tipos[k % 3];
+    const o = animalito(tipo, PASTEL[(k * 2) % PASTEL.length]);
+    o.cuerpo.scale.setScalar(2.1 + rnd() * 0.7);
+    sombra(o.cuerpo);
+    g.add(o.cuerpo);
+    // pasean por una calle (ida y vuelta), o dan vueltas en la plaza
+    const camino = k < 8 ? Array.from({ length: 40 }, (_, i) => new THREE.Vector2(PLAZA.x + Math.cos((i / 40) * Math.PI * 2) * (6 + (k % 3) * 2), PLAZA.z + Math.sin((i / 40) * Math.PI * 2) * (6 + (k % 3) * 2))) : calles[k % calles.length];
+    bichos.push({ o: o.cuerpo, patas: o.patas, camino, v: 1.4 + rnd() * 1.2, f: rnd() * 200, salta: tipo === "conejo" ? 1 : 0 });
+  }
+  const bandada: { o: THREE.Group; alas: THREE.Object3D[]; off: THREE.Vector3; f: number }[] = [];
+  for (let k = 0; k < 34; k++) {
     const p = pajarito(PASTEL[k % PASTEL.length]);
-    p.cuerpo.scale.setScalar(2.4);
+    p.cuerpo.scale.setScalar(2.2);
     sombra(p.cuerpo);
     g.add(p.cuerpo);
-    pajaros.push({ o: p.cuerpo, alas: p.alas, r: 20 + rnd() * 40, v: 0.15 + rnd() * 0.15, y: arriba + 14 + rnd() * 16, f: rnd() * 6 });
+    bandada.push({ o: p.cuerpo, alas: p.alas, off: new THREE.Vector3((rnd() - 0.5) * 22, (rnd() - 0.5) * 8, (rnd() - 0.5) * 22), f: rnd() * 6 });
   }
+  const mariposas: { o: THREE.Group; alas: THREE.Mesh[]; centro: THREE.Vector3; f: number }[] = [];
+  for (let k = 0; k < 40; k++) {
+    const o = new THREE.Group();
+    const alas: THREE.Mesh[] = [];
+    for (const lado of [-1, 1]) {
+      const ala = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10).scale(1, 0.7, 1).translate(lado * 0.45, 0, 0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: PASTEL[k % 5], emissive: PASTEL[k % 5], emissiveIntensity: 0.3, side: THREE.DoubleSide }));
+      o.add(ala);
+      alas.push(ala);
+    }
+    o.scale.setScalar(1.4);
+    g.add(o);
+    const zonas = [P(T1.x, T1.z, 2), P(LOBULO.x, LOBULO.z, 2), P(PLAZA.x, PLAZA.z, 2), P(-50, 20, 2)];
+    mariposas.push({ o, alas, centro: zonas[k % zonas.length], f: rnd() * 10 });
+  }
+  const ballenitas: { o: THREE.Group; cola: THREE.Object3D; r: number; v: number; y: number; f: number }[] = [];
+  for (let k = 0; k < 4; k++) {
+    const o = new THREE.Group();
+    const color = [0xffb8d8, 0xb8a8ff, 0x9ad8ff, 0xffd8a8][k];
+    const cuerpo = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16).scale(2.2, 1.6, 4.4), mat(color, { rugosidad: 0.4 }));
+    const panza = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12).scale(1.9, 1.1, 3.8), mat(0xffffff, { rugosidad: 0.5 }));
+    panza.position.y = -0.55;
+    const cara = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1), new THREE.MeshBasicMaterial({ map: caritaFeliz() }));
+    cara.position.set(0, 0.5, 4.25);
+    cara.rotation.x = -0.2;
+    const cola = new THREE.Group();
+    for (const lado of [-1, 1]) {
+      const lob = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8).scale(1.8, 0.25, 0.9).translate(lado * 1.4, 0, 0), mat(color));
+      lob.rotation.y = lado * 0.4;
+      cola.add(lob);
+    }
+    cola.position.z = -4.4;
+    for (const lado of [-1, 1]) {
+      const aleta = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8).scale(1.6, 0.2, 0.8).translate(lado * 1.6, 0, 0), mat(color));
+      aleta.position.set(lado * 1.6, -0.6, 1);
+      o.add(aleta);
+    }
+    o.add(cuerpo, panza, cara, cola);
+    o.scale.setScalar(2.4 + k * 0.3);
+    sombra(o);
+    g.add(o);
+    ballenitas.push({ o, cola, r: 150 + k * 35, v: (0.035 + k * 0.006) * (k % 2 ? -1 : 1), y: C.y - 20 + k * 22, f: k * 1.6 });
+  }
+  const medusas: { o: THREE.Group; base: THREE.Vector3; f: number }[] = [];
+  for (let k = 0; k < 10; k++) {
+    const o = new THREE.Group();
+    const color = PASTEL[k % 5];
+    const domo = new THREE.Mesh(new THREE.SphereGeometry(2, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.7, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+    o.add(domo);
+    for (let j = 0; j < 6; j++) {
+      const a = (j / 6) * Math.PI * 2;
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.02, 4 + (j % 3), 4), brilla(color, 1.3));
+      t.position.set(Math.cos(a) * 1.2, -2, Math.sin(a) * 1.2);
+      o.add(t);
+    }
+    g.add(o);
+    const a = rnd() * Math.PI * 2,
+      d = 90 + rnd() * 120;
+    medusas.push({ o, base: new THREE.Vector3(C.x + Math.cos(a) * d, C.y - 10 + rnd() * 50, C.z + Math.sin(a) * d), f: rnd() * 6 });
+  }
+  const pos = new THREE.Vector3();
   animar.push((t) => {
+    chorro.scale.y = 0.8 + Math.sin(t * 3) * 0.2;
+    chorro.position.y = 1.4 * chorro.scale.y;
+    estatua.grupo.rotation.y = 0.7 + Math.sin(t * 0.5) * 0.15;
     for (const b of bichos) {
-      const a = b.a0 + t * b.v;
-      const brinco = b.salta ? Math.abs(Math.sin(t * 6 + b.a0)) * 1.2 : Math.abs(Math.sin(t * 9 + b.a0)) * 0.12;
-      b.o.position.set(b.cx + Math.cos(a) * b.r, arriba + 0.15 + brinco, b.cz + Math.sin(a) * b.r);
-      b.o.rotation.y = -a + (b.v > 0 ? Math.PI : 0);
+      // ida y vuelta por su camino
+      const n = b.camino.length - 1;
+      const s2 = (t * b.v + b.f) % (n * 2);
+      const i = s2 < n ? s2 : n * 2 - s2;
+      const i0 = Math.floor(i),
+        i1 = Math.min(n, i0 + 1);
+      const p0 = b.camino[i0],
+        p1 = b.camino[i1];
+      const x = p0.x + (p1.x - p0.x) * (i - i0),
+        z = p0.y + (p1.y - p0.y) * (i - i0);
+      const brinco = b.salta ? Math.abs(Math.sin(t * 6 + b.f)) * 1.2 : Math.abs(Math.sin(t * 9 + b.f)) * 0.12;
+      b.o.position.set(C.x + x, arriba + (suelo(x, z) ?? 0) + 0.15 + brinco, C.z + z);
+      const ida = s2 < n ? 1 : -1;
+      b.o.rotation.y = Math.atan2((p1.x - p0.x) * ida, (p1.y - p0.y) * ida);
       b.patas.forEach((p, k) => (p.rotation.x = Math.sin(t * 9 + k * Math.PI) * 0.6));
     }
-    for (const p of pajaros) {
-      const a = t * p.v + p.f;
-      p.o.position.set(C.x + Math.cos(a) * p.r, p.y + Math.sin(t * 2 + p.f) * 1.5, C.z + Math.sin(a) * p.r);
-      p.o.rotation.y = -a;
-      p.alas[0].rotation.z = Math.sin(t * 10 + p.f) * 0.7;
-      p.alas[1].rotation.z = -Math.sin(t * 10 + p.f) * 0.7;
+    // la bandada sigue un punto que da vueltas y se estira, como una sola nube de pajaritos
+    const u = t * 0.12;
+    pos.set(C.x + Math.cos(u) * 95 + Math.sin(u * 2.3) * 30, C.y + 30 + Math.sin(u * 1.7) * 14, C.z + Math.sin(u) * 80 + Math.cos(u * 1.9) * 25);
+    const ad = new THREE.Vector3(-Math.sin(u) * 95, 0, Math.cos(u) * 80).normalize();
+    for (const b of bandada) {
+      const o = b.off;
+      b.o.position.set(pos.x + o.x + Math.sin(t * 0.7 + b.f) * 5, pos.y + o.y + Math.sin(t * 1.1 + b.f) * 2, pos.z + o.z + Math.cos(t * 0.6 + b.f) * 5);
+      b.o.rotation.y = Math.atan2(ad.x, ad.z);
+      b.alas[0].rotation.z = Math.sin(t * 12 + b.f) * 0.8;
+      b.alas[1].rotation.z = -Math.sin(t * 12 + b.f) * 0.8;
     }
-    estatua.grupo.rotation.y = Math.sin(t * 0.5) * 0.15;
+    for (const m of mariposas) {
+      const a = t * 0.6 + m.f;
+      m.o.position.set(m.centro.x + Math.sin(a) * 9 + Math.sin(a * 2.7) * 3, m.centro.y + 1 + Math.sin(a * 3.1) * 1.5, m.centro.z + Math.cos(a * 0.8) * 9);
+      m.o.rotation.y = a;
+      m.alas[0].rotation.z = Math.sin(t * 16 + m.f) * 0.9;
+      m.alas[1].rotation.z = -Math.sin(t * 16 + m.f) * 0.9;
+    }
+    for (const w of ballenitas) {
+      const a = t * w.v + w.f;
+      w.o.position.set(C.x + Math.cos(a) * w.r, w.y + Math.sin(t * 0.5 + w.f) * 6, C.z + Math.sin(a) * w.r * 0.85);
+      w.o.rotation.y = -a + (w.v > 0 ? 0 : Math.PI);
+      w.o.rotation.z = Math.sin(t * 0.6 + w.f) * 0.08;
+      w.cola.rotation.x = Math.sin(t * 2 + w.f) * 0.4;
+    }
+    for (const m of medusas) {
+      m.o.position.set(m.base.x + Math.sin(t * 0.2 + m.f) * 6, m.base.y + Math.sin(t * 0.9 + m.f) * 4, m.base.z + Math.cos(t * 0.25 + m.f) * 6);
+      const latido = 1 + Math.sin(t * 2.4 + m.f) * 0.12;
+      m.o.scale.set(latido, 2 - latido, latido);
+    }
+    for (const d of dirigibles) {
+      const a = t * d.v + d.f;
+      d.o.position.set(C.x + Math.cos(a) * d.r, d.y + Math.sin(t * 0.4 + d.f) * 3, C.z + Math.sin(a) * d.r * 0.85);
+      d.o.rotation.y = -a + (d.v > 0 ? Math.PI : 0);
+    }
+    for (const i of islitas) i.is.position.y = i.y0 + Math.sin(t * 0.35 + i.f) * 1.4;
   });
   sombra(base);
-  for (const m of [plaza, pedestal]) m.receiveShadow = m.castShadow = true;
+  sombra(lob);
+
+  /* ---- nubes alrededor: un mar abajo, nubes enormes al fondo y neblina que pasa ---- */
+  const bola = new THREE.IcosahedronGeometry(1, 2);
+  const nubeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xfff0f6, emissiveIntensity: 0.35 });
+  const mar = new THREE.InstancedMesh(bola, nubeMat, 90);
+  const datosMar: { a: number; r: number; y: number; s: number; v: number }[] = [];
+  for (let k = 0; k < 90; k++) datosMar.push({ a: rnd() * Math.PI * 2, r: 110 + rnd() * 260, y: C.y - 70 - rnd() * 40, s: 16 + rnd() * 26, v: 0.004 + rnd() * 0.006 });
+  g.add(mar);
+  // torres de nubes al fondo (del otro lado de donde mira la cámara), con la punta rosada
+  const torresNube = new THREE.Group();
+  for (let k = 0; k < 5; k++) {
+    const a = Math.PI + 0.9 + (k - 2) * 0.5 + (rnd() - 0.5) * 0.2;
+    const d = 380 + rnd() * 120;
+    const cx = C.x + Math.cos(a) * d,
+      cz = C.z + Math.sin(a) * d;
+    const alto = 90 + rnd() * 90;
+    for (let j = 0; j < 22; j++) {
+      const t = j / 21;
+      const b = new THREE.Mesh(bola, new THREE.MeshStandardMaterial({ color: new THREE.Color(0xffffff).lerp(new THREE.Color(0xffd0e8), t * 0.7), roughness: 1, emissive: 0xfff0f6, emissiveIntensity: 0.4 }));
+      const r = (40 - t * 22) * (0.7 + rnd() * 0.5);
+      b.scale.set(r, r * 0.62, r);
+      b.position.set(cx + (rnd() - 0.5) * 90 * (1 - t * 0.6), C.y - 80 + t * alto + (rnd() - 0.5) * 10, cz + (rnd() - 0.5) * 90 * (1 - t * 0.6));
+      torresNube.add(b);
+    }
+  }
+  g.add(torresNube);
+  const textura = manchita();
+  const neblinas: { s: THREE.Sprite; a: number; r: number; y: number; v: number }[] = [];
+  for (let k = 0; k < 16; k++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: textura, color: 0xfff6fb, transparent: true, opacity: 0.45, depthWrite: false }));
+    sp.scale.set(60 + rnd() * 50, 22 + rnd() * 16, 1);
+    g.add(sp);
+    neblinas.push({ s: sp, a: rnd() * Math.PI * 2, r: 60 + rnd() * 120, y: C.y - 10 + rnd() * 40, v: 0.01 + rnd() * 0.012 });
+  }
+  // chispitas que suben alrededor
+  const N = 500;
+  const chispas = new Float32Array(N * 3);
+  const datosChispa = Array.from({ length: N }, () => ({ a: rnd() * Math.PI * 2, r: 20 + rnd() * 130, y: rnd() * 90, v: 1 + rnd() * 2 }));
+  const geoChispa = new THREE.BufferGeometry();
+  geoChispa.setAttribute("position", new THREE.BufferAttribute(chispas, 3));
+  const puntos = new THREE.Points(geoChispa, new THREE.PointsMaterial({ color: 0xffe0f4, size: 1.2, map: textura, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  puntos.frustumCulled = false;
+  g.add(puntos);
+  animar.push((t) => {
+    datosMar.forEach((d, k) => {
+      const a = d.a + t * d.v;
+      m4.compose(v.set(C.x + Math.cos(a) * d.r, d.y + Math.sin(t * 0.3 + k) * 1.5, C.z + Math.sin(a) * d.r * 0.85), q.identity(), sv.set(d.s, d.s * 0.45, d.s * 0.8));
+      mar.setMatrixAt(k, m4);
+    });
+    mar.instanceMatrix.needsUpdate = true;
+    for (const n of neblinas) {
+      const a = n.a + t * n.v;
+      n.s.position.set(C.x + Math.cos(a) * n.r, n.y + Math.sin(t * 0.2 + n.a) * 4, C.z + Math.sin(a) * n.r);
+    }
+    datosChispa.forEach((d, k) => {
+      const y = (d.y + t * d.v) % 90;
+      chispas[k * 3] = C.x + Math.cos(d.a + t * 0.02) * d.r;
+      chispas[k * 3 + 1] = C.y - 30 + y;
+      chispas[k * 3 + 2] = C.z + Math.sin(d.a + t * 0.02) * d.r;
+    });
+    geoChispa.attributes.position.needsUpdate = true;
+  });
 
   /* ---- las nubes que la tapan (se abren al llegar) ---- */
+  const vista = { pos: new THREE.Vector3(C.x + 155, C.y + 84, C.z + 178), mira: new THREE.Vector3(C.x - 8, C.y + 16, C.z - 10) };
+  const haciaCamara = Math.atan2(vista.pos.z - C.z, vista.pos.x - C.x);
   const nubes: { o: THREE.Mesh; base: THREE.Vector3; dir: THREE.Vector3; mat: THREE.MeshStandardMaterial }[] = [];
-  const bola = new THREE.IcosahedronGeometry(1, 2);
-  for (let k = 0; k < 70; k++) {
-    // un anillo alrededor y una cortina por delante (del lado de donde llega la cámara)
-    const cortina = k < 30;
-    const a = cortina ? Math.PI / 2 + (rnd() - 0.5) * 2.2 : rnd() * Math.PI * 2;
-    const d = cortina ? 70 + rnd() * 80 : RADIO + 5 + rnd() * 40;
+  for (let k = 0; k < 80; k++) {
+    // un anillo alrededor y una cortina del lado por donde llega la cámara
+    const cortina = k < 34;
+    const a = cortina ? haciaCamara + (rnd() - 0.5) * 2.2 : rnd() * Math.PI * 2;
+    const d = cortina ? 75 + rnd() * 85 : RADIO + 10 + rnd() * 45;
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xeef2ff, emissiveIntensity: 0.35, transparent: true, opacity: 1 });
     const n = new THREE.Mesh(bola, m);
-    const r = 14 + rnd() * 18;
+    const r = 14 + rnd() * 20;
     n.scale.set(r, r * 0.6, r);
-    const pos = new THREE.Vector3(C.x + Math.cos(a) * d, C.y + (rnd() - 0.4) * 30 + (cortina ? 10 : 0), C.z + Math.sin(a) * d);
-    n.position.copy(pos);
+    const p = new THREE.Vector3(C.x + Math.cos(a) * d, C.y + (rnd() - 0.4) * 34 + (cortina ? 12 : 0), C.z + Math.sin(a) * d);
+    n.position.copy(p);
     g.add(n);
     const dir = new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a));
-    if (cortina) dir.set(pos.x - C.x >= 0 ? 1 : -1, 0.2, 0.3);
-    nubes.push({ o: n, base: pos, dir: dir.normalize(), mat: m });
+    if (cortina) {
+      // la cortina se abre hacia los lados (como un telón)
+      const lado = Math.sin(a - haciaCamara) >= 0 ? 1 : -1;
+      dir.set(Math.cos(haciaCamara + (lado * Math.PI) / 2), 0.2, Math.sin(haciaCamara + (lado * Math.PI) / 2));
+    }
+    nubes.push({ o: n, base: p, dir: dir.normalize(), mat: m });
   }
   let revelado = -1;
   return {
     grupo: g,
-    vista: { pos: new THREE.Vector3(C.x, C.y + 75, C.z + 205), mira: new THREE.Vector3(C.x, C.y - 6, C.z - 5) },
+    vista,
     revelar(p: number) {
       if (Math.abs(p - revelado) < 0.001) return;
       revelado = p;
@@ -396,6 +992,20 @@ export function crearCinnaria(animar: Animar): Cinnaria {
       }
     },
   };
+}
+
+/** Mancha redonda suave (neblina y chispitas). */
+function manchita() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const x = c.getContext("2d")!;
+  const r = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(255,255,255,1)");
+  r.addColorStop(0.5, "rgba(255,255,255,0.5)");
+  r.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = r;
+  x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
 }
 
 /** Un animalito robot como Cinnabot: cuerpo redondo, cabeza con pantalla y carita, orejas según el animal. */

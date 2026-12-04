@@ -89,4 +89,17 @@ Lo de adentro de Cinnaria viene después. Se hizo:
   - el botón «☁️ Cinnaria»: con el cursor encima, la cámara sube por tiempo (~3,6 s, con arranque y llegada suaves) mirando a la isla tapada por nubes, que se abren en la segunda mitad;
   - con un clic o tocando, la vista se queda; se vuelve con «🌍 Volver al mapa» o Esc.
 
+**Cinnaria más majestuosa.** Ale dijo que se veía muy simétrica, sin vida y sin ambientación de Cinnaria. Pidió animales volando, nubes y más cosas alrededor. Se rehízo:
+- **Forma**: isla con un lóbulo bajo (lago y puente), dos terrazas de roca con escaleras, calles que serpentean y vista en diagonal.
+- **Palacio**:
+  - en la terraza alta, la Torre Cinnabot entre agujas de alturas distintas y una cúpula;
+  - encima, el **Cristal de Cinnaria** girando con halos y cristalitos en órbita.
+- **Ciudad**: 135 casas, torrecitas y casas-bot repartidas sin orden, árboles en bosquecitos y faroles por las calles.
+- **Bajo la isla**: cristales colgando, cascadas desde orillas y terrazas, y un arcoíris de lado.
+- **Alrededor**:
+  - once islitas a distintas alturas (cuatro con puentes colgantes);
+  - dirigibles y globos con carita;
+  - un mar de nubes, torres de nubes rosadas al fondo, neblina y chispitas.
+- **Animales**: bandada de pajaritos, mariposas, ballenitas pastel, medusas que brillan y gatitos, conejitos y perritos que pasean por las calles.
+
 **Versión 1.1.0.** La isla tarda ~1,7 s en armarse, por partes y en segundo plano.
