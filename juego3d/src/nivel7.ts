@@ -99,7 +99,7 @@ export const NIVEL_7: NivelDef = {
     { x: 3.5, y: 1, z: -141 },
   ],
   letreros: [
-    { x: 3, y: 0, z: 1.5, titulo: "Reino Estelar", texto: "Nébula, la última amiga, está aquí arriba, entre las estrellas. ¡Ya casi!", teclas: [] },
+    { x: 3, y: 0, z: 1.5, titulo: "Reino Estelar", texto: "Nébula está aquí arriba, entre las estrellas. ¡Ya casi!", teclas: [] },
     { x: -4, y: 1, z: -31, titulo: "Géiser de estrellas", texto: "Cuando burbujea, párate encima: el polvo de estrellas te lanza a la Isla Alta.", teclas: ["Esperar las burbujas", "Mantén Espacio"] },
     { x: -4, y: 7, z: -84.5, titulo: "Corriente", texto: "Planea dentro de la corriente para subir a la islita secreta.", teclas: ["Mantén Espacio"] },
     { x: -2.5, y: 1, z: -104, titulo: "Viento solar", texto: "En el puente sopla viento de lado a ratos. ¡Cruza en la calma!", teclas: [] },
@@ -132,7 +132,7 @@ export const NIVEL_7: NivelDef = {
   casas: [],
   arena: { x: 0, y: 1, z: -176, radio: 13, jefe: "Gran Nebulón", tipo: "granizo", piel: "estrella" },
   amigo: { x: 0, y: 1, z: -187, nombre: "Nébula" },
-  final: ["¡Cinnabot! ¡Viniste hasta las estrellas por mí!", "Ya estamos todos… solo falta la Fortaleza Tormenta del Barón Granizo.", "¡Juntos lo lograremos!"],
+  final: ["¡Cinnabot! ¡Viniste hasta las estrellas por mí!", "Kumo, el último, está en el Reino de los Cerezos, más allá de las estrellas.", "¡Vamos por él!"],
   corrientes: [{ x: -6, y: 7, z: -84, radio: 1.2, alto: 11 }],
   geiseres: [{ x: 0, y: 1, z: -40, fuerza: 24, periodo: 3.2, estrellas: true }],
   ventarrones: [{ x: 0, y: 1, z: -112, w: 8, d: 11, dir: Math.PI / 2, fuerza: 2.8, sopla: 1.6, calma: 2.4 }],

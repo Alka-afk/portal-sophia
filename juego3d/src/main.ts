@@ -193,7 +193,7 @@ const ui: AvisosUI = {
       /* sin almacenamiento */
     }
     const sigReino = sig ? REINOS[sig.reino ?? 0].nombre : "";
-    $("fin-nota").textContent = !sig ? "¡Liberaste los siete reinos! Pronto: la Fortaleza Tormenta." : jefe ? `En el mapa se abrieron las nubes: ¡apareció el ${sigReino}!` : `Sigue: ${sig.nombre}${sig.etapa === 3 ? " (¡el jefe del reino!)" : ""}.`;
+    $("fin-nota").textContent = !sig ? "¡Liberaste los ocho reinos! Pronto: la Fortaleza Tormenta." : jefe ? `En el mapa se abrieron las nubes: ¡apareció el ${sigReino}!` : `Sigue: ${sig.nombre}${sig.etapa === 3 ? " (¡el jefe del reino!)" : ""}.`;
     $("btn-fin-mapa").classList.toggle("suave", !jefe);
     $("btn-siguiente-cap").classList.toggle("oculto", !sig);
     $("fin-cristales").textContent = `${r.cristales}/${r.totalCristales}`;

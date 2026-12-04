@@ -243,10 +243,11 @@ interface Pluma {
   vz: number;
   vida: number;
 }
-/** Colores de cada versión del búho: el sargento (capítulo 2) y el búho de escarcha (capítulo 4). */
+/** Colores de cada versión del búho: el sargento (capítulo 2), el búho de escarcha (capítulo 4) y el del templo (capítulo 8). */
 export const PIELES_VENTISCA = {
   sargento: { cuerpo: 0xeaf2ff, alas: 0xb7d4f5, gorro: 0x3a6f9a, visera: 0x24496a, pluma: 0xffc4dd },
   escarcha: { cuerpo: 0xffffff, alas: 0xa8dcff, gorro: 0x6fc8ff, visera: 0x3a8fd0, pluma: 0x9ae8ff },
+  templo: { cuerpo: 0xfff4ea, alas: 0xffb8d0, gorro: 0xd8323a, visera: 0x7a1e24, pluma: 0xffd04a },
 };
 const PLANES_VENTISCA = [
   ["plumas", "soplo", "picada"],
@@ -267,12 +268,12 @@ export class SargentoVentisca extends Guardian {
   private enEscena = false;
 
   constructor(x: number, y: number, z: number, arena: number, nombre: string, piel: keyof typeof PIELES_VENTISCA = "sargento") {
-    super(x, y, z, arena, nombre, piel === "escarcha" ? 4 : 3);
+    super(x, y, z, arena, nombre, piel === "sargento" ? 3 : 4);
     const P = PIELES_VENTISCA[piel];
     this.matPluma = plastico(0xffffff, { emisivo: P.pluma, brillo: 0.35 });
     this.radio = 1.7;
     this.altura = 3.2;
-    this.durMareo = piel === "escarcha" ? 3 : 3.4;
+    this.durMareo = piel === "sargento" ? 3.4 : 3;
     const cMat = plasticoUnico(P.cuerpo, { rugosidad: 0.55 });
     const bMat = plasticoUnico(P.alas, { rugosidad: 0.5 });
     this.mats.push(cMat, bMat);

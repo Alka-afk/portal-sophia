@@ -1,6 +1,6 @@
 /**
- * El mapa del mundo: siete reinos, de tres niveles cada uno. Los dos primeros son niveles de camino
- * (generador.ts) que terminan en la Puerta Estrella; el tercero es el del jefe del reino (nivel1 … nivel7),
+ * El mapa del mundo: ocho reinos, de tres niveles cada uno. Los dos primeros son niveles de camino
+ * (generador.ts) que terminan en la Puerta Estrella; el tercero es el del jefe del reino (nivel1 … nivel8),
  * donde se rescata a un amigo. Al derrotar al jefe se abren las nubes del mapa y aparece el reino siguiente.
  * `NIVELES` es la lista de todos en orden: el número de cada uno es su posición + 1 (lo que va en ?nivel=).
  */
@@ -13,6 +13,7 @@ import { NIVEL_4 } from "./nivel4";
 import { NIVEL_5 } from "./nivel5";
 import { NIVEL_6 } from "./nivel6";
 import { NIVEL_7 } from "./nivel7";
+import { NIVEL_8 } from "./nivel8";
 import { TEMAS } from "./tema";
 
 const REINOS_GEN: ReinoGen[] = [
@@ -92,8 +93,19 @@ const REINOS_GEN: ReinoGen[] = [
     especiales: ["geiser", "geiser"],
     color: 0xb8a8ff,
   },
+  {
+    tema: "oriente",
+    nombres: ["Bosque de Bambú", "Escalera de los Templos"],
+    enemigos: ["pajarin", "champi", "escudero", "erizo"],
+    planes: [
+      ["islitas", "prado", "terraza", "viajera", "prado"],
+      ["ventarron", "prado", "terraza", "caen", "prado", "ascensor", "puente"],
+    ],
+    especiales: ["corriente", "canon", "corriente"],
+    color: 0xffb8d0,
+  },
 ];
-const JEFES = [NIVEL_1, NIVEL_2, NIVEL_3, NIVEL_4, NIVEL_5, NIVEL_6, NIVEL_7];
+const JEFES = [NIVEL_1, NIVEL_2, NIVEL_3, NIVEL_4, NIVEL_5, NIVEL_6, NIVEL_7, NIVEL_8];
 
 export interface Reino {
   nombre: string;

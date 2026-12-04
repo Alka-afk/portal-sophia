@@ -6,7 +6,9 @@
  *  - montanas: montañas nevadas alrededor, con las puntas blancas;
  *  - arcoiris: arcoíris enormes que cruzan el cielo y nubecitas de colores;
  *  - volcan: un volcán humeando al fondo con ríos de lava, volcancitos a los lados y un mar de lava abajo;
- *  - estrellas: el espacio, con un planeta con anillos, una luna, asteroides de cristal y estrellas fugaces.
+ *  - estrellas: el espacio, con un planeta con anillos, una luna, asteroides de cristal y estrellas fugaces;
+ *  - templos: montañas altas y redondas entre la niebla (como pilares) con pagodas en la punta, una gran puerta
+ *    roja, bosques de bambú, cerezos en flor y faroles de papel que suben despacito.
  * El reino «nubes» usa la Fortaleza Tormenta (mundo.ts).
  * Todo usa materiales «lejanos» (perspectiva aérea: se mezclan con el color del cielo según la distancia).
  */
@@ -38,6 +40,8 @@ export function crearDecorado(fondo: Fondo, zFin: number): Decorado | null {
       return new Volcan(zFin);
     case "estrellas":
       return new Espacio(zFin);
+    case "templos":
+      return new Templos(zFin);
     default:
       return null;
   }
@@ -636,5 +640,202 @@ class Espacio implements Decorado {
         }
       }
     }
+  }
+}
+
+/* ============================ Reino de los Cerezos ============================ */
+/** Montaña alta y redonda, como un pilar (verde arriba, roca clara en las paredes). */
+function pilar(r: number, alto: number, semilla: number): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r * 0.72, r, alto, 40, 20, false);
+  const p = g.getAttribute("position");
+  const col = new Float32Array(p.count * 3);
+  const roca = new THREE.Color(0xa8a49a),
+    clara = new THREE.Color(0xd4cfc4),
+    verde = new THREE.Color(0x5e9a5a),
+    verdeClaro = new THREE.Color(0x8cc47a);
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    const t = (y + alto / 2) / alto;
+    const a = Math.atan2(z, x);
+    const tapa = Math.abs(y - alto / 2) < 0.01 && Math.hypot(x, z) < r * 0.7;
+    // la punta se redondea y el costado tiene bultos
+    const k = (1 + 0.1 * ruido(a * 4, t * 5, semilla)) * (t > 0.85 ? 1 - Math.pow((t - 0.85) / 0.15, 2) * 0.35 : 1);
+    p.setXYZ(i, x * k, y + (tapa ? r * 0.25 : 0), z * k);
+    c.copy(roca).lerp(clara, ruido(a * 7, t * 9, semilla) * 0.5 + 0.5);
+    // vegetación: arriba y en manchas por las paredes
+    const v = THREE.MathUtils.smoothstep(t + ruido(a * 5, t * 4, semilla + 3) * 0.25, 0.7, 0.85);
+    c.lerp(verde.clone().lerp(verdeClaro, ruido(a * 9, t * 7, semilla) * 0.5 + 0.5), Math.max(v, tapa ? 1 : 0));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+/** Pagoda de varios techos curvos (rojo y verde jade). */
+function pagoda(pisos: number, ancho: number, mats: { pared: THREE.Material; techo: THREE.Material; oro: THREE.Material; ventana: THREE.Material }): THREE.Group {
+  const g = new THREE.Group();
+  let y = 0;
+  for (let i = 0; i < pisos; i++) {
+    const w = ancho * (1 - i * 0.13);
+    const alto = ancho * 0.42;
+    const pared = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.42, w * 0.46, alto, 8), mats.pared);
+    pared.position.y = y + alto / 2;
+    pared.rotation.y = Math.PI / 8;
+    const ventanas = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.425, w * 0.425, alto * 0.35, 8, 1, true), mats.ventana);
+    ventanas.position.y = y + alto * 0.55;
+    ventanas.rotation.y = Math.PI / 8;
+    // techo curvo: un cono bajo con las puntas hacia arriba
+    const techo = new THREE.ConeGeometry(w * 0.85, alto * 0.55, 8, 3, true);
+    const pt = techo.getAttribute("position");
+    for (let k = 0; k < pt.count; k++) {
+      const yy = pt.getY(k),
+        rr = Math.hypot(pt.getX(k), pt.getZ(k));
+      pt.setY(k, yy + Math.pow(rr / (w * 0.85), 3) * alto * 0.35);
+    }
+    techo.computeVertexNormals();
+    const t = new THREE.Mesh(techo, mats.techo);
+    t.position.y = y + alto + alto * 0.18;
+    t.rotation.y = Math.PI / 8;
+    g.add(pared, ventanas, t);
+    y += alto + alto * 0.3;
+  }
+  const punta = new THREE.Mesh(new THREE.CylinderGeometry(ancho * 0.02, ancho * 0.05, ancho * 0.7, 6), mats.oro);
+  punta.position.y = y + ancho * 0.3;
+  g.add(punta);
+  return g;
+}
+/** Gran puerta roja (dos columnas y dos vigas, la de arriba curva). */
+function puerta(alto: number, mRojo: THREE.Material, mNegro: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const ancho = alto * 1.1;
+  for (const s of [-1, 1]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(alto * 0.045, alto * 0.055, alto, 12), mRojo);
+    col.position.set((s * ancho) / 2, alto / 2, 0);
+    g.add(col);
+  }
+  const viga = new THREE.Mesh(new THREE.BoxGeometry(ancho * 1.05, alto * 0.06, alto * 0.08), mRojo);
+  viga.position.y = alto * 0.78;
+  const arriba = new THREE.BoxGeometry(ancho * 1.35, alto * 0.07, alto * 0.12, 16, 1, 1);
+  const pa = arriba.getAttribute("position");
+  for (let k = 0; k < pa.count; k++) pa.setY(k, pa.getY(k) + Math.pow(Math.abs(pa.getX(k)) / (ancho * 0.675), 2.5) * alto * 0.08);
+  arriba.computeVertexNormals();
+  const viga2 = new THREE.Mesh(arriba, mNegro);
+  viga2.position.y = alto;
+  const viga3 = new THREE.Mesh(new THREE.BoxGeometry(ancho * 1.2, alto * 0.05, alto * 0.1), mRojo);
+  viga3.position.y = alto * 0.95;
+  g.add(viga, viga2, viga3);
+  return g;
+}
+
+class Templos implements Decorado {
+  readonly grupo = new THREE.Group();
+  private faroles: THREE.Mesh[] = [];
+  private petalos: THREE.Points;
+  constructor(zFin: number) {
+    const rnd = azar(88);
+    const b = (x: number, z: number, k = 1) => bruma(x, z - zFin * 0.3) * k;
+    // montañas-pilar entre la niebla, a los lados y al fondo
+    const sitios: [number, number, number, number][] = [];
+    for (let i = 0; i < 16; i++) {
+      const lado = i % 2 ? 1 : -1;
+      sitios.push([lado * (70 + rnd() * 70), 40 - (i / 16) * (120 - zFin), 10 + rnd() * 12, 70 + rnd() * 70]);
+    }
+    for (let i = 0; i < 8; i++) sitios.push([(i - 3.5) * 45 + (rnd() - 0.5) * 20, zFin - 120 - rnd() * 90, 14 + rnd() * 12, 90 + rnd() * 80]);
+    const mats = (x: number, z: number) => ({
+      pared: lejano(0xfff0e0, b(x, z)),
+      techo: lejano(rnd() < 0.5 ? 0xd8323a : 0x3a8a6a, b(x, z), { rugosidad: 0.5 }),
+      oro: lejano(0xffd04a, b(x, z), { emisivo: 0xffa000, brillo: 0.4 }),
+      ventana: lejano(0xffd27a, b(x, z), { emisivo: 0xffb04a, brillo: 0.8 }),
+    });
+    sitios.forEach(([x, z, r, alto], i) => {
+      const m = new THREE.Mesh(pilar(r, alto, i * 2.3), lejano(0xffffff, b(x, z, 0.95), { vertices: true }));
+      m.position.set(x, -50 + alto / 2, z);
+      this.grupo.add(m);
+      // una pagoda (o un pino) en la punta de varias
+      if (i % 3 === 0) {
+        const p = pagoda(3 + (i % 2), r * 0.9, mats(x, z));
+        p.position.set(x, -50 + alto + r * 0.2, z);
+        this.grupo.add(p);
+      } else if (i % 3 === 1) {
+        const pino = new THREE.Mesh(new THREE.ConeGeometry(r * 0.35, r * 0.9, 7), lejano(0x3a7a52, b(x, z)));
+        pino.position.set(x + r * 0.2, -50 + alto + r * 0.55, z);
+        this.grupo.add(pino);
+      }
+    });
+    // el gran templo al fondo, sobre su montaña, con la puerta roja delante
+    {
+      const x = 0,
+        z = zFin - 200;
+      const base = new THREE.Mesh(pilar(40, 120, 7.7), lejano(0xffffff, b(x, z, 0.8), { vertices: true }));
+      base.position.set(x, -50 + 60, z);
+      const p = pagoda(5, 34, mats(x, z));
+      p.position.set(x, -50 + 120 + 8, z);
+      const pu = puerta(38, lejano(0xe0343c, b(x, z, 0.7), { rugosidad: 0.6 }), lejano(0x2a2224, b(x, z, 0.7)));
+      pu.position.set(x, -50 + 120 + 8, z + 30);
+      this.grupo.add(base, p, pu);
+    }
+    // bosques de bambú y cerezos en flor en las faldas
+    const bambu = lejano(0x6ab04a, 0.2, { rugosidad: 0.6 });
+    const nudos: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 26; i++) {
+      const lado = i % 2 ? 1 : -1;
+      const cx = lado * (45 + rnd() * 50),
+        cz = 30 - (i / 26) * (110 - zFin);
+      for (let k = 0; k < 9; k++) {
+        const alto = 25 + rnd() * 25;
+        const c = new THREE.CylinderGeometry(0.5, 0.65, alto, 6, 1);
+        c.translate(cx + (rnd() - 0.5) * 10, -30 + alto / 2, cz + (rnd() - 0.5) * 10);
+        nudos.push(c);
+      }
+    }
+    this.grupo.add(new THREE.Mesh(mergeGeometries(nudos)!, bambu));
+    const rosa = [0xffb8d0, 0xffc8dc, 0xff9fc0, 0xffe0ea];
+    for (let i = 0; i < 18; i++) {
+      const lado = i % 2 ? 1 : -1;
+      const x = lado * (40 + rnd() * 70),
+        z = 20 - (i / 18) * (110 - zFin);
+      const copa = new THREE.Mesh(geoNube(16 + rnd() * 10, 7 + rnd() * 4, i + 300, 1), lejano(rosa[i % 4], b(x, z, 0.6), { rugosidad: 1 }));
+      copa.position.set(x, -22 + rnd() * 10, z);
+      this.grupo.add(copa);
+    }
+    // bancos de niebla entre las montañas
+    for (let i = 0; i < 18; i++) {
+      const [x, z] = sitios[i % sitios.length];
+      const n = new THREE.Mesh(geoNube(55, 10, i + 400, 1), lejano(0xfff4f6, 0.4, { rugosidad: 1 }));
+      n.position.set(x + (rnd() - 0.5) * 30, -20 + rnd() * 20, z + (rnd() - 0.5) * 20);
+      this.grupo.add(n);
+    }
+    // faroles de papel que suben despacito
+    const papel = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb46a).multiplyScalar(1.5), toneMapped: false, fog: false });
+    const geo = new THREE.CylinderGeometry(0.9, 0.7, 1.6, 10);
+    for (let i = 0; i < 40; i++) {
+      const f = new THREE.Mesh(geo, papel);
+      const lado = i % 2 ? 1 : -1;
+      f.position.set(lado * (25 + rnd() * 60), -20 + rnd() * 60, 30 - rnd() * (130 - zFin));
+      f.userData.y0 = f.position.y;
+      f.userData.v = 1 + rnd() * 1.5;
+      f.userData.f = rnd() * 6;
+      this.faroles.push(f);
+      this.grupo.add(f);
+    }
+    // pétalos de cerezo flotando por todo el fondo
+    const n = 600;
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) pos.set([(rnd() - 0.5) * 260, -20 + rnd() * 70, 40 - rnd() * (160 - zFin)], i * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    this.petalos = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffc8dc, size: 0.9, fog: false, transparent: true, opacity: 0.85, depthWrite: false }));
+    this.grupo.add(this.petalos);
+  }
+  actualizar(_dt: number, t: number) {
+    for (const f of this.faroles) {
+      f.position.y = f.userData.y0 + ((t * f.userData.v) % 70);
+      f.position.x += Math.sin(t * 0.5 + f.userData.f) * 0.01;
+    }
+    this.petalos.position.y = -((t * 1.2) % 20);
+    this.petalos.position.x = Math.sin(t * 0.2) * 6;
   }
 }

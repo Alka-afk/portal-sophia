@@ -16,6 +16,7 @@ import { NIVEL_4 } from "../juego3d/src/nivel4.ts";
 import { NIVEL_5 } from "../juego3d/src/nivel5.ts";
 import { NIVEL_6 } from "../juego3d/src/nivel6.ts";
 import { NIVEL_7 } from "../juego3d/src/nivel7.ts";
+import { NIVEL_8 } from "../juego3d/src/nivel8.ts";
 import { NIVELES, REINOS } from "../juego3d/src/niveles.ts";
 import { RECORRIDOS } from "../juego3d/src/generador.ts";
 import { Geiser, Ventarron } from "../juego3d/src/mecanicas.ts";
@@ -666,7 +667,9 @@ revisarCapitulo(NIVEL_4, [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [7, 8]
 revisarCapitulo(NIVEL_5, [[0, 1], [1, 2], [2, 3, "planeo", { dx: 7 }], [3, 4], [4, 5], [5, 6], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13, "planeo", { dx: -10 }], [13, 14], [14, 15], [15, 16]]);
 revisarCapitulo(NIVEL_6, [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 8], [8, 9, "planeo", { dy: 6 }], [9, 10], [10, 11], [11, 12], [12, 14], [14, 15], [15, 16], [16, 17, "planeo", { dx: 6 }], [17, 18], [18, 19], [19, 20]]);
 revisarCapitulo(NIVEL_7, [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8, "planeo", { dx: 8 }], [8, 9], [9, 11], [11, 12, "planeo", { dy: -6 }], [12, 13], [13, 14], [14, 15], [15, 16], [16, 17], [17, 18], [18, 19]]);
-ok("capítulos 4 a 7 (nieve, castillo, volcán y estrellas): todo sobre su isla, el camino se hace, la enredadera se trepa y los cañones aterrizan");
+// el capítulo 8 es el 7 en espejo (la viajera va hacia el otro lado)
+revisarCapitulo(NIVEL_8, [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8, "planeo", { dx: -8 }], [8, 9], [9, 11], [11, 12, "planeo", { dy: -6 }], [12, 13], [13, 14], [14, 15], [15, 16], [16, 17], [17, 18], [18, 19]]);
+ok("capítulos 4 a 8 (nieve, castillo, volcán, estrellas y cerezos): todo sobre su isla, el camino se hace, la enredadera se trepa y los cañones aterrizan");
 
 // 21. los géiseres y las corrientes de los reinos nuevos llevan a sus islas
 {
@@ -675,6 +678,8 @@ ok("capítulos 4 a 7 (nieve, castillo, volcán y estrellas): todo sobre su isla,
     [NIVEL_6, "geiser", 4, 13],
     [NIVEL_7, "geiser", 0, 5],
     [NIVEL_7, "corriente", 0, 10],
+    [NIVEL_8, "geiser", 0, 5],
+    [NIVEL_8, "corriente", 0, 10],
   ];
   for (const [n, tipo, k, destino] of casos) {
     const lista = n.plataformas.map((p, i) => new PlatViva(p, i));
@@ -701,7 +706,7 @@ ok("capítulos 4 a 7 (nieve, castillo, volcán y estrellas): todo sobre su isla,
     }
     assert.ok(llego, `capítulo ${n.numero}: ${tipo} ${k} no lleva a la isla ${destino}`);
   }
-  ok("los géiseres y corrientes de los capítulos 6 y 7 llevan a sus islas");
+  ok("los géiseres y corrientes de los capítulos 6, 7 y 8 llevan a sus islas");
 }
 
 // 22. el hielo resbala y las llamaradas queman
