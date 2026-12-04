@@ -298,8 +298,25 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   const camPos = vistaMundo.pos.clone(),
     camMira = vistaMundo.mira.clone();
   const meta = { pos: vistaMundo.pos.clone(), mira: vistaMundo.mira.clone() };
+  const esfera = new THREE.Spherical(),
+    desplazo = new THREE.Vector3(),
+    miraFinal = vistaMundo.mira.clone();
   let biomaAbierto = -1;
   let elegido = Math.min(o.actual, o.avance);
+  // cámara libre: lo que la persona mueve encima de la vista que toca (arrastrar, acercar, girar).
+  // `ajuste` es lo pedido y `suave` lo sigue sin saltos; se vuelve a cero al cambiar de vista.
+  const ajuste = { pan: new THREE.Vector3(), zoom: 1, giro: 0, inclina: 0 };
+  const suave = { pan: new THREE.Vector3(), zoom: 1, giro: 0, inclina: 0 };
+  // lo que tenía la vista base en el último cuadro (para los límites)
+  const base = { radio: 400, phi: 0.9 };
+  let tocado = false;
+  function reiniciarVista() {
+    ajuste.pan.set(0, 0, 0);
+    ajuste.zoom = 1;
+    ajuste.giro = 0;
+    ajuste.inclina = 0;
+    tocado = false;
+  }
   const t0 = performance.now();
 
   // Cinnaria: al pasar el cursor por el botón la cámara sube y las nubes se abren; con un clic se queda
@@ -315,6 +332,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   function irCinnaria(si: boolean) {
     if (si === enCinnaria) return;
     enCinnaria = si;
+    reiniciarVista();
     btnCinnaria.classList.toggle("activo", si);
     if (si) {
       viaje.u = 0;
@@ -351,12 +369,14 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     bot.grupo.userData.meta = puntos[n - 1].clone().add(new THREE.Vector3(0, 0.7, 0));
   }
   function verMundo() {
+    reiniciarVista();
     biomaAbierto = -1;
     meta.pos.copy(vistaMundo.pos);
     meta.mira.copy(vistaMundo.mira);
     panel.innerHTML = `<div><small>Vista del mundo</small><b>Elige un reino</b><span>${abiertos} de ${REINOS.length} reinos descubiertos</span></div>`;
   }
   function verBioma(i: number) {
+    reiniciarVista();
     biomaAbierto = i;
     // se encuadran los tres niveles del reino
     const c = new THREE.Vector3();
@@ -404,11 +424,13 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   // clic: un nivel (pedestal) o un bioma (donde se toque el suelo)
   const ray = new THREE.Raycaster();
   const puntero = new THREE.Vector2();
-  lienzo.addEventListener("pointerdown", (e) => {
-    if (enCinnaria) return;
+  const aPuntero = (x: number, y: number) => {
     const r = lienzo.getBoundingClientRect();
-    puntero.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(puntero, camara);
+    return puntero.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  };
+  function tocar(x: number, y: number) {
+    if (enCinnaria) return;
+    ray.setFromCamera(aPuntero(x, y), camara);
     const nodo = ray.intersectObjects(nodos, true)[0];
     if (nodo) {
       let ob: THREE.Object3D | null = nodo.object;
@@ -420,7 +442,124 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     if (!toque) return;
     const i = isla.bioma(toque.point.x, toque.point.z);
     if (i < abiertos) verBioma(i);
+  }
+
+  /* ---- mover la cámara: arrastrar (clic izquierdo o un dedo), rueda o pellizco (acercar), clic
+   * derecho o dos dedos (girar); doble clic vuelve a la vista de siempre ---- */
+  const ayuda = document.createElement("div");
+  ayuda.className = "mapa-ayuda";
+  ayuda.textContent = matchMedia("(pointer: coarse)").matches
+    ? "☝️ Arrastra para moverte · pellizca para acercar y girar"
+    : "🖱️ Arrastra para moverte · rueda para acercar · clic derecho para girar · doble clic para volver";
+  contenedor.append(ayuda);
+  const quitarAyuda = () => ayuda.classList.add("oculta");
+  setTimeout(quitarAyuda, 9000);
+  const LIMITE_PAN = () => (enCinnaria ? 260 : 340);
+  const RADIOS = () => (enCinnaria ? [45, 650] : [16, 760]);
+  const PHI: [number, number] = [0.08, 1.45];
+  const derecha = new THREE.Vector3(),
+    adelante = new THREE.Vector3();
+  function arrastrar(dx: number, dy: number) {
+    // lo que se toca sigue al dedo: la cámara se mueve al revés, sobre el plano del suelo
+    const porPixel = (base.radio * suave.zoom * 2 * Math.tan(THREE.MathUtils.degToRad(camara.fov / 2))) / Math.max(1, lienzo.clientHeight);
+    derecha.setFromMatrixColumn(camara.matrixWorld, 0).setY(0).normalize();
+    adelante.set(derecha.z, 0, -derecha.x);
+    const inclinado = 1 / Math.max(0.35, Math.cos(THREE.MathUtils.clamp(base.phi + suave.inclina, PHI[0], PHI[1])));
+    ajuste.pan.addScaledVector(derecha, -dx * porPixel).addScaledVector(adelante, dy * porPixel * inclinado);
+    ajuste.pan.clampLength(0, LIMITE_PAN());
+  }
+  function girar(dGiro: number, dInclina: number) {
+    ajuste.giro += dGiro;
+    ajuste.inclina = THREE.MathUtils.clamp(ajuste.inclina + dInclina, PHI[0] - base.phi, PHI[1] - base.phi);
+  }
+  const plano = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const bajoCursor = new THREE.Vector3();
+  function acercar(factor: number, x?: number, y?: number) {
+    const [rMin, rMax] = RADIOS();
+    const antes = ajuste.zoom;
+    ajuste.zoom = THREE.MathUtils.clamp(ajuste.zoom * factor, rMin / base.radio, rMax / base.radio);
+    // se acerca hacia donde apunta el cursor (no solo al centro)
+    if (x !== undefined && y !== undefined) {
+      ray.setFromCamera(aPuntero(x, y), camara);
+      plano.constant = -miraFinal.y;
+      if (ray.ray.intersectPlane(plano, bajoCursor)) {
+        const k = 1 - ajuste.zoom / antes;
+        ajuste.pan.x += (bajoCursor.x - miraFinal.x) * k;
+        ajuste.pan.z += (bajoCursor.z - miraFinal.z) * k;
+        ajuste.pan.clampLength(0, LIMITE_PAN());
+      }
+    }
+  }
+  const dedos = new Map<number, { x: number; y: number }>();
+  let boton = -1,
+    movido = 0,
+    inicio = { x: 0, y: 0 },
+    pellizco = { d: 0, a: 0, x: 0, y: 0 };
+  const entreDedos = () => {
+    const [p1, p2] = [...dedos.values()];
+    return { d: Math.hypot(p2.x - p1.x, p2.y - p1.y), a: Math.atan2(p2.y - p1.y, p2.x - p1.x), x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+  };
+  lienzo.addEventListener("contextmenu", (e) => e.preventDefault());
+  lienzo.addEventListener("pointerdown", (e) => {
+    lienzo.setPointerCapture(e.pointerId);
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (dedos.size === 1) {
+      boton = e.button;
+      movido = 0;
+      inicio = { x: e.clientX, y: e.clientY };
+    } else if (dedos.size === 2) {
+      pellizco = entreDedos();
+      movido = 99; // con dos dedos ya no es un toque
+    }
   });
+  lienzo.addEventListener("pointermove", (e) => {
+    const antes = dedos.get(e.pointerId);
+    if (!antes) return;
+    const dx = e.clientX - antes.x,
+      dy = e.clientY - antes.y;
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    movido = Math.max(movido, Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y));
+    if (movido < 5) return;
+    tocado = true;
+    quitarAyuda();
+    lienzo.classList.add("moviendo");
+    if (dedos.size >= 2) {
+      const p = entreDedos();
+      if (pellizco.d > 0 && p.d > 0) acercar(pellizco.d / p.d);
+      girar(-(p.a - pellizco.a), 0);
+      arrastrar(p.x - pellizco.x, p.y - pellizco.y);
+      pellizco = p;
+    } else if (boton === 2) girar(-dx * 0.006, -dy * 0.004);
+    else if (boton === 0 || e.pointerType !== "mouse") arrastrar(dx, dy);
+  });
+  const soltar = (e: PointerEvent) => {
+    if (!dedos.has(e.pointerId)) return;
+    dedos.delete(e.pointerId);
+    if (dedos.size === 1) {
+      // queda un dedo: sigue arrastrando desde donde está
+      const [p] = [...dedos.values()];
+      inicio = { x: p.x, y: p.y };
+    }
+    if (dedos.size === 0) {
+      lienzo.classList.remove("moviendo");
+      if (e.type === "pointerup" && movido < 5 && boton === 0) tocar(e.clientX, e.clientY);
+      boton = -1;
+    }
+  };
+  lienzo.addEventListener("pointerup", soltar);
+  lienzo.addEventListener("pointercancel", soltar);
+  lienzo.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      tocado = true;
+      quitarAyuda();
+      const paso = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      acercar(Math.exp(THREE.MathUtils.clamp(paso, -200, 200) * 0.0015), e.clientX, e.clientY);
+    },
+    { passive: false },
+  );
+  lienzo.addEventListener("dblclick", () => reiniciarVista());
   contenedor.onkeydown = (e) => {
     if (e.key === "ArrowRight" || e.key === "ArrowUp") elegir(Math.min(o.avance, elegido + 1));
     else if (e.key === "ArrowLeft" || e.key === "ArrowDown") elegir(Math.max(1, elegido - 1));
@@ -534,18 +673,32 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     } else {
       // cámara suave (en la vista del mundo se mece un poquito)
       const mp = meta.pos.clone();
-      if (biomaAbierto < 0) mp.x += Math.sin(t * 0.12) * 20;
+      if (biomaAbierto < 0 && !tocado) mp.x += Math.sin(t * 0.12) * 20;
       camPos.lerp(mp, 1 - Math.exp(-dt * 2.2));
       camMira.lerp(meta.mira, 1 - Math.exp(-dt * 2.6));
       revela = Math.max(0, revela - dt * 0.7);
     }
     cinnaria.revelar(revela);
-    camara.position.copy(camPos);
-    camara.lookAt(camMira);
-    const lejosCam = camPos.distanceTo(camMira);
+    // lo que movió la persona, encima de la vista base (suave)
+    const kS = 1 - Math.exp(-dt * 14);
+    suave.pan.lerp(ajuste.pan, kS);
+    suave.zoom += (ajuste.zoom - suave.zoom) * kS;
+    suave.giro += (ajuste.giro - suave.giro) * kS;
+    suave.inclina += (ajuste.inclina - suave.inclina) * kS;
+    esfera.setFromVector3(desplazo.subVectors(camPos, camMira));
+    base.radio = esfera.radius;
+    base.phi = esfera.phi;
+    const [rMin, rMax] = RADIOS();
+    esfera.theta += suave.giro;
+    esfera.phi = THREE.MathUtils.clamp(esfera.phi + suave.inclina, PHI[0], PHI[1]);
+    esfera.radius = THREE.MathUtils.clamp(esfera.radius * suave.zoom, Math.min(rMin, base.radio), Math.max(rMax, base.radio));
+    miraFinal.copy(camMira).add(suave.pan);
+    camara.position.copy(miraFinal).add(desplazo.setFromSpherical(esfera));
+    camara.lookAt(miraFinal);
+    const lejosCam = esfera.radius;
     ponerSombra(Math.min(270, Math.max(70, lejosCam * 1.25)));
-    sol.target.position.copy(camMira);
-    sol.position.copy(camMira).addScaledVector(desdeSol, spanSombra + 120);
+    sol.target.position.copy(miraFinal);
+    sol.position.copy(miraFinal).addScaledVector(desdeSol, spanSombra + 120);
     nodos.forEach((g, k) => {
       const globo = g.userData.globo as THREE.Sprite;
       globo.visible = Math.floor(k / 3) === biomaAbierto && !enCinnaria;

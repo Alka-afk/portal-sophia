@@ -131,4 +131,11 @@ Lo de adentro de Cinnaria viene después. Se hizo:
 - **Dirigibles**: al pasar por delante de la cámara se meten hacia la isla, para no taparla.
 - En el resto del mapa las mismas nubes quedan sin estirar: el mar, las que tapan los reinos (que además reciben sombra) y el anillo de los árboles colosales.
 
+**Cámara libre en el mapa.** Ale pidió poder arrastrarse por el mapa con el clic izquierdo, acercarse y alejarse con la rueda y rotarlo con el clic derecho, en el Reino Nublar y en Cinnaria. En `mapa.ts`:
+- encima de la vista que toca (mundo, bioma o Cinnaria) va un **ajuste** de la persona: desplazamiento sobre el suelo, acercamiento, giro e inclinación, que la cámara sigue suave;
+- clic izquierdo arrastra (lo que se toca sigue al cursor), la rueda acerca hacia el cursor, el clic derecho gira e inclina y el doble clic vuelve a la vista de siempre; en el celular, un dedo arrastra y dos pellizcan y giran;
+- con límites de distancia, de inclinación y de cuánto se aleja del centro;
+- un clic sin arrastrar sigue eligiendo bioma o nivel; al cambiar de vista el ajuste vuelve a cero;
+- el cursor es una mano (que agarra al arrastrar) y al abrir el mapa sale una ayudita que se va sola.
+
 **Versión 1.1.0.** La isla tarda ~1,7 s en armarse, por partes y en segundo plano.

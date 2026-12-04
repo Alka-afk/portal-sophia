@@ -26,7 +26,7 @@ El juego es un **mapa 3D**: **una isla gigante** que flota sobre un mar de nubes
 
 **Cinnaria** (`mapaCinnaria.ts`, desde el PR #66): la ciudad de Cinnabot flota muy arriba del mapa y normalmente no se ve. El botón **«☁️ Cinnaria»** (arriba a la derecha del mapa) lleva a verla:
 - **Al pasar el cursor**, la cámara sube en ~3,6 s mirando hacia la isla, que aparece tapada por nubes. En la segunda mitad del viaje las nubes se abren y se apartan. Al sacar el cursor, vuelve al mapa.
-- **Con un clic** (o tocando, en el celular) la vista se queda en Cinnaria. Se sale con «🌍 Volver al mapa», con otro clic o con Esc.
+- **Con un clic** (o tocando, en el celular) la vista se queda en Cinnaria, y ahí se puede mover, acercar y girar la cámara igual que en el mapa. Se sale con «🌍 Volver al mapa», con otro clic o con Esc.
 - **La isla** no es pareja:
   - la isla grande, un lóbulo más bajo con un lago y puente rosado, y dos terrazas altas de roca en capas, unidas por escaleras;
   - calles que serpentean y miran a una vista en diagonal (no de frente).
@@ -75,7 +75,14 @@ Cómo está hecha:
 
 Detalles del mapa:
 - al hacer zoom, cada nivel muestra su número en un globito (la corona en el del jefe). Al principio solo se ve el bioma de las Nubes; los demás están cubiertos de **nubes espesas** con un «?»: cúmulos apretados que se mecen encima, y su suelo y su agua se ven blancos de neblina (sin mostrar lo que hay), con el borde suave igual que los biomas.
-- **Vista del mundo**: la cámara mira toda la isla desde arriba y se mece despacito. **Clic en un bioma** → la cámara hace **zoom** encuadrando sus tres niveles y se eligen sus tres niveles (pedestales sobre el camino y botones abajo). «Ver el mundo» vuelve atrás.
+- **Mover la cámara** (desde el PR #66), en el Reino Nublar y en Cinnaria:
+  - **clic izquierdo y arrastrar**: se mueve por el mapa (lo que se toca sigue al cursor);
+  - **rueda**: acerca o aleja, hacia donde apunta el cursor;
+  - **clic derecho y arrastrar**: gira alrededor e inclina la vista;
+  - **doble clic**: vuelve a la vista de siempre;
+  - en el celular: un dedo arrastra; dos dedos pellizcan para acercar y giran para rotar.
+  Hay límites (no se aleja demasiado ni pasa bajo el suelo). Un clic sin arrastrar sigue eligiendo bioma o nivel. Al cambiar de vista (otro bioma, «Ver el mundo», Cinnaria) la cámara vuelve a su encuadre. Al abrir el mapa sale una ayudita abajo, que se va sola o al mover la cámara.
+- **Vista del mundo**: la cámara mira toda la isla desde arriba y se mece despacito (hasta que la persona la mueve). **Clic en un bioma** → la cámara hace **zoom** encuadrando sus tres niveles y se eligen sus tres niveles (pedestales sobre el camino y botones abajo). «Ver el mundo» vuelve atrás.
 - Cada reino tiene **tres niveles**: dos niveles de camino que terminan en la **Puerta Estrella** (un arco de arcoíris con una estrella gigante) y un tercero con el **jefe principal** del reino, donde se rescata a un amigo.
 - Al derrotar al jefe, la próxima vez que se abre el mapa **las nubes del reino siguiente se abren hacia afuera, suben, se achican y se deshacen**, y aparece el reino nuevo con su nombre.
 
