@@ -22,6 +22,8 @@ import { Post, type Calidad } from "./post";
 import { Cinematica, type UICine } from "./cinematica";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Pradera, type IslaVerde } from "./pradera";
+import { Tierra } from "./terreno";
+import { crearArboleda, crearTierra, type MallaTierra } from "./tierraMalla";
 import { Meta } from "./objetos";
 import { Arco, Argolla, Baldosas, Bandera, Boton, Caja, Canon, Cascada, Corriente, crearArcoiris, crearEnredadera, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
 import { PunoResorte } from "./guantes";
@@ -148,6 +150,9 @@ export class Juego implements Mundo {
   private decorado: Decorado | null = null;
   private pradera!: Pradera;
   private plats: PlatViva[] = [];
+  /** La tierra firme de los niveles de camino (si tiene). */
+  private tierra: Tierra | null = null;
+  private mallaTierra: MallaTierra | null = null;
   private cajas: Caja[] = [];
   private suelos: Suelo[] = [];
   private enemigos: Enemigo[] = [];
@@ -301,11 +306,15 @@ export class Juego implements Mundo {
     e.add(this.cielo);
     this.luces = crearLuces(e, !this.liviano, this.calidad === "alta" ? 4096 : 2048);
     // mar de nubes y bancos de nubes a los costados, más dos velos de neblina entre las islas
-    this.nubesSuaves = new NubesSuaves({ zDesde: 60, zHasta: -300, mar: this.liviano ? 90 : 160, costados: this.liviano ? 24 : 56 });
+    // lo largo del nivel (los de tierra firme llegan a 400 m): las nubes y el decorado lo acompañan
+    const fondoZ = Math.min(-150, n.arena?.z ?? n.puerta?.z ?? -150);
+    const largo = Math.max(300, -fondoZ + 80);
+    const mas = largo / 300;
+    this.nubesSuaves = new NubesSuaves({ zDesde: 60, zHasta: -largo, mar: Math.round((this.liviano ? 90 : 160) * mas), costados: Math.round((this.liviano ? 24 : 56) * mas) });
     e.add(this.nubesSuaves.malla);
     this.neblinas = [new CapaNeblina(-6.5, 0.22, 0.03), new CapaNeblina(-12, 0.3, 0.022)];
     for (const c of this.neblinas) e.add(c.malla);
-    this.fortaleza = new Fortaleza(0, -16, -270);
+    this.fortaleza = new Fortaleza(0, -16, Math.min(-270, fondoZ - 120));
     // la Fortaleza Tormenta se ve desde el Reino de las Nubes; los otros reinos tienen su propio decorado
     if (tema.fondo === "nubes") e.add(this.fortaleza.grupo);
     this.decorado = crearDecorado(tema.fondo, n.arena?.z ?? n.puerta?.z ?? -150);
@@ -343,6 +352,19 @@ export class Juego implements Mundo {
       e.add(k.grupo);
     }
     this.suelos = [...this.plats, ...this.cajas];
+    // la tierra firme: un continente flotante con relieve, ríos y cascadas
+    if (n.tierra?.length) {
+      this.tierra = new Tierra(n.tierra);
+      this.mallaTierra = crearTierra(this.tierra, this.liviano);
+      e.add(this.mallaTierra.grupo);
+      this.cascadas.push(...this.mallaTierra.cascadas);
+      this.suelos.push(this.tierra);
+    }
+    // los bosques (árboles de adorno, instanciados): chocan con el tronco
+    if (n.arboleda?.length) {
+      e.add(crearArboleda(n.arboleda, this.liviano));
+      for (const a of n.arboleda) this.obstaculos.push({ x: a.x, z: a.z, r: 0.45, y0: a.y - 0.5, y1: a.y + 3.4, activo: () => true });
+    }
 
     // pasto, flores, arbustos, piedras, hongos y mariposas sobre las islas de pasto
     const libres = [
@@ -363,6 +385,22 @@ export class Juego implements Mundo {
       if (!densidad || p.mueve) return;
       islas.push({ x: p.x, y: p.y, z: p.z, w: p.w, d: p.d, forma: p.forma ?? "elipse", densidad, manchas: tipo === "pasto" });
     });
+    // la tierra firme, en pedazos de 24 × 24: pasto y flores donde el suelo es de pasto
+    if (this.tierra) {
+      const t = this.tierra;
+      const L = 24;
+      const pasto = (x: number, z: number) => {
+        const s = t.sondear(x, z);
+        return s && s.suelo === "pasto" && !s.hielo ? s.y : null;
+      };
+      for (let x = t.caja.x0; x < t.caja.x1; x += L)
+        for (let z = t.caja.z0; z < t.caja.z1; z += L) {
+          // solo los pedazos que tienen algo de tierra
+          let hay = false;
+          for (let i = 0; i < 5 && !hay; i++) for (let k = 0; k < 5 && !hay; k++) hay = t.alturaEn(x + (i + 0.5) * (L / 5), z + (k + 0.5) * (L / 5)) != null;
+          if (hay) islas.push({ x: x + L / 2, y: 0, z: z + L / 2, w: L, d: L, forma: "caja", densidad: 1, manchas: false, altura: pasto, pasto: 0.32, decor: 0.5 });
+        }
+    }
     this.pradera = new Pradera(islas, libres, this.liviano);
     e.add(this.pradera.grupo);
 
@@ -654,7 +692,10 @@ export class Juego implements Mundo {
     let mejor: number | null = null;
     for (const s of this.suelos) {
       if (!s.activa) continue;
-      if (s.top <= y + 0.01 && s.contiene(x, z, 0) && (mejor == null || s.top > mejor)) mejor = s.top;
+      if (s.alturaEn) {
+        const h = s.alturaEn(x, z);
+        if (h != null && h <= y + 0.01 && (mejor == null || h > mejor)) mejor = h;
+      } else if (s.top <= y + 0.01 && s.contiene(x, z, 0) && (mejor == null || s.top > mejor)) mejor = s.top;
     }
     return mejor;
   }
@@ -979,8 +1020,17 @@ export class Juego implements Mundo {
     if (j.enSuelo && j.suelo?.tipo === "pasto" && (j.estado === "rueda" || j.estado === "giro") && Math.random() < 0.7)
       this.particulas.emitir(j.pos.x, j.pos.y + 0.15, j.pos.z, { n: 2, color: [0xffb3d6, 0xffffff, 0xfff07a, 0xc9b8ff], vel: 3, arriba: 3.2, tam: 0.2, vida: 0.9, gravedad: 5, radio: 0.5 });
 
-    // ¿se cayó al vacío?
+    // ¿se cayó al vacío? ¿o al río?
     if (j.pos.y < j.ultimoSueloY - 14 && !this.terminado && !j.volando) this.caida();
+    else if (this.tierra && !this.terminado && !j.volando) {
+      const agua = this.tierra.aguaEn(j.pos.x, j.pos.z);
+      if (agua != null && j.pos.y < agua - 0.2) {
+        const lava = tema.cascada === "lava";
+        this.particulas.emitir(j.pos.x, agua, j.pos.z, { n: 30, color: lava ? [0xffc04a, 0xff7a2a] : [0xffffff, 0xbfeaff, 0x8fd6ff], vel: 5, arriba: 6, tam: 0.4, vida: 0.7, gravedad: 12 });
+        this.ondas.lanzar(j.pos.x, agua + 0.05, j.pos.z, 2.2, 0xffffff, 0.4);
+        this.caida();
+      }
+    }
 
     this.cinnabot.animar(dt, j.pose(), j.pos, j.dir);
     if (j.estado === "vuela")
@@ -1725,6 +1775,7 @@ export class Juego implements Mundo {
     for (const c of this.neblinas) c.actualizar(this.t, this.modoTitulo ? this.jugador.pos : this.camFoco, this.escena);
     HaloNeblina.actualizarTodos(this.t, this.escena);
     for (const h of this.halos) h.actualizar(dt);
+    this.mallaTierra?.actualizar(dt);
     for (const c of this.cascadas) {
       c.actualizar(dt);
       if (this.liviano || Math.hypot(c.arriba.x - this.camFoco.x, c.arriba.z - this.camFoco.z) > 40) continue;

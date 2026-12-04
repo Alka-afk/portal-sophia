@@ -426,7 +426,7 @@ export function sombrearPorAltura(g: THREE.BufferGeometry, y0: number, y1: numbe
  * Árbol de algodón (como en las ilustraciones): tronco café con raíces y una copa tipo coliflor de muchas
  * bolitas de hojas, más oscura abajo. Mide ~3,5 de alto. La copa queda en `userData.copa` (se anima).
  */
-export function arbol(semilla: number): THREE.Group {
+export function arbol(semilla: number, liviano = false): THREE.Group {
   const rnd = azar(semilla);
   const g = new THREE.Group();
   if (!matTronco || matTronco.color.getHex() !== tema.tronco) matTronco = new THREE.MeshStandardMaterial({ color: tema.tronco, roughness: 0.6 });
@@ -456,17 +456,18 @@ export function arbol(semilla: number): THREE.Group {
   // copa: bolita grande al centro y muchas chicas alrededor (dirección de Fibonacci)
   const cy = 2.7;
   const partes: THREE.BufferGeometry[] = [];
-  const centro = new THREE.IcosahedronGeometry(0.98, 3);
+  const centro = new THREE.IcosahedronGeometry(0.98, liviano ? 2 : 3);
   centro.scale(1, 0.85, 1);
   centro.translate(0, cy, 0);
   partes.push(centro.toNonIndexed());
-  const n = 26;
+  // (los de adorno de los bosques, con menos bolitas y más simples: son muchos)
+  const n = liviano ? 18 : 26;
   for (let i = 0; i < n; i++) {
     const y = 1 - (i / (n - 1)) * 2;
     if (y < -0.6) continue;
     const r = Math.sqrt(1 - y * y);
     const th = i * 2.399963 + semilla;
-    const b = new THREE.IcosahedronGeometry(0.34 + rnd() * 0.2, 2);
+    const b = new THREE.IcosahedronGeometry((0.34 + rnd() * 0.2) * (liviano ? 1.15 : 1), liviano ? 1 : 2);
     b.translate(Math.cos(th) * r * 0.95, cy + y * 0.78, Math.sin(th) * r * 0.95);
     partes.push(b.toNonIndexed());
   }

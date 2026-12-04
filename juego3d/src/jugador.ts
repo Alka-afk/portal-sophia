@@ -14,6 +14,7 @@ import * as THREE from "three";
 import type { EstadoAnim, Pose } from "./cinnabot";
 import type { Mandos } from "./entrada";
 import { puntoArco, type Ataque, type P3, type Suelo } from "./tipos";
+import { ESCALON } from "./terreno";
 
 export const RADIO = 0.42;
 export const ALTURA = 1.3;
@@ -511,7 +512,7 @@ export class Jugador {
     let vmax = VMAX;
     let acel = this.enSuelo ? ACEL_SUELO : ACEL_AIRE;
     // en el hielo se acelera y se frena mucho más lento (resbala)
-    const hielo = this.enSuelo && !!this.suelo?.resbala;
+    const hielo = this.enSuelo && (this.suelo?.resbalaEn ? this.suelo.resbalaEn(this.pos.x, this.pos.z) : !!this.suelo?.resbala);
     if (hielo) acel *= 0.2;
     const est = this.estado;
     if (est === "agachado") vmax = 2.4;
@@ -682,6 +683,8 @@ export class Jugador {
     /* ---------------- moverse y chocar ---------------- */
     const pies0 = this.pos.y;
     const estabaEnSuelo = this.enSuelo;
+    const x0 = this.pos.x,
+      z0 = this.pos.z;
     // las plataformas móviles llevan a quien está encima (el desplazamiento del cuadro se reparte en pasos)
     this.pos.x += this.vel.x * h;
     this.pos.y += this.vel.y * h;
@@ -692,26 +695,39 @@ export class Jugador {
     }
 
     let mejor: Suelo | null = null;
+    let mejorTop = -Infinity;
     for (const s of suelos) {
       if (!s.activa) continue;
+      if (s.alturaEn) {
+        // tierra firme: los acantilados son paredes; el suelo sube y baja con el terreno
+        s.chocar?.(this.pos, x0, z0, this.pos.y, RADIO);
+        const top = s.alturaEn(this.pos.x, this.pos.z);
+        if (top == null || this.vel.y > 0.001) continue;
+        const cruzo = pies0 >= top - 0.06 && this.pos.y <= top + 0.001;
+        const escalon = this.pos.y < top && this.pos.y > top - ESCALON;
+        // bajadas: sigue pegado al suelo (sin saltitos) si venía caminando
+        const bajada = estabaEnSuelo && this.pos.y >= top && this.pos.y - top < 0.4;
+        if ((cruzo || escalon || bajada) && top > mejorTop) (mejor = s), (mejorTop = top);
+        continue;
+      }
       // paredes: si los pies están bajo el borde, el lado de la isla empuja
       if (this.pos.y < s.top - 0.35 && this.pos.y + ALTURA > s.bottom) s.empujar(this.pos, RADIO);
       if (this.vel.y <= 0.001 && s.contiene(this.pos.x, this.pos.z, -0.08)) {
         const cruzo = pies0 >= s.top - 0.06 && this.pos.y <= s.top + 0.001;
         // escalón (caminando) o ayuda de borde (cayendo justo al lado de la orilla): sube a la isla
         const escalon = this.pos.y < s.top && this.pos.y > s.top - (estabaEnSuelo ? 0.36 : 0.32);
-        if ((cruzo || escalon) && (!mejor || s.top > mejor.top)) mejor = s;
+        if ((cruzo || escalon) && s.top > mejorTop) (mejor = s), (mejorTop = s.top);
       }
     }
     // seguir pegado al suelo si apenas se despegó (bajadas suaves, plataformas que bajan)
-    if (!mejor && estabaEnSuelo && this.vel.y <= 0 && this.suelo && this.suelo.activa && this.suelo.contiene(this.pos.x, this.pos.z, -0.08) && this.pos.y > this.suelo.top - 0.4) mejor = this.suelo;
+    if (!mejor && estabaEnSuelo && this.vel.y <= 0 && this.suelo && !this.suelo.alturaEn && this.suelo.activa && this.suelo.contiene(this.pos.x, this.pos.z, -0.08) && this.pos.y > this.suelo.top - 0.4) (mejor = this.suelo), (mejorTop = this.suelo.top);
 
     if (mejor) {
       const impacto = -Math.min(0, this.vel.y);
-      this.pos.y = mejor.top;
+      this.pos.y = mejorTop;
       this.enSuelo = true;
       this.suelo = mejor;
-      this.ultimoSueloY = mejor.top;
+      this.ultimoSueloY = mejorTop;
       this.coyote = COYOTE;
       if (!estabaEnSuelo) this.aterrizar(mejor, impacto);
       else if (this.vel.y < 0) this.vel.y = 0;

@@ -32,6 +32,21 @@ export interface PlataformaDef {
   hielo?: boolean;
 }
 
+/** De qué se ve el suelo de la tierra firme (el pasto lleva hierba y flores; el resto, no). */
+export type SueloTierra = "pasto" | "sendero" | "piedra" | "arena";
+
+/**
+ * Una pieza de la tierra firme de un nivel (ver terreno.ts): las zonas se juntan en un solo continente
+ * flotante. La altura en cada punto es la de la zona más alta que lo cubre (así salen mesetas con
+ * acantilados); los caminos suben y bajan con sus puntos (rampas), las lomas son colinas suaves y los
+ * huecos cortan el suelo (ríos con agua o grietas al vacío).
+ */
+export type ZonaTierra =
+  | { tipo: "llano"; x: number; z: number; w: number; d: number; y: number; forma?: "elipse" | "caja"; giro?: number; suelo?: SueloTierra; hielo?: boolean; /** Cuánto se ondula la orilla (metros). */ orilla?: number }
+  | { tipo: "camino"; puntos: P3[]; ancho: number; suelo?: SueloTierra; hielo?: boolean }
+  | { tipo: "loma"; x: number; z: number; r: number; y: number; alto: number; suelo?: SueloTierra }
+  | { tipo: "hueco"; puntos: { x: number; z: number }[]; ancho: number; agua?: boolean };
+
 export type EnemigoDef =
   | { tipo: "nubarron"; x: number; y: number; z: number; radio?: number }
   | { tipo: "chispin"; x: number; y: number; z: number; hasta: { x: number; z: number } }
@@ -54,6 +69,8 @@ export interface NivelDef {
   meta: string;
   inicio: P3;
   plataformas: PlataformaDef[];
+  /** Tierra firme (continente flotante) de los niveles de camino: ver terreno.ts. */
+  tierra?: ZonaTierra[];
   monedas: P3[];
   cristales: (P3 & { nombre: string; oculto?: "marca" | "jefe" | "boton" | "gol" | "baldosas" })[];
   nubotines: (P3 & { nombre: string })[];
@@ -65,6 +82,8 @@ export interface NivelDef {
   letreros: LetreroDef[];
   enemigos: EnemigoDef[];
   arboles: P3[];
+  /** Árboles de adorno de los bosques (muchos, livianos: no se sacuden ni dan monedas). */
+  arboleda?: P3[];
   casas: (P3 & { techo: number; giro?: number })[];
   /** Arena del guardián: `estilo` elige su color y su plan de ataques (ver ESTILOS_JEFE). */
   arena?: P3 & { radio: number; jefe: string; estilo?: number; /** Qué guardián: el Capitán Trueno (por defecto), el Sargento Ventisca o el Comandante Granizo. */ tipo?: "trueno" | "ventisca" | "granizo"; /** Versión del guardián (colores y vida): ver PIELES_VENTISCA y PIELES_GRANIZO. */ piel?: string };
@@ -135,6 +154,18 @@ export interface Suelo {
   /** Si el círculo (x, z, r) se mete por el lado, lo saca. Devuelve true si empujó. */
   empujar(p: { x: number; z: number }, r: number): boolean;
   pisar(): void;
+  /**
+   * Suelo con relieve (la tierra firme): la altura en (x, z), o null si ahí no hay suelo. Si está, manda
+   * sobre `top` y `contiene`, y los acantilados se chocan con `chocar`.
+   */
+  alturaEn?(x: number, z: number): number | null;
+  /** ¿Resbala en (x, z)? (lagos congelados de la tierra firme) */
+  resbalaEn?(x: number, z: number): boolean;
+  /**
+   * Acantilados: si en (p.x, p.z) el suelo queda más arriba que un escalón sobre los pies (`y`), devuelve
+   * a Cinnabot hacia (x0, z0) (resbalando por la pared si puede). Devuelve true si empujó.
+   */
+  chocar?(p: { x: number; z: number }, x0: number, z0: number, y: number, r: number): boolean;
 }
 
 export type TipoAtaque = "golpe" | "giro" | "bomba" | "planeo";

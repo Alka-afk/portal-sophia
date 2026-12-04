@@ -21,6 +21,12 @@ export interface IslaVerde {
   densidad: number;
   /** Manchas de otros verdes en el suelo (solo en islas de pasto). */
   manchas?: boolean;
+  /** Suelo con relieve (tierra firme): la altura en cada punto, o null donde no va vegetación. */
+  altura?: (x: number, z: number) => number | null;
+  /** Cuánto pasto (multiplica la densidad; 1 por defecto). */
+  pasto?: number;
+  /** Cuántas flores, arbustos, piedras, hongos y adornos (multiplica; 1 por defecto). */
+  decor?: number;
 }
 interface Libre {
   x: number;
@@ -246,16 +252,19 @@ export class Pradera {
     });
     const libre = (x: number, z: number, extra = 0) => !libres.some((l) => Math.hypot(l.x - x, l.z - z) < l.r + extra);
 
+    // la altura del suelo en cada punto (las islas son planas; la tierra firme tiene relieve)
+    const yDe = (isla: IslaVerde, x: number, z: number) => (isla.altura ? isla.altura(x, z) : isla.y);
     for (const isla of islas) {
       const area = isla.w * isla.d * (isla.forma === "elipse" ? 0.785 : 1);
       // pasto parejo en toda la isla (no solo en la orilla), en matas: unas más altas y otras bajitas
-      const n = Math.round(area * 6 * Math.max(0.5, isla.densidad) * factor * tema.pastoDensidad);
+      const n = Math.round(area * 6 * Math.max(0.5, isla.densidad) * factor * tema.pastoDensidad * (isla.pasto ?? 1));
       for (let i = 0; i < n; i++) {
         const r = Math.sqrt(rnd()) * 0.96;
         const p = dentro(isla, r, rnd() * Math.PI * 2);
-        if (!libre(p.x, p.z)) continue;
+        const y = yDe(isla, p.x, p.z);
+        if (y == null || !libre(p.x, p.z)) continue;
         const mata = rnd() < 0.18;
-        pasto.push({ ...p, y: isla.y, s: mata ? 1.1 + rnd() * 0.5 : 0.55 + rnd() * 0.45, giro: rnd() * 6.28, color: [0xffffff, 0xeefbe8, 0xf4ffe8, 0xfff8e8][Math.floor(rnd() * 4)] });
+        pasto.push({ ...p, y, s: mata ? 1.1 + rnd() * 0.5 : 0.55 + rnd() * 0.45, giro: rnd() * 6.28, color: [0xffffff, 0xeefbe8, 0xf4ffe8, 0xfff8e8][Math.floor(rnd() * 4)] });
       }
       // (las manchas ya casi no hacen falta: la textura del pasto trae sus propias luces y sombras)
       const nm = 0;
@@ -264,7 +273,8 @@ export class Pradera {
         manchas.push({ ...p, y: isla.y + 0.012, s: 0.7 + rnd() * 1.4, sy: 0.5 + rnd() * 0.5, giro: rnd() * 6.28, color: [0x5cb83a, 0x67bf42, 0x56b038, 0x6cc546][Math.floor(rnd() * 4)] });
       }
       // flores en ramitos (como canteros): varios centros con 5–10 flores alrededor, más algunas sueltas
-      const ramos = Math.round(area * 0.045 * isla.densidad * factor * tema.floresDensidad);
+      const dec = isla.decor ?? 1;
+      const ramos = Math.round(area * 0.045 * isla.densidad * factor * tema.floresDensidad * dec);
       for (let k = 0; k < ramos; k++) {
         const c = dentro(isla, Math.sqrt(rnd()) * 0.85, rnd() * Math.PI * 2);
         const colorRamo = tema.flores[Math.floor(rnd() * tema.flores.length)];
@@ -274,48 +284,65 @@ export class Pradera {
           const a = rnd() * Math.PI * 2,
             r = Math.sqrt(rnd()) * 0.7;
           const p = { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r };
-          if (!libre(p.x, p.z)) continue;
-          const pieza = { ...p, y: isla.y, s: 0.75 + rnd() * 0.5, giro: rnd() * 6.28, color: rnd() < 0.8 ? colorRamo : 0xffffff };
+          const y = yDe(isla, p.x, p.z);
+          if (y == null || !libre(p.x, p.z)) continue;
+          const pieza = { ...p, y, s: 0.75 + rnd() * 0.5, giro: rnd() * 6.28, color: rnd() < 0.8 ? colorRamo : 0xffffff };
           (margarita || rnd() < 0.25 ? margaritas : tulipanes).push(pieza);
         }
       }
-      const nf = Math.round(area * 0.12 * isla.densidad * factor * tema.floresDensidad);
+      const nf = Math.round(area * 0.12 * isla.densidad * factor * tema.floresDensidad * dec);
       for (let i = 0; i < nf; i++) {
         const p = dentro(isla, Math.sqrt(rnd()) * 0.92, rnd() * Math.PI * 2);
-        if (!libre(p.x, p.z)) continue;
-        const pieza = { ...p, y: isla.y, s: 0.8 + rnd() * 0.5, giro: rnd() * 6.28, color: tema.flores[Math.floor(rnd() * tema.flores.length)] };
+        const y = yDe(isla, p.x, p.z);
+        if (y == null || !libre(p.x, p.z)) continue;
+        const pieza = { ...p, y, s: 0.8 + rnd() * 0.5, giro: rnd() * 6.28, color: tema.flores[Math.floor(rnd() * tema.flores.length)] };
         (rnd() < 0.5 ? margaritas : tulipanes).push(pieza);
       }
       if (isla.densidad >= 1) {
-        const na = Math.round(area / 24);
+        const na = Math.round((area / 24) * dec);
         for (let i = 0; i < na; i++) {
           const p = dentro(isla, i % 3 === 0 ? Math.sqrt(rnd()) * 0.7 : 0.72 + rnd() * 0.2, rnd() * Math.PI * 2);
           // los de adentro, lejos del camino del medio (no tapan el paso)
           if (Math.abs(p.x - isla.x) < 2 && Math.hypot((p.x - isla.x) / isla.w, (p.z - isla.z) / isla.d) < 0.35) continue;
-          if (libre(p.x, p.z, 0.7)) arbustos.push({ ...p, y: isla.y, s: 0.9 + rnd() * 0.7, giro: rnd() * 6.28 });
+          const y = yDe(isla, p.x, p.z);
+          if (y != null && libre(p.x, p.z, 0.7)) arbustos.push({ ...p, y, s: 0.9 + rnd() * 0.7, giro: rnd() * 6.28 });
         }
-        const np = Math.round(area / 30);
+        const np = Math.round((area / 30) * dec);
         for (let i = 0; i < np; i++) {
           const p = dentro(isla, 0.4 + rnd() * 0.55, rnd() * Math.PI * 2);
-          if (libre(p.x, p.z, 0.3)) piedras.push({ ...p, y: isla.y, s: 0.12 + rnd() * 0.2, sy: 0.5 + rnd() * 0.3, giro: rnd() * 6.28 });
+          const y = yDe(isla, p.x, p.z);
+          if (y != null && libre(p.x, p.z, 0.3)) piedras.push({ ...p, y, s: 0.12 + rnd() * 0.2, sy: 0.5 + rnd() * 0.3, giro: rnd() * 6.28 });
         }
         // adornos del tema (faroles, hongos gigantes, cristales, juncos, troncos)
-        const nad = Math.round(area / (tema.pastoDensidad < 0.5 ? 28 : 45));
+        const nad = Math.round((area / (tema.pastoDensidad < 0.5 ? 28 : 45)) * dec);
         for (let i = 0; i < nad; i++) {
           const p = dentro(isla, 0.62 + rnd() * 0.3, rnd() * Math.PI * 2);
           if (Math.abs(p.x - isla.x) < 2.2 && Math.hypot((p.x - isla.x) / isla.w, (p.z - isla.z) / isla.d) < 0.4) continue;
-          if (libre(p.x, p.z, 0.8)) adornos.push({ ...p, y: isla.y, s: 0.85 + rnd() * 0.4, giro: rnd() * 6.28, tipo: tema.adornos[Math.floor(rnd() * tema.adornos.length)] });
+          const y = yDe(isla, p.x, p.z);
+          if (y != null && libre(p.x, p.z, 0.8)) adornos.push({ ...p, y, s: 0.85 + rnd() * 0.4, giro: rnd() * 6.28, tipo: tema.adornos[Math.floor(rnd() * tema.adornos.length)] });
         }
-        const nh = Math.round(area / 55);
+        const nh = Math.round((area / 55) * dec);
         for (let i = 0; i < nh; i++) {
           const p = dentro(isla, 0.5 + rnd() * 0.45, rnd() * Math.PI * 2);
-          if (libre(p.x, p.z, 0.3))
-            for (let k = 0; k < 1 + Math.floor(rnd() * 3); k++) hongos.push({ x: p.x + (rnd() - 0.5) * 0.5, y: isla.y, z: p.z + (rnd() - 0.5) * 0.5, s: 0.7 + rnd() * 0.6, giro: rnd() * 6.28 });
+          const y = yDe(isla, p.x, p.z);
+          if (y != null && libre(p.x, p.z, 0.3))
+            for (let k = 0; k < 1 + Math.floor(rnd() * 3); k++) hongos.push({ x: p.x + (rnd() - 0.5) * 0.5, y, z: p.z + (rnd() - 0.5) * 0.5, s: 0.7 + rnd() * 0.6, giro: rnd() * 6.28 });
         }
       }
     }
 
-    const instanciar = (geo: THREE.BufferGeometry, mat: THREE.Material, piezas: Pieza[], plano = false, sombra = false) => {
+    // en trozos a lo largo del nivel (los niveles de tierra firme son largos): la cámara solo dibuja los que ve
+    const instanciar = (geo: THREE.BufferGeometry, mat: THREE.Material, todas: Pieza[], plano = false, sombra = false) => {
+      const trozos = new Map<number, Pieza[]>();
+      for (const p of todas) {
+        const k = Math.floor(p.z / 40);
+        let l = trozos.get(k);
+        if (!l) trozos.set(k, (l = []));
+        l.push(p);
+      }
+      for (const piezas of trozos.values()) instanciarTrozo(geo, mat, piezas, plano, sombra);
+    };
+    const instanciarTrozo = (geo: THREE.BufferGeometry, mat: THREE.Material, piezas: Pieza[], plano = false, sombra = false) => {
       if (!piezas.length) return;
       const im = new THREE.InstancedMesh(geo, mat, piezas.length);
       piezas.forEach((p, i) => {
@@ -329,7 +356,9 @@ export class Pradera {
       });
       im.receiveShadow = true;
       im.castShadow = sombra;
-      im.frustumCulled = false;
+      // (con margen: el pasto se mece con el viento en el shader)
+      im.computeBoundingSphere();
+      if (im.boundingSphere) im.boundingSphere.radius += 1.5;
       this.grupo.add(im);
       return im;
     };
@@ -414,7 +443,9 @@ export class Pradera {
       g.scale.setScalar(1.1);
       this.grupo.add(g);
       const a = rnd() * Math.PI * 2;
-      this.mariposas.push({ g, alas, c: new THREE.Vector3(isla.x + Math.cos(a) * isla.w * 0.25, isla.y + 0.9, isla.z + Math.sin(a) * isla.d * 0.25), r: 1.2 + rnd() * 2, f: rnd() * 10, v: 0.5 + rnd() * 0.4 });
+      const cx = isla.x + Math.cos(a) * isla.w * 0.25,
+        cz = isla.z + Math.sin(a) * isla.d * 0.25;
+      this.mariposas.push({ g, alas, c: new THREE.Vector3(cx, (yDe(isla, cx, cz) ?? isla.y) + 0.9, cz), r: 1.2 + rnd() * 2, f: rnd() * 10, v: 0.5 + rnd() * 0.4 });
     }
   }
 

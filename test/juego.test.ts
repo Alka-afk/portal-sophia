@@ -9,7 +9,8 @@ import type { Mandos } from "../juego3d/src/entrada.ts";
 import { PlatViva } from "../juego3d/src/objetos.ts";
 import * as THREE from "three";
 import { NIVEL_1 } from "../juego3d/src/nivel1.ts";
-import { ALTURA_BOCA, dentroDe, puntoDeBandera, type NivelDef } from "../juego3d/src/tipos.ts";
+import { ALTURA_BOCA, dentroDe, puntoDeBandera, type NivelDef, type P3, type Suelo } from "../juego3d/src/tipos.ts";
+import { Tierra } from "../juego3d/src/terreno.ts";
 import { NIVEL_2 } from "../juego3d/src/nivel2.ts";
 import { NIVEL_3 } from "../juego3d/src/nivel3.ts";
 import { NIVEL_4 } from "../juego3d/src/nivel4.ts";
@@ -18,7 +19,7 @@ import { NIVEL_6 } from "../juego3d/src/nivel6.ts";
 import { NIVEL_7 } from "../juego3d/src/nivel7.ts";
 import { NIVEL_8 } from "../juego3d/src/nivel8.ts";
 import { NIVELES, REINOS } from "../juego3d/src/niveles.ts";
-import { RECORRIDOS } from "../juego3d/src/generador.ts";
+import { RECORRIDOS, type Paso } from "../juego3d/src/generador.ts";
 import { Geiser, Ventarron } from "../juego3d/src/mecanicas.ts";
 import { Erizo, Escudero } from "../juego3d/src/bichos.ts";
 import { ComandanteGranizo, SargentoVentisca } from "../juego3d/src/jefes.ts";
@@ -341,10 +342,12 @@ ok("el Nubotín Lunita se alcanza con salto bomba");
 
 // 13. las banderas: al reaparecer, Cinnabot queda adentro de su isla (antes la última del capítulo 1 lo tiraba al vacío)
 for (const n of NIVELES) {
+  const tierra = n.tierra ? new Tierra(n.tierra) : null;
   for (const b of n.banderas) {
     const r = puntoDeBandera(b, n.plataformas);
+    const enTierra = !!tierra && tierra.contiene(r.x, r.z, -0.6) && Math.abs(tierra.alturaEn(r.x, r.z)! - r.y) < 0.05;
     assert.ok(
-      n.plataformas.some((p) => Math.abs(p.y - r.y) < 0.05 && dentroDe(p, r.x, r.z, -0.6)),
+      enTierra || n.plataformas.some((p) => Math.abs(p.y - r.y) < 0.05 && dentroDe(p, r.x, r.z, -0.6)),
       `capítulo ${n.numero}: la bandera ${JSON.stringify(b)} hace reaparecer fuera de la isla (${JSON.stringify(r)})`,
     );
   }
@@ -353,9 +356,14 @@ ok("en todos los capítulos, cada bandera hace reaparecer a Cinnabot adentro de 
 
 /** Comprueba un capítulo completo: objetos sobre sus islas, camino principal, enredaderas y cañones. */
 function revisarCapitulo(n: NivelDef, camino: [number, number, Plan?, { dx?: number; dy?: number; dz?: number }?][]) {
-  const lista = n.plataformas.map((p, i) => new PlatViva(p, i));
-  // 1) todo sobre su isla
-  const sobre = (p: { x: number; y: number; z: number }) => lista.some((s) => Math.abs(s.top - p.y) < 0.01 && s.contiene(p.x, p.z, -0.2));
+  const lista: Suelo[] = n.plataformas.map((p, i) => new PlatViva(p, i));
+  if (n.tierra) lista.push(new Tierra(n.tierra));
+  // 1) todo sobre su isla (o sobre la tierra firme)
+  const sobre = (p: { x: number; y: number; z: number }) =>
+    lista.some((s) => {
+      const top = s.alturaEn ? s.alturaEn(p.x, p.z) : s.top;
+      return top != null && Math.abs(top - p.y) < 0.01 && s.contiene(p.x, p.z, -0.2);
+    });
   for (const c of [...n.nubotines, ...n.cajas, ...n.banderas, ...n.letreros, ...n.arboles, ...n.casas, ...n.corazones, ...(n.pelotas ?? []), ...(n.canones ?? []), ...(n.canones ?? []).map((c) => c.hacia), ...(n.arcos ?? []), ...(n.baldosas ?? []), ...(n.botones ?? []), ...(n.corrientes ?? [])])
     assert.ok(sobre(c), `capítulo ${n.numero}: fuera de su isla: ${JSON.stringify(c)}`);
   for (const e of n.enemigos) assert.ok(sobre(e), `capítulo ${n.numero}: enemigo fuera: ${JSON.stringify(e)}`);
@@ -363,14 +371,14 @@ function revisarCapitulo(n: NivelDef, camino: [number, number, Plan?, { dx?: num
   // 2) cada salto del camino principal (las plataformas que se mueven, en la punta que toca)
   for (const [a, b, plan, mover] of camino) {
     const copia = mover
-      ? lista.map((p, i) => {
+      ? (lista as PlatViva[]).map((p, i) => {
           if (i !== a && i !== b) return p;
           const d = n.plataformas[i];
           if (!d.mueve) return p;
           return new PlatViva({ ...d, x: d.x + (mover.dx ?? 0), y: d.y + (mover.dy ?? 0), z: d.z + (mover.dz ?? 0), mueve: undefined }, i);
         })
       : lista;
-    assert.equal(intentar(a, b, plan ?? "planeo", copia), b, `capítulo ${n.numero}: no se llega de ${a} a ${b} (${plan ?? "planeo"})`);
+    assert.equal(intentar(a, b, plan ?? "planeo", copia as PlatViva[]), b, `capítulo ${n.numero}: no se llega de ${a} a ${b} (${plan ?? "planeo"})`);
   }
   // 3) cada enredadera se trepa de abajo hasta la isla de arriba
   for (const e of n.enredaderas ?? []) {
@@ -747,19 +755,88 @@ ok("capítulos 4 a 8 (nieve, castillo, volcán, estrellas y cerezos): todo sobre
 }
 
 
-// 23. los niveles de camino de los siete reinos (armados por generador.ts): todo sobre su isla, el camino
-//     se hace, las enredaderas se trepan, los cañones aterrizan y los géiseres y corrientes llevan a su islita
+// 23. los niveles de camino de los reinos (armados por generador.ts): un viaje largo por tierra firme.
+//     Todo está sobre el suelo, cada tramo del camino se hace (a pie, o saltando y planeando), las
+//     enredaderas se trepan, los cañones aterrizan y los géiseres y corrientes llevan a su islita.
+/** El suelo más alto en (x, z) (o null). */
+function pisoEn(lista: Suelo[], x: number, z: number): number | null {
+  let h: number | null = null;
+  for (const s of lista) {
+    if (!s.activa) continue;
+    const t = s.alturaEn ? s.alturaEn(x, z) : s.contiene(x, z, -0.05) ? s.top : null;
+    if (t != null && (h == null || t > h)) h = t;
+  }
+  return h;
+}
+/** Hace un tramo del camino como lo haría una persona. Devuelve "" si llega, o por qué no. */
+function hacerPaso(n: NivelDef, tierra: Tierra, paso: Paso): string {
+  const { desde, hasta, modo, mover } = paso;
+  const lista: Suelo[] = n.plataformas.map((p, k) => (mover && k === mover.k ? new PlatViva({ ...p, x: p.x + (mover.dx ?? 0), y: p.y + (mover.dy ?? 0), mueve: undefined }, k) : new PlatViva(p, k)));
+  lista.push(tierra);
+  const j = new Jugador();
+  j.colocar(desde.x, desde.y, desde.z, Math.atan2(hasta.x - desde.x, hasta.z - desde.z));
+  j.paso(H, nada, lista);
+  if (!j.enSuelo) return "no parte sobre el suelo";
+  let salto = false,
+    tSalto = 0,
+    t = 0;
+  const limite = Math.hypot(hasta.x - desde.x, hasta.z - desde.z) / 3.5 + 5;
+  while (t < limite) {
+    t += H;
+    const dx = hasta.x - j.pos.x,
+      dz = hasta.z - j.pos.z;
+    const d = Math.hypot(dx, dz) || 1e-6;
+    const m: Mandos = { ...nada };
+    if (d > 0.3) (m.x = dx / d), (m.z = dz / d);
+    if (modo === "salto") {
+      // en la orilla (o frente a un escalón alto) salta y mantiene el salto para planear
+      const h = pisoEn(lista, j.pos.x + (dx / d) * 0.6, j.pos.z + (dz / d) * 0.6);
+      const parejo = h != null && h <= j.pos.y + 0.4 && h >= j.pos.y - 0.6;
+      if (!salto && j.enSuelo && !parejo && d > 0.8) (salto = true), (tSalto = t);
+      if (salto) m.salto = true;
+      // ya encima del destino: suelta todo y cae
+      const abajo = pisoEn(lista, j.pos.x, j.pos.z);
+      if (salto && !j.enSuelo && d < 3 && abajo != null && Math.abs(abajo - hasta.y) < 0.5 && j.pos.y > abajo + 0.1) (m.x = m.z = 0), (m.salto = false);
+    } else if (d < 0.5) m.x = m.z = 0;
+    j.entrada(m);
+    j.paso(H, m, lista);
+    if (j.enSuelo && d < 1.3 && Math.abs(j.pos.y - hasta.y) < 0.45) return "";
+    if (j.pos.y < Math.min(desde.y, hasta.y) - 10) return `se cae cerca de (${j.pos.x.toFixed(1)}, ${j.pos.z.toFixed(1)})`;
+  }
+  return `no llega: queda en (${j.pos.x.toFixed(1)}, ${j.pos.y.toFixed(1)}, ${j.pos.z.toFixed(1)})`;
+}
+let tramosGen = 0,
+  largoGen = 0;
 for (const r of REINOS)
   for (const n of r.niveles.slice(0, 2)) {
     const rec = RECORRIDOS.get(n)!;
-    revisarCapitulo(n, rec.camino);
+    assert.ok(n.tierra?.length, `${n.nombre}: sin tierra firme`);
+    const tierra = new Tierra(n.tierra!);
+    revisarCapitulo(n, []);
+    // el camino va de seguido desde el inicio hasta la puerta
+    const pasos = rec.pasos;
+    assert.ok(Math.hypot(pasos[0].desde.x - n.inicio.x, pasos[0].desde.z - n.inicio.z) < 2, `${n.nombre}: el camino no parte en el inicio`);
+    for (let i = 1; i < pasos.length; i++) {
+      const a = pasos[i - 1].hasta,
+        b = pasos[i].desde;
+      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.01 || pasos[i].mover || pasos[i - 1].mover || Math.hypot(a.x - b.x, a.z - b.z) < 0.6, `${n.nombre}: el camino se corta entre el tramo ${i - 1} y el ${i}`);
+    }
+    const fin = pasos[pasos.length - 1].hasta;
+    assert.ok(Math.hypot(fin.x - n.puerta!.x, fin.z - n.puerta!.z) < 6, `${n.nombre}: el camino no llega a la puerta`);
+    pasos.forEach((p, i) => {
+      const r = hacerPaso(n, tierra, p);
+      assert.equal(r, "", `${n.nombre}: tramo ${i} (${p.modo}) de (${p.desde.x.toFixed(1)}, ${p.desde.z.toFixed(1)}) a (${p.hasta.x.toFixed(1)}, ${p.hasta.z.toFixed(1)}): ${r}`);
+    });
+    tramosGen += pasos.length;
+    largoGen = Math.max(largoGen, -fin.z);
     for (const s of rec.secretos) {
-      const lista = n.plataformas.map((p, i) => new PlatViva(p, i));
-      const alta = lista[s.destino];
+      const lista: Suelo[] = n.plataformas.map((p, i) => new PlatViva(p, i));
+      lista.push(tierra);
+      const alta = lista[s.destino] as PlatViva;
       const j = new Jugador();
       const g = s.tipo === "geiser" ? new Geiser(n.geiseres![s.k]) : null;
       const c = s.tipo === "corriente" ? n.corrientes![s.k] : null;
-      const o = g ? g.d : c!;
+      const o: P3 = g ? g.d : c!;
       j.colocar(o.x, o.y, o.z);
       j.paso(H, nada, lista);
       let llego = false;
@@ -779,4 +856,4 @@ for (const r of REINOS)
       assert.ok(llego, `${n.nombre}: ${s.tipo} ${s.k} no lleva a su islita`);
     }
   }
-ok(`los ${REINOS.length * 2} niveles de camino de los reinos: todo sobre su isla, el camino se hace y los secretos se alcanzan`);
+ok(`los ${REINOS.length * 2} niveles de camino de los reinos (tierra firme, hasta ${Math.round(largoGen)} m de largo): todo sobre el suelo, los ${tramosGen} tramos del camino se hacen y los secretos se alcanzan`);
