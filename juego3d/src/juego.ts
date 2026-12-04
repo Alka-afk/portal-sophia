@@ -599,7 +599,8 @@ export class Juego implements Mundo {
         cielo: this.cielo,
         nubes: this.nubesSuaves,
         centro: n.inicio,
-        ocultar: [...this.letreros.map((l) => l.grupo), this.mMonedas],
+        // (la fortaleza del fondo también: al final se ve la guarida del Barón, en el mapa)
+        ocultar: [...this.letreros.map((l) => l.grupo), this.mMonedas, this.fortaleza.grupo],
         sacudir: (f) => this.sacudir(f),
         sol: (k) => this.post.rayos(k),
       },

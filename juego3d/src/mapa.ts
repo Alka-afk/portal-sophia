@@ -17,6 +17,7 @@ import { caritaFeliz, crearBot } from "./objetos";
 import { BIOMAS, h2, prepararIsla, type Isla } from "./mapaIsla";
 import { decorarIsla } from "./mapaDecor";
 import { crearCinnaria } from "./mapaCinnaria";
+import { crearGuarida, GUARIDA } from "./mapaGuarida";
 
 export interface OpcionesMapa {
   /** Hasta qué nivel (1…) se puede jugar. */
@@ -27,6 +28,11 @@ export interface OpcionesMapa {
   vistos: number;
   alJugar(n: number): void;
   alVer(reinosAbiertos: number): void;
+  /**
+   * Para el final de la cinemática: un vuelo sin botones desde la guarida del Barón, que cruza todos los
+   * reinos (que se van cubriendo de nubes) hasta Cinnabot. Al terminar llama a `alTerminar`.
+   */
+  vuelo?: { alTerminar(): void; subtitulo(texto: string | null): void; fundido(k: number): void };
 }
 export interface Mapa {
   cerrar(): void;
@@ -86,7 +92,7 @@ function niebla(isla: Isla, i: number) {
   signo.position.set(B.x, alto, B.z);
   signo.renderOrder = 10;
   g.add(signo);
-  return { g, copos, mallas, material, signo, alto, disipando: -1 };
+  return { g, copos, mallas, material, signo, alto, disipando: -1, cubriendo: -1 };
 }
 
 /** Abre el mapa 3D dentro de `contenedor`; `panel` muestra el mundo o el bioma elegido con sus niveles. */
@@ -181,6 +187,10 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   const cinnaria = crearCinnaria(animar);
   cinnaria.revelar(0);
   escena.add(cinnaria.grupo);
+  // la guarida del Barón Granizo, más allá de la orilla norte
+  const guarida = crearGuarida(animar);
+  escena.add(guarida.grupo);
+  const vuelo = o.vuelo;
 
   // mar de nubes alrededor y debajo: cúmulos (cuatro formas) que giran despacito
   const nMar = 360;
@@ -205,7 +215,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
 
   // los niveles y el camino que los une
   const abiertos = Math.min(REINOS.length, Math.floor((o.avance - 1) / 3) + 1);
-  const yaVistos = Math.min(o.vistos, abiertos);
+  const yaVistos = o.vuelo ? REINOS.length : Math.min(o.vistos, abiertos);
   const nodos: THREE.Group[] = [];
   const puntos = isla.niveles;
   puntos.forEach((p, k) => {
@@ -328,7 +338,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   const btnCinnaria = document.createElement("button");
   btnCinnaria.className = "boton chico mapa-cinnaria";
   btnCinnaria.innerHTML = "☁️ Cinnaria";
-  contenedor.append(btnCinnaria);
+  if (!o.vuelo) contenedor.append(btnCinnaria);
   function irCinnaria(si: boolean) {
     if (si === enCinnaria) return;
     enCinnaria = si;
@@ -451,7 +461,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   ayuda.textContent = matchMedia("(pointer: coarse)").matches
     ? "☝️ Arrastra para moverte · pellizca para acercar y girar"
     : "🖱️ Arrastra para moverte · rueda para acercar · clic derecho para girar · doble clic para volver";
-  contenedor.append(ayuda);
+  if (!o.vuelo) contenedor.append(ayuda);
   const quitarAyuda = () => ayuda.classList.add("oculta");
   setTimeout(quitarAyuda, 9000);
   const LIMITE_PAN = () => (enCinnaria ? 260 : 340);
@@ -576,7 +586,9 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   const nuevos: number[] = [];
   for (let i = yaVistos; i < abiertos; i++) nuevos.push(i);
   ponerBot(elegido);
-  if (nuevos.length) {
+  if (vuelo) {
+    // nada: la cámara la maneja el vuelo
+  } else if (nuevos.length) {
     verMundo();
     nuevos.forEach((i, k) =>
       setTimeout(
@@ -599,6 +611,81 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   } else {
     o.alVer(abiertos);
     verBioma(Math.floor((elegido - 1) / 3));
+  }
+
+  /* ---- el vuelo del final de la cinemática ----
+   * 0–3,5 s: la guarida del Barón de cerca; después la cámara se aleja hacia el sur, alto, mirando hacia atrás
+   * (la guarida queda al fondo) y cada reino que deja atrás se cubre de nubes; al final baja hasta Cinnabot,
+   * en el Reino de las Nubes, que es el único que queda despejado. */
+  const DUR_VUELO = 18.5;
+  const L = GUARIDA;
+  const nodo1 = puntos[0];
+  const camino = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(L.x + 62, L.y + 92, L.z + 78),
+    new THREE.Vector3(L.x + 45, L.y + 175, L.z + 250),
+    new THREE.Vector3(-70, 230, -170),
+    new THREE.Vector3(35, 220, -80),
+    new THREE.Vector3(-30, 200, 0),
+    new THREE.Vector3(-20, 160, 80),
+    new THREE.Vector3(nodo1.x + 10, nodo1.y + 60, nodo1.z + 120),
+    new THREE.Vector3(nodo1.x + 6, nodo1.y + 8, nodo1.z + 26),
+  ]);
+  const tiempos = [0, 3.5, 6.2, 8.4, 10.4, 12.4, 15, DUR_VUELO];
+  const enCamino = (t: number) => {
+    // pasa por cada punto del camino en su segundo (con arranque y llegada suaves)
+    let k = 0;
+    while (k < tiempos.length - 2 && t > tiempos[k + 1]) k++;
+    const f = THREE.MathUtils.clamp((t - tiempos[k]) / (tiempos[k + 1] - tiempos[k]), 0, 1);
+    const suav = k === 0 || k === tiempos.length - 2 ? f * f * (3 - 2 * f) : f;
+    return (k + suav) / (tiempos.length - 1);
+  };
+  const SUBS_VUELO: [number, number, string][] = [
+    [0.6, 5, "Lejos, más allá de las nubes, el Barón Granizo espera en su guarida…"],
+    [5.6, 10.4, "Su Tormenta Gris ya cubrió todos los reinos del Reino Nublar."],
+    [11, 15.2, "Para llegar hasta él, Cinnabot tendrá que despejarlos, uno por uno…"],
+    [15.6, 18.3, "…¡y su aventura empieza aquí!"],
+  ];
+  let subVuelo = "";
+  let terminado = false;
+  const miraVuelo = new THREE.Vector3();
+  function volar(t: number, dt: number) {
+    const tv = Math.min(t, DUR_VUELO);
+    const p = camino.getPointAt(enCamino(tv));
+    // mira hacia atrás (a la guarida y a la isla que deja), y al final a Cinnabot
+    const atras = new THREE.Vector3(p.x * 0.7 + L.x * 0.3, -10, p.z - 110);
+    const final = THREE.MathUtils.smoothstep(tv, 14.5, 17.5);
+    if (tv < 3.5) miraVuelo.set(L.x, L.y + 55, L.z);
+    else miraVuelo.copy(new THREE.Vector3(L.x, L.y + 55, L.z).lerp(atras, THREE.MathUtils.smoothstep(tv, 3.5, 6.5)));
+    // al final: Cinnabot abajo y, detrás, los reinos cubiertos y la guarida a lo lejos
+    miraVuelo.lerp(nodo1.clone().add(new THREE.Vector3(0, 2, -30)), final);
+    camara.position.copy(p);
+    camara.lookAt(miraVuelo);
+    ponerSombra(final > 0.5 ? 80 : 270);
+    sol.target.position.copy(final > 0.5 ? nodo1 : p.clone().setY(0));
+    sol.position.copy(sol.target.position).addScaledVector(desdeSol, spanSombra + 120);
+    // los reinos que deja atrás se cubren de nubes (menos el de las Nubes, donde empieza Cinnabot)
+    BIOMAS.forEach((B, i) => {
+      const n = nieblas[i];
+      if (i === 0 || n.g.visible || p.z < B.z - 30) return;
+      n.g.visible = true;
+      n.cubriendo = 0;
+      nombres[i].style.display = "none";
+    });
+    // Cinnabot salta en su lugar
+    bot.grupo.position.copy(nodo1).add(new THREE.Vector3(0, 0.7 + Math.abs(Math.sin(t * 4)) * 0.3, 0));
+    bot.grupo.rotation.y = Math.PI + Math.sin(t * 1.5) * 0.3;
+    // subtítulos y fundidos (entra de negro y termina en negro)
+    const sub = SUBS_VUELO.find(([a, b]) => tv >= a && tv < b)?.[2] ?? "";
+    if (sub !== subVuelo) {
+      subVuelo = sub;
+      vuelo!.subtitulo(sub || null);
+    }
+    vuelo!.fundido(t < 0.9 ? 1 - t / 0.9 : THREE.MathUtils.smoothstep(t, DUR_VUELO - 0.5, DUR_VUELO + 0.2));
+    if (t >= DUR_VUELO + 0.25 && !terminado) {
+      terminado = true;
+      setTimeout(() => vuelo!.alTerminar(), 0);
+    }
+    void dt;
   }
 
   // cuadro a cuadro
@@ -634,10 +721,21 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     for (const im of mares) im.instanceMatrix.needsUpdate = true;
     animar.forEach((f) => f(t));
     // la niebla se mueve; la que se disipa se aparta, sube y se desvanece
-    for (const n of nieblas) {
+    for (const [i, n] of nieblas.entries()) {
       if (!n.g.visible) continue;
-      const k = n.disipando < 0 ? 0 : Math.min(1, (n.disipando += dt) / 2.8);
-      const e = 1 - Math.pow(1 - k, 3);
+      let k = n.disipando < 0 ? 0 : Math.min(1, (n.disipando += dt) / 2.8);
+      let e = 1 - Math.pow(1 - k, 3);
+      if (n.cubriendo >= 0) {
+        // al revés: las nubes llegan de afuera y de arriba, crecen y lo tapan todo
+        const c = Math.min(1, (n.cubriendo += dt) / 2.6);
+        e = Math.pow(1 - c, 2);
+        k = 0;
+        isla.ponerNiebla(i, 1 - e);
+        if (c >= 1) {
+          n.cubriendo = -1;
+          decorados[i].visible = false;
+        }
+      }
       // se mecen; al disiparse se abren hacia afuera, suben, se achican y se deshacen
       for (const c of n.copos) {
         v.set(c.base.x + Math.sin(t * 0.3 + c.fase) * 1.2 + c.dir.x * e * 40, c.base.y + Math.sin(t * 0.5 + c.fase) * 0.5 + e * 12, c.base.z + Math.cos(t * 0.25 + c.fase) * 1.2 + c.dir.z * e * 40);
@@ -648,7 +746,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
       }
       for (const m of n.mallas) m.instanceMatrix.needsUpdate = true;
       n.material.uniforms.opacidad.value = 1 - e;
-      n.signo.material.opacity = 1 - Math.min(1, k * 3);
+      n.signo.material.opacity = vuelo ? 0 : 1 - Math.min(1, k * 3);
       if (n.disipando >= 0) isla.ponerNiebla(nieblas.indexOf(n), 1 - e);
       n.signo.position.y = n.alto + Math.sin(t * 2) * 0.3;
       if (k >= 1) n.g.visible = false;
@@ -660,6 +758,11 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
       bot.grupo.position.lerp(mb, 1 - Math.exp(-dt * 5));
       bot.grupo.position.y = mb.y + Math.abs(Math.sin(t * 4)) * 0.3 + Math.min(4, lejos * 0.35);
       bot.grupo.rotation.y = Math.sin(t * 1.5) * 0.4;
+    }
+    if (vuelo) {
+      volar(t, dt);
+      renderer.render(escena, camara);
+      return;
     }
     if (enCinnaria) {
       // sube hasta Cinnaria: mira enseguida hacia la isla (tapada por nubes) y las nubes se abren al llegar
@@ -708,7 +811,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     BIOMAS.forEach((B, i) => {
       v.set(B.x, isla.altura(B.x, B.z) + (i < yaVistos || nieblas[i].disipando >= 0 ? 8 : 27), B.z).project(camara);
       const et = nombres[i];
-      et.style.display = v.z < 1 && !enCinnaria && (biomaAbierto < 0 || biomaAbierto === i) ? "" : "none";
+      et.style.display = v.z < 1 && !enCinnaria && !vuelo && (biomaAbierto < 0 || biomaAbierto === i) ? "" : "none";
       et.style.transform = `translate(-50%, -50%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
     });
     renderer.render(escena, camara);

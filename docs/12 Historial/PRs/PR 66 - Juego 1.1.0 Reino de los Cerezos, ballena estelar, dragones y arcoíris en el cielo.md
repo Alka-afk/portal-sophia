@@ -144,4 +144,11 @@ Lo de adentro de Cinnaria viene después. Se hizo:
 - **Cinnaria** (`mapaCinnaria.ts`) ahora entrega `lugares` (plaza, Cristal, orilla), `bichos` y `apagar(k)` para la cinemática.
 - **Historia**: en la nota del juego, el Barón no aparece hasta el final; Cinnabot cae de Cinnaria al Reino Nublar.
 
+**Enemigos rediseñados y la guarida del Barón.** Ale pidió rediseñar al Capitán de la cinemática y a los enemigos (se veían muy simétricos y básicos) con un diseño lindo que pegue con la estética. También pidió que al final, en vez del castillo del fondo, saliera la guarida del jefe final y la cámara se alejara pasando por todos los biomas de la isla, que se van cubriendo de niebla y nubes, hasta llegar a Cinnabot.
+- **Cuerpo de nube** (`geoBolaNube`): panza redonda con bultos de distinto tamaño puestos a propósito sin simetría y un rulito; la semilla lo da vuelta para que no sean todos iguales.
+- **Ojos**: en 3D en `enemigos.ts` (blanco, pupila con dos brillos, ceja gruesa; uno distinto del otro; parpadean) y una textura nueva para los de `jefes.ts` y `bichos.ts`.
+- **Capitán Trueno**: bigote de manubrio enrulado, nariz, gorro ladeado con banda dorada, charreteras, medalla y guantes. **Nubarrón y Granicero**: quepis ladeado; **Chispín**: pinchos distintos.
+- **La guarida del Barón** (`mapaGuarida.ts`): la Ciudadela Granizo al norte de la isla, en el mapa.
+- **El final de la cinemática**: se va a negro y sigue en el mapa (`UICine.vuelo` → `dibujarMapa` con `vuelo`): la guarida de cerca, la cámara que se aleja alto hacia el sur mirando hacia atrás, los reinos que deja atrás se cubren de nubes (la animación de despejar, al revés) y baja hasta Cinnabot. Tiene su música («cineGuarida»: amenaza en re menor, el motivo de la giga y llegada en Re mayor). La fortaleza del fondo del nivel se esconde durante la cinemática.
+
 **Versión 1.1.0.** La isla tarda ~1,7 s en armarse, por partes y en segundo plano.

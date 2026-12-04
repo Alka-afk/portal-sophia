@@ -335,20 +335,40 @@ export function geoNube(ancho: number, alto: number, semilla: number, detalle = 
 }
 
 /** Bola de nube con bultos (cuerpo de los Nubarrones). */
+/**
+ * Cuerpo de nube para personajes (enemigos y jefes): una panza redonda un poco aplastada con bultos de
+ * distinto tamaño puestos a propósito sin simetría (uno grande arriba a un lado, otro mediano al otro, un
+ * remate y bultos atrás y a los lados) y un rulito encima. La cara (adelante, al centro) queda libre.
+ * La `semilla` mueve un poco cada bulto y, si es impar, da vuelta el dibujo (así no son todos iguales).
+ * Mide ~2r de ancho y está centrado en el origen.
+ */
 export function geoBolaNube(r: number, semilla: number): THREE.BufferGeometry {
   const rnd = azar(semilla);
-  const partes: THREE.BufferGeometry[] = [new THREE.IcosahedronGeometry(r, 3)];
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + rnd() * 0.4;
-    const y = (rnd() - 0.3) * r * 0.8;
-    const rr = r * (0.42 + rnd() * 0.18);
-    const g = new THREE.IcosahedronGeometry(rr, 2);
-    g.translate(Math.cos(a) * r * 0.78, y, Math.sin(a) * r * 0.78);
-    partes.push(g);
+  const espejo = semilla % 2 ? -1 : 1;
+  const j = () => (rnd() - 0.5) * 0.12;
+  const cuerpo = new THREE.SphereGeometry(r, 40, 28).scale(1, 0.88, 0.94).translate(0, -0.04 * r, 0);
+  const partes: THREE.BufferGeometry[] = [cuerpo];
+  // [x, y, z, radio] en unidades de r
+  const bultos: [number, number, number, number][] = [
+    [-0.34, 0.6, 0.02, 0.6], // el grande de arriba
+    [0.4, 0.5, -0.06, 0.47], // el mediano del otro lado
+    [0.04, 0.9, -0.14, 0.32], // remate
+    [-0.86, 0.02, 0.0, 0.42], // costado
+    [0.83, -0.1, 0.06, 0.35], // el otro costado, más chico
+    [0.12, 0.28, -0.62, 0.52], // atrás
+    [-0.5, -0.32, -0.42, 0.4], // atrás abajo
+    [0.55, -0.42, -0.25, 0.3],
+  ];
+  for (const [x, y, z, rr] of bultos) {
+    const k = rr * (0.92 + rnd() * 0.16);
+    partes.push(new THREE.SphereGeometry(r * k, 28, 18).translate((x + j()) * r * espejo, (y + j()) * r, (z + j()) * r));
   }
-  const top = new THREE.IcosahedronGeometry(r * 0.55, 2);
-  top.translate(r * 0.15, r * 0.75, 0);
-  partes.push(top);
+  // rulito encima: tres bolitas que se curvan
+  [
+    [0.16, 1.14, 0, 0.15],
+    [0.3, 1.25, 0.02, 0.11],
+    [0.38, 1.2, 0.05, 0.075],
+  ].forEach(([x, y, z, rr]) => partes.push(new THREE.SphereGeometry(r * rr, 16, 10).translate(x * r * espejo, y * r, z * r)));
   return unir(partes);
 }
 
@@ -588,51 +608,78 @@ export function texturaCaritaBot(feliz = true): THREE.CanvasTexture {
 }
 /** Ojos enojados de los Nubarrones (en un plano delante de la cara). */
 export function texturaOjosEnojados(color = "#2b2350", cerrados = false): THREE.CanvasTexture {
+  // ojo izquierdo más grande y con la ceja más baja; el derecho más chico con la ceja levantada: pícaro, no simétrico
+  const ojos: [number, number, number, number][] = [
+    // x, tamaño, giro de la ceja, alto de la ceja
+    [37, 1, 0.5, 13],
+    [92, 0.86, -0.28, 10],
+  ];
   return lienzo(128, 64, (c) => {
+    c.lineCap = "round";
     if (cerrados) {
-      // parpadeo: dos rayitas con la ceja enojada
-      for (const [x, lado] of [
-        [36, 1],
-        [92, -1],
-      ] as const) {
+      for (const [x, k, giro, alto] of ojos) {
         c.strokeStyle = color;
         c.lineWidth = 6;
-        c.lineCap = "round";
         c.beginPath();
-        c.moveTo(x - 15, 38);
-        c.quadraticCurveTo(x, 44, x + 15, 38);
+        c.moveTo(x - 15 * k, 38);
+        c.quadraticCurveTo(x, 45, x + 15 * k, 38);
         c.stroke();
-        c.fillStyle = color;
         c.save();
-        c.translate(x, 18);
-        c.rotate(lado * 0.42);
-        c.fillRect(-20, -5, 40, 10);
+        c.translate(x, alto + 4);
+        c.rotate(giro);
+        c.lineWidth = 9;
+        c.beginPath();
+        c.moveTo(-17 * k, 0);
+        c.lineTo(17 * k, 0);
+        c.stroke();
         c.restore();
       }
       return;
     }
-    for (const [x, lado] of [
-      [36, 1],
-      [92, -1],
-    ] as const) {
-      c.fillStyle = "#fff";
-      c.beginPath();
-      c.ellipse(x, 36, 17, 19, 0, 0, Math.PI * 2);
-      c.fill();
+    for (const [x, k, giro, alto] of ojos) {
+      const lado = x < 64 ? 1 : -1;
+      // blanco del ojo con un borde suave
       c.fillStyle = color;
       c.beginPath();
-      c.ellipse(x - lado * 3, 40, 9, 11, 0, 0, Math.PI * 2);
+      c.ellipse(x, 37, 19 * k, 21 * k, 0, 0, Math.PI * 2);
       c.fill();
       c.fillStyle = "#fff";
       c.beginPath();
-      c.arc(x - lado * 6, 36, 3, 0, Math.PI * 2);
+      c.ellipse(x, 37, 16.5 * k, 18.5 * k, 0, 0, Math.PI * 2);
       c.fill();
-      // ceja enojada
+      // pupila grande que mira hacia el centro y abajo, con un degradado
+      const g = c.createRadialGradient(x - lado * 4, 39, 1, x - lado * 4, 42, 12 * k);
+      g.addColorStop(0, "#4a3d8a");
+      g.addColorStop(1, color);
+      c.fillStyle = g;
+      c.beginPath();
+      c.ellipse(x - lado * 4, 41, 10 * k, 12 * k, 0, 0, Math.PI * 2);
+      c.fill();
+      // dos brillos
+      c.fillStyle = "#fff";
+      c.beginPath();
+      c.arc(x - lado * 7, 36, 3.6 * k, 0, Math.PI * 2);
+      c.fill();
+      c.beginPath();
+      c.arc(x - lado * 1, 47, 1.7 * k, 0, Math.PI * 2);
+      c.fill();
+      // párpado de arriba (enojado) y ceja gruesa curvada
       c.fillStyle = color;
       c.save();
-      c.translate(x, 14);
-      c.rotate(lado * 0.42);
-      c.fillRect(-20, -5, 40, 10);
+      c.translate(x, 37);
+      c.beginPath();
+      c.ellipse(0, -18 * k, 20 * k, 9 * k, giro * 0.6, 0, Math.PI);
+      c.fill();
+      c.restore();
+      c.save();
+      c.translate(x, alto);
+      c.rotate(giro);
+      c.strokeStyle = color;
+      c.lineWidth = 9;
+      c.beginPath();
+      c.moveTo(-18 * k, 3);
+      c.quadraticCurveTo(0, -4, 18 * k, 2);
+      c.stroke();
       c.restore();
     }
   });

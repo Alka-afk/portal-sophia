@@ -8,9 +8,10 @@
  *    mareado: ¡ese es el momento de pegarle!
  */
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Sonido } from "./audio";
 import type { Ondas, Particulas } from "./efectos";
-import { geoBolaNube, geoNube, plastico, plasticoUnico, texturaOjosEnojados } from "./geometrias";
+import { geoBolaNube, geoEstrella, geoNube, plastico, plasticoUnico } from "./geometrias";
 import { ALTURA, RADIO, type Jugador } from "./jugador";
 import type { Ataque } from "./tipos";
 
@@ -34,18 +35,49 @@ export interface Mundo {
   rayo(x: number, y: number, z: number): void;
 }
 
-const texOjos = { abiertos: null as THREE.CanvasTexture | null, cerrados: null as THREE.CanvasTexture | null };
-/** Ojos enojados en un plano frente a la cara, con parpadeo propio. */
+/**
+ * Ojos en 3D: blanco brillante, pupila grande con dos brillos y ceja gruesa. No son iguales: el izquierdo es
+ * más grande y con la ceja más baja (enojada), el derecho más chico y con la ceja levantada (pícaro).
+ * Parpadean solos. Miden `ancho` de lado a lado y miran hacia +z.
+ */
+const matsOjo = { blanco: null as THREE.MeshStandardMaterial | null, pupila: null as THREE.MeshStandardMaterial | null, brillo: null as THREE.MeshBasicMaterial | null, ceja: null as THREE.MeshStandardMaterial | null };
 class Ojos {
-  readonly malla: THREE.Mesh;
-  private mat: THREE.MeshBasicMaterial;
+  readonly malla = new THREE.Group();
+  private parpados: THREE.Object3D[] = [];
   private proximo = 1 + Math.random() * 3;
   private cerrado = 0;
   constructor(ancho: number) {
-    texOjos.abiertos ??= texturaOjosEnojados();
-    texOjos.cerrados ??= texturaOjosEnojados("#2b2350", true);
-    this.mat = new THREE.MeshBasicMaterial({ map: texOjos.abiertos, transparent: true, depthWrite: false });
-    this.malla = new THREE.Mesh(new THREE.PlaneGeometry(ancho, ancho / 2), this.mat);
+    matsOjo.blanco ??= new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.18 });
+    matsOjo.pupila ??= new THREE.MeshStandardMaterial({ color: 0x2b2350, roughness: 0.1 });
+    matsOjo.brillo ??= new THREE.MeshBasicMaterial({ color: 0xffffff });
+    matsOjo.ceja ??= new THREE.MeshStandardMaterial({ color: 0x2b2350, roughness: 0.5 });
+    const u = ancho;
+    // [x, tamaño, giro de la ceja, alto de la ceja]
+    const datos: [number, number, number, number][] = [
+      [-0.25, 1, -0.5, 0.2],
+      [0.25, 0.85, 0.3, 0.24],
+    ];
+    for (const [x, k, giro, alto] of datos) {
+      const ojo = new THREE.Group();
+      const blanco = new THREE.Mesh(new THREE.SphereGeometry(u * 0.19 * k, 20, 14), matsOjo.blanco);
+      blanco.scale.set(1, 1.18, 0.5);
+      const pupila = new THREE.Mesh(new THREE.SphereGeometry(u * 0.115 * k, 16, 12), matsOjo.pupila);
+      pupila.scale.set(1, 1.15, 0.45);
+      // mira hacia el centro y un poco abajo
+      pupila.position.set(-Math.sign(x) * u * 0.035, -u * 0.035, u * 0.07 * k);
+      const b1 = new THREE.Mesh(new THREE.SphereGeometry(u * 0.035 * k, 8, 6), matsOjo.brillo);
+      b1.position.set(pupila.position.x - u * 0.04 * k, pupila.position.y + u * 0.045 * k, u * 0.12 * k);
+      const b2 = new THREE.Mesh(new THREE.SphereGeometry(u * 0.016 * k, 6, 4), matsOjo.brillo);
+      b2.position.set(pupila.position.x + u * 0.03 * k, pupila.position.y - u * 0.045 * k, u * 0.115 * k);
+      ojo.add(blanco, pupila, b1, b2);
+      ojo.position.set(x * u, 0, -u * 0.05);
+      this.malla.add(ojo);
+      this.parpados.push(ojo);
+      const ceja = new THREE.Mesh(new THREE.CapsuleGeometry(u * 0.045, u * 0.24 * k, 4, 10), matsOjo.ceja);
+      ceja.rotation.z = Math.PI / 2 + giro;
+      ceja.position.set(x * u, alto * u * k, u * 0.06);
+      this.malla.add(ceja);
+    }
   }
   actualizar(dt: number, forzarCerrados = false) {
     this.proximo -= dt;
@@ -54,17 +86,31 @@ class Ojos {
       this.proximo = 2 + Math.random() * 3.5;
     }
     this.cerrado -= dt;
-    const map = forzarCerrados || this.cerrado > 0 ? texOjos.cerrados! : texOjos.abiertos!;
-    if (this.mat.map !== map) {
-      this.mat.map = map;
-      this.mat.needsUpdate = true;
-    }
+    const y = forzarCerrados || this.cerrado > 0 ? 0.12 : 1;
+    for (const p of this.parpados) p.scale.y = y;
   }
 }
-function planoOjos(ancho: number, guardar?: (o: Ojos) => void): THREE.Mesh {
+function planoOjos(ancho: number, guardar?: (o: Ojos) => void): THREE.Object3D {
   const o = new Ojos(ancho);
   guardar?.(o);
   return o.malla;
+}
+/** Quepis de soldado del Barón (azul marino, con el rayito dorado), ladeado. */
+function quepis(r: number, semilla = 1): THREE.Group {
+  const g = new THREE.Group();
+  const copa = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r, r * 0.75, 18), plastico(0x2f3f7a));
+  copa.position.y = r * 0.37;
+  const visera = new THREE.Mesh(new THREE.SphereGeometry(r * 0.8, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), plastico(0x1c2756));
+  visera.scale.set(1, 0.22, 0.9);
+  visera.position.set(0, 0, r * 0.55);
+  const boton = new THREE.Mesh(new THREE.SphereGeometry(r * 0.16, 10, 8), plastico(0xffd84a, { emisivo: 0xffb31a, brillo: 0.3 }));
+  boton.position.set(0, r * 0.4, r * 0.8);
+  g.add(copa, visera, boton);
+  g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  const lado = semilla % 2 ? 1 : -1;
+  g.position.set(lado * -0.16, 0.5, 0.04);
+  g.rotation.set(-0.15, 0, lado * 0.32);
+  return g;
 }
 function pie(r: number, color = 0x56618f): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), plastico(color));
@@ -247,8 +293,13 @@ export class Nubarron extends Enemigo {
     forma.lineTo(0.02, 0.05);
     forma.closePath();
     this.rayito = new THREE.Mesh(new THREE.ExtrudeGeometry(forma, { depth: 0.05, bevelEnabled: false }), plastico(0xffe066, { emisivo: 0xffc21a, brillo: 0.5 }));
-    this.rayito.position.set(0.08, 0.62, 0);
+    this.rayito.position.set(0.22, 0.66, 0);
     this.cuerpo.add(this.rayito);
+    this.cuerpo.add(quepis(0.3, semilla));
+    // naricita
+    const nariz = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 8), plastico(0xc8cdea));
+    nariz.position.set(0.02, -0.1, 0.6);
+    this.cuerpo.add(nariz);
     this.grupo.add(this.cuerpo);
     for (const px of [-0.25, 0.25]) {
       const p = pie(0.16);
@@ -451,9 +502,13 @@ export class Chispin extends Enemigo {
         const k = v.toArray().map((n) => n.toFixed(2)).join();
         if (vistos.has(k)) continue;
         vistos.add(k);
-        const c = new THREE.ConeGeometry(0.11, 0.34, 6).toNonIndexed();
+        // cada pincho con su largo y un poco torcido (así no es una bola simétrica)
+        const n = partes.length;
+        const largo = 0.26 + ((n * 7) % 5) * 0.045;
+        const c = new THREE.ConeGeometry(0.1 + ((n * 3) % 3) * 0.015, largo, 7).toNonIndexed();
         c.deleteAttribute("uv");
-        c.translate(0, 0.52, 0);
+        c.translate(0, 0.35 + largo / 2, 0);
+        c.rotateZ(((n % 3) - 1) * 0.18);
         c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v));
         partes.push(c);
       }
@@ -550,6 +605,9 @@ export class Granicero extends Enemigo {
     const o = planoOjos(1.0, (k) => (this.ojos = k));
     o.position.set(0, 0.15, 0.62);
     this.cuerpo.add(o);
+    const q = quepis(0.36, semilla);
+    q.position.y = 0.62;
+    this.cuerpo.add(q);
     this.canon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.55, 14, 1, true), plastico(0x5d6596));
     this.canon.rotation.x = Math.PI / 2;
     this.canon.position.set(0, -0.2, 0.7);
@@ -782,14 +840,77 @@ export class CapitanTrueno extends Enemigo {
     const o = planoOjos(2.1, (k) => (this.ojos = k));
     o.position.set(0, 0.1, 1.42);
     this.cuerpo.add(o);
-    // bigote
+    // bigote de manubrio: cada lado es una cadena de bolitas que se afina y se enrula hacia arriba
     for (const s of [-1, 1]) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), plastico(0xffffff));
-      b.scale.set(1.5, 0.6, 0.8);
-      b.position.set(s * 0.42, -0.62, 1.32);
-      b.rotation.z = s * -0.35;
+      const curva = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(s * 0.38, -0.1, 0.02),
+        new THREE.Vector3(s * 0.74, -0.04, -0.04),
+        new THREE.Vector3(s * 0.92, 0.18, -0.1),
+        new THREE.Vector3(s * 0.8, 0.32, -0.12),
+        new THREE.Vector3(s * 0.66, 0.22, -0.1),
+      ]);
+      const bolas: THREE.BufferGeometry[] = [];
+      for (let i = 0; i <= 48; i++) {
+        const u = i / 48;
+        const p = curva.getPoint(u);
+        bolas.push(new THREE.SphereGeometry(0.2 * (1 - u * 0.72), 14, 10).translate(p.x, p.y, p.z));
+      }
+      const b = new THREE.Mesh(mergeGeometries(bolas)!, plastico(0xffffff, { rugosidad: 0.7 }));
+      b.position.set(s * 0.1, -0.62, 1.34);
+      b.castShadow = true;
       this.bigote.push(b);
       this.cuerpo.add(b);
+    }
+    // nariz redonda, un poco más clara que la nube
+    const nariz = new THREE.Mesh(new THREE.SphereGeometry(0.23, 16, 12), plastico(new THREE.Color(this.estilo.cuerpo).lerp(new THREE.Color(0xffd8e8), 0.45).getHex()));
+    nariz.position.set(0.04, -0.36, 1.42);
+    this.cuerpo.add(nariz);
+    // charreteras doradas con flecos (una más grande que la otra) y una medalla de estrella
+    const oro = plastico(0xffd84a, { emisivo: 0xffb31a, brillo: 0.25, metal: 0.4, rugosidad: 0.35 });
+    for (const [lado, k] of [
+      [-1, 1],
+      [1, 0.85],
+    ] as const) {
+      const ch = new THREE.Group();
+      const disco = new THREE.Mesh(new THREE.CylinderGeometry(0.34 * k, 0.38 * k, 0.1, 20), oro);
+      ch.add(disco);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 6 - 0.5) * 2.2;
+        const fleco = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.26 * k, 6), oro);
+        fleco.position.set(Math.sin(a) * 0.34 * k, -0.15, Math.cos(a) * 0.34 * k);
+        ch.add(fleco);
+      }
+      ch.position.set(lado * 1.28, 0.32, 0.25);
+      ch.rotation.z = lado * -0.55;
+      this.cuerpo.add(ch);
+    }
+    const medalla = new THREE.Group();
+    const cinta = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.05), plastico(0xff5c8a));
+    cinta.position.y = 0.2;
+    const estrella = new THREE.Mesh(geoEstrella(0.2, 0.07), oro);
+    medalla.add(cinta, estrella);
+    medalla.position.set(0.95, -0.72, 0.95);
+    medalla.rotation.set(-0.2, 0.6, -0.1);
+    this.cuerpo.add(medalla);
+    // bracitos de nube con guantes blancos (uno más arriba, como saludando)
+    for (const [lado, alto] of [
+      [-1, -0.25],
+      [1, 0.15],
+    ] as const) {
+      const brazo = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), plastico(this.estilo.cuerpo));
+      brazo.scale.set(1.1, 0.95, 1);
+      brazo.position.set(lado * 1.6, alto, 0.35);
+      const guante = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), plastico(0xffffff, { rugosidad: 0.6 }));
+      guante.scale.set(1, 0.9, 0.85);
+      guante.position.set(lado * 0.22, 0.04, 0.22);
+      const dedo = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.12, 4, 8), plastico(0xffffff, { rugosidad: 0.6 }));
+      dedo.position.set(lado * 0.12, 0.2, 0.3);
+      dedo.rotation.z = lado * 0.4;
+      guante.add(dedo);
+      brazo.add(guante);
+      brazo.castShadow = guante.castShadow = true;
+      this.cuerpo.add(brazo);
     }
     // gorro de capitán con un rayo
     const gorro = new THREE.Group();
@@ -809,12 +930,16 @@ export class CapitanTrueno extends Enemigo {
     rayo.closePath();
     const emblema = new THREE.Mesh(new THREE.ExtrudeGeometry(rayo, { depth: 0.08, bevelEnabled: false }), plastico(0xffd84a, { emisivo: 0xffc21a, brillo: 0.5 }));
     emblema.position.set(0, 0.42, 0.9);
-    gorro.add(copa, ala, visera, emblema);
+    const banda = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.06, 8, 32), plastico(0xffd84a, { emisivo: 0xffb31a, brillo: 0.25, metal: 0.4, rugosidad: 0.35 }));
+    banda.rotation.x = Math.PI / 2;
+    banda.position.y = 0.12;
+    gorro.add(copa, ala, visera, emblema, banda);
     for (const p of [copa, ala]) {
       p.castShadow = true;
     }
-    gorro.position.set(0, 1.45, 0);
-    gorro.rotation.x = -0.12;
+    // ladeado y corrido a un lado: de pícaro
+    gorro.position.set(0.18, 1.4, 0);
+    gorro.rotation.set(-0.12, 0, -0.2);
     this.cuerpo.add(gorro);
     for (const px of [-0.7, 0.7]) {
       const p = pie(0.42, 0x434b7e);

@@ -17,7 +17,9 @@
  *   8.  40,5–45   Cinnabot salta a detenerlo, pero un trueno lo lanza fuera de la isla.
  *   9.  45–49,5   Cae entre las nubes…
  *   10. 49,5–55   …y despierta abajo, en la pradera del Reino Nublar.
- *   11. 55–63,5   Enciende el propulsor, salta y mira hacia la Fortaleza Tormenta: ¡vamos!
+ *   11. 55–61     Enciende el propulsor, salta y mira al horizonte: ¡vamos!
+ *   12. vuelo     En el mapa del mundo: la guarida del Barón (solo su guarida) y la cámara que se aleja
+ *                 cruzando todos los reinos, que se van cubriendo de nubes, hasta Cinnabot. Después, a jugar.
  *
  * Al terminar (o al saltarla) deja el mundo como estaba y avisa para empezar el capítulo.
  */
@@ -57,9 +59,15 @@ export interface UICine {
   destello(): void;
   /** Tapa la pantalla con un color (0 = nada … 1 = todo tapado), para fundidos. */
   fundido(k: number, color?: string): void;
+  /**
+   * El final: el vuelo desde la guarida del Barón por todos los reinos hasta Cinnabot, en el mapa del mundo
+   * (con su propio dibujo). Llama a `listo` al terminar; con null lo corta.
+   */
+  vuelo(listo: (() => void) | null): void;
 }
 
-const DURACION = 63.5;
+/** Acá se pasa al vuelo por la isla (en el mapa), que termina la cinemática. */
+const DURACION = 61.2;
 const SUBTITULOS: [number, number, string][] = [
   [0.6, 6.6, "Muy por encima del Reino Nublar flota Cinnaria, la ciudad de Cinnabot."],
   [7.2, 12.3, "En lo alto brilla su Cristal: su poder oculto mantiene a toda la ciudad entre las nubes."],
@@ -70,7 +78,7 @@ const SUBTITULOS: [number, number, string][] = [
   [35.4, 40.2, "Y robó el Cristal de Cinnaria para llevárselo a su amo, a quien nadie ha visto jamás."],
   [40.8, 44.8, "Cinnabot intentó detenerlo… ¡pero un trueno lo lanzó fuera de la isla!"],
   [50.6, 54.8, "Despertó muy, muy abajo, en el Reino Nublar."],
-  [55.4, 62.6, "Con su propulsor nuevo va a recorrerlo entero… ¡y traerlos a todos de vuelta!"],
+  [55.4, 60.6, "Con su propulsor nuevo va a recorrerlo entero… ¡y traerlos a todos de vuelta!"],
 ];
 const AMIGOS = [
   { nombre: "Copito", color: 0xffffff },
@@ -149,6 +157,7 @@ export class Cinematica {
   private original: { niebla: THREE.Color; cerca: number; lejos: number; sol: number; amb: number; borde: number; fondo: THREE.Color | null; far: number; fov: number };
   private ultimoSub = "";
   private cascadas: THREE.Mesh[] | null = null;
+  private volando = false;
   private abajo = false;
   private v = new THREE.Vector3();
   private m = new THREE.Vector3();
@@ -322,7 +331,7 @@ export class Cinematica {
   }
 
   actualizar(dt: number) {
-    if (this.terminado) return;
+    if (this.terminado || this.volando) return;
     this.t += dt;
     const t = this.t;
     const e = this.e;
@@ -349,7 +358,7 @@ export class Cinematica {
     if (t < 1.6) this.ui.fundido(1 - suave(tramo(t, 0.2, 1.6)), "#0b0a1c");
     else if (t >= 47.8 && t < ABAJO) this.ui.fundido(suave(tramo(t, 47.8, 49.2)), "#ffffff");
     else if (t >= ABAJO && t < 51.5) this.ui.fundido(1 - suave(tramo(t, ABAJO + 0.3, 51.5)), "#ffffff");
-    else if (t >= 62.3) this.ui.fundido(suave(tramo(t, 62.3, DURACION)), "#0b0a1c");
+    else if (t >= 60.4) this.ui.fundido(suave(tramo(t, 60.4, DURACION)), "#0b0a1c");
     else this.ui.fundido(0);
 
     // ---- cielo ----
@@ -376,7 +385,13 @@ export class Cinematica {
     }
     for (const tm of this.tormentas) (tm.m.material as THREE.ShaderMaterial).uniforms.cLuz.value.lerp(new THREE.Color(0x7a70a8), Math.min(1, dt * 6));
 
-    if (t >= DURACION) this.terminar();
+    if (t >= DURACION) {
+      // el final, en el mapa: el juego se queda quieto mientras tanto y el vuelo termina la cinemática
+      this.volando = true;
+      this.ui.subtitulo(null);
+      e.sonido.cancion("cineGuarida");
+      this.ui.vuelo(() => this.terminar());
+    }
   }
 
   /* =============================== en Cinnaria =============================== */
@@ -650,7 +665,8 @@ export class Cinematica {
     } else if (t < 30) {
       // 5. contrapicado: el Capitán sale de la tormenta (la cámara se acerca despacio)
       const s = suave(tramo(t, 24, 30));
-      const desde = R.clone().add(new THREE.Vector3(Math.cos(this.haciaCam) * (55 - s * 12), 5, Math.sin(this.haciaCam) * (55 - s * 12)));
+      const a5 = this.haciaCam + 0.45;
+      const desde = R.clone().add(new THREE.Vector3(Math.cos(a5) * (55 - s * 12), 5, Math.sin(a5) * (55 - s * 12)));
       this.camara(cp.copy(desde), cm.copy(cap.position).add(new THREE.Vector3(0, 6, 0)), 48 - s * 10, 0.08);
     } else if (t < 31.7) {
       // 6a. rayos sobre los techos (plano general, cámara en mano)
@@ -726,17 +742,18 @@ export class Cinematica {
       const s = suave(tramo(t, ABAJO, 55));
       this.camara(V(2.6, 2.8, 4.4).lerp(V(1.8, 1.6, 3.1), s), V(0, 0.4, 0).lerp(V(0, 0.8, 0), s), 40);
     } else {
-      // 11. la cámara se pone detrás, sube y mira la Fortaleza Tormenta a lo lejos
-      const s = suave(tramo(t, 55, 62.5));
+      // 11. la cámara se pone detrás, sube y mira al horizonte (después se ve la guarida, en el mapa)
+      const s = suave(tramo(t, 55, 61.2));
       const a = 0.7 - s * 0.45;
       const r = 4 + s * 1.6;
-      this.camara(V(Math.sin(a) * r, 1.4 + s * 0.6, Math.cos(a) * r), V(0, 1.2, 0).lerp(V(0, 3.5, -60), suave(tramo(t, 58.5, 62))), 40);
+      this.camara(V(Math.sin(a) * r, 1.4 + s * 0.6, Math.cos(a) * r), V(0, 1.2, 0).lerp(V(0, 6, -60), suave(tramo(t, 58.5, 61.2))), 40);
     }
   }
 
   private terminar() {
     if (this.terminado) return;
     this.terminado = true;
+    if (this.volando) this.ui.vuelo(null);
     this.lugar(true);
     this.pintarCielo(DIA, DIA, 0);
     this.e.nubes.oscurecer(0);

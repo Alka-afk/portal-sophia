@@ -205,6 +205,7 @@ kbd { font: inherit; font-weight: 800; font-size: 13px; padding: 0 7px; border-r
 }
 #cine-texto.visible { opacity: 1; transform: translate(-50%, 0); }
 #btn-saltar-cine { position: absolute; right: 18px; top: calc(11vh + 12px); pointer-events: auto; opacity: 0.75; }
+#cine-vuelo { position: absolute; inset: 0; background: #0b0a1c; }
 #cine-fundido { position: absolute; inset: 0; background: #0b0a1c; opacity: 0; pointer-events: none; }
 #cine-blanco { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
 .version-pausa { margin-top: 14px; text-align: center; }

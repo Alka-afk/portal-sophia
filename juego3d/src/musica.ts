@@ -17,7 +17,7 @@
  *    la esperanza (vuelve el tema de Cinnaria, ahora heroico).
  */
 
-export type NombreCancion = "cinnaria" | "aventura" | "jefe" | "victoria" | "cinePaz" | "cineTormenta" | "cineCaida" | "cineEsperanza" | "silencio";
+export type NombreCancion = "cinnaria" | "aventura" | "jefe" | "victoria" | "cinePaz" | "cineTormenta" | "cineCaida" | "cineEsperanza" | "cineGuarida" | "silencio";
 
 const INDICE = {
   piano: ["C2", "Ds2", "Fs2", "A2", "C3", "Ds3", "Fs3", "A3", "C4", "Ds4", "Fs4", "A4", "C5", "Ds5", "Fs5", "A5", "C6"],
@@ -653,6 +653,66 @@ const CINE_ESPERANZA: Cancion = {
   },
 };
 
+/* ------------------------------ Cinemática: la guarida y el vuelo por los reinos ------------------------------ */
+// re menor: la guarida (amenaza con medio tono), después el motivo de la giga, ancho, mientras la cámara cruza los
+// reinos (Rem, Sib, Do, La) y al final llega a Re mayor, con el tema de Cinnaria arriba
+const GUARIDA_ACORDES: [number, number[]][] = [
+  [38, [50, 53, 57]],
+  [38, [50, 53, 58]],
+  [38, [62, 65, 69]],
+  [34, [58, 62, 65]],
+  [36, [60, 64, 67]],
+  [33, [57, 61, 64]],
+  [38, [62, 66, 69]],
+];
+const CINE_GUARIDA: Cancion = {
+  bpm: 84,
+  compases: 7,
+  bucle: false,
+  compas({ o, t0, negra, c }) {
+    const [raiz, voces] = GUARIDA_ACORDES[c];
+    const corch = negra / 2;
+    if (c < 2) {
+      // la guarida: pedal grave que late, timbal que redobla y el motivo de los cornos (medio tono que amenaza)
+      for (let i = 0; i < 8; i++) o.nota("contrabajo", raiz + 12, t0 + i * corch, corch * 0.8, humano(i % 2 ? 0.35 : 0.5), { rev: 0.4 });
+      for (let i = 0; i < 8; i++) o.nota("chelo", raiz + 24 + (i % 4 === 3 ? 1 : 0), t0 + i * corch, corch * 0.7, humano(0.3), { rev: 0.4, pan: -0.25 });
+      frase(o, "corno", c === 0 ? [[57, 2], [58, 1], [57, 1]] : [[57, 1], [58, 1], [61, 2]], t0, negra, 0.48, { ataque: 0.08, liberar: 0.5, rev: 0.7 });
+      frase(o, "corno", c === 0 ? [[57, 2], [58, 1], [57, 1]] : [[57, 1], [58, 1], [61, 2]], t0, negra, 0.3, { ataque: 0.08, liberar: 0.5, rev: 0.7, pan: -0.3 }, -12);
+      o.nota("violin", 81, t0, negra * 4, 0.07, { ataque: 0.6, liberar: 0.8, rev: 0.9, pan: 0.4 });
+      o.tambor(t0, 0.6, 100, 40, 0.8);
+      for (let i = 0; i < 10; i++) o.tambor(t0 + negra * 2.5 + i * negra * 0.15, 0.08 + i * 0.03, 130, 55, 0.12);
+      if (c === 1) o.escobilla(t0 + negra * 2, 0.08, negra * 2, 1500);
+      return;
+    }
+    // el viaje: el comienzo de la giga en los cornos y la trompeta, ancho; cuerdas en corcheas y timbales
+    const motivos: [number, number][][] = [
+      [[62, 1], [66, 1], [69, 2]],
+      [[70, 1], [69, 1], [65, 2]],
+      [[67, 1], [72, 1], [76, 2]],
+      [[73, 1], [76, 1], [79, 1], [81, 1]],
+      [[74, 4]],
+    ];
+    const mot = motivos[c - 2];
+    frase(o, "corno", mot, t0, negra, 0.5, { ataque: 0.04, liberar: 0.4, rev: 0.55 });
+    frase(o, "trompeta", mot, t0, negra, c >= 4 ? 0.36 : 0.26, { liberar: 0.3, rev: 0.55 }, 12);
+    for (let i = 0; i < 8; i++) o.nota("violin", voces[i % 3] + 12, t0 + i * corch, corch * 0.6, humano(0.13), { liberar: 0.05, pan: 0.35, rev: 0.4 });
+    o.nota("contrabajo", raiz < 36 ? raiz + 12 : raiz, t0, negra * 1.9, 0.55, { rev: 0.3 });
+    o.nota("contrabajo", (raiz < 36 ? raiz + 12 : raiz) + 7, t0 + negra * 2, negra * 1.9, 0.45, { rev: 0.3 });
+    o.nota("chelo", voces[0], t0, negra * 4, 0.2, { ataque: 0.2, rev: 0.5 });
+    o.tambor(t0, 0.5, 110, 45, 0.5);
+    o.tambor(t0 + negra * 2, 0.35, 110, 45, 0.4);
+    for (let i = 0; i < 8; i++) o.escobilla(t0 + i * corch, i % 2 ? 0.03 : 0.05, 0.05, 6500);
+    if (c === 5) for (let i = 0; i < 14; i++) o.tambor(t0 + negra * 2 + i * negra * 0.14, 0.1 + i * 0.03, 140, 60, 0.12);
+    if (c === 6) {
+      // llegada: Re mayor con todos, arpa que sube y la caja de música con el tema de Cinnaria
+      voces.forEach((n) => o.nota("violin", n + 12, t0, negra * 3.5, 0.12, { ataque: 0.05, liberar: 1, rev: 0.7 }));
+      [62, 66, 69, 74, 78, 81, 86].forEach((n, i) => o.nota("arpa", n, t0 + i * 0.06, 1.6, 0.22, { rev: 0.7 }));
+      frase(o, "xilofono", [[86, 1], [81, 1], [86, 1], [90, 1]], t0 + negra, corch, 0.16, { rev: 0.7 });
+      o.tambor(t0, 0.75, 100, 40, 1.1);
+    }
+  },
+};
+
 export const CANCIONES: Record<Exclude<NombreCancion, "silencio">, Cancion> = {
   cinnaria: CINNARIA_VALS,
   aventura: AVENTURA,
@@ -662,4 +722,5 @@ export const CANCIONES: Record<Exclude<NombreCancion, "silencio">, Cancion> = {
   cineTormenta: CINE_TORMENTA,
   cineCaida: CINE_CAIDA,
   cineEsperanza: CINE_ESPERANZA,
+  cineGuarida: CINE_GUARIDA,
 };

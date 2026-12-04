@@ -289,6 +289,7 @@ prepararTactil();
 /* ---------------- cinemática ---------------- */
 for (const el of document.querySelectorAll(".version")) el.textContent = VERSION;
 $("pie-capitulo").textContent = `${REINO.nombre} · Nivel ${ETAPA}: ${NIVEL.nombre}`;
+let vueloMapa: Mapa | null = null;
 const uiCine = {
   subtitulo(texto: string | null) {
     const el = $("cine-texto");
@@ -299,6 +300,26 @@ const uiCine = {
       el.textContent = texto;
       el.classList.add("visible");
     }, 180);
+  },
+  vuelo(listo: (() => void) | null) {
+    const cont = $("cine-vuelo");
+    vueloMapa?.cerrar();
+    vueloMapa = null;
+    if (!listo) {
+      cont.classList.add("oculto");
+      if (juego) juego.dormido = false;
+      return;
+    }
+    cont.classList.remove("oculto");
+    if (juego) juego.dormido = true;
+    vueloMapa = dibujarMapa(cont, document.createElement("div"), {
+      avance: 1,
+      actual: 1,
+      vistos: 0,
+      alJugar() {},
+      alVer() {},
+      vuelo: { alTerminar: listo, subtitulo: (t) => uiCine.subtitulo(t), fundido: (k) => uiCine.fundido(k) },
+    });
   },
   fundido(k: number, color = "#0b0a1c") {
     const f = $("cine-fundido");
