@@ -10,6 +10,7 @@
  * Todo se mueve en `animar` (lo llama el mapa en cada cuadro).
  */
 import * as THREE from "three";
+import { nube as cumulo } from "./nubesBonitas";
 import { BIOMAS, ESCALA, h2, type Isla } from "./mapaIsla";
 
 type Animar = ((t: number) => void)[];
@@ -26,16 +27,17 @@ export function crearCielo(isla: Isla, animar: Animar): THREE.Group {
 
   /* ---- arcoíris que nacen de nubes ---- */
   const COLORES = [0xff5a7a, 0xff9a3a, 0xffe04a, 0x5ad87a, 0x4ab8ff, 0x7a6aff, 0xc86aff];
-  const nubeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xe8eeff, emissiveIntensity: 0.3 });
-  const bolita = new THREE.IcosahedronGeometry(1, 2);
+  // un grupito de cúmulos: uno grande al medio y otros más chicos a los lados
+  let variante = 0;
   const nube = (n: number, ancho: number, alto: number) => {
     const c = new THREE.Group();
     for (let k = 0; k < n; k++) {
-      const b = new THREE.Mesh(bolita, nubeMat);
-      const r = alto * (0.6 + rnd() * 0.6);
-      b.scale.set(r, r * 0.7, r);
-      b.position.set((rnd() - 0.5) * ancho, (rnd() - 0.3) * alto * 0.5, (rnd() - 0.5) * ancho * 0.45);
-      c.add(b);
+      const f = k === 0 ? 1 : 0.5 + rnd() * 0.3;
+      const m = cumulo(variante++, ancho * (k === 0 ? 0.75 : 0.45) * f, alto * f * 1.6, { detalle: "alto" });
+      const lado = k === 0 ? 0 : (k % 2 ? 1 : -1) * (0.28 + rnd() * 0.22);
+      m.position.set(lado * ancho, -alto * 0.35 + (k === 0 ? 0 : -alto * 0.15), (rnd() - 0.5) * ancho * 0.2);
+      m.rotation.y = (rnd() - 0.5) * 0.8;
+      c.add(m);
     }
     return c;
   };
@@ -47,7 +49,7 @@ export function crearCielo(isla: Isla, animar: Animar): THREE.Group {
       arco.add(new THREE.Mesh(new THREE.TorusGeometry(R - j * 1.6, 0.85, 8, 96, Math.PI), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.55, transparent: true, opacity: 0.8, roughness: 0.4, depthWrite: false }))),
     );
     for (const lado of [-1, 1]) {
-      const pie = nube(9, 16, 6);
+      const pie = nube(3, 18, 6);
       pie.position.set(lado * (R - 5), 0, 0);
       arco.add(pie);
     }
@@ -60,7 +62,7 @@ export function crearCielo(isla: Isla, animar: Animar): THREE.Group {
   /* ---- nubes altas que pasean (con sombra) ---- */
   const altas: { n: THREE.Group; a: number; d: number; v: number; y: number }[] = [];
   for (let k = 0; k < 14; k++) {
-    const n = nube(10 + Math.floor(rnd() * 8), 26 + rnd() * 20, 7 + rnd() * 4);
+    const n = nube(2 + Math.floor(rnd() * 3), 30 + rnd() * 22, 7 + rnd() * 4);
     sombra(n);
     const d = k < 5 ? 70 + rnd() * 110 : 210 + rnd() * 140;
     altas.push({ n, a: rnd() * Math.PI * 2, d, v: 0.004 + rnd() * 0.004, y: 95 + rnd() * 45 });

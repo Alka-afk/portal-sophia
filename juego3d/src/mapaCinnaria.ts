@@ -25,6 +25,7 @@ import * as THREE from "three";
 import { fbm, h2 } from "./mapaIsla";
 import { islita } from "./mapaDecor";
 import { caritaFeliz, crearBot } from "./objetos";
+import { geoCumulo, matNube, nube } from "./nubesBonitas";
 
 type Animar = ((t: number) => void)[];
 
@@ -447,6 +448,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
     casas.push({ x, z, y, ang, s: sz, alto: sz * (0.8 + rnd() * 0.9), tipo: r < 0.22 ? 1 : r < 0.36 ? 2 : 0, techo: PASTEL[Math.floor(rnd() * PASTEL.length)] });
   }
   const normales = casas.filter((c) => c.tipo === 0);
+  const ARRIBA = new THREE.Vector3(0, 1, 0);
   const m4 = new THREE.Matrix4(),
     q = new THREE.Quaternion(),
     e = new THREE.Euler(),
@@ -891,28 +893,39 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   sombra(base);
   sombra(lob);
 
-  /* ---- nubes alrededor: un mar abajo, nubes enormes al fondo y neblina que pasa ---- */
-  const bola = new THREE.IcosahedronGeometry(1, 2);
-  const nubeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xfff0f6, emissiveIntensity: 0.35 });
-  const mar = new THREE.InstancedMesh(bola, nubeMat, 90);
-  const datosMar: { a: number; r: number; y: number; s: number; v: number }[] = [];
-  for (let k = 0; k < 90; k++) datosMar.push({ a: rnd() * Math.PI * 2, r: 110 + rnd() * 260, y: C.y - 70 - rnd() * 40, s: 16 + rnd() * 26, v: 0.004 + rnd() * 0.006 });
-  g.add(mar);
+  /* ---- nubes alrededor: un mar de cúmulos abajo, torres de nubes al fondo y neblina que pasa ---- */
+  // el mar: tres formas de cúmulo (cada una un InstancedMesh) que giran despacito alrededor
+  const matMar = matNube({ luz: 0xfffaf7, sombra: 0xd6cdf2 });
+  const mares: THREE.InstancedMesh[] = [];
+  const datosMar: { a: number; r: number; y: number; s: number; v: number; giro: number; cual: number; i: number }[] = [];
+  const porForma = [0, 0, 0];
+  for (let k = 0; k < 96; k++) {
+    const cual = k % 3;
+    datosMar.push({ a: rnd() * Math.PI * 2, r: 110 + rnd() * 270, y: C.y - 74 - rnd() * 40, s: 18 + rnd() * 26, v: 0.004 + rnd() * 0.006, giro: rnd() * Math.PI * 2, cual, i: porForma[cual]++ });
+  }
+  for (let f = 0; f < 3; f++) {
+    const im = new THREE.InstancedMesh(geoCumulo(3 + f, "plana", "bajo"), matMar, porForma[f]);
+    im.frustumCulled = false;
+    mares.push(im);
+    g.add(im);
+  }
   // torres de nubes al fondo (del otro lado de donde mira la cámara), con la punta rosada
   const torresNube = new THREE.Group();
   for (let k = 0; k < 5; k++) {
     const a = Math.PI + 0.9 + (k - 2) * 0.5 + (rnd() - 0.5) * 0.2;
     const d = 380 + rnd() * 120;
-    const cx = C.x + Math.cos(a) * d,
-      cz = C.z + Math.sin(a) * d;
-    const alto = 90 + rnd() * 90;
-    for (let j = 0; j < 22; j++) {
-      const t = j / 21;
-      const b = new THREE.Mesh(bola, new THREE.MeshStandardMaterial({ color: new THREE.Color(0xffffff).lerp(new THREE.Color(0xffd0e8), t * 0.7), roughness: 1, emissive: 0xfff0f6, emissiveIntensity: 0.4 }));
-      const r = (40 - t * 22) * (0.7 + rnd() * 0.5);
-      b.scale.set(r, r * 0.62, r);
-      b.position.set(cx + (rnd() - 0.5) * 90 * (1 - t * 0.6), C.y - 80 + t * alto + (rnd() - 0.5) * 10, cz + (rnd() - 0.5) * 90 * (1 - t * 0.6));
-      torresNube.add(b);
+    const alto = 130 + rnd() * 90;
+    const t = nube(k, 150 + rnd() * 60, alto, { forma: "alta", luz: 0xfff0f7, sombra: 0xd8cbf0, fondo: 110 });
+    t.position.set(C.x + Math.cos(a) * d, C.y - 90, C.z + Math.sin(a) * d);
+    t.rotation.y = rnd() * Math.PI * 2;
+    torresNube.add(t);
+    // un par de cúmulos chicos al pie de cada torre
+    for (let j = 0; j < 2; j++) {
+      const c = nube(k + j + 2, 70 + rnd() * 30, 32 + rnd() * 10, { luz: 0xfff6fa, sombra: 0xd8cbf0, detalle: "bajo" });
+      const aj = a + (j ? 1 : -1) * (0.09 + rnd() * 0.05);
+      c.position.set(C.x + Math.cos(aj) * (d - 30), C.y - 92, C.z + Math.sin(aj) * (d - 30));
+      c.rotation.y = rnd() * Math.PI * 2;
+      torresNube.add(c);
     }
   }
   g.add(torresNube);
@@ -936,10 +949,11 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   animar.push((t) => {
     datosMar.forEach((d, k) => {
       const a = d.a + t * d.v;
-      m4.compose(v.set(C.x + Math.cos(a) * d.r, d.y + Math.sin(t * 0.3 + k) * 1.5, C.z + Math.sin(a) * d.r * 0.85), q.identity(), sv.set(d.s, d.s * 0.45, d.s * 0.8));
-      mar.setMatrixAt(k, m4);
+      q.setFromAxisAngle(ARRIBA, d.giro - a);
+      m4.compose(v.set(C.x + Math.cos(a) * d.r, d.y + Math.sin(t * 0.3 + k) * 1.5, C.z + Math.sin(a) * d.r * 0.85), q, sv.set(d.s, d.s * 0.5, d.s * 0.75));
+      mares[d.cual].setMatrixAt(d.i, m4);
     });
-    mar.instanceMatrix.needsUpdate = true;
+    for (const im of mares) im.instanceMatrix.needsUpdate = true;
     for (const n of neblinas) {
       const a = n.a + t * n.v;
       n.s.position.set(C.x + Math.cos(a) * n.r, n.y + Math.sin(t * 0.2 + n.a) * 4, C.z + Math.sin(a) * n.r);
@@ -956,17 +970,18 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   /* ---- las nubes que la tapan (se abren al llegar) ---- */
   const vista = { pos: new THREE.Vector3(C.x + 155, C.y + 84, C.z + 178), mira: new THREE.Vector3(C.x - 8, C.y + 16, C.z - 10) };
   const haciaCamara = Math.atan2(vista.pos.z - C.z, vista.pos.x - C.x);
-  const nubes: { o: THREE.Mesh; base: THREE.Vector3; dir: THREE.Vector3; mat: THREE.MeshStandardMaterial }[] = [];
-  for (let k = 0; k < 80; k++) {
+  const nubes: { o: THREE.Mesh; base: THREE.Vector3; dir: THREE.Vector3; mat: THREE.ShaderMaterial; esc: THREE.Vector3 }[] = [];
+  for (let k = 0; k < 64; k++) {
     // un anillo alrededor y una cortina del lado por donde llega la cámara
-    const cortina = k < 34;
+    const cortina = k < 28;
     const a = cortina ? haciaCamara + (rnd() - 0.5) * 2.2 : rnd() * Math.PI * 2;
     const d = cortina ? 75 + rnd() * 85 : RADIO + 10 + rnd() * 45;
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xeef2ff, emissiveIntensity: 0.35, transparent: true, opacity: 1 });
-    const n = new THREE.Mesh(bola, m);
-    const r = 14 + rnd() * 20;
-    n.scale.set(r, r * 0.6, r);
-    const p = new THREE.Vector3(C.x + Math.cos(a) * d, C.y + (rnd() - 0.4) * 34 + (cortina ? 12 : 0), C.z + Math.sin(a) * d);
+    const ancho = 36 + rnd() * 34;
+    const n = nube(k, ancho, ancho * (0.42 + rnd() * 0.16), { luz: 0xfffbf8, sombra: 0xd6d2f4 });
+    const mat = n.material as THREE.ShaderMaterial;
+    // de frente a la cámara, con un giro al azar para que no se repitan
+    n.rotation.y = -haciaCamara + Math.PI / 2 + (rnd() - 0.5) * 1.2;
+    const p = new THREE.Vector3(C.x + Math.cos(a) * d, C.y - 14 + (rnd() - 0.4) * 34 + (cortina ? 10 : 0), C.z + Math.sin(a) * d);
     n.position.copy(p);
     g.add(n);
     const dir = new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a));
@@ -975,7 +990,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
       const lado = Math.sin(a - haciaCamara) >= 0 ? 1 : -1;
       dir.set(Math.cos(haciaCamara + (lado * Math.PI) / 2), 0.2, Math.sin(haciaCamara + (lado * Math.PI) / 2));
     }
-    nubes.push({ o: n, base: p, dir: dir.normalize(), mat: m });
+    nubes.push({ o: n, base: p, dir: dir.normalize(), mat, esc: n.scale.clone() });
   }
   let revelado = -1;
   return {
@@ -987,8 +1002,11 @@ export function crearCinnaria(animar: Animar): Cinnaria {
       const e = p * p * (3 - 2 * p);
       for (const n of nubes) {
         n.o.position.copy(n.base).addScaledVector(n.dir, e * 190);
-        n.mat.opacity = 1 - Math.max(0, (e - 0.35) / 0.65);
-        n.o.visible = n.mat.opacity > 0.01;
+        const o = 1 - Math.max(0, (e - 0.35) / 0.65);
+        n.mat.uniforms.opacidad.value = o;
+        // al disolverse también se achican un poco (como si se deshicieran)
+        n.o.scale.copy(n.esc).multiplyScalar(0.75 + 0.25 * o);
+        n.o.visible = o > 0.01;
       }
     },
   };

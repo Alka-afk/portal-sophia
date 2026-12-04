@@ -8,6 +8,7 @@
  * Cada bioma tiene su grupo (G[i]) para esconderlo mientras está bajo la niebla.
  */
 import * as THREE from "three";
+import { geoCumulo, matNube } from "./nubesBonitas";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ALTO, BIOMAS, COLINA, ESCALA, FONDO, LAGOS, MESETA, OVALO, PILARES, VOLCAN, fbm, h2, type Isla } from "./mapaIsla";
 import { pagoda, puerta } from "./reinos";
@@ -1478,14 +1479,16 @@ function arbolColosal(p: THREE.Vector3, alto: number, rnd: () => number, animar:
   g.traverse((o) => ((o as THREE.Mesh).castShadow = (o as THREE.Mesh).receiveShadow = true));
   // anillo de nubes que atraviesa (no hace sombra)
   const nubes = new THREE.Group();
-  const blanco = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xe8eeff, emissiveIntensity: 0.25 });
-  for (let k = 0; k < 14; k++) {
-    const a = (k / 14) * Math.PI * 2;
-    const r = alto * (0.07 + rnd() * 0.04);
-    const n = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), blanco);
-    const d = r0 * 2.2 + rnd() * alto * 0.12;
-    n.position.set(Math.cos(a) * d, alto * 0.5 + (rnd() - 0.5) * alto * 0.05, Math.sin(a) * d);
-    n.scale.y = 0.5;
+  const blanco = matNube();
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI * 2 + rnd() * 0.3;
+    const ancho = alto * (0.2 + rnd() * 0.08);
+    const n = new THREE.Mesh(geoCumulo(k % 8, "plana", "bajo"), blanco);
+    n.scale.set(ancho / 2, (ancho * 0.4) / 1.3, (ancho * 0.6) / 1.1);
+    const d = r0 * 2.2 + ancho * 0.35 + rnd() * alto * 0.06;
+    n.position.set(Math.cos(a) * d, alto * 0.47 + (rnd() - 0.5) * alto * 0.05, Math.sin(a) * d);
+    // a lo largo del anillo
+    n.rotation.y = -a + (rnd() - 0.5) * 0.4;
     nubes.add(n);
   }
   g.add(nubes);

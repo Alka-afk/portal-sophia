@@ -5,15 +5,16 @@
  * `mapaDecor.ts`. Este archivo arma la escena (luz con sombras, cielo, mar de nubes, niebla), pone los
  * 21 niveles sobre el camino y maneja el panel:
  *  - vista del mundo → clic en un bioma descubierto → zoom → se elige el nivel;
- *  - los biomas sin descubrir están cubiertos de NIEBLA espesa con un «?»; al derrotar al jefe, la niebla
- *    del siguiente se disipa y la cámara va a mostrarlo.
+ *  - los biomas sin descubrir están cubiertos de NUBES espesas (cúmulos) con un «?»; al derrotar al jefe,
+ *    las nubes del siguiente se abren y la cámara va a mostrarlo.
  * Usa su propio lienzo y renderizador.
  */
 import * as THREE from "three";
+import { geoCumulo, matNube } from "./nubesBonitas";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { REINOS } from "./niveles";
 import { caritaFeliz, crearBot } from "./objetos";
-import { BIOMAS, prepararIsla, type Isla } from "./mapaIsla";
+import { BIOMAS, h2, prepararIsla, type Isla } from "./mapaIsla";
 import { decorarIsla } from "./mapaDecor";
 import { crearCinnaria } from "./mapaCinnaria";
 
@@ -36,42 +37,37 @@ export function prepararMapa() {
   void prepararIsla();
 }
 
-/** Mancha redonda suave (para la niebla). */
-function texturaSuave(): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const g = c.getContext("2d")!;
-  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  r.addColorStop(0, "rgba(255,255,255,1)");
-  r.addColorStop(0.45, "rgba(255,255,255,0.7)");
-  r.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = r;
-  g.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(c);
-}
 const mat = (color: number, o: { emisivo?: number; brillo?: number; rugosidad?: number } = {}) => new THREE.MeshStandardMaterial({ color, roughness: o.rugosidad ?? 0.6, emissive: o.emisivo ?? 0, emissiveIntensity: o.brillo ?? 1 });
 
-/** Niebla espesa sobre un bioma sin descubrir (muchas manchas suaves que se mueven) y un «?». */
-function niebla(isla: Isla, i: number, tex: THREE.Texture) {
+/** Nubes espesas sobre un bioma sin descubrir (cúmulos apretados que se mecen) y un «?». */
+function niebla(isla: Isla, i: number) {
   const g = new THREE.Group();
   const B = BIOMAS[i];
-  const copos: { s: THREE.Sprite; base: THREE.Vector3; fase: number; dir: THREE.Vector3 }[] = [];
-  const tinte = [0xf2f4ff, 0xfff0e6, 0xfff0fa, 0xeef6ff, 0xfaf2ff, 0xe8dce4, 0xe6e0ff, 0xfff0f4][i];
-  // manchas solo donde manda su bioma (para no tapar a los vecinos ya descubiertos)
-  for (let k = 0, intento = 0; k < 420 && intento < 9000; intento++) {
+  const tinte = [0xfffbf6, 0xfff6ee, 0xfff4fa, 0xf6faff, 0xfcf6ff, 0xfbf1f4, 0xf3f0ff, 0xfff3f6][i];
+  const material = matNube({ luz: tinte, sombra: 0xc4c6ee });
+  const copos: { base: THREE.Vector3; fase: number; dir: THREE.Vector3; s: number; giro: number; cual: number; i: number }[] = [];
+  const dentro = (x: number, z: number) => isla.bioma(x, z) === i && isla.altura(x, z) > -1;
+  // cúmulos solo donde manda su bioma (para no tapar a los vecinos ya descubiertos), sin amontonarse
+  const porForma = [0, 0];
+  for (let intento = 0; intento < 6000 && copos.length < 64; intento++) {
     const a = intento * 2.399,
       r = Math.sqrt(((intento * 0.618) % 1) + 0.01) * B.r * 1.7;
     const x = B.x + Math.cos(a) * r,
       z = B.z + Math.sin(a) * r;
-    if (isla.bioma(x, z) !== i || isla.altura(x, z) < -1) continue;
-    k++;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: tinte, transparent: true, opacity: 0.97, depthWrite: false }));
-    const base = new THREE.Vector3(x, Math.max(0.5, isla.altura(x, z)) + 2 + (k % 5) * 3, z);
-    s.position.copy(base);
-    s.scale.setScalar(20 + (k % 5) * 4);
-    g.add(s);
-    copos.push({ s, base, fase: k * 0.7, dir: new THREE.Vector3(x - B.x, 0.4, z - B.z).normalize() });
+    if (!dentro(x, z) || !dentro(x + 7, z) || !dentro(x - 7, z) || !dentro(x, z + 7) || !dentro(x, z - 7)) continue;
+    if (copos.some((c) => (c.base.x - x) ** 2 + (c.base.z - z) ** 2 < 12 * 12)) continue;
+    const k = copos.length;
+    const tam = 11 + ((k * 7) % 5) * 1.6 + h2(x, z) * 5;
+    const cual = k % 2;
+    copos.push({ base: new THREE.Vector3(x, Math.max(0.5, isla.altura(x, z)) - 1 + (k % 3) * 2.5, z), fase: k * 0.7, dir: new THREE.Vector3(x - B.x, 0, z - B.z).normalize(), s: tam, giro: h2(z, x) * Math.PI * 2, cual, i: porForma[cual]++ });
   }
+  const mallas = [0, 1].map((f) => {
+    const m = new THREE.InstancedMesh(geoCumulo(i + f * 3, "plana", "bajo"), material, Math.max(1, porForma[f]));
+    m.count = porForma[f];
+    m.frustumCulled = false;
+    g.add(m);
+    return m;
+  });
   const cv = document.createElement("canvas");
   cv.width = cv.height = 128;
   const c = cv.getContext("2d")!;
@@ -89,7 +85,7 @@ function niebla(isla: Isla, i: number, tex: THREE.Texture) {
   signo.position.set(B.x, alto, B.z);
   signo.renderOrder = 10;
   g.add(signo);
-  return { g, copos, signo, alto, disipando: -1 };
+  return { g, copos, mallas, material, signo, alto, disipando: -1 };
 }
 
 /** Abre el mapa 3D dentro de `contenedor`; `panel` muestra el mundo o el bioma elegido con sus niveles. */
@@ -185,16 +181,22 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   cinnaria.revelar(0);
   escena.add(cinnaria.grupo);
 
-  // mar de nubes alrededor y debajo (bolas de nubes que giran despacito)
-  const nMar = 700;
-  const mar = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xe0e8ff, emissiveIntensity: 0.25 }), nMar);
-  const datosMar: { a: number; r: number; y: number; s: number; v: number }[] = [];
+  // mar de nubes alrededor y debajo: cúmulos (cuatro formas) que giran despacito
+  const nMar = 360;
+  const matMar = matNube({ sombra: 0xd0d0f2 });
+  const mares = [0, 1, 2, 3].map((f) => new THREE.InstancedMesh(geoCumulo(4 + f, "plana", "bajo"), matMar, Math.ceil(nMar / 4)));
+  const datosMar: { a: number; r: number; y: number; s: number; v: number; giro: number }[] = [];
   for (let k = 0; k < nMar; k++) {
     const lejos = Math.random();
-    datosMar.push({ a: Math.random() * Math.PI * 2, r: 250 + lejos * 380, y: -48 - Math.random() * 22 - lejos * 22, s: 14 + Math.random() * 16 + lejos * 22, v: 0.002 + Math.random() * 0.006 });
+    const s = 18 + Math.random() * 18 + lejos * 28;
+    datosMar.push({ a: Math.random() * Math.PI * 2, r: 250 + lejos * 380, y: -50 - Math.random() * 22 - lejos * 22 - s * 0.25, s, v: 0.002 + Math.random() * 0.006, giro: Math.random() * Math.PI * 2 });
   }
-  mar.receiveShadow = true;
-  escena.add(mar);
+  for (const im of mares) {
+    im.frustumCulled = false;
+    escena.add(im);
+  }
+  const qMar = new THREE.Quaternion(),
+    arribaMar = new THREE.Vector3(0, 1, 0);
   // un piso de nubes muy abajo (se pierde en la neblina)
   const piso = new THREE.Mesh(new THREE.CircleGeometry(2000, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe6eeff, fog: true }));
   piso.position.y = -90;
@@ -267,9 +269,8 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     nodos.push(g);
   });
   // niebla espesa sobre los biomas sin descubrir
-  const tex = texturaSuave();
   const nieblas = REINOS.map((_, i) => {
-    const n = niebla(isla, i, tex);
+    const n = niebla(isla, i);
     isla.ponerNiebla(i, i < yaVistos ? 0 : 1);
     if (i < yaVistos) n.g.visible = false;
     else decorados[i].visible = false;
@@ -486,20 +487,27 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     datosMar.forEach((d, k) => {
       const a = d.a + t * d.v;
       v.set(Math.cos(a) * d.r, d.y + Math.sin(t * 0.4 + k) * 0.35, Math.sin(a) * d.r * 0.85);
-      sv.set(d.s, d.s * 0.45, d.s * 0.8);
-      mar.setMatrixAt(k, m4.compose(v, q, sv));
+      sv.set(d.s, d.s * 0.5, d.s * 0.75);
+      qMar.setFromAxisAngle(arribaMar, d.giro - a);
+      mares[k % 4].setMatrixAt(k >> 2, m4.compose(v, qMar, sv));
     });
-    mar.instanceMatrix.needsUpdate = true;
+    for (const im of mares) im.instanceMatrix.needsUpdate = true;
     animar.forEach((f) => f(t));
     // la niebla se mueve; la que se disipa se aparta, sube y se desvanece
     for (const n of nieblas) {
       if (!n.g.visible) continue;
       const k = n.disipando < 0 ? 0 : Math.min(1, (n.disipando += dt) / 2.8);
       const e = 1 - Math.pow(1 - k, 3);
+      // se mecen; al disiparse se abren hacia afuera, suben, se achican y se deshacen
       for (const c of n.copos) {
-        c.s.position.set(c.base.x + Math.sin(t * 0.3 + c.fase) * 1.6 + c.dir.x * e * 30, c.base.y + Math.sin(t * 0.5 + c.fase) * 0.6 + e * 8, c.base.z + Math.cos(t * 0.25 + c.fase) * 1.6 + c.dir.z * e * 30);
-        c.s.material.opacity = 0.97 * (1 - e);
+        v.set(c.base.x + Math.sin(t * 0.3 + c.fase) * 1.2 + c.dir.x * e * 40, c.base.y + Math.sin(t * 0.5 + c.fase) * 0.5 + e * 12, c.base.z + Math.cos(t * 0.25 + c.fase) * 1.2 + c.dir.z * e * 40);
+        qMar.setFromAxisAngle(arribaMar, c.giro + Math.sin(t * 0.1 + c.fase) * 0.08);
+        const f = c.s * (1 - e * 0.35);
+        sv.set(f, f * 0.55, f * 0.8);
+        n.mallas[c.cual].setMatrixAt(c.i, m4.compose(v, qMar, sv));
       }
+      for (const m of n.mallas) m.instanceMatrix.needsUpdate = true;
+      n.material.uniforms.opacidad.value = 1 - e;
       n.signo.material.opacity = 1 - Math.min(1, k * 3);
       if (n.disipando >= 0) isla.ponerNiebla(nieblas.indexOf(n), 1 - e);
       n.signo.position.y = n.alto + Math.sin(t * 2) * 0.3;
@@ -560,7 +568,6 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
       const guardar = new Set<THREE.Object3D>([isla.suelo, ...isla.agua]);
       escena.remove(...guardar);
       escena.traverse((ob) => (ob as THREE.Mesh).geometry?.dispose());
-      tex.dispose();
       ambiente.dispose();
       pmrem.dispose();
       renderer.dispose();

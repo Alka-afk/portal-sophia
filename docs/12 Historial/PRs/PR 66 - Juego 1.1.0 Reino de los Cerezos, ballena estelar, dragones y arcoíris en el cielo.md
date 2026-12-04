@@ -102,4 +102,14 @@ Lo de adentro de Cinnaria viene después. Se hizo:
   - un mar de nubes, torres de nubes rosadas al fondo, neblina y chispitas.
 - **Animales**: bandada de pajaritos, mariposas, ballenitas pastel, medusas que brillan y gatitos, conejitos y perritos que pasean por las calles.
 
+**Nubes bonitas.** Ale dijo que las nubes se veían muy feas y pidió que fueran lindas y detalladas. Eran bolas lisas apiladas y la niebla de los reinos, cientos de manchas grises borrosas. Se hizo `nubesBonitas.ts` y se usa en todo el mapa:
+- **Cúmulos de dibujo animado**: bolas de distinto tamaño con la base plana, más grandes arriba y con bultitos de «coliflor». Hay ocho acomodos y una forma de torre; se arman una vez y se reutilizan.
+- **Luz propia** (shader): arriba blanco cálido, abajo sombra lila suave, el lado del sol durazno y un borde que brilla a contraluz. Lleva la neblina.
+- **Se disuelven** con un tramado en vez de volverse transparentes.
+- **Dónde**:
+  - el mar de nubes del mapa (360 cúmulos en cuatro formas, antes 700 bolas);
+  - las nubes que tapan los reinos sin descubrir: cúmulos que se mecen y, al descubrir el reino, se abren, suben, se achican y se deshacen;
+  - las nubes altas con sombra, los pies de los arcoíris y el anillo de los árboles colosales;
+  - en Cinnaria: el mar de abajo, las torres rosadas del fondo y el telón que se abre al llegar.
+
 **Versión 1.1.0.** La isla tarda ~1,7 s en armarse, por partes y en segundo plano.
