@@ -64,4 +64,11 @@ Su detalle está en [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castil
   - cuatro patitas que reman;
 - una bandada de **grullas** en V.
 
-**Versión 1.1.0.** La isla tarda ~1,5 s en armarse, por partes y en segundo plano.
+**Forma de la isla y cascadas.** Al verlo, Ale dijo que la punta del noroeste se veía como un bloque pegado. Pidió el mapa más grande en general, con una forma decente (dibujó un óvalo que abarca todo), y cascadas que caigan hacia abajo de la isla donde los ríos llegan a la orilla:
+- **Forma**: la isla pasa a ser **un solo óvalo grande y redondeado** (superelipse `OVALO`, con la costa ondulada), de unas 470 × 400 unidades. Abarca los ocho reinos y ya no tiene la punta aparte.
+- **Ríos**: se alargan solos hasta pasar la orilla (lo mismo dos ríos de lava).
+- **Cascadas de la orilla**: bajan **pegadas a la pared del acantilado**, buscando en cada altura dónde está la pared y quedando un poquito por delante. Donde termina la pared siguen cayendo al vacío, con espuma arriba y neblina al pie. Antes caían derecho desde la orilla y quedaban dentro de la pared, sin verse.
+- **Roca de abajo**: se arma con el contorno de la costa completo (antes se cortaba en un radio de 110) y es más honda.
+- **Grilla**: pasa a 0,7 unidades, ajustada al óvalo (~470 mil vértices), para que no pese tanto. Cámara, sombra, mar de nubes y el cielo se agrandaron con la isla.
+
+**Versión 1.1.0.** La isla tarda ~1,7 s en armarse, por partes y en segundo plano.

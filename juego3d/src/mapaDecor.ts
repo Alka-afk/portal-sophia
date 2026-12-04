@@ -9,9 +9,30 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { ALTO, BIOMAS, COLINA, ESCALA, FONDO, LAGOS, MESETA, PILARES, VOLCAN, fbm, h2, type Isla } from "./mapaIsla";
+import { ALTO, BIOMAS, COLINA, ESCALA, FONDO, LAGOS, MESETA, OVALO, PILARES, VOLCAN, fbm, h2, type Isla } from "./mapaIsla";
 import { pagoda, puerta } from "./reinos";
 import { crearCielo } from "./mapaCielo";
+
+/** El agua (o lava) que cae: rayas que bajan, espuma arriba y se deshace en neblina abajo. */
+function matCascada(lava: boolean, desvanece: number) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: { tiempo: { value: 0 }, color: { value: new THREE.Color(lava ? 0xff8a2a : 0x9adcff).multiplyScalar(lava ? 2 : 1) }, desvanece: { value: desvanece } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform float tiempo; uniform vec3 color; uniform float desvanece; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+      void main(){ float col = floor(vUv.x * 16.0); float rayas = h(vec2(col, 1.0));
+        float baja = fract(vUv.y * 9.0 + tiempo * (1.0 + rayas * 0.7) + rayas);
+        vec3 c = mix(color, vec3(1.0), smoothstep(0.55, 1.0, baja) * 0.7 + smoothstep(0.93, 1.0, vUv.y) * 0.5);
+        // se abre y se deshace en neblina al caer
+        float bordes = 1.0 - smoothstep(0.32 + (1.0 - vUv.y) * 0.16, 0.5, abs(vUv.x - 0.5));
+        float a = (0.7 + 0.3 * rayas) * smoothstep(0.0, desvanece, vUv.y) * bordes;
+        c = mix(c, vec3(0.92, 0.95, 1.0), (1.0 - smoothstep(0.0, desvanece + 0.15, vUv.y)) * 0.8);
+        gl_FragColor = vec4(c, a); }`,
+  });
+}
 
 /** Cuántas cosas más que en el mapa chico (la isla es más grande). */
 const DENSIDAD = 3;
@@ -278,26 +299,7 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
       const caida = Math.max(0, -p.getY(i));
       p.setZ(i, Math.sqrt(caida) * (chica ? 0.35 : 0.9) + 0.3);
     }
-    const m = new THREE.Mesh(
-      geo,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        uniforms: { tiempo: { value: 0 }, color: { value: new THREE.Color(lava ? 0xff8a2a : 0x9adcff).multiplyScalar(lava ? 2 : 1) }, desvanece: { value: chica ? 0.75 : 0.55 } },
-        vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-        fragmentShader: `uniform float tiempo; uniform vec3 color; uniform float desvanece; varying vec2 vUv;
-          float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-          void main(){ float col = floor(vUv.x * 16.0); float rayas = h(vec2(col, 1.0));
-            float baja = fract(vUv.y * 9.0 + tiempo * (1.0 + rayas * 0.7) + rayas);
-            vec3 c = mix(color, vec3(1.0), smoothstep(0.55, 1.0, baja) * 0.7 + smoothstep(0.93, 1.0, vUv.y) * 0.5);
-            // se abre y se deshace en neblina al caer
-            float bordes = 1.0 - smoothstep(0.32 + (1.0 - vUv.y) * 0.16, 0.5, abs(vUv.x - 0.5));
-            float a = (0.65 + 0.35 * rayas) * smoothstep(0.0, desvanece, vUv.y) * bordes;
-            c = mix(c, vec3(0.92, 0.95, 1.0), (1.0 - smoothstep(0.0, desvanece + 0.15, vUv.y)) * 0.8);
-            gl_FragColor = vec4(c, a); }`,
-      }),
-    );
+    const m = new THREE.Mesh(geo, matCascada(lava, chica ? 0.75 : 0.55));
     m.position.set(x, y + 0.05, z);
     m.rotation.y = ang + Math.PI;
     m.scale.x = 1;
@@ -318,6 +320,80 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
       }
     }
     return m;
+  };
+
+  /**
+   * Cascada de la orilla de la isla: baja pegada a la pared del acantilado (un poquito por delante, así se ve
+   * entera) y, donde termina la pared, sigue cayendo al vacío y se deshace en neblina.
+   */
+  const cascadaPared = (g: THREE.Object3D, c: Isla["cascadas"][number]) => {
+    const COL = 7,
+      FIL = 70;
+    const caida = c.y - FONDO + 110;
+    const dir = new THREE.Vector2(Math.sin(c.ang), Math.cos(c.ang));
+    const lado = new THREE.Vector2(dir.y, -dir.x);
+    const pos: number[] = [],
+      uv: number[] = [],
+      ind: number[] = [];
+    for (let i = 0; i < COL; i++) {
+      const u = (i / (COL - 1) - 0.5) * c.ancho * 1.15;
+      const x0 = c.x + lado.x * u,
+        z0 = c.z + lado.y * u;
+      let dPrev = 0,
+        dPared = 0;
+      for (let j = 0; j < FIL; j++) {
+        const t = j / (FIL - 1);
+        const y = c.y - Math.pow(t, 1.3) * caida;
+        let dd: number;
+        if (y > FONDO + 0.5) {
+          // dónde la pared ya está más abajo que el agua
+          dd = dPrev;
+          while (dd < 40 && isla.altura(x0 + dir.x * dd, z0 + dir.y * dd) > y - 0.4) dd += 0.35;
+          dPared = dd;
+        } else dd = dPared + Math.sqrt(FONDO + 0.5 - y) * 0.9;
+        dd = Math.max(dd, dPrev);
+        dPrev = dd;
+        const sale = dd + 0.7 + t * 2;
+        pos.push(x0 + dir.x * sale, y, z0 + dir.y * sale);
+        uv.push(i / (COL - 1), 1 - t);
+      }
+    }
+    for (let i = 0; i < COL - 1; i++)
+      for (let j = 0; j < FIL - 1; j++) {
+        const a = i * FIL + j,
+          b = (i + 1) * FIL + j;
+        ind.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(ind);
+    const mat = matCascada(c.lava, 0.45);
+    const m = new THREE.Mesh(geo, mat);
+    m.renderOrder = 3;
+    g.add(m);
+    animar.push((t) => (mat.uniforms.tiempo.value = t));
+    if (!c.lava) {
+      // espuma donde el río se asoma al borde y neblina al pie de la pared
+      const espuma = new THREE.Sprite(new THREE.SpriteMaterial({ map: manchaSuave(), color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
+      espuma.scale.set(c.ancho * 1.8, c.ancho * 0.7, 1);
+      espuma.position.set(c.x + dir.x * 1.2, c.y + 0.3, c.z + dir.y * 1.2);
+      g.add(espuma);
+      for (let k = 0; k < 4; k++) {
+        const bruma = new THREE.Sprite(new THREE.SpriteMaterial({ map: manchaSuave(), color: 0xf0f6ff, transparent: true, opacity: 0.4 - k * 0.06, depthWrite: false }));
+        const yb = FONDO - 4 - k * 14;
+        const sale = dPrevDe(pos, COL, FIL, Math.min(FIL - 1, Math.round(Math.pow((c.y - yb) / caida, 1 / 1.3) * (FIL - 1))));
+        bruma.scale.setScalar(c.ancho * (2.6 + k * 1.4));
+        bruma.position.set(sale.x, yb, sale.z);
+        g.add(bruma);
+      }
+    }
+  };
+  /** Punto del medio de la cascada en la fila j (para poner la neblina). */
+  const dPrevDe = (pos: number[], COL: number, FIL: number, j: number) => {
+    const i = Math.floor(COL / 2);
+    const k = (i * FIL + j) * 3;
+    return { x: pos[k], z: pos[k + 2] };
   };
 
   /* ---- landmarks primero (reservan su lugar) ---- */
@@ -1028,7 +1104,7 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
     G[isla.bioma(pu.x, pu.z)].add(g);
   }
   // cascadas que caen de la orilla al vacío (se pierden entre la neblina de abajo)
-  for (const c of isla.cascadas) cascada(G[isla.bioma(c.x, c.z)], c.x, c.y, c.z, c.ang, c.ancho, c.y - FONDO + 85, c.lava);
+  for (const c of isla.cascadas) cascadaPared(G[isla.bioma(c.x, c.z)], c);
 
   LAGOS.forEach((l, i) => {
     if (l.tipo === "lava") {
@@ -1157,12 +1233,12 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
 function rocaDeAbajo(costa: THREE.Vector2[]) {
   const anillos = [
     { y: FONDO + 0.6, k: 1.0 },
-    { y: FONDO - 8, k: 0.93 },
-    { y: FONDO - 21, k: 0.78 },
-    { y: FONDO - 35, k: 0.58 },
-    { y: FONDO - 50, k: 0.36 },
-    { y: FONDO - 62, k: 0.16 },
-    { y: FONDO - 70, k: 0.02 },
+    { y: FONDO - 10, k: 0.93 },
+    { y: FONDO - 27, k: 0.78 },
+    { y: FONDO - 45, k: 0.58 },
+    { y: FONDO - 64, k: 0.36 },
+    { y: FONDO - 80, k: 0.16 },
+    { y: FONDO - 90, k: 0.02 },
   ];
   const n = costa.length;
   const pos: number[] = [],
@@ -1179,7 +1255,7 @@ function rocaDeAbajo(costa: THREE.Vector2[]) {
       const lob = j > 0 ? (fbm(i * 0.12, j * 0.7) - 0.5) * 0.25 : 0;
       const k = Math.max(0, r.k + lob * (1 - r.k));
       const caida = j > 1 ? Math.pow(fbm(i * 0.18 + 3, 1.3), 2) * 22 * (j / anillos.length) : 0;
-      pos.push(p.x * k, r.y - caida, p.y * k);
+      pos.push(OVALO.x + (p.x - OVALO.x) * k, r.y - caida, OVALO.z + (p.y - OVALO.z) * k);
       const t = j / (anillos.length - 1);
       c.copy(a)
         .lerp(capa, Math.sin(r.y * 0.9 + i * 0.05) * 0.25 + 0.25)

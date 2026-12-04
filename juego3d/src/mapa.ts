@@ -126,7 +126,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   const escena = new THREE.Scene();
-  escena.fog = new THREE.Fog(0xc4dcff, 420, 980);
+  escena.fog = new THREE.Fog(0xc4dcff, 480, 1100);
   const camara = new THREE.PerspectiveCamera(36, 1, 0.8, 2400);
   // luz del cielo suave (reflejos) + luz de cielo/suelo + el sol de la tarde con sombras grandes
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -146,7 +146,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     Object.assign(sol.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 10, far: span * 2 + 260 });
     sol.shadow.camera.updateProjectionMatrix();
   };
-  ponerSombra(220);
+  ponerSombra(270);
   sol.shadow.bias = -0.0004;
   sol.shadow.normalBias = 0.05;
   sol.shadow.radius = 3;
@@ -186,7 +186,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   const datosMar: { a: number; r: number; y: number; s: number; v: number }[] = [];
   for (let k = 0; k < nMar; k++) {
     const lejos = Math.random();
-    datosMar.push({ a: Math.random() * Math.PI * 2, r: 175 + lejos * 360, y: -48 - Math.random() * 22 - lejos * 22, s: 14 + Math.random() * 16 + lejos * 22, v: 0.002 + Math.random() * 0.006 });
+    datosMar.push({ a: Math.random() * Math.PI * 2, r: 250 + lejos * 380, y: -48 - Math.random() * 22 - lejos * 22, s: 14 + Math.random() * 16 + lejos * 22, v: 0.002 + Math.random() * 0.006 });
   }
   mar.receiveShadow = true;
   escena.add(mar);
@@ -287,7 +287,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   escena.add(bot.grupo);
 
   // cámara
-  const vistaMundo = { pos: new THREE.Vector3(-32, 300, 268), mira: new THREE.Vector3(-32, -10, 14) };
+  const vistaMundo = { pos: new THREE.Vector3(-26, 360, 300), mira: new THREE.Vector3(-26, -12, -14) };
   const camPos = vistaMundo.pos.clone(),
     camMira = vistaMundo.mira.clone();
   const meta = { pos: vistaMundo.pos.clone(), mira: vistaMundo.mira.clone() };
@@ -467,7 +467,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
     camara.position.copy(camPos);
     camara.lookAt(camMira);
     const lejosCam = camPos.distanceTo(camMira);
-    ponerSombra(Math.min(220, Math.max(70, lejosCam * 1.25)));
+    ponerSombra(Math.min(270, Math.max(70, lejosCam * 1.25)));
     sol.target.position.copy(camMira);
     sol.position.copy(camMira).addScaledVector(desdeSol, spanSombra + 120);
     nodos.forEach((g, k) => {

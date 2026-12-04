@@ -130,21 +130,21 @@ export const NIVELES_MAPA: [number, number][] = (
 export const VOLCAN = { x: 29 * ESCALA, z: -22 * ESCALA, r: 12 * ESCALA, alto: 22 };
 export const COLINA = { x: 26 * ESCALA, z: 13 * ESCALA, r: 6 * ESCALA, alto: 2.5 };
 export const MESETA = { x: -2 * ESCALA, z: -33 * ESCALA, r: 11 * ESCALA };
-/** La punta nueva de la isla (noroeste), donde está el Reino de los Cerezos. */
-export const PUNTA = { x: -44 * ESCALA, z: -37 * ESCALA, rx: 26 * ESCALA, rz: 15 * ESCALA };
+/** La forma de la isla: un óvalo grande y redondeado (superelipse) que abarca los ocho reinos. */
+export const OVALO = { x: -10 * ESCALA, z: -8 * ESCALA, rx: 72 * ESCALA, rz: 60 * ESCALA, p: 2.2 };
 /** Montañas-pilar del Reino de los Cerezos (altas, de paredes empinadas y punta redonda). */
 export const PILARES: { x: number; z: number; r: number; alto: number }[] = (
   [
-    [-58, -43, 3, 40],
-    [-54, -49, 2.4, 30],
-    [-45, -51, 3.2, 46],
-    [-32, -47, 2.4, 26],
-    [-62, -32, 2.8, 34],
+    [-55, -40, 3, 40],
+    [-49, -46, 2.4, 30],
+    [-42, -48, 3.2, 46],
+    [-32, -46, 2.4, 26],
+    [-61, -30, 2.8, 34],
     [-47, -29, 2.2, 22],
-    [-65, -39, 2, 20],
-    [-36, -51, 2, 18],
-    [-60, -48, 1.8, 24],
-    [-52, -54, 2, 28],
+    [-63, -37, 2, 20],
+    [-35, -49, 2, 18],
+    [-57, -46, 1.8, 24],
+    [-49, -51, 2, 28],
   ] as [number, number, number, number][]
 ).map(([x, z, r, alto]) => ({ x: x * ESCALA, z: z * ESCALA, r: r * ESCALA, alto }));
 /** Lagos (el de lava está en el volcán; el de estrellas, en la meseta). */
@@ -254,18 +254,18 @@ const LAVA: [number, number][][] = (
 ).map((r) => r.map(E));
 
 /* ---------------------------- la grilla ---------------------------- */
-export const X0 = -240,
-  Z0 = -186,
-  PASO = 0.6,
-  NX = 731,
-  NZ = 591;
+export const X0 = -290,
+  Z0 = -244,
+  PASO = 0.7,
+  NX = 747,
+  NZ = 630;
 /** Hasta dónde baja el acantilado de la orilla (más abajo sigue la roca de la isla). */
 export const FONDO = -24;
 
 /** Un camino muestreado (puntos en el plano) con búsqueda rápida de la distancia (celdas de 3×3). */
 const CELDA = 8,
-  CX = 64,
-  CZ = 50; // celdas: x de -256 a 256, z de -200 a 200
+  CX = 76,
+  CZ = 68; // celdas: x de -304 a 304, z de -272 a 272
 class Curva {
   readonly pts: THREE.Vector2[];
   private celdas: number[][] = Array.from({ length: CX * CZ }, () => []);
@@ -353,17 +353,14 @@ function pesos4(W: Float32Array, k: number, a: number[], b: number[]) {
 
 /** Forma de la isla: > 0 adentro, 0 en la costa, < 0 afuera. */
 function forma(x: number, z: number) {
-  const a = Math.atan2(z, x);
-  const r = Math.hypot(x / (52 * ESCALA), z / (44 * ESCALA));
-  const ondas = (fbm(Math.cos(a) * 1.6 + 5, Math.sin(a) * 1.6 + 5, 4) - 0.5) * 0.42 + Math.sin(a * 3 + 1) * 0.05;
-  const cerca = (fbm(x * 0.05, z * 0.05) - 0.5) * 0.1 + (fbm(x * 0.15, z * 0.15) - 0.5) * 0.03;
-  const base = 1 - r + ondas + cerca;
-  // la punta nueva del noroeste (se une a la isla)
-  const dx = (x - PUNTA.x) / PUNTA.rx,
-    dz = (z - PUNTA.z) / PUNTA.rz;
-  const b = Math.atan2(dz, dx);
-  const punta = 1 - Math.hypot(dx, dz) + (fbm(Math.cos(b) * 1.4 + 11, Math.sin(b) * 1.4 + 3, 4) - 0.5) * 0.36 + cerca;
-  return Math.max(base, punta);
+  const dx = (x - OVALO.x) / OVALO.rx,
+    dz = (z - OVALO.z) / OVALO.rz;
+  const a = Math.atan2(dz, dx);
+  const r = Math.pow(Math.pow(Math.abs(dx), OVALO.p) + Math.pow(Math.abs(dz), OVALO.p), 1 / OVALO.p);
+  // la costa ondula (bahías y puntas suaves) sin perder la forma redonda
+  const ondas = (fbm(Math.cos(a) * 1.6 + 5, Math.sin(a) * 1.6 + 5, 4) - 0.5) * 0.24 + Math.sin(a * 3 + 1) * 0.03;
+  const cerca = (fbm(x * 0.05, z * 0.05) - 0.5) * 0.08 + (fbm(x * 0.15, z * 0.15) - 0.5) * 0.025;
+  return 1 - r + ondas + cerca;
 }
 
 export { forma };
@@ -377,8 +374,19 @@ export function prepararIsla(): Promise<Isla> {
 export async function crearIsla(): Promise<Isla> {
   const N = NX * NZ;
   const camino = Curva.por(NIVELES_MAPA, 2600);
-  const rios = RIOS.map((r) => Curva.por(r, Math.max(160, r.length * 110)));
-  const lavas = LAVA.map((r) => Curva.por(r, 300));
+  // los ríos (y dos ríos de lava) se alargan en línea recta hasta pasar la orilla, para que caigan en cascada
+  const hastaLaOrilla = (c: [number, number][]) => {
+    const out = c.map((p) => [...p] as [number, number]);
+    for (let k = 0; k < 60 && forma(...out[out.length - 1]) > -0.06; k++) {
+      const [ax, az] = out[out.length - 2],
+        [bx, bz] = out[out.length - 1];
+      const l = Math.hypot(bx - ax, bz - az) || 1;
+      out.push([bx + ((bx - ax) / l) * 12, bz + ((bz - az) / l) * 12]);
+    }
+    return out;
+  };
+  const rios = RIOS.map((r) => Curva.por(hastaLaOrilla(r), Math.max(160, r.length * 130)));
+  const lavas = LAVA.map((r, i) => Curva.por(i === 0 ? r : hastaLaOrilla(r), 340));
 
   const H = new Float32Array(N); // altura
   const F = new Float32Array(N); // forma (costa)
@@ -745,8 +753,8 @@ export async function crearIsla(): Promise<Isla> {
   const costa: THREE.Vector2[] = [];
   for (let a = 0; a < Math.PI * 2; a += Math.PI / 90) {
     let r = 20;
-    while (r < 110 && forma(Math.cos(a) * r, Math.sin(a) * r) > 0.02 + FONDO / (260 * ESCALA)) r += 0.2;
-    costa.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r));
+    while (r < 340 && forma(OVALO.x + Math.cos(a) * r, OVALO.z + Math.sin(a) * r) > 0.02 + FONDO / (260 * ESCALA)) r += 0.25;
+    costa.push(new THREE.Vector2(OVALO.x + Math.cos(a) * r, OVALO.z + Math.sin(a) * r));
   }
 
   const isla: Isla = {

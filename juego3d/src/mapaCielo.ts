@@ -15,8 +15,8 @@ import { BIOMAS, ESCALA, h2, type Isla } from "./mapaIsla";
 type Animar = ((t: number) => void)[];
 
 /** Centro de la isla (los caminos del cielo dan vueltas alrededor). */
-const CX = -10 * ESCALA,
-  CZ = -2 * ESCALA;
+const CX = -8 * ESCALA,
+  CZ = -9 * ESCALA;
 
 export function crearCielo(isla: Isla, animar: Animar): THREE.Group {
   const g = new THREE.Group();
@@ -51,7 +51,7 @@ export function crearCielo(isla: Isla, animar: Animar): THREE.Group {
       pie.position.set(lado * (R - 5), 0, 0);
       arco.add(pie);
     }
-    const d = 230 + rnd() * 40;
+    const d = 285 + rnd() * 45;
     arco.position.set(CX + Math.cos(a) * d, 25 + rnd() * 25, CZ + Math.sin(a) * d * 0.85);
     arco.rotation.y = -a + Math.PI / 2 + (rnd() - 0.5) * 0.6;
     g.add(arco);
@@ -62,7 +62,7 @@ export function crearCielo(isla: Isla, animar: Animar): THREE.Group {
   for (let k = 0; k < 14; k++) {
     const n = nube(10 + Math.floor(rnd() * 8), 26 + rnd() * 20, 7 + rnd() * 4);
     sombra(n);
-    const d = k < 5 ? 60 + rnd() * 90 : 170 + rnd() * 120;
+    const d = k < 5 ? 70 + rnd() * 110 : 210 + rnd() * 140;
     altas.push({ n, a: rnd() * Math.PI * 2, d, v: 0.004 + rnd() * 0.004, y: 95 + rnd() * 45 });
     g.add(n);
   }
@@ -79,9 +79,9 @@ export function crearCielo(isla: Isla, animar: Animar): THREE.Group {
   /* ---- dragones ---- */
   const dragones: [number, number, number, number, number, number][] = [
     // color, panza, R, alto, velocidad, fase
-    [0x3ad08a, 0xfff0b0, 175, 70, 0.05, 0],
-    [0xe8443a, 0xffd04a, 215, 92, 0.04, 2.1],
-    [0xb8a8ff, 0xffffff, 150, 55, 0.06, 4.2],
+    [0x3ad08a, 0xfff0b0, 205, 70, 0.045, 0],
+    [0xe8443a, 0xffd04a, 255, 92, 0.036, 2.1],
+    [0xb8a8ff, 0xffffff, 175, 58, 0.055, 4.2],
   ];
   dragones.forEach(([color, panza, R, alto, v, fase], k) => g.add(dragon(color, panza, R, alto, v, fase, k, animar)));
 
@@ -189,8 +189,8 @@ function ballenaEstelar(animar: Animar): THREE.Group {
   g.add(puntos);
   let cabeza = 0;
   const cola2 = new THREE.Vector3();
-  const R1 = 265,
-    R2 = 215;
+  const R1 = 310,
+    R2 = 260;
   const donde = (u: number, out: THREE.Vector3) => out.set(CX + Math.cos(u) * R1, 118 + Math.sin(u * 3) * 10, CZ + Math.sin(u) * R2);
   const a = new THREE.Vector3(),
     b = new THREE.Vector3();
@@ -380,7 +380,7 @@ function grullas(animar: Animar): THREE.Group {
     const fila = Math.ceil(k / 2);
     aves.push({ o, alas, dx: k === 0 ? 0 : (k % 2 ? 1 : -1) * fila * 5, dz: -fila * 5 });
   }
-  const R = 200;
+  const R = 235;
   const centro = new THREE.Vector3(),
     adelante = new THREE.Vector3();
   animar.push((t) => {
