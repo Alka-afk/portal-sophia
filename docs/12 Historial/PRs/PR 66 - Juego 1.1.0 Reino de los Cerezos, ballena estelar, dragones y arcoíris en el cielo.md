@@ -112,4 +112,12 @@ Lo de adentro de Cinnaria viene después. Se hizo:
   - las nubes altas con sombra, los pies de los arcoíris y el anillo de los árboles colosales;
   - en Cinnaria: el mar de abajo, las torres rosadas del fondo y el telón que se abre al llegar.
 
+**Nubes de Cinnaria más densas y de formas distintas.** Ale pidió cambiarles la forma y que hubiera más. `nubesBonitas.ts` ganó cinco formas nuevas (copo redondo, banco, cumulonimbo con yunque, lenticular y corazón); las nuevas se miden solas para escalarlas a la medida pedida, y hay un detalle «medio». En Cinnaria:
+- el mar de abajo tiene 210 nubes en dos capas y siete formas (antes 96 cúmulos iguales);
+- al fondo hay cuatro cumulonimbos con yunque y tres torres, con cúmulos y copos al pie;
+- un muro de bancos de nubes la rodea, abierto por donde llega la cámara;
+- cinco platos lenticulares en lo alto, que giran despacito;
+- 34 copos y corazones rosados flotan y se mecen entre las islitas (sin tocarlas ni tapar la vista);
+- el telón que se abre al llegar tiene 84 nubes mezcladas (cúmulos, copos y bancos).
+
 **Versión 1.1.0.** La isla tarda ~1,7 s en armarse, por partes y en segundo plano.

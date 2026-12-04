@@ -46,7 +46,13 @@ El juego es un **mapa 3D**: **una isla gigante** que flota sobre un mar de nubes
 - **Alrededor**:
   - once islitas a distintas alturas (cuatro unidas con puentes colgantes);
   - tres dirigibles y cinco globos, con carita;
-  - un mar de cúmulos abajo, torres de nubes con la punta rosada al fondo, neblina que pasa y chispitas que suben; las nubes que la tapan son cúmulos que se abren como telón y se disuelven.
+  - muchas nubes de formas distintas:
+    - un mar espeso abajo en dos capas (cúmulos, bancos y copos redondos);
+    - torres y cumulonimbos con yunque al fondo, con la punta rosada;
+    - un muro de bancos de nubes alrededor (abierto por donde mira la cámara);
+    - platos lenticulares en lo alto;
+    - copos y corazones rosados que flotan entre las islitas;
+  - neblina que pasa y chispitas que suben; las nubes que la tapan (cúmulos, copos y bancos) se abren como telón y se disuelven.
 - **Animales robot como Cinnabot**:
   - gatitos, conejitos (que saltan) y perritos que pasean por las calles y la plaza;
   - una bandada de 34 pajaritos que vuela junta;
@@ -77,7 +83,13 @@ Detalles del mapa:
 - Al derrotar al jefe, la próxima vez que se abre el mapa **las nubes del reino siguiente se abren hacia afuera, suben, se achican y se deshacen**, y aparece el reino nuevo con su nombre.
 
 **Las nubes** (`nubesBonitas.ts`, desde el PR #66) son cúmulos de dibujo animado y se usan en todo el mapa: el mar de nubes, las que tapan los reinos, las nubes altas, los pies de los arcoíris, el anillo de los árboles colosales y todas las de Cinnaria.
-- **Forma**: bolas de distinto tamaño, más grandes arriba al centro, con la base plana y bultitos de «coliflor» en la superficie. Hay ocho acomodos distintos y una forma «alta» (torre de nube); cada uno se arma una sola vez y se reutiliza.
+- **Forma**: bolas de distinto tamaño con bultitos de «coliflor» en la superficie. Hay siete formas, cada una con ocho acomodos, que se arman una sola vez y se reutilizan:
+  - cúmulo (base plana, bultos grandes arriba) y torre de nube;
+  - copo redondo de algodón, que flota solo;
+  - banco de nubes largo y bajo;
+  - cumulonimbo con la cima abierta como **yunque**;
+  - **lenticular**: platos lisos apilados;
+  - **corazón** de nube.
 - **Luz**: un shader propio pinta arriba blanco cálido, abajo una sombra lila suave, el lado del sol apenas durazno y un borde que brilla cuando el sol está detrás. Lleva la neblina del mapa.
 - **Desaparecer**: se disuelven con un tramado (sin transparencias que se ordenan mal).
 - Antes eran bolas lisas apiladas (y la niebla de los reinos, cientos de manchas grises); se veían feas.
@@ -481,4 +493,4 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|PR #63]]: Ale pidió quitar las texturas y hacerlo más tierno sin perder lo lindo, arreglar la última bandera del capítulo 1 (te tiraba al vacío), una pelea con el jefe menos tosca, y más capítulos, más largos, con cosas de escalar y minijuegos.
 - [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|PR #64]]: Ale dijo que el juego era muy fácil, con niveles cortos y enemigos y jefes repetidos, que las islas tenían mucho pasto en la orilla y casi nada al medio, y que se veía apagado, «como de Roblox». Pidió más mecánicas, niveles más largos, una ambientación por capítulo, más enemigos con habilidades distintas y que Cinnabot hiciera más cosas, con animaciones distintas por golpe.
 - [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|PR #65]]: Ale pidió escenarios distintos, como reinos: árboles gigantes que atraviesan las nubes, un castillo gigante en el cielo con islas de ladrillo, montañas nevadas, arcoíris, un volcán con lava y uno estelar. Después pidió que estuvieran en un mapa 3D con niebla que se disipa, y que el mapa fuera una isla gigante, detallada y realista, con los biomas repartidos (sin líneas) y sombras. Después pidió el mapa más grande y con más detalle, y al final cascadas que caigan al vacío, islas flotando encima, el castillo flotando, árboles gigantes de verdad y una zona con estrellas, con la isla dos veces más grande. (Los últimos cuatro cambios del mapa quedaron fuera del merge del #65 y llegaron con el #66.)
-- [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|PR #66]]: Ale pidió arcoíris y animales pasando por el cielo y las nubes: una ballena voladora estelar, dragones como serpientes voladoras, y el mapa un poco más grande hacia un lado con un bioma de la Asia antigua (templos, bambú). Se hizo un reino completo, el octavo, con sus tres niveles, guardián y amigo. Después Ale dijo que la punta nueva se veía como un bloque pegado: la isla pasó a ser un solo óvalo grande y redondeado, y las cascadas de la orilla bajan pegadas a la pared del acantilado (antes caían por dentro de la pared y no se veían). Al final pidió empezar con un solo reino, que la historia parta en Cinnaria (la isla de donde vienen y de donde el Barón se llevó a sus amigos y a toda la ciudad por su poder oculto) y un botón en el mapa que suba la cámara hasta Cinnaria, con nubes que se abren. Al verla dijo que se veía muy simétrica y sin vida: se rehízo más majestuosa (terrazas, palacio con el Cristal de Cinnaria, islitas con puentes, dirigibles, nubes alrededor y animales volando). Luego dijo que las nubes se veían muy feas: todas pasaron a ser cúmulos de dibujo animado con luz propia (`nubesBonitas.ts`).
+- [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|PR #66]]: Ale pidió arcoíris y animales pasando por el cielo y las nubes: una ballena voladora estelar, dragones como serpientes voladoras, y el mapa un poco más grande hacia un lado con un bioma de la Asia antigua (templos, bambú). Se hizo un reino completo, el octavo, con sus tres niveles, guardián y amigo. Después Ale dijo que la punta nueva se veía como un bloque pegado: la isla pasó a ser un solo óvalo grande y redondeado, y las cascadas de la orilla bajan pegadas a la pared del acantilado (antes caían por dentro de la pared y no se veían). Al final pidió empezar con un solo reino, que la historia parta en Cinnaria (la isla de donde vienen y de donde el Barón se llevó a sus amigos y a toda la ciudad por su poder oculto) y un botón en el mapa que suba la cámara hasta Cinnaria, con nubes que se abren. Al verla dijo que se veía muy simétrica y sin vida: se rehízo más majestuosa (terrazas, palacio con el Cristal de Cinnaria, islitas con puentes, dirigibles, nubes alrededor y animales volando). Luego dijo que las nubes se veían muy feas: todas pasaron a ser cúmulos de dibujo animado con luz propia (`nubesBonitas.ts`). Después pidió las de Cinnaria más densas y con formas diferentes: se agregaron copos, bancos, yunques, lenticulares y corazones.
