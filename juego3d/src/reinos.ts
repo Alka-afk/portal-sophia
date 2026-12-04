@@ -675,7 +675,7 @@ function pilar(r: number, alto: number, semilla: number): THREE.BufferGeometry {
   return g;
 }
 /** Pagoda de varios techos curvos (rojo y verde jade). */
-function pagoda(pisos: number, ancho: number, mats: { pared: THREE.Material; techo: THREE.Material; oro: THREE.Material; ventana: THREE.Material }): THREE.Group {
+export function pagoda(pisos: number, ancho: number, mats: { pared: THREE.Material; techo: THREE.Material; oro: THREE.Material; ventana: THREE.Material }): THREE.Group {
   const g = new THREE.Group();
   let y = 0;
   for (let i = 0; i < pisos; i++) {
@@ -708,7 +708,7 @@ function pagoda(pisos: number, ancho: number, mats: { pared: THREE.Material; tec
   return g;
 }
 /** Gran puerta roja (dos columnas y dos vigas, la de arriba curva). */
-function puerta(alto: number, mRojo: THREE.Material, mNegro: THREE.Material): THREE.Group {
+export function puerta(alto: number, mRojo: THREE.Material, mNegro: THREE.Material): THREE.Group {
   const g = new THREE.Group();
   const ancho = alto * 1.1;
   for (const s of [-1, 1]) {

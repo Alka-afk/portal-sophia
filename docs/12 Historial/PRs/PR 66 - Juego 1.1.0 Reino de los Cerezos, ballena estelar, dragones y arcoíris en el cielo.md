@@ -1,0 +1,67 @@
+---
+tags: [portal-sophia, historial, pr]
+pr: 66
+fecha: 2026-12-04
+estado: abierto
+rama: juego-oriente
+---
+↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]] · [[Pruebas y CI]] · [[Mapa de archivos]]
+# PR #66: Juego 1.1.0: Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo
+
+> [!info] 2026-12-04 · abierto · rama `juego-oriente` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/66)
+
+Ale pidió:
+- arcoíris y animales pasando por el cielo y entre las nubes;
+- una ballena voladora rara, estelar, que surca entre las nubes;
+- serpientes voladoras como dragones;
+- el mapa un poco más grande hacia un lado, con un bioma chino o japonés de la Asia antigua: templos, bambú y cosas así.
+
+**Lo que quedó fuera del #65.** El #65 se fusionó en el commit `847f813`. Este PR trae los cuatro cambios del mapa que faltaban:
+- más detalle;
+- la isla gigante con biomas repartidos y sombras;
+- el mapa más grande;
+- la versión dos veces más grande, con cascadas al vacío, islas flotantes, castillo flotante, árboles colosales y cúpula estrellada.
+
+Su detalle está en [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|la nota del #65]].
+
+**Un reino nuevo, el octavo: Reino de los Cerezos.** Como en el mapa cada bioma es un reino, se hizo completo:
+- **Tema** `oriente` (`tema.ts`): cielo celeste con horizonte durazno, pasto verde, cerezos rosados, pétalos en el aire, faroles y juncos.
+- **Decorado de fondo** «templos» (`reinos.ts`):
+  - montañas-pilar entre la niebla, con pagodas en la punta;
+  - el gran templo con su puerta roja al fondo;
+  - bosques de bambú y cerezos;
+  - faroles de papel que suben y pétalos flotando.
+- **Niveles 22 y 23** (`niveles.ts`): «Bosque de Bambú» y «Escalera de los Templos», armados por el generador.
+- **Nivel 24** (`nivel8.ts`): el capítulo 7 en espejo, con su géiser de agua, la corriente y el viento de montaña. Al final se rescata a **Kumo**.
+- **Guardián**: el **Búho del Templo** (`jefes.ts`, piel `templo` del Sargento Ventisca), con 4 golpes.
+- **Historia**: Kumo se suma a los amigos de la cinemática. Nébula ya no dice «ya estamos todos»: avisa que falta Kumo, y Kumo lo dice al final.
+- **Pruebas**: el capítulo 8 se recorre completo, y su géiser y su corriente llevan a sus islas. Los niveles de camino probados pasan de 14 a 16.
+
+**El mapa** (`mapaIsla.ts`, `mapaDecor.ts`, `mapa.ts`):
+- **Forma**: la isla crece hacia el **noroeste** con una punta nueva, unida a la isla. Ahí está el bioma de los Cerezos, con 3 niveles nuevos en el camino después del Reino Estelar.
+- **Biomas**: los pesos pasan de 7 a 8 (`NB`). Los ocho caben justo en los dos `vec4` de la niebla.
+- **Relieve**: lomas, diez **montañas-pilar** de paredes empinadas con vegetación colgando, alfombras de pétalos y musgo.
+- **Agua**: dos estanques de carpas y un arroyo nuevo con su cascada al vacío. Dos ríos cambiaron de recorrido para seguir cayendo por la orilla. Ahora hay **11 cascadas**.
+- **Encima del bioma**:
+  - cerezos en flor y bosques de bambú;
+  - pinos oscuros;
+  - una gran pagoda de cinco techos y un templo;
+  - pagodas chiquitas en la punta de los pilares altos;
+  - **puertas rojas** sobre el camino y **faroles de piedra** a los lados;
+  - **puentes rojos en arco** sobre los estanques, con carpas nadando;
+  - faroles de papel que suben.
+- **Islitas flotantes** de los Cerezos, con pagoda y cerezos.
+- **Arreglo**: los nenúfares buscaban la altura de su lago en la lista del agua con un índice que quedó mal al agregar ríos. Ahora la isla entrega la altura de cada lago (`nivelLago`).
+
+**El cielo** (`mapaCielo.ts`, nuevo):
+- **arcoíris** grandes que nacen de nubes, alrededor de la isla;
+- **nubes altas** que pasean y hacen sombra sobre la isla;
+- la **ballena estelar**: cuerpo hecho por revolución, piel de noche con estrellas que titilan en el lomo, panza clarita con rayas, borde que brilla, cola que sube y baja (en el shader y con los lóbulos siguiéndola), aletas que reman y una estela de polvo de estrellas;
+- tres **dragones**:
+  - cuerpo de 52 bolitas (InstancedMesh) que siguen un camino que ondula, así el cuerpo serpentea;
+  - panza clara y crin dorada en el lomo;
+  - cabeza con cuernos, bigotes largos y ojos;
+  - cuatro patitas que reman;
+- una bandada de **grullas** en V.
+
+**Versión 1.1.0.** La isla tarda ~1,5 s en armarse, por partes y en segundo plano.

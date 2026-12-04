@@ -1,5 +1,5 @@
 /**
- * El mapa del mundo en 3D: una ISLA GIGANTE que flota sobre un mar de nubes, con los siete reinos como
+ * El mapa del mundo en 3D: una ISLA GIGANTE que flota sobre un mar de nubes, con los ocho reinos como
  * biomas repartidos por ella (sin bordes rectos: se mezclan de a poco). El terreno, los ríos, los lagos y
  * el camino salen de `mapaIsla.ts`; los bosques, los pueblos, el castillo, el volcán y lo demás, de
  * `mapaDecor.ts`. Este archivo arma la escena (luz con sombras, cielo, mar de nubes, niebla), pone los
@@ -55,7 +55,7 @@ function niebla(isla: Isla, i: number, tex: THREE.Texture) {
   const g = new THREE.Group();
   const B = BIOMAS[i];
   const copos: { s: THREE.Sprite; base: THREE.Vector3; fase: number; dir: THREE.Vector3 }[] = [];
-  const tinte = [0xf2f4ff, 0xfff0e6, 0xfff0fa, 0xeef6ff, 0xfaf2ff, 0xe8dce4, 0xe6e0ff][i];
+  const tinte = [0xf2f4ff, 0xfff0e6, 0xfff0fa, 0xeef6ff, 0xfaf2ff, 0xe8dce4, 0xe6e0ff, 0xfff0f4][i];
   // manchas solo donde manda su bioma (para no tapar a los vecinos ya descubiertos)
   for (let k = 0, intento = 0; k < 420 && intento < 9000; intento++) {
     const a = intento * 2.399,
@@ -287,7 +287,7 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   escena.add(bot.grupo);
 
   // cámara
-  const vistaMundo = { pos: new THREE.Vector3(0, 262, 236), mira: new THREE.Vector3(0, -10, 18) };
+  const vistaMundo = { pos: new THREE.Vector3(-32, 300, 268), mira: new THREE.Vector3(-32, -10, 14) };
   const camPos = vistaMundo.pos.clone(),
     camMira = vistaMundo.mira.clone();
   const meta = { pos: vistaMundo.pos.clone(), mira: vistaMundo.mira.clone() };

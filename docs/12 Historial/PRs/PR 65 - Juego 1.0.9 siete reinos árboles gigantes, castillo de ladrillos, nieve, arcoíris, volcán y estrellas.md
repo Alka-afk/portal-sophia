@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 65
 fecha: 2026-12-03
-estado: abierto
+estado: publicado
 rama: juego-reinos
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]] · [[Pruebas y CI]] · [[Mapa de archivos]]
 # PR #65: Juego 1.0.9: mapa de siete reinos (árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas)
 
-> [!info] 2026-12-03 · abierto · rama `juego-reinos` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/65)
+> [!info] 2026-12-03 · publicado · rama `juego-reinos` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/65)
 
 Ale pidió escenarios distintos que se sintieran como reinos diferentes, y que se vieran bien:
 - árboles gigantes que atraviesan las nubes;
@@ -21,6 +21,8 @@ Ale pidió escenarios distintos que se sintieran como reinos diferentes, y que s
 Después pidió que los reinos estuvieran en un **mapa**: pasar un nivel y avanzar al siguiente, derrotar al jefe principal del reino tras unos cuantos niveles, y que en el mapa, lleno de nubes, las nubes desaparezcan y se descubra el reino nuevo.
 
 Y que el mapa fuera **en 3D**, como una vista del mundo: al hacer clic en un reino, zoom al reino, y ahí se elige el nivel.
+
+> [!warning] El PR se fusionó cuando iba en el commit `847f813` (el continente con siete biomas). Los cuatro cambios siguientes del mapa (más detalle, la isla gigante, el mapa más grande y la versión dos veces más grande) quedaron fuera y llegaron a `main` con [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|el PR #66]].
 
 **Mapa del mundo en 3D** (`mapa.ts`, `mapaIsla.ts`, `mapaDecor.ts`, `niveles.ts`, `generador.ts`)
 - Al ver la primera versión (islas separadas), Ale dijo que se veía fea y apagada. Pidió un solo mapa unido pero separado por biomas, con niebla densa en los que faltan descubrir, y más color.

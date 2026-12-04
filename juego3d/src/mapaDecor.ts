@@ -9,7 +9,9 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { ALTO, BIOMAS, COLINA, ESCALA, FONDO, LAGOS, MESETA, VOLCAN, fbm, h2, type Isla } from "./mapaIsla";
+import { ALTO, BIOMAS, COLINA, ESCALA, FONDO, LAGOS, MESETA, PILARES, VOLCAN, fbm, h2, type Isla } from "./mapaIsla";
+import { pagoda, puerta } from "./reinos";
+import { crearCielo } from "./mapaCielo";
 
 /** Cuántas cosas más que en el mapa chico (la isla es más grande). */
 const DENSIDAD = 3;
@@ -131,7 +133,46 @@ const PIEZAS = (() => {
   const farolPalo = unir(pintar(new THREE.CylinderGeometry(0.035, 0.05, 0.9, 6).translate(0, 0.45, 0), 0x6a4a3a), pintar(new THREE.BoxGeometry(0.16, 0.04, 0.16).translate(0, 0.92, 0), 0x6a4a3a), pintar(new THREE.ConeGeometry(0.14, 0.12, 4).rotateY(Math.PI / 4).translate(0, 1.12, 0), 0x6a4a3a));
   const farolLuz = new THREE.BoxGeometry(0.11, 0.13, 0.11).translate(0, 1.0, 0);
   const piedrita = pintar(abollar(new THREE.DodecahedronGeometry(0.12, 0), 0.3, 4).scale(1.2, 0.55, 1), 0xffffff);
-  return { oveja, tocon, tronquito, farolPalo, farolLuz, piedrita, redondoTronco, redondoCopa, giganteTronco, giganteCopa, pino: pino(false), pinoNevado: pino(true), cipres, seco, cristalTronco, cristalCopa, mata, flor, arbusto, roca, cristal, espina, hongo, casaParedes, casaTecho, chupetin };
+  // bambú: un manojo de cañas con nudos y hojitas arriba
+  const bambusal = unir(
+    ...Array.from({ length: 7 }, (_, k) => {
+      const a = k * 2.4,
+        d = 0.12 + (k % 3) * 0.13;
+      const alto = 2.6 + (k % 4) * 0.5;
+      const x = Math.cos(a) * d,
+        z = Math.sin(a) * d;
+      return unir(
+        pintar(new THREE.CylinderGeometry(0.045, 0.055, alto, 6).translate(x, alto / 2, z), k % 2 ? 0x6aae4a : 0x7cc05a),
+        ...[0.3, 0.55, 0.8].map((t) => pintar(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 6).translate(x, alto * t, z), 0x4e8e3a)),
+        pintar(new THREE.ConeGeometry(0.28, 0.7, 5).rotateZ(Math.PI).translate(x + 0.1, alto - 0.1, z), 0x5aa444),
+        pintar(new THREE.ConeGeometry(0.22, 0.6, 5).rotateZ(Math.PI * 0.8).translate(x - 0.12, alto - 0.35, z + 0.05), 0x68b04c),
+      );
+    }),
+  );
+  // farol de piedra (cerezos)
+  const faroPiedra = unir(
+    pintar(new THREE.CylinderGeometry(0.22, 0.28, 0.14, 8).translate(0, 0.07, 0), 0xc8c0b4),
+    pintar(new THREE.CylinderGeometry(0.07, 0.09, 0.55, 8).translate(0, 0.4, 0), 0xc8c0b4),
+    pintar(new THREE.BoxGeometry(0.34, 0.06, 0.34).translate(0, 0.7, 0), 0xb8b0a4),
+    pintar(new THREE.ConeGeometry(0.36, 0.22, 4).rotateY(Math.PI / 4).translate(0, 1.04, 0), 0xa8a094),
+    pintar(new THREE.SphereGeometry(0.05, 6, 4).translate(0, 1.18, 0), 0xa8a094),
+  );
+  const faroPiedraLuz = new THREE.BoxGeometry(0.22, 0.2, 0.22).translate(0, 0.83, 0);
+  // puerta roja sobre el camino (ancho 5)
+  const tori = (() => {
+    const g = puerta(3.6, new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial());
+    const partes: THREE.BufferGeometry[] = [];
+    g.updateMatrixWorld(true);
+    g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
+      partes.push(pintar(geo, m.material === (g.children[0] as THREE.Mesh).material ? 0xe0343c : 0x2a2224));
+    });
+    // la viga de arriba (negra) es la penúltima
+    return unir(...partes);
+  })();
+  return { bambusal, faroPiedra, faroPiedraLuz, tori, oveja, tocon, tronquito, farolPalo, farolLuz, piedrita, redondoTronco, redondoCopa, giganteTronco, giganteCopa, pino: pino(false), pinoNevado: pino(true), cipres, seco, cristalTronco, cristalCopa, mata, flor, arbusto, roca, cristal, espina, hongo, casaParedes, casaTecho, chupetin };
 })();
 
 /* ---------------------------- decorar ---------------------------- */
@@ -387,8 +428,8 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
 
   // islitas que flotan encima de cada reino (algunas con su cascada)
   {
-    const cuantas = [4, 3, 3, 3, 3, 2, 4];
-    const pastos = [0x7fd86a, 0xe8b84a, 0x9fe8c0, 0xf4f8ff, 0x6fd060, 0x3a2c32, 0x5a48c8];
+    const cuantas = [4, 3, 3, 3, 3, 2, 4, 4];
+    const pastos = [0x7fd86a, 0xe8b84a, 0x9fe8c0, 0xf4f8ff, 0x6fd060, 0x3a2c32, 0x5a48c8, 0x7cc46a];
     cuantas.forEach((n, b) => {
       const B = BIOMAS[b];
       let hechas = 0;
@@ -418,6 +459,133 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
       }
     });
   }
+
+  // Reino de los Cerezos: gran pagoda, el templo, pagodas en la punta de los pilares, puentes rojos con carpas
+  {
+    const roja = new THREE.MeshStandardMaterial({ color: 0xd8323a, roughness: 0.5 });
+    const jade = new THREE.MeshStandardMaterial({ color: 0x3a8a6a, roughness: 0.5 });
+    const crema = new THREE.MeshStandardMaterial({ color: 0xfff0e0, roughness: 0.8 });
+    const oro = new THREE.MeshStandardMaterial({ color: 0xffd04a, metalness: 0.4, roughness: 0.3 });
+    const ventana = new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb04a, emissiveIntensity: 0.8 });
+    const conSombra = (o: THREE.Object3D) => (sombraEn(o), o);
+    // la gran pagoda de cinco techos
+    const p1 = sitio(S(-44), S(-35), 5, 0.3);
+    const pizarra = new THREE.MeshStandardMaterial({ color: 0x3e4a58, roughness: 0.55 });
+    const gp = conSombra(pagoda(5, 7, { pared: roja, techo: pizarra, oro, ventana }));
+    gp.position.copy(p1);
+    G[7].add(gp);
+    // el templo: una sala ancha con techo curvo doble, escalinata y dos faroles grandes
+    // en tierra plana, lejos de los pilares
+    const lejosPilares = (x: number, z: number) => PILARES.every((pi) => Math.hypot(x - pi.x, z - pi.z) > pi.r * 1.6 + 8);
+    let p2 = sitio(S(-54), S(-36), 6, 0.3);
+    for (let k = 0; k < 12 && !lejosPilares(p2.x, p2.z); k++) p2 = sitio(S(-54) + Math.cos(k) * 12 * (1 + k * 0.3), S(-36) + Math.sin(k) * 12 * (1 + k * 0.3), 6, 0.3);
+    const templo = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(14, 1.2, 9), new THREE.MeshStandardMaterial({ color: 0xd8d0c4, roughness: 0.9 }));
+    base.position.y = 0.6;
+    const sala = new THREE.Mesh(new THREE.BoxGeometry(11, 4, 6.5), crema);
+    sala.position.y = 3.2;
+    templo.add(base, sala);
+    for (const [y, w, dd, h] of [
+      [5.4, 15, 10, 2.4],
+      [7.6, 9, 6.5, 1.8],
+    ]) {
+      const techo = new THREE.ConeGeometry(1, 1, 4, 2, true);
+      techo.rotateY(Math.PI / 4);
+      const pt = techo.getAttribute("position");
+      for (let k = 0; k < pt.count; k++) {
+        const rr = Math.hypot(pt.getX(k), pt.getZ(k));
+        pt.setY(k, pt.getY(k) + Math.pow(rr / 0.71, 3) * 0.25);
+      }
+      techo.computeVertexNormals();
+      const t = new THREE.Mesh(techo, jade);
+      t.scale.set(w * 0.75, h, dd * 0.75);
+      t.position.y = y + h / 2;
+      templo.add(t);
+    }
+    for (let k = -2; k <= 2; k++) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 4, 10), roja);
+      col.position.set(k * 2.5, 3.2, 3.4);
+      templo.add(col);
+    }
+    templo.position.copy(p2);
+    templo.rotation.y = 0.4;
+    G[7].add(conSombra(templo));
+    // pagodas chiquitas en la punta de los pilares más altos
+    for (const pi of PILARES.filter((p) => p.alto >= 28)) {
+      const y = isla.altura(pi.x, pi.z);
+      const pp = conSombra(pagoda(3, 3.2, { pared: roja, techo: rnd() < 0.5 ? pizarra : jade, oro, ventana }));
+      pp.position.set(pi.x, y - 0.3, pi.z);
+      G[7].add(pp);
+    }
+    // puentes rojos en arco sobre los estanques, y carpas nadando
+    LAGOS.forEach((l, i) => {
+      if (isla.bioma(l.x, l.z) !== 7) return;
+      const y = isla.nivelLago[i];
+      const largo = (l.r + 1.6) * 2;
+      const puente = new THREE.Group();
+      const curva = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-largo / 2, 0, 0), new THREE.Vector3(0, 2.6, 0), new THREE.Vector3(largo / 2, 0, 0));
+      for (const z of [-0.8, 0.8]) {
+        const baranda = new THREE.Mesh(new THREE.TubeGeometry(curva.clone() as THREE.QuadraticBezierCurve3, 24, 0.07, 5).translate(0, 0.7, z), roja);
+        puente.add(baranda);
+      }
+      for (let k = 0; k <= 12; k++) {
+        const p = curva.getPoint(k / 12);
+        const tabla = new THREE.Mesh(new THREE.BoxGeometry(largo / 12 + 0.1, 0.12, 1.8), roja);
+        tabla.position.copy(p);
+        const tg = curva.getTangent(k / 12);
+        tabla.rotation.z = Math.atan2(tg.y, tg.x);
+        puente.add(tabla);
+        if (k % 3 === 0) {
+          const poste = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.75, 5), roja);
+          poste.position.set(p.x, p.y + 0.36, -0.8);
+          const poste2 = poste.clone();
+          poste2.position.z = 0.8;
+          puente.add(poste, poste2);
+        }
+      }
+      puente.position.set(l.x, y + 0.05, l.z);
+      puente.rotation.y = i * 1.3;
+      G[7].add(conSombra(puente));
+      const carpas: THREE.Mesh[] = [];
+      const geoCarpa = new THREE.SphereGeometry(0.22, 8, 6).scale(2.2, 0.5, 1);
+      for (let k = 0; k < 6; k++) {
+        const cpa = new THREE.Mesh(geoCarpa, new THREE.MeshStandardMaterial({ color: [0xff7a2a, 0xffffff, 0xffb04a, 0xe8342a][k % 4], roughness: 0.4 }));
+        G[7].add(cpa);
+        carpas.push(cpa);
+      }
+      animar.push((t) => {
+        carpas.forEach((cpa, k) => {
+          const a = t * (0.35 + k * 0.05) + k * 1.1;
+          const rr = l.r * (0.35 + (k % 3) * 0.17);
+          cpa.position.set(l.x + Math.cos(a) * rr, y - 0.18, l.z + Math.sin(a) * rr);
+          cpa.rotation.y = -a - Math.PI / 2 + Math.sin(t * 4 + k) * 0.2;
+        });
+      });
+    });
+    // faroles de papel que suben despacito sobre el reino
+    const papel = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb46a).multiplyScalar(1.6), toneMapped: false });
+    const geoFarol = new THREE.CylinderGeometry(0.5, 0.38, 0.85, 10);
+    const B = BIOMAS[7];
+    for (let k = 0; k < 26; k++) {
+      const f = new THREE.Mesh(geoFarol, papel);
+      const a = rnd() * Math.PI * 2,
+        dd = Math.sqrt(rnd()) * B.r;
+      const x = B.x + Math.cos(a) * dd,
+        z = B.z + Math.sin(a) * dd;
+      const y0 = Math.max(0, isla.altura(x, z)) + 3,
+        v = 0.8 + rnd() * 0.8,
+        fase = rnd() * 40;
+      G[7].add(f);
+      animar.push((t) => {
+        const s = (t * v + fase) % 40;
+        f.position.set(x + Math.sin(t * 0.3 + fase) * 1.5, y0 + s, z);
+        f.scale.setScalar(Math.min(1, s * 0.5, (40 - s) * 0.3));
+      });
+    }
+  }
+
+  // el cielo: arcoíris, nubes, la ballena estelar, dragones y grullas (siempre a la vista)
+  fuera.add(crearCielo(isla, animar));
 
   // zona de las estrellas: una cúpula de noche estrellada sobre el reino Estelar, nebulosas y estrellas fugaces
   G[6].add(cupulaEstelar(isla, rnd, animar));
@@ -672,6 +840,16 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
   sembrar(G[5], lugares(5, 156, { mancha: [0.12, 0.4] }), [1, 1.8], [{ geo: P.seco, mat: deColores(0.9) }], 0.2);
   sembrar(G[5], lugares(5, 182, { pendiente: 1.2 }), [0.7, 1.8], [{ geo: P.espina, mat: new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x1e1820, roughness: 0.15, metalness: 0.5 }) }], 0.5, 0.1);
   sembrar(G[5], lugares(5, 312, { pendiente: 1.5 }), [0.7, 2.2], [{ geo: P.roca, mat: deColores(0.95), colores: [0x2e2228, 0x45363e, 0x5a4450] }], 0.6, 0.2);
+  // 7 Cerezos: cerezos en flor en manchas, bosques de bambú, pinos oscuros y arbustos
+  sembrar(G[7], lugares(7, 150, { mancha: [0.09, 0.46] }), [1.3, 2.3], [
+    { geo: P.redondoTronco, mat: madera },
+    { geo: P.redondoCopa, mat: copa, colores: [0xffb8d0, 0xffc8dc, 0xff9fc0, 0xffe0ea, 0xfff0f4] },
+  ]);
+  sembrar(G[7], lugares(7, 130, { mancha: [0.07, 0.55], pendiente: 0.8 }), [1.2, 2], [{ geo: P.bambusal, mat: copa, colores: [0xffffff, 0xe8ffe0] }], 0.1, 0);
+  sembrar(G[7], lugares(7, 50, { pendiente: 1.2 }), [1.2, 2], [{ geo: P.pino, mat: copa, colores: [0xc8e0c8, 0xb0d0b8] }]);
+  sembrar(G[7], lugares(7, 60), [0.8, 1.3], [{ geo: P.arbusto, mat: copa, colores: [0x5aa050, 0x6ab45c, 0xffb8d0] }]);
+  sembrar(G[7], lugares(7, 40, { pendiente: 2 }), [0.8, 2], [{ geo: P.roca, mat: deColores(0.9), colores: [0xc8c0b4, 0xb4ac9e, 0xd8d0c4] }], 0.6, 0.2);
+
   // 6 Estelar: árboles de cristal y cristales que brillan
   sembrar(G[6], lugares(6, 234, { mancha: [0.1, 0.42] }), [1.1, 1.9], [
     { geo: P.cristalTronco, mat: madera },
@@ -704,8 +882,10 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
 
   // piedritas a los dos lados del camino y faroles cada tanto (en el volcán y la nieve, piedras oscuras o blancas)
   {
-    const pts: THREE.Vector3[][] = [[], [], [], [], [], [], []];
-    const faroles: THREE.Vector3[][] = [[], [], [], [], [], [], []];
+    const pts: THREE.Vector3[][] = BIOMAS.map(() => []);
+    const faroles: THREE.Vector3[][] = BIOMAS.map(() => []);
+    const toris: { p: THREE.Vector3; ang: number }[] = [];
+    let ultimoTori = -99;
     const c = isla.camino;
     let ultimoFarol = -99;
     for (let k = 2; k < c.length - 2; k += 3) {
@@ -722,7 +902,12 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
         if (isla.aAgua(x, z) < 1.2 || !libre(x, z, -1.1)) continue;
         pts[isla.bioma(x, z)].push(new THREE.Vector3(x, isla.altura(x, z), z));
       }
-      if (k - ultimoFarol > 40) {
+      // puertas rojas sobre el camino en el Reino de los Cerezos
+      if (k - ultimoTori > 55 && isla.bioma(c[k].x, c[k].z) === 7 && isla.aAgua(c[k].x, c[k].z) > 4 && libre(c[k].x, c[k].z, -1.2)) {
+        toris.push({ p: c[k].clone(), ang: Math.atan2(nx, nz) });
+        ultimoTori = k;
+      }
+      if (k - ultimoFarol > (isla.bioma(c[k].x, c[k].z) === 7 ? 18 : 40)) {
         const lado = (k / 3) % 2 ? 1 : -1;
         const x = c[k].x + nx * 1.9 * lado,
           z = c[k].z + nz * 1.9 * lado;
@@ -732,10 +917,21 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
         }
       }
     }
-    const colores = [[0xf4f0e8, 0xd8d0c4], [0xd8c8a8, 0xb8a888], [0xffd8ec, 0xd8ecff, 0xfff0c0], [0xffffff, 0xdfe8f4], [0xf0e8dc, 0xdcd4c8], [0x3a2c32, 0x4a3a40], [0xc8b8ff, 0x9a88e8]];
+    const colores = [[0xf4f0e8, 0xd8d0c4], [0xd8c8a8, 0xb8a888], [0xffd8ec, 0xd8ecff, 0xfff0c0], [0xffffff, 0xdfe8f4], [0xf0e8dc, 0xdcd4c8], [0x3a2c32, 0x4a3a40], [0xc8b8ff, 0x9a88e8], [0xd8d0c4, 0xc8c0b4, 0xffc8dc]];
     pts.forEach((p, b) => sembrar(G[b], p, [0.8, 1.5], [{ geo: P.piedrita, mat: deColores(0.85), colores: colores[b], sombra: false }], 0.4, 0.02));
     const luz = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd27a).multiplyScalar(1.6), toneMapped: false });
-    faroles.forEach((p, b) => sembrar(G[b], p, [1.1, 1.2], [{ geo: P.farolPalo, mat: madera }, { geo: P.farolLuz, mat: luz, sombra: false }], 0, 0));
+    faroles.forEach((p, b) => sembrar(G[b], p, [1.1, 1.2], b === 7 ? [{ geo: P.faroPiedra, mat: madera }, { geo: P.faroPiedraLuz, mat: luz, sombra: false }] : [{ geo: P.farolPalo, mat: madera }, { geo: P.farolLuz, mat: luz, sombra: false }], 0, 0));
+    // las puertas, mirando a lo largo del camino
+    if (toris.length) {
+      const im = new THREE.InstancedMesh(P.tori, deColores(0.55), toris.length);
+      toris.forEach(({ p, ang }, k) => {
+        q.setFromEuler(e.set(0, ang, 0));
+        m4.compose(pv.set(p.x, p.y - 0.1, p.z), q, sv.set(1.25, 1.25, 1.25));
+        im.setMatrixAt(k, m4);
+      });
+      im.castShadow = im.receiveShadow = true;
+      G[7].add(im);
+    }
   }
 
   // globos aerostáticos que pasean por el cielo (y su sombra cruza la isla)
@@ -797,6 +993,7 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
     [4, 900, [0x4fc048, 0x6fd85a, 0x8fe870]],
     [5, 160, [0x8a6a50, 0x6a5a50]],
     [6, 500, [0x8a7af0, 0x6a5ad8, 0x9ae0ff]],
+    [7, 800, [0x6cb05a, 0x8cc86c, 0xa8d880]],
   ];
   for (const [b, n, cols] of pastos) sembrar(G[b], lugares(b, Math.round(n * 1.3), { camino: 1.6, agua: 0.4, alto: b === 3 ? [0, 4.5 * ALTO] : undefined }), [0.8, 1.4], [{ geo: P.mata, mat: copa, colores: cols, sombra: false }], 0.2, 0);
   const flores: [number, number, number[]][] = [
@@ -804,6 +1001,7 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
     [2, 700, [0xff6f8f, 0xffa04a, 0xffe05a, 0x6fe08a, 0x5ac8ff, 0xd07aff]],
     [4, 400, [0xff4f7a, 0xffd04a, 0xff9fd0, 0xffffff]],
     [1, 120, [0xffd04a, 0xffffff]],
+    [7, 300, [0xffb8d0, 0xffffff, 0xff6f8f]],
   ];
   for (const [b, n, cols] of flores) sembrar(G[b], lugares(b, Math.round(n * 1.3), { camino: 1.6, mancha: [0.2, 0.45] }), [0.9, 1.5], [{ geo: P.flor, mat: deColores(0.5), colores: cols, sombra: false }], 0.2, 0);
 
@@ -839,7 +1037,7 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
       G[isla.bioma(l.x, l.z)].add(luz);
     }
     if (l.tipo !== "agua") return;
-    const y = (isla.agua[2 + i] as THREE.Mesh)?.position.y ?? isla.altura(l.x, l.z);
+    const y = isla.nivelLago[i];
     const nen: THREE.Vector3[] = [];
     for (let k = 0; k < 7; k++) {
       const a = k * 1.3 + rnd(),
@@ -886,6 +1084,7 @@ export function decorarIsla(isla: Isla, G: THREE.Group[], animar: Animar, fuera:
     [4, 60, [0xffd25a, 0xfff2b0], 0.18, "flota", true],
     [5, 200, [0xff8a2a, 0xffc04a, 0xff5a2a], 0.16, "sube", true],
     [6, 200, [0xfff6c0, 0x9ae8ff, 0xffb8f0], 0.18, "flota", true],
+    [7, 220, [0xffc8dc, 0xffb0cc, 0xffe4ee], 0.22, "cae", false],
   ];
   for (const [b, n0, cols, tam, modo, aditivo] of aire) {
     const B = BIOMAS[b];
@@ -1104,7 +1303,19 @@ function adornarIslita(g: THREE.Group, b: number, radio: number, rnd: () => numb
     }
   };
   const n = Math.max(2, Math.round(radio * 0.8));
-  const copas = [0x5fbf44, 0xffa03a, 0xffa8d0, 0xffffff, 0x4fae3c, 0, 0x9ae8ff][b];
+  const copas = [0x5fbf44, 0xffa03a, 0xffa8d0, 0xffffff, 0x4fae3c, 0, 0x9ae8ff, 0xffb8d0][b];
+  if (b === 7) {
+    // una pagoda chiquita entre cerezos
+    const pa = pagoda(3, Math.min(3.2, radio * 0.5), {
+      pared: new THREE.MeshStandardMaterial({ color: 0xfff0e0 }),
+      techo: new THREE.MeshStandardMaterial({ color: 0xd8323a, roughness: 0.5 }),
+      oro: new THREE.MeshStandardMaterial({ color: 0xffd04a, metalness: 0.4, roughness: 0.3 }),
+      ventana: new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb04a, emissiveIntensity: 0.7 }),
+    });
+    pa.position.y = 0.4;
+    pa.traverse((o) => ((o as THREE.Mesh).castShadow = (o as THREE.Mesh).receiveShadow = true));
+    g.add(pa);
+  }
   if (b === 3) poner(P.pinoNevado, tinte(0xffffff), n + 2, [1.4, 2.4]);
   else if (b === 5) {
     poner(P.espina, tinte(0x1e1820), n, [1.2, 2.4]);
