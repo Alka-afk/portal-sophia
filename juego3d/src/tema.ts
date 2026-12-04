@@ -10,10 +10,10 @@
  *  - `ambiente`: lo que flota en el aire (pétalos, hojas, luciérnagas, nieve, brasas, estrellitas, chispas).
  * El juego elige el reino antes de armar el mundo (`usarTema`) y cada parte lee de `tema`.
  */
-export type NombreTema = "primavera" | "otono" | "atardecer" | "nieve" | "castillo" | "volcan" | "estelar";
+export type NombreTema = "primavera" | "otono" | "atardecer" | "nieve" | "castillo" | "volcan" | "estelar" | "oriente";
 export type Ambiente = "petalos" | "hojas" | "luciernagas" | "nieve" | "brasas" | "estrellas" | "chispas";
 export type Adorno = "hongoGrande" | "farol" | "cristales" | "juncos" | "tronco" | "munecoNieve" | "pinito" | "banderin" | "maceta" | "rocaBrasa" | "estrellita";
-export type Fondo = "nubes" | "arboles" | "castillo" | "montanas" | "arcoiris" | "volcan" | "estrellas";
+export type Fondo = "nubes" | "arboles" | "castillo" | "montanas" | "arcoiris" | "volcan" | "estrellas" | "templos";
 export type EstiloIsla = "roca" | "nieve" | "ladrillo" | "lava" | "cristal";
 export type EstiloArbol = "algodon" | "pino" | "brasa" | "cristal";
 
@@ -217,6 +217,26 @@ export const TEMAS: Record<NombreTema, Tema> = {
     isla: "cristal",
     arbol: "cristal",
     cascada: "ninguna",
+  },
+  oriente: {
+    ...BASE,
+    reino: "Reino de los Cerezos",
+    cielo: { arriba: 0x4f8ee8, medio: 0xa8cef6, horizonte: 0xffe6dc, abajo: 0x9cc0ea },
+    niebla: 0xf0e6e8,
+    sol: { color: 0xffe2c8, intensidad: 2.6 },
+    relleno: { cielo: 0xffe6ee, suelo: 0x7aa86a, intensidad: 0.45 },
+    borde: 0xffc8d8,
+    pasto: { centro: 0xa8dc8a, orilla: 0x86c470, lado: 0x6aaa5c, hoja: 0x5a9e52, punta: 0xd8f0b0 },
+    roca: { musgo: 0x9ad08a, piedra: 0xd8d0c8, crema: 0xeee6dc, hondo: 0xb0a0c8 },
+    brillo: 0xffb8d0,
+    copas: [0xffb8d0, 0xffc8dc, 0xff9fc0, 0xffd8e6, 0xf8a8c8],
+    tronco: 0x6a4a42,
+    flores: [0xffb8d0, 0xffffff, 0xff6f8f, 0xffd04a],
+    arbusto: [0x7ec46a, 0x6ab45c, 0x5aa050],
+    nubes: { luz: [1.0, 0.97, 0.96], sombra: [0.74, 0.76, 0.9] },
+    ambiente: "petalos",
+    adornos: ["farol", "juncos", "maceta"],
+    fondo: "templos",
   },
 };
 

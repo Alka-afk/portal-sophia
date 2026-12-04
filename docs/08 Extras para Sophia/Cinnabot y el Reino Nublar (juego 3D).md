@@ -8,22 +8,44 @@ El juego sorpresa para Sophia: un plataformas 3D con **Cinnabot de protagonista*
 
 **Versión actual: 1.0.9.** Se ve en el título y en la pausa, y está en `juego3d/src/version.ts`. Cada PR del juego sube la versión en uno: 1.0.0 = #56, 1.0.1 = #57, 1.0.2 = #58, 1.0.3 = #59, 1.0.4 = #60, 1.0.5 = #61, 1.0.6 = #62, 1.0.7 = #63, 1.0.8 = #64, 1.0.9 = #65.
 
-## El mapa del mundo (desde el PR #65)
-El juego es un **mapa 3D** (`mapa.ts`): **un solo continente** que flota sobre un mar de nubes, dividido en **siete biomas** (uno por reino) que se mezclan en los bordes:
-- Nubes: lomas verdes con flores, un pueblito y árboles de algodón;
-- Árboles Gigantes: pasto dorado de otoño y un bosque de árboles enormes;
-- Arcoíris: praderas a franjas de colores con arcoíris encima;
-- Cumbres Nevadas: montañas con nieve y pinos;
-- Castillo Celeste: colinas de jardín con el castillo y sus banderas;
-- Volcán Brasa: roca oscura, ríos de lava que brillan y un volcán con humo y brasas;
-- Estelar: meseta violeta con puntitos que brillan, cristales y un planeta con anillo y luna.
+## El mapa del mundo (desde el PR #65; la isla actual, desde el PR #66)
+El juego es un **mapa 3D**: **una isla gigante** que flota sobre un mar de nubes, con los **ocho reinos como biomas** repartidos por ella. No hay bordes rectos: cada bioma es una mancha con forma irregular y se mezcla de a poco con sus vecinos.
+- Nubes (sur): lomas verdes con flores, bosquecitos, un pueblito con molino y un lago con patito;
+- Árboles Gigantes (suroeste): pasto dorado de otoño, cinco **árboles colosales** (hasta 50 unidades de alto, con raíces y ramas) que atraviesan un anillo de nubes, bosque de otoño, hongos y una casita en un árbol;
+- Arcoíris (noroeste): praderas con manchones de flores, árboles pastel, chupetines gigantes y un arcoíris enorme;
+- Cumbres Nevadas (centro): montañas con crestas y roca, nieve desde media altura, bosques de pinos y un lago congelado con iglú;
+- Castillo Celeste (este): el castillo con muralla y torres **flotando sobre su propia isla**, con una cascada y un puente de arcoíris que sube desde los jardines; cipreses y un pueblito abajo;
+- Volcán Brasa (noreste): un volcán con cráter de lava, humo y brasas; ríos de lava que bajan por las laderas y un lago de lava;
+- Estelar (norte): una meseta violeta a escalones con estrellitas que brillan, árboles de cristal, un observatorio y un planeta con anillo y luna, todo bajo una **cúpula de noche estrellada** (estrellas que titilan, nebulosas de colores y estrellas fugaces);
+- Cerezos (noroeste, desde el PR #66): la Asia antigua: montañas-pilar con paredes de roca y vegetación (algunas con una pagoda en la punta), bosques de bambú, cerezos en flor y alfombras de pétalos, una gran pagoda de cinco techos, un templo, puertas rojas y faroles de piedra a lo largo del camino, estanques con puentes rojos en arco y carpas nadando, y faroles de papel que suben.
 
-Un **camino de piedritas** une los 21 niveles por todo el continente. Al principio solo se ve el bioma de las Nubes; los demás están cubiertos de **niebla espesa** con un «?».
-- **Vista del mundo**: la cámara mira todo desde arriba y se mece despacito. **Clic en un bioma** → la cámara hace **zoom** hasta él y se eligen sus tres niveles (pedestales sobre el camino y botones abajo). «Ver el mundo» vuelve atrás.
+**En el cielo** (`mapaCielo.ts`, desde el PR #66) hay arcoíris grandes que nacen de nubes, nubes altas que pasean (su sombra cruza la isla) y animales que vuelan:
+- la **ballena estelar**: enorme, azul de noche con estrellas que titilan en el lomo, panza clarita, aletas y cola que se mueven, y una estela de polvo de estrellas;
+- tres **dragones** largos como serpientes (jade, rojo y lavanda), con cuernos, bigotes, crin dorada y patitas, que vuelan ondulando entre las nubes;
+- una bandada de **grullas** en V.
+
+Encima de los reinos **flotan islitas** (de 2 a 4 por reino) con su pasto, árboles, pinos nevados, cristales o lava según el reino de abajo; muchas tienen su propia cascada que cae al vacío.
+
+Cómo está hecha:
+- **El terreno** (`mapaIsla.ts`) se calcula una vez sobre una grilla de 0,7 unidades; la isla es **un óvalo grande y redondeado** (una superelipse, `OVALO`) de unas 470 × 400 unidades que abarca los ocho reinos (`ESCALA` = 3 agranda el plano; `ALTO` = 1,5 estira el relieve). Tiene:
+  - costa irregular con playas angostas y **acantilados** con capas de roca;
+  - debajo, la roca de la isla colgando con puntas;
+  - el relieve propio de cada bioma.
+- **El camino**: una curva suave que pasa por los 21 niveles. El suelo se aplana bajo él y se pinta de tierra: adoquines en el castillo, piedra oscura en el volcán, polvo brillante en las estrellas.
+- **Ríos y lagos**: dos ríos bajan de las montañas y seis arroyos salen de los lagos o bajan a la orilla. Todos cavan su cauce y tienen **puentes** donde los cruza el camino. Cada río se alarga solo hasta pasar la orilla y cae en **cascada al vacío**: el agua baja **pegada a la pared del acantilado** (un poquito por delante, así se ve entera), sigue cayendo donde termina la pared, tiene espuma arriba y neblina al pie. Por el lado del volcán caen dos de lava. El agua tiene orilla clarita con espuma y ondas que brillan.
+- **Colores**: los de cada bioma, roca en las pendientes, nieve en lo alto y sombra suave en los valles (oclusión ambiental calculada con el relieve).
+- **Luz y sombras**: sol de la tarde con sombras (mapa de 4096) que siguen a la cámara: en la vista del mundo cubren toda la isla y en el zoom solo el reino, más nítidas. Reflejos suaves del cielo.
+- **Encima** (`mapaDecor.ts`) van miles de árboles, pinos, matas de pasto, flores, rocas y cristales, dibujados con InstancedMesh y repartidos con manchas de ruido (bosques y claros), más los lugares especiales (castillo, molino, iglú, observatorio, arcoíris, volcán humeando). También hay piedritas a los lados del camino y faroles cada tanto, rebaños de ovejas, tocones y troncos caídos en el bosque, hongos que brillan en las estrellas y globos aerostáticos que pasean por el cielo (su sombra cruza la isla). En el aire flota lo propio de cada bioma: polen, hojas que caen, chispitas, nieve, brasas y estrellas; y hay pájaros volando.
+- La isla se arma **por partes** (~1,7 s en total en el PC, sin congelar el juego) y empieza sola a los 2,5 s de estar en el título, así el mapa abre al tiro; si todavía no está, el mapa muestra «Dibujando el mundo…». Lo que queda muy afuera de la costa no se calcula. Se guarda para las próximas veces que se abre el mapa.
+- El mapa ocupa casi toda la pantalla (hasta 1700 px de ancho).
+
+Detalles del mapa:
+- al hacer zoom, cada nivel muestra su número en un globito (la corona en el del jefe). Al principio solo se ve el bioma de las Nubes; los demás están cubiertos de **niebla espesa** con un «?»: nubes encima, y su suelo y su agua se ven blancos de neblina (sin mostrar lo que hay), con el borde suave igual que los biomas.
+- **Vista del mundo**: la cámara mira toda la isla desde arriba y se mece despacito. **Clic en un bioma** → la cámara hace **zoom** encuadrando sus tres niveles y se eligen sus tres niveles (pedestales sobre el camino y botones abajo). «Ver el mundo» vuelve atrás.
 - Cada reino tiene **tres niveles**: dos niveles de camino que terminan en la **Puerta Estrella** (un arco de arcoíris con una estrella gigante) y un tercero con el **jefe principal** del reino, donde se rescata a un amigo.
 - Al derrotar al jefe, la próxima vez que se abre el mapa **las nubes del reino siguiente se apartan y se desvanecen**, y aparece el reino nuevo con su nombre.
 - En el reino, Cinnabot salta sobre el pedestal del nivel elegido: rosado si está abierto, dorado con estrella si está terminado, gris si falta; el del jefe tiene corona. Se elige con clic (o flechas) y se juega con «¡Jugar!» (o Enter).
-- Al derrotar a un jefe, la próxima vez que se abre el mapa se ve el mundo, **la niebla del bioma nuevo se aparta, sube y se desvanece**, aparecen su paisaje y su nombre, y la cámara va a mostrarlo.
+- Al derrotar a un jefe, la próxima vez que se abre el mapa se ve el mundo, **la niebla del bioma nuevo se aparta, sube y se desvanece**, su suelo recupera los colores, aparecen su paisaje y su nombre, y la cámara va a mostrarlo.
 - El mapa tiene su propio dibujo 3D; mientras está abierto, el juego no se dibuja.
 - Se entra al mapa con «Mapa» en el título o con «Ver el mapa» al terminar un nivel.
 - El avance se guarda en el navegador (`reino:mapa`, y `reino:mapa-vistos` para saber qué nubes ya se abrieron). El avance de antes (un capítulo por reino) se convierte solo.
@@ -38,6 +60,7 @@ Un **camino de piedritas** une los 21 niveles por todo el continente. Al princip
 | del Castillo Celeste | Jardines del Castillo | Torres Altas | Castillo Celeste (Caballero Trueno) |
 | del Volcán Brasa | Campos de Ceniza | Ríos de Lava | Volcán Brasa (Duque Magma) |
 | Estelar | Polvo de Estrellas | Cinturón de Asteroides | Reino Estelar (Gran Nebulón) |
+| de los Cerezos | Bosque de Bambú | Escalera de los Templos | Reino de los Cerezos (Búho del Templo) |
 
 ## Cómo probarlo (en el PC de Ale)
 - `npm run juego` y abrir http://localhost:5180.
@@ -50,7 +73,7 @@ Un **camino de piedritas** une los 21 niveles por todo el continente. Al princip
 
 ## La historia
 Muy por encima de las nubes flota el **Reino Nublar**, donde vive Cinnabot con sus amigos. Una noche llega el **Barón Granizo** con su Tormenta Gris: quiere conquistar el reino y volverlo todo gris.
-- Encierra a los amigos de Cinnabot: **Copito, Brisa, Gotita, Pompón, Lucero, Ascua y Nébula**, cada uno en un reino distinto.
+- Encierra a los amigos de Cinnabot: **Copito, Brisa, Gotita, Pompón, Lucero, Ascua, Nébula y Kumo**, cada uno en un reino distinto.
 - Roba los **Cristales Arcoíris**, que mantienen las nubes a flote.
 
 Cinnabot despierta solo… pero con un **propulsor** nuevo que lo lleva flotando a todas partes. Su camino:
@@ -60,7 +83,7 @@ Cinnabot despierta solo… pero con un **propulsor** nuevo que lo lleva flotando
 4. llegar a la **Fortaleza Tormenta** (ya se ve a lo lejos, con relámpagos) y pelear con el Barón.
 
 **La introducción es una cinemática** (`cinematica.ts`) hecha en el mismo motor, de unos 38 s. Tiene franjas de cine y subtítulos cortos, y se salta con «Saltar», Enter o Esc:
-1. Una grúa baja sobre el pueblo: Cinnabot y sus siete amigos bailan en ronda bajo los cinco Cristales Arcoíris.
+1. Una grúa baja sobre el pueblo: Cinnabot y sus ocho amigos bailan en ronda bajo los cinco Cristales Arcoíris.
 2. La cámara da la vuelta a la ronda. Cae la noche y Cinnabot se queda dormido (con sus «z»).
 3. El cielo se vuelve tormenta y llega volando el **Barón Granizo**: un nubarrón gigante con corona de hielo, ojos enojados y sonrisa con colmillos. Se ríe («¡JA, JA, JA!»), caen relámpagos, granizo y lluvia, y cambia la música. Los amigos se asustan (carita triste) y Cinnabot sigue durmiendo.
 4. Caen jaulas del cielo sobre cada amigo, los cristales suben en espiral hacia el Barón y todo se va con él.
@@ -76,6 +99,7 @@ Cinnabot despierta solo… pero con un **propulsor** nuevo que lo lleva flotando
 | 5 | del Castillo Celeste | Castillo Celeste | Lucero | Caballero Trueno | ✅ hecho |
 | 6 | del Volcán Brasa | Volcán Brasa | Ascua | Duque Magma | ✅ hecho |
 | 7 | Estelar | Reino Estelar | Nébula | Gran Nebulón | ✅ hecho |
+| 8 | de los Cerezos | Reino de los Cerezos | Kumo | Búho del Templo | ✅ hecho |
 | Final | — | Fortaleza Tormenta | — | **Barón Granizo** | idea |
 
 ## De dónde salen las mecánicas
@@ -234,6 +258,14 @@ Cada uno tiene 5 cristales, 5 Nubotines y 3 banderas.
 
 **Avance**: ver «El mapa del mundo» más arriba. (Antes del PR #65, «Capítulos» mostraba una lista; los que no se han abierto tienen candado. Al terminar uno se guarda el avance en el navegador y aparece «Siguiente capítulo ➜». La cinemática de la historia sale solo antes del capítulo 1.
 
+## Capítulo 8 · Reino de los Cerezos (meta: rescatar a Kumo)
+Reino de los Cerezos (desde el PR #66): templos antiguos entre montañas de niebla, bambú, cerezos en flor, puertas rojas y faroles de papel. El recorrido es el del capítulo 7 **en espejo** (izquierda ↔ derecha), así que ya está probado que se puede hacer; cambian los nombres, los enemigos, el géiser (de agua) y el guardián:
+1. **El Patio de la Entrada** (inicio), islitas (una se cae) y **el Estanque de las Carpas** (bandera 1), con un **géiser de agua** que lanza a **la Pagoda Alta** (cristal).
+2. Una nube que se cae, una plataforma viajera (cristal) y **el Jardín de Piedras** (bandera 2), con una **corriente** a la islita secreta.
+3. Un ascensor que baja, un puente con **viento de montaña** de lado, islitas y el mirador (bandera 3), y la arena del **Búho del Templo**.
+
+Su decorado de fondo (`reinos.ts`, «templos») tiene montañas-pilar entre la niebla con pagodas en la punta, el gran templo al fondo con su puerta roja, bosques de bambú, cerezos, faroles de papel que suben y pétalos flotando. Antes, Nébula decía «ya estamos todos»; ahora avisa que falta Kumo, y es Kumo quien lo dice al final.
+
 ## Los guardianes
 Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes era una sola clase con tres colores). Todos avisan antes de atacar, se ponen más rápidos con cada golpe, vuelven al centro al recibir uno y, si Cinnabot pierde, se duermen otra vez con toda la vida. La cámara encuadra a los dos.
 
@@ -252,11 +284,12 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - **Granizada**: brilla celeste y caen granizos sobre muchas marcas (siempre una donde está Cinnabot).
 - **Picos de hielo**: una o dos filas de picos que salen del suelo uno tras otro, desde el comandante hacia Cinnabot (cada pico avisa con su marca).
 
-**Las versiones de los capítulos 4 a 7** (desde el PR #65) usan las mismas peleas con otros colores y más vida:
+**Las versiones de los capítulos 4 a 8** (desde el PR #65) usan las mismas peleas con otros colores y más vida:
 - **Búho Escarcha** (capítulo 4): el búho de la ventisca, blanco y celeste, con 4 golpes y menos tiempo clavado;
 - **Caballero Trueno** (capítulo 5): el Capitán Trueno con 4 golpes y muchos más rayos;
 - **Duque Magma** (capítulo 6): la nube comandante de roca y magma, con 5 golpes y bombas de magma;
-- **Gran Nebulón** (capítulo 7): la nube comandante de estrellas, con 5 golpes y bombas de polvo estelar.
+- **Gran Nebulón** (capítulo 7): la nube comandante de estrellas, con 5 golpes y bombas de polvo estelar;
+- **Búho del Templo** (capítulo 8, desde el PR #66): el búho de la ventisca, crema, rosado y rojo, con plumas doradas, 4 golpes y menos tiempo clavado.
 
 ## Cómo se ve
 - **Cámara** alejada e inclinada, desde unos 39° (antes ~47°): más baja, con más horizonte y profundidad. Sigue la altura del suelo, no cada salto (así se leen mejor los saltos), y mira un poco hacia donde vas. En la pelea con el jefe se aleja un poco más.
@@ -356,13 +389,16 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - `src/bichos.ts`: Pajarín, Champi, Erizo de hielo y Escudero.
 - `src/jefes.ts`: el Sargento Ventisca y el Comandante Granizo (y lo común a los guardianes).
 - `src/mecanicas.ts`: ventarrones (viento de lado a ratos, con molinetes), géiseres, llamaradas y géiseres de estrellas.
-- `src/tema.ts`: los siete reinos (colores, decorado, estilo de islas y árboles, adornos y lo que flota en el aire).
-- `src/reinos.ts`: el decorado gigante de cada reino (árboles gigantes, castillo, montañas, arcoíris, volcán, espacio).
+- `src/tema.ts`: los ocho reinos (colores, decorado, estilo de islas y árboles, adornos y lo que flota en el aire).
+- `src/reinos.ts`: el decorado gigante de cada reino (árboles gigantes, castillo, montañas, arcoíris, volcán, espacio, templos).
 - `src/estilosIsla.ts`: islas de nieve, de lava, de cristal y torres de ladrillo; losas de ladrillo; hielo resbaloso.
-- `src/nivel4.ts` … `src/nivel7.ts`: los niveles del jefe de los reinos 4 a 7.
+- `src/nivel4.ts` … `src/nivel8.ts`: los niveles del jefe de los reinos 4 a 8 (el 8 es el 7 en espejo).
 - `src/generador.ts`: arma los dos niveles de camino de cada reino.
-- `src/niveles.ts`: los siete reinos con sus tres niveles, en orden.
-- `src/mapa.ts`: el mapa del mundo en 3D (un continente con siete biomas, zoom a cada uno y niebla que se disipa).
+- `src/niveles.ts`: los ocho reinos con sus tres niveles, en orden.
+- `src/mapa.ts`: el mapa del mundo en 3D (escena, luz con sombras, niveles, zoom a cada bioma, panel y niebla que se disipa).
+- `src/mapaIsla.ts`: la isla gigante del mapa (relieve, biomas mezclados, camino, ríos, lagos, cascadas, colores y niebla del suelo).
+- `src/mapaDecor.ts`: lo que va encima y debajo de la isla (bosques, pasto, flores, rocas, pueblos, castillo, volcán, observatorio, templos y pagodas, puentes, cascadas, pájaros y la roca de abajo).
+- `src/mapaCielo.ts`: el cielo del mapa (arcoíris, nubes altas, la ballena estelar, los dragones y las grullas).
 - `src/objetos.ts`: plataformas vivas (islas de roca, nubes y puentes), cajas, jaulas, cristales, banderas, letreros, cañones de nube, arcoíris, cascadas, enredaderas, el arco de fútbol y las baldosas musicales.
 - `src/mundo.ts`: cielo, luces y fortaleza.
 - `src/post.ts`: postprocesado y niveles de calidad.
@@ -386,12 +422,12 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
   - que la islita del cañón se alcance saltando, que cada cañón deje a Cinnabot en su isla pasando por sus monedas, y que la Isla Arcoíris no se alcance saltando (ni con salto largo, voltereta o bomba);
   - que los géiseres del capítulo 3 lancen a sus islas (y saltando no se llegue), que el ventarrón empuje al soplar y no en la calma;
   - que el Erizo, el Escudero, el Comandante Granizo y el Sargento Ventisca se derroten cada uno a su manera;
-  - los capítulos 4 a 7 completos (objetos sobre sus islas, camino principal, enredaderas y cañones), sus géiseres y corrientes, que el hielo resbale y que las llamaradas quemen;
-  - los 14 niveles de camino de los reinos: todo sobre su isla, el camino de punta a punta hasta la Puerta Estrella, y que los géiseres y corrientes lleven a sus islitas secretas.
+  - los capítulos 4 a 8 completos (objetos sobre sus islas, camino principal, enredaderas y cañones), sus géiseres y corrientes, que el hielo resbale y que las llamaradas quemen;
+  - los 16 niveles de camino de los reinos: todo sobre su isla, el camino de punta a punta hasta la Puerta Estrella, y que los géiseres y corrientes lleven a sus islitas secretas.
 
 ## Pendiente
 - La Fortaleza Tormenta y el Barón Granizo.
-- Guardianes propios para los capítulos 4 a 7 (por ahora son versiones de los de los capítulos 1 a 3).
+- Guardianes propios para los capítulos 4 a 8 (por ahora son versiones de los de los capítulos 1 a 3).
 - Que Copito acompañe a Cinnabot en los capítulos siguientes.
 - Conectarlo al botón «?» del portal cuando esté listo.
 
@@ -406,4 +442,5 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - [[PR 62 - Juego 1.0.6 todas las islas de roca, nubes de dibujo, sombras más marcadas y casitas con tejas|PR #62]]: Ale dijo que todavía se veía raro (las nubes de fondo, el sol, las sombras, la decoración, el pasto): todas las islas pasan a roca, nubes de borde definido, sombras más marcadas, menos velo del sol y casitas con tejas.
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|PR #63]]: Ale pidió quitar las texturas y hacerlo más tierno sin perder lo lindo, arreglar la última bandera del capítulo 1 (te tiraba al vacío), una pelea con el jefe menos tosca, y más capítulos, más largos, con cosas de escalar y minijuegos.
 - [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|PR #64]]: Ale dijo que el juego era muy fácil, con niveles cortos y enemigos y jefes repetidos, que las islas tenían mucho pasto en la orilla y casi nada al medio, y que se veía apagado, «como de Roblox». Pidió más mecánicas, niveles más largos, una ambientación por capítulo, más enemigos con habilidades distintas y que Cinnabot hiciera más cosas, con animaciones distintas por golpe.
-- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|PR #65]]: Ale pidió escenarios distintos, como reinos: árboles gigantes que atraviesan las nubes, un castillo gigante en el cielo con islas de ladrillo, montañas nevadas, arcoíris, un volcán con lava y uno estelar.
+- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|PR #65]]: Ale pidió escenarios distintos, como reinos: árboles gigantes que atraviesan las nubes, un castillo gigante en el cielo con islas de ladrillo, montañas nevadas, arcoíris, un volcán con lava y uno estelar. Después pidió que estuvieran en un mapa 3D con niebla que se disipa, y que el mapa fuera una isla gigante, detallada y realista, con los biomas repartidos (sin líneas) y sombras. Después pidió el mapa más grande y con más detalle, y al final cascadas que caigan al vacío, islas flotando encima, el castillo flotando, árboles gigantes de verdad y una zona con estrellas, con la isla dos veces más grande. (Los últimos cuatro cambios del mapa quedaron fuera del merge del #65 y llegaron con el #66.)
+- [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|PR #66]]: Ale pidió arcoíris y animales pasando por el cielo y las nubes: una ballena voladora estelar, dragones como serpientes voladoras, y el mapa un poco más grande hacia un lado con un bioma de la Asia antigua (templos, bambú). Se hizo un reino completo, el octavo, con sus tres niveles, guardián y amigo. Después Ale dijo que la punta nueva se veía como un bloque pegado: la isla pasó a ser un solo óvalo grande y redondeado, y las cascadas de la orilla bajan pegadas a la pared del acantilado (antes caían por dentro de la pared y no se veían).

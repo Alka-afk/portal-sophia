@@ -2,13 +2,13 @@
 tags: [portal-sophia, historial, pr]
 pr: 65
 fecha: 2026-12-03
-estado: abierto
+estado: publicado
 rama: juego-reinos
 ---
 ↑ [[Historial completo]] · **Temas:** [[Cinnabot y el Reino Nublar (juego 3D)]] · [[Pruebas y CI]] · [[Mapa de archivos]]
 # PR #65: Juego 1.0.9: mapa de siete reinos (árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas)
 
-> [!info] 2026-12-03 · abierto · rama `juego-reinos` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/65)
+> [!info] 2026-12-03 · publicado · rama `juego-reinos` · [ver en GitHub](https://github.com/Alka-afk/portal-sophia/pull/65)
 
 Ale pidió escenarios distintos que se sintieran como reinos diferentes, y que se vieran bien:
 - árboles gigantes que atraviesan las nubes;
@@ -22,12 +22,39 @@ Después pidió que los reinos estuvieran en un **mapa**: pasar un nivel y avanz
 
 Y que el mapa fuera **en 3D**, como una vista del mundo: al hacer clic en un reino, zoom al reino, y ahí se elige el nivel.
 
-**Mapa del mundo en 3D** (`mapa.ts`, `niveles.ts`, `generador.ts`)
+> [!warning] El PR se fusionó cuando iba en el commit `847f813` (el continente con siete biomas). Los cuatro cambios siguientes del mapa (más detalle, la isla gigante, el mapa más grande y la versión dos veces más grande) quedaron fuera y llegaron a `main` con [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|el PR #66]].
+
+**Mapa del mundo en 3D** (`mapa.ts`, `mapaIsla.ts`, `mapaDecor.ts`, `niveles.ts`, `generador.ts`)
 - Al ver la primera versión (islas separadas), Ale dijo que se veía fea y apagada. Pidió un solo mapa unido pero separado por biomas, con niebla densa en los que faltan descubrir, y más color.
 - Ahora es un solo continente que flota sobre un mar de nubes, con siete biomas de colores vivos que se mezclan en los bordes. Un camino de piedritas une los 21 niveles.
 - Clic en un bioma → zoom a él y se eligen sus niveles.
+- Después pidió más detalle. Se agregaron vegetación por bioma, lagos (de agua, de hielo, de lava y de polvo de estrellas), cascadas por la orilla, un molino, una casita en el árbol, un iglú, la muralla con foso, un observatorio, partículas propias de cada bioma, pájaros y el número de cada nivel en un globito.
+- Luego pidió que no fuera «por líneas»: **una isla gigante** con los biomas repartidos, detallada, realista y con sombras. El mapa se rehízo así:
+  - **Terreno** (`mapaIsla.ts`): costa irregular con playas y acantilados en capas, y la roca de la isla colgando debajo.
+  - **Biomas**: manchas de forma irregular que se mezclan de a poco, cada una con su relieve (lomas, montañas con crestas, la colina del castillo, el volcán con cráter, la meseta a escalones).
+  - **Camino**: una curva que pasa por los 21 niveles, con el suelo aplanado y pintado.
+  - **Agua**: dos ríos con cauce, puentes y cascadas; el agua tiene orilla con espuma.
+  - **Color y luz**: oclusión ambiental en los valles, sol con sombras grandes y reflejos del cielo.
+  - **Encima** (`mapaDecor.ts`): bosques y claros repartidos con ruido (miles de árboles, pinos, pasto, flores, rocas y cristales con InstancedMesh), el castillo con muralla en su colina, el volcán humeando, el observatorio, el arcoíris enorme, pueblitos y molino.
+  - **Niebla**: en los reinos sin descubrir, además de las nubes, el suelo y el agua se ven blancos de neblina, con el borde suave, y recuperan el color al descubrirlos.
+  - **Tiempo**: la isla se calcula en ~0,4 s (en el PC) y se guarda para las próximas veces.
+- Después pidió el mapa **más grande** y con algo más de detalle:
+  - la isla creció 1,5 veces de lado (`ESCALA`), con más bosques, dos lagos nuevos, el volcán más alto y la roca de abajo más honda;
+  - el castillo, el molino, la casita del árbol, el iglú, el observatorio y los pueblos se agrandaron;
+  - se agregaron piedritas y faroles junto al camino, ovejas, tocones y troncos, hongos que brillan y globos aerostáticos;
+  - el lienzo del mapa ocupa casi toda la pantalla;
+  - la isla se calcula en ~0,5 s, porque se salta lo que queda lejos de la costa.
+- Al final pidió cascadas que caigan al vacío, islas más pequeñas flotando encima, el castillo flotando, los árboles gigantes, una zona con estrellas, y todo **dos veces más grande**:
+  - la isla pasa a `ESCALA` 3 (unas 320 × 270 unidades) con el relieve 1,5 veces más alto (`ALTO`);
+  - seis arroyos nuevos, además de los dos ríos: las cascadas que caen al vacío pasan de 3 a 10 (dos de lava), con espuma arriba y neblina abajo;
+  - de 2 a 4 islitas flotantes por reino, con su decorado y muchas con su cascada;
+  - el castillo flota en su propia isla, con una cascada y un puente de arcoíris;
+  - cinco árboles colosales que atraviesan un anillo de nubes;
+  - una cúpula de noche estrellada sobre el reino Estelar, con nebulosas y estrellas fugaces;
+  - las sombras siguen a la cámara (más nítidas en el zoom);
+  - la isla se arma por partes en segundo plano desde el título (~1,1 s sin congelar el juego).
 - Siete reinos de **tres niveles** (21 en total). Los dos primeros terminan en la **Puerta Estrella**; el tercero tiene al **jefe** y a un amigo que rescatar.
-- Los biomas sin descubrir están bajo niebla espesa, con su paisaje escondido. Al derrotar al jefe, la niebla del siguiente se disipa y aparecen su paisaje y su nombre.
+- Los biomas sin descubrir están bajo niebla espesa, con su paisaje escondido. Al derrotar al jefe, la niebla del siguiente se disipa, su suelo recupera los colores y aparecen su paisaje y su nombre.
 - Cinnabot salta sobre el pedestal del nivel elegido. Dorado con estrella en los terminados, corona en los del jefe.
 - Los 14 niveles de camino se arman por tramos según el reino, con sus mecánicas propias.
 

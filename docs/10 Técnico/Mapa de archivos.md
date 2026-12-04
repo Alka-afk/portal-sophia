@@ -44,7 +44,7 @@ portal-sophia/
 │  └─ src/ main · escena · cara · clase · companero · lector · documentos · pizarra · voz · escucha · cerebro · ajustes · archivos
 ├─ juego3d/                       ← juego «Cinnabot y el Reino Nublar» (Vite + Three.js, aparte, no se publica)
 │  ├─ index.html · vite.config.ts · README.md · publico/musica/ (muestras de instrumentos)
-│  └─ src/ main · juego · cinematica · jugador · cinnabot · cara · enemigos · bichos · jefes · mecanicas · tema · reinos · estilosIsla · generador · mapa · objetos · guantes · mundo · nubes · pradera · post · musica · efectos · audio · entrada · geometrias · texturas · nivel1 … nivel7 · niveles · ayudasNivel · tipos · version
+│  └─ src/ main · juego · cinematica · jugador · cinnabot · cara · enemigos · bichos · jefes · mecanicas · tema · reinos · estilosIsla · generador · mapa · mapaIsla · mapaDecor · mapaCielo · objetos · guantes · mundo · nubes · pradera · post · musica · efectos · audio · entrada · geometrias · texturas · nivel1 … nivel8 · niveles · ayudasNivel · tipos · version
 ├─ voz-pc/                        ← Cinnabot en las llamadas (PC de Ale)
 │  ├─ bot/ cinnabot-voz.mjs · audio · frases · lector · prueba.test.mjs
 │  ├─ servicio/ servicio.py · chatterbox_srv.py · requirements*.txt
@@ -56,4 +56,5 @@ portal-sophia/
 - [[PR 61 - Juego 1.0.5 gráficos como la ilustración islas de roca, pasto con textura, árboles y cascadas|#61 Juego 1.0.5: islas de roca, pasto con textura y texturas pintadas por código]]
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|#63 Juego 1.0.7: capítulos 2 y 3 (nivel2, nivel3, niveles, ayudasNivel)]]
 - [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|#64 Juego 1.0.8: enemigos, jefes, mecánicas y ambientaciones (bichos, jefes, mecanicas, tema)]]
-- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|#65 Juego 1.0.9: siete reinos (reinos, estilosIsla, generador, mapa, nivel4 … nivel7)]]
+- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|#65 Juego 1.0.9: siete reinos (reinos, estilosIsla, generador, mapa, mapaIsla, mapaDecor, nivel4 … nivel7)]]
+- [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|#66 Juego 1.1.0: Reino de los Cerezos (nivel8, mapaCielo)]]

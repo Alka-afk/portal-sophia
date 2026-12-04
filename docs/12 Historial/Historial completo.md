@@ -35,6 +35,7 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|#63 Juego 1.0.7: capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera]]
 - [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|#64 Juego 1.0.8: ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres]]
 - [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|#65 Juego 1.0.9: siete reinos (árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas)]]
+- [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|#66 Juego 1.1.0: Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo]]
 
 ### 📅 Horario y 🧮 notas ([[Mi semestre]] · [[Malla curricular]] · [[Horario, calendario y recordatorios]] · [[Calculadora y notas]])
 - [[PR 13 - Cinnabot en Discord horario, notas y búsqueda en las apps|#13 Cinnabot en Discord: horario, notas y búsqueda en las apps]]
@@ -208,8 +209,11 @@ Todo lo hecho en el portal y en Cinnabot. Primero ordenado **por tema** (cada PR
 ### 26 de noviembre
 - [[PR 38 - Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas|#38 Documentación del proyecto (bóveda Obsidian), CLAUDE.md y CI de pruebas]] · abierto
 
+### 4 de diciembre
+- [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|#66 Juego 1.1.0: Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo]] · abierto
+
 ### 3 de diciembre
-- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|#65 Juego 1.0.9: siete reinos (árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas)]] · abierto
+- [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|#65 Juego 1.0.9: siete reinos (árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas)]] · publicado
 - [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|#64 Juego 1.0.8: ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres]] · publicado
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|#63 Juego 1.0.7: capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera]] · publicado
 - [[PR 62 - Juego 1.0.6 todas las islas de roca, nubes de dibujo, sombras más marcadas y casitas con tejas|#62 Juego 1.0.6: todas las islas de roca, nubes de dibujo, sombras más marcadas y casitas con tejas]] · publicado

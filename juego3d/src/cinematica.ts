@@ -62,6 +62,7 @@ const AMIGOS = [
   { nombre: "Lucero", color: 0xfff09a },
   { nombre: "Ascua", color: 0xffb08a },
   { nombre: "Nébula", color: 0xc8b8ff },
+  { nombre: "Kumo", color: 0xffc8dc },
 ];
 
 const suave = (x: number) => x * x * (3 - 2 * x);
