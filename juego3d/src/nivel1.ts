@@ -1,6 +1,6 @@
 /**
  * Capítulo 1 · Pradera Pompón.
- * El pueblo de Cinnabot amaneció gris: el Barón Granizo se llevó a sus amigos. El primero, Copito, está
+ * Cinnabot cayó de Cinnaria a esta pradera del Reino Nublar (ver la cinemática): el Capitán Trueno, secuaz del Barón Granizo, se llevó a sus amigos. El primero, Copito, está
  * encerrado al final de la pradera, vigilado por el Capitán Trueno.
  *
  * Recorrido (de abajo hacia arriba en la pantalla = hacia −z):

@@ -138,4 +138,10 @@ Lo de adentro de Cinnaria viene después. Se hizo:
 - un clic sin arrastrar sigue eligiendo bioma o nivel; al cambiar de vista el ajuste vuelve a cero;
 - el cursor es una mano (que agarra al arrastrar) y al abrir el mapa sale una ayudita que se va sola.
 
+**Música nueva y cinemática nueva.** Ale dijo que la música era muy básica y repetitiva, que se escuchaba hasta en la cinemática, y pidió algo distinto y único. De la cinemática dijo que era demasiado básica, sin cambios de cámara, y pidió que el jefe final no se viera hasta el final del juego: la nube tenía que ser solo un secuaz, atacando por ejemplo Cinnaria. (Los niveles quedan para después.)
+- **Música** (`musica.ts`, `audio.ts`): canciones nuevas y originales, de forma larga, que cambian en cada vuelta: «Vals de Cinnaria» (3/4, Fa lidio) en el título, «Rumbo al Reino Nublar» (giga en 6/8, Re mixolidio, aire celta) en los niveles y «Capitán Trueno» (7/8, mi frigio) en los jefes. Las canciones ahora pueden tener otros compases (`tiempos`) y saben en qué vuelta van (`vuelta`). La cinemática tiene su propia música en cuatro partes (paz, tormenta, caída y esperanza).
+- **Cinemática** (`cinematica.ts`, rehecha): ~63 s, en la misma Cinnaria del mapa y después en la pradera. Once tomas con cortes, contrapicados, cámara en mano, fundidos de negro y de blanco (`UICine.fundido`). Quien ataca es el **Capitán Trueno** (el guardián del capítulo 1), gigante, con doce Nubarrones; el Barón Granizo solo se nombra. Se ve la Tormenta Gris avanzar por el mar de nubes, los rayos, las jaulas, la gente que se va en remolino, el robo del Cristal (la ciudad se queda gris) y a Cinnabot lanzado fuera de la isla, que cae hasta la pradera.
+- **Cinnaria** (`mapaCinnaria.ts`) ahora entrega `lugares` (plaza, Cristal, orilla), `bichos` y `apagar(k)` para la cinemática.
+- **Historia**: en la nota del juego, el Barón no aparece hasta el final; Cinnabot cae de Cinnaria al Reino Nublar.
+
 **Versión 1.1.0.** La isla tarda ~1,7 s en armarse, por partes y en segundo plano.

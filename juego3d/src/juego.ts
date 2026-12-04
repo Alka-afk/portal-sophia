@@ -621,6 +621,7 @@ export class Juego implements Mundo {
     this.empezado = true;
     this.pausado = false;
     this.sonido.activar();
+    this.sonido.cancion("aventura");
   }
   pausar(p: boolean) {
     if (!this.empezado || this.terminado) return;
@@ -697,7 +698,7 @@ export class Juego implements Mundo {
     this.sacudir(1.2);
     this.textos.mostrar("¡KO!", x, y + 4.8, z, "#7f6bff", 1.4);
     this.ui.jefeFin();
-    this.sonido.cancion("pradera");
+    this.sonido.cancion("aventura");
     this.ui.aviso(`¡${this.nivel.arena?.jefe} derrotado!`, this.nivel.amigo ? `El candado de la jaula de ${this.nivel.amigo.nombre} se soltó.` : "", "info");
     this.amigo?.quitarCandado();
     const c = this.cristales.findIndex((k, i) => this.nivel.cristales[i].oculto === "jefe" && !k.visible);
@@ -1710,7 +1711,7 @@ export class Juego implements Mundo {
     if (this.jefe && this.jefe.despierto && this.jefe.vivo && this.jefe.vida > 0) {
       this.jefe.reiniciar(this);
       this.ui.jefeFin();
-      this.sonido.cancion("pradera");
+      this.sonido.cancion("aventura");
     }
     this.camY = c.y;
     this.camFoco.set(c.x, c.y, c.z);

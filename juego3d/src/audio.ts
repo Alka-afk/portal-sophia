@@ -48,7 +48,7 @@ export class Sonido {
   private ruido: AudioBuffer | null = null;
   private musicaTimer = 0;
   private compas = 0;
-  private actual: NombreCancion = "pradera";
+  private actual: NombreCancion = "cinnaria";
   private orquesta: Orquesta | null = null;
   private proximo = 0;
   silencio = false;
@@ -250,9 +250,9 @@ export class Sonido {
     if (this.proximo < c.currentTime) this.proximo = c.currentTime + 0.1;
     while (this.proximo < c.currentTime + 0.6) {
       if (!cancion.bucle && this.compas >= cancion.compases) return;
-      cancion.compas({ o, t0: this.proximo, negra, c: this.compas % cancion.compases });
+      cancion.compas({ o, t0: this.proximo, negra, c: this.compas % cancion.compases, vuelta: Math.floor(this.compas / cancion.compases) });
       this.compas++;
-      this.proximo += negra * 4;
+      this.proximo += negra * (cancion.tiempos ?? 4);
     }
   }
 

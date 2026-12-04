@@ -3,15 +3,21 @@
  * contrabajo, arpa, violín, chelo, corno y trompeta; ver publico/musica/CREDITOS.md) que un sampler propio
  * afina y toca, con reverb de sala y un compresor suave.
  *
- * Las canciones son originales y se programan compás por compás:
- *  - «Pradera Pompón»: jazz juguetón con swing en Re mayor (contrabajo caminando, piano que acompaña,
- *    flauta y clarinete con la melodía, xilófono, arpa y violines).
- *  - «Capitán Trueno»: orquesta en re menor, rápida y dramática (chelos insistentes, cornos, trompetas y
- *    timbales).
+ * Las canciones son originales y se programan compás por compás. Cada una tiene forma larga (varias
+ * secciones) y CAMBIA en cada vuelta (otro instrumento lleva la melodía, entran contracantos, hay un
+ * intermedio suave), para que no se sienta repetitiva:
+ *  - «Vals de Cinnaria» (título): vals en 3/4, en Fa lidio (la cuarta alta le da el aire de cuento),
+ *    con caja de música, arpa, flauta, clarinete y cuerdas.
+ *  - «Rumbo al Reino Nublar» (niveles): giga en 6/8 en Re mixolidio, como de música celta: flauta,
+ *    clarinete y violín, cuerdas en pizzicato, arpa y un tambor tipo bodhrán.
+ *  - «Capitán Trueno» (jefes): en 7/8 (2+2+3), en mi frigio: chelos que no paran, cornos, trompetas,
+ *    timbales y violines en trémolo.
  *  - «¡Victoria!»: fanfarria corta al rescatar a un amigo.
+ *  - La cinemática tiene su propia música, en cuatro partes: la paz de Cinnaria, la tormenta, la caída y
+ *    la esperanza (vuelve el tema de Cinnaria, ahora heroico).
  */
 
-export type NombreCancion = "pradera" | "jefe" | "victoria" | "silencio";
+export type NombreCancion = "cinnaria" | "aventura" | "jefe" | "victoria" | "cinePaz" | "cineTormenta" | "cineCaida" | "cineEsperanza" | "silencio";
 
 const INDICE = {
   piano: ["C2", "Ds2", "Fs2", "A2", "C3", "Ds3", "Fs3", "A3", "C4", "Ds4", "Fs4", "A4", "C5", "Ds5", "Fs5", "A5", "C6"],
@@ -198,13 +204,18 @@ interface Contexto {
   o: Orquesta;
   /** Inicio del compás (segundos del AudioContext). */
   t0: number;
-  /** Duración de una negra. */
+  /** Duración de un pulso (la unidad de `bpm`: negra, o corchea en los compases de 6/8 y 7/8). */
   negra: number;
   /** Número de compás dentro de la canción. */
   c: number;
+  /** Cuántas veces ya sonó entera (para variar cada vuelta). */
+  vuelta: number;
 }
 export interface Cancion {
+  /** Pulsos por minuto (de la unidad que use la canción). */
   bpm: number;
+  /** Pulsos por compás (4 si no se dice). */
+  tiempos?: number;
   compases: number;
   /** Programa un compás completo. */
   compas(x: Contexto): void;
@@ -214,205 +225,297 @@ export interface Cancion {
 
 const humano = (v: number) => v * (0.88 + Math.random() * 0.2);
 const flojo = () => (Math.random() - 0.5) * 0.012;
+/** Toca una melodía [nota, pulsos] (0 = silencio) desde `t0`, con pulsos de `paso` segundos. */
+function frase(o: Orquesta, inst: Instrumento, notas: [number, number][], t0: number, paso: number, vol: number, op: OpcNota = {}, transp = 0) {
+  let t = t0;
+  for (const [n, d] of notas) {
+    if (n) o.nota(inst, n + transp, t + flojo(), d * paso * 0.94, humano(vol), op);
+    t += d * paso;
+  }
+}
 
-/* ------------------------------ Pradera Pompón ------------------------------ */
-// Acordes (voces de piano, sin la fundamental: la toca el contrabajo)
-const VOCES: Record<string, { raiz: number; voces: number[]; tonos: number[] }> = {
-  Dmaj7: { raiz: 38, voces: [54, 57, 61, 64], tonos: [0, 4, 7, 11] },
-  Bm7: { raiz: 35, voces: [57, 62, 64, 66], tonos: [0, 3, 7, 10] },
-  Em7: { raiz: 40, voces: [55, 59, 62, 66], tonos: [0, 3, 7, 10] },
-  A7: { raiz: 33, voces: [55, 59, 61, 66], tonos: [0, 4, 7, 10] },
-  B7: { raiz: 35, voces: [57, 63, 66, 68], tonos: [0, 4, 7, 10] },
-  Gmaj7: { raiz: 31, voces: [54, 59, 62, 64], tonos: [0, 4, 7, 11] },
-  Fsm7: { raiz: 30, voces: [57, 61, 64, 68], tonos: [0, 3, 7, 10] },
-  Gm6: { raiz: 31, voces: [55, 58, 62, 64], tonos: [0, 3, 7, 9] },
+/* ------------------------------ Vals de Cinnaria ------------------------------ */
+// cada compás: bajo, voces del acorde y melodía en corcheas ([nota, corcheas])
+interface CompasVals {
+  bajo: number;
+  voces: number[];
+  mel: [number, number][];
+}
+const V = (bajo: number, voces: number[], mel: [number, number][]): CompasVals => ({ bajo, voces, mel });
+const FMAJ7 = [53, 57, 60, 64],
+  G_F = [55, 59, 62, 67],
+  EM7 = [52, 55, 59, 62],
+  AM7 = [57, 60, 64, 67],
+  DM7 = [53, 57, 60, 62],
+  GSUS = [55, 60, 62, 67],
+  BBMAJ7 = [53, 57, 58, 62],
+  GM7 = [53, 55, 58, 62],
+  C7SUS = [55, 58, 60, 65],
+  DM9 = [53, 57, 60, 64],
+  A7 = [55, 61, 64, 67],
+  C9SUS = [55, 58, 62, 65],
+  DBMAJ7 = [53, 56, 60, 61],
+  EBMAJ7 = [55, 58, 62, 63],
+  FLID = [57, 59, 60, 64],
+  CM7 = [55, 58, 60, 63],
+  CSUS = [53, 55, 60, 65];
+const VALS: CompasVals[] = [
+  // A
+  V(41, FMAJ7, [[72, 2], [69, 1], [72, 1], [77, 2]]),
+  V(41, G_F, [[76, 3], [74, 1], [71, 2]]),
+  V(41, FMAJ7, [[72, 2], [69, 1], [72, 1], [79, 2]]),
+  V(41, G_F, [[76, 4], [74, 2]]),
+  V(40, EM7, [[71, 2], [74, 1], [79, 1], [76, 2]]),
+  V(45, AM7, [[72, 2], [76, 1], [81, 1], [79, 2]]),
+  V(38, DM7, [[77, 3], [76, 1], [74, 1], [72, 1]]),
+  V(43, GSUS, [[74, 6]]),
+  // B
+  V(46, BBMAJ7, [[74, 2], [77, 2], [81, 2]]),
+  V(45, AM7, [[79, 3], [76, 3]]),
+  V(43, GM7, [[77, 2], [74, 2], [70, 2]]),
+  V(48, C7SUS, [[72, 4], [76, 2]]),
+  V(46, BBMAJ7, [[77, 2], [81, 2], [84, 2]]),
+  V(45, AM7, [[79, 2], [81, 1], [79, 1], [76, 2]]),
+  V(38, DM9, [[77, 2], [76, 2], [74, 2]]),
+  V(43, G_F.map((n) => n), [[72, 3], [71, 3]]),
+  // A'
+  V(41, FMAJ7, [[72, 2], [69, 1], [72, 1], [77, 2]]),
+  V(41, G_F, [[76, 3], [74, 1], [71, 2]]),
+  V(41, FMAJ7, [[72, 2], [69, 1], [72, 1], [79, 2]]),
+  V(41, G_F, [[76, 4], [74, 2]]),
+  V(40, EM7, [[71, 2], [74, 1], [79, 1], [76, 2]]),
+  V(45, A7, [[73, 2], [76, 1], [81, 1], [79, 2]]),
+  V(38, DM7, [[77, 2], [76, 2], [74, 2]]),
+  V(48, C9SUS, [[72, 6]]),
+  // C: se va lejos (Reb, Mib) y vuelve
+  V(37, DBMAJ7, [[77, 3], [80, 3]]),
+  V(39, EBMAJ7, [[79, 3], [82, 3]]),
+  V(41, FLID, [[81, 6]]),
+  V(41, FLID, [[84, 2], [83, 2], [81, 2]]),
+  V(37, DBMAJ7, [[80, 3], [77, 3]]),
+  V(48, CM7, [[79, 3], [75, 3]]),
+  V(46, BBMAJ7, [[74, 3], [77, 3]]),
+  V(48, CSUS, [[77, 3], [79, 3]]),
+];
+
+/** Un compás del vals. `cine` es la versión de la cinemática (más íntima, sin percusión). */
+function compasVals({ o, t0, negra, c, vuelta }: Contexto, cine = false) {
+  const k = VALS[c % VALS.length];
+  const corch = negra / 2;
+  const seccion = Math.floor((c % 32) / 8); // 0 A, 1 B, 2 A', 3 C
+  const bajo = k.bajo < 36 ? k.bajo + 12 : k.bajo;
+  // contrabajo en el 1 (y la quinta en el 3 en B y C)
+  o.nota("contrabajo", bajo, t0, negra * 1.8, humano(cine ? 0.4 : 0.55), { rev: 0.3, liberar: 0.3 });
+  if (seccion % 2 === 1 && !cine) o.nota("contrabajo", bajo + 7, t0 + negra * 2, negra * 0.9, humano(0.4), { rev: 0.3 });
+  // arpa: arpegio que sube y baja en corcheas
+  const v = k.voces;
+  const arp = [v[0], v[2], v[3], v[1] + 12, v[3], v[2]];
+  arp.forEach((n, i) => o.nota("arpa", n, t0 + i * corch + flojo(), corch * 2.5, humano(i === 0 ? 0.26 : 0.18), { pan: -0.3, rev: 0.55, liberar: 0.6 }));
+  // cuerdas largas en B y C (y siempre en la cinemática después del compás 4)
+  if (seccion === 1 || seccion === 3 || (cine && c >= 4)) {
+    o.nota("violin", v[3] + 12, t0, negra * 3, 0.1, { ataque: 0.5, liberar: 0.8, pan: 0.35, rev: 0.7 });
+    o.nota("violin", v[1] + 12, t0, negra * 3, 0.08, { ataque: 0.5, liberar: 0.8, pan: 0.4, rev: 0.7 });
+    o.nota("chelo", v[0], t0, negra * 3, 0.12, { ataque: 0.4, liberar: 0.8, pan: -0.2, rev: 0.6 });
+  }
+  // melodía: cambia de instrumento cada sección y cada vuelta
+  const turnos: Instrumento[][] = [
+    ["flauta", "clarinete", "flauta", "violin"],
+    ["clarinete", "flauta", "violin", "flauta"],
+    ["xilofono", "violin", "flauta", "clarinete"],
+  ];
+  let inst: Instrumento = cine ? (c < 4 ? "xilofono" : "flauta") : turnos[vuelta % 3][seccion];
+  const transp = inst === "clarinete" ? -12 : inst === "xilofono" ? 12 : 0;
+  const vol = inst === "xilofono" ? 0.22 : inst === "violin" ? 0.28 : 0.4;
+  frase(o, inst, k.mel, t0, corch, vol, { pan: 0.1, rev: 0.5, liberar: 0.35, ataque: inst === "violin" ? 0.06 : 0.01 }, transp);
+  // la flauta dobla una octava arriba en la última vuelta de A'
+  if (!cine && seccion === 2 && vuelta % 3 === 2) frase(o, "flauta", k.mel, t0, corch, 0.2, { pan: -0.15, rev: 0.6 }, 12);
+  // caja de música: arpegio brillante en las A de la primera vuelta (y al empezar la cinemática)
+  if ((seccion === 0 && vuelta % 3 === 0 && !cine) || (cine && c < 4)) [v[3] + 24, v[2] + 24, v[1] + 24].forEach((n, i) => o.nota("xilofono", n, t0 + negra * (i + 0.5), 0.4, humano(0.08), { pan: 0.45, rev: 0.6 }));
+  // contracanto de chelo en A' desde la segunda vuelta
+  if (!cine && seccion === 2 && vuelta > 0) o.nota("chelo", v[1], t0 + negra, negra * 2, humano(0.22), { ataque: 0.1, rev: 0.5 });
+  // percusión de vals muy suave (1 abajo, 2 y 3 arriba), menos en la C
+  if (!cine && seccion !== 3) {
+    o.tambor(t0, 0.12, 80, 42, 0.35);
+    o.escobilla(t0 + negra, 0.035, 0.08, 5000);
+    o.escobilla(t0 + negra * 2, 0.03, 0.08, 5000);
+  }
+  // glissando de arpa al cerrar cada sección
+  if (c % 8 === 7) {
+    const esc = [65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84];
+    esc.forEach((n, i) => o.nota("arpa", n, t0 + negra + (i * negra * 1.6) / esc.length, 1.4, 0.16 + i * 0.01, { pan: -0.35, rev: 0.7 }));
+  }
+}
+const CINNARIA_VALS: Cancion = { bpm: 92, tiempos: 3, compases: 32, bucle: true, compas: (x) => compasVals(x) };
+const CINE_PAZ: Cancion = { bpm: 80, tiempos: 3, compases: 16, bucle: true, compas: (x) => compasVals(x, true) };
+
+/* ------------------------------ Rumbo al Reino Nublar (giga 6/8) ------------------------------ */
+// acordes en Re mixolidio: [bajo, voces]
+const AC: Record<string, [number, number[]]> = {
+  D: [38, [62, 66, 69]],
+  C: [36, [60, 64, 67]],
+  G: [43, [59, 62, 67]],
+  Am: [45, [60, 64, 69]],
+  Em: [40, [59, 64, 67]],
+  A: [45, [61, 64, 69]],
+  A7: [45, [61, 64, 67]],
 };
-// [acorde, negras] por compás
-const ARMONIA: [string, number][][] = [
-  [["Dmaj7", 4]],
-  [["Bm7", 4]],
-  [["Em7", 4]],
-  [["A7", 4]],
-  [["Dmaj7", 4]],
-  [["B7", 4]],
-  [
-    ["Em7", 2],
-    ["A7", 2],
-  ],
-  [["Dmaj7", 4]],
-  [["Gmaj7", 4]],
-  [["Fsm7", 4]],
-  [["Em7", 4]],
-  [["A7", 4]],
-  [["Gmaj7", 4]],
-  [["Gm6", 4]],
-  [
-    ["Fsm7", 2],
-    ["B7", 2],
-  ],
-  [
-    ["Em7", 2],
-    ["A7", 2],
-  ],
+// por compás: acordes ([nombre, corcheas]) y melodía en corcheas (0 silencio, -1 se sostiene)
+const GIGA: { ac: [string, number][]; mel: number[] }[] = [
+  // A
+  { ac: [["D", 6]], mel: [74, 78, 81, 81, 78, 74] },
+  { ac: [["D", 6]], mel: [76, 78, 79, 81, -1, 78] },
+  { ac: [["C", 6]], mel: [79, 76, 72, 76, 79, 84] },
+  { ac: [["G", 6]], mel: [83, 81, 79, 74, -1, 0] },
+  { ac: [["D", 6]], mel: [74, 78, 81, 86, -1, 84] },
+  { ac: [["D", 6]], mel: [83, 81, 78, 81, -1, 0] },
+  { ac: [["C", 3], ["G", 3]], mel: [84, 79, 76, 83, 79, 74] },
+  { ac: [["D", 6]], mel: [74, -1, -1, 0, 81, 84] },
+  // A2
+  { ac: [["D", 6]], mel: [86, 81, 78, 81, 78, 74] },
+  { ac: [["Am", 6]], mel: [76, 72, 69, 72, 76, 81] },
+  { ac: [["C", 6]], mel: [79, 76, 72, 76, 79, 84] },
+  { ac: [["G", 6]], mel: [83, 81, 79, 79, -1, 0] },
+  { ac: [["D", 6]], mel: [74, 78, 81, 86, -1, 84] },
+  { ac: [["Am", 6]], mel: [84, 81, 76, 81, -1, 0] },
+  { ac: [["G", 3], ["A", 3]], mel: [83, 79, 74, 85, 81, 76] },
+  { ac: [["D", 6]], mel: [74, -1, -1, 0, 0, 0] },
+  // B
+  { ac: [["G", 6]], mel: [86, -1, 83, 79, 83, 86] },
+  { ac: [["D", 6]], mel: [86, 81, 78, 81, -1, 0] },
+  { ac: [["C", 6]], mel: [84, -1, 79, 76, 79, 84] },
+  { ac: [["D", 6]], mel: [86, 84, 83, 81, 78, 76] },
+  { ac: [["G", 6]], mel: [79, 83, 86, 88, -1, 86] },
+  { ac: [["D", 6]], mel: [86, -1, 81, 78, 81, 86] },
+  { ac: [["Em", 3], ["A", 3]], mel: [83, 79, 76, 85, 81, 76] },
+  { ac: [["D", 6]], mel: [74, -1, -1, -1, 0, 0] },
+  // B2 (cantábile)
+  { ac: [["Em", 6]], mel: [79, -1, -1, 83, -1, -1] },
+  { ac: [["C", 6]], mel: [84, -1, -1, 79, -1, -1] },
+  { ac: [["G", 6]], mel: [83, -1, 81, 79, -1, 74] },
+  { ac: [["D", 6]], mel: [78, -1, -1, 81, -1, -1] },
+  { ac: [["Em", 6]], mel: [79, -1, -1, 83, -1, -1] },
+  { ac: [["C", 6]], mel: [88, -1, -1, 84, -1, -1] },
+  { ac: [["A7", 6]], mel: [85, -1, 83, 81, -1, 79] },
+  { ac: [["A7", 6]], mel: [76, -1, -1, 73, 76, 79] },
 ];
-// melodía en corcheas (0 = silencio): A con flauta, B con clarinete y luego flauta + xilófono
-const MELODIA = [
-  [78, 0, 81, 0, 78, 76, 74, 0],
-  [71, 0, 74, 0, 78, 0, 76, 0],
-  [79, 0, 78, 76, 0, 74, 76, 0],
-  [73, 0, 0, 0, 69, 0, 0, 0],
-  [78, 0, 81, 0, 86, 0, 85, 0],
-  [83, 0, 81, 0, 78, 0, 75, 0],
-  [76, 0, 79, 0, 73, 0, 76, 0],
-  [74, 0, 0, 0, 0, 0, 0, 0],
-  [71, 0, 0, 74, 0, 78, 0, 0],
-  [76, 0, 0, 73, 0, 69, 0, 0],
-  [67, 0, 71, 0, 74, 0, 76, 0],
-  [79, 0, 0, 76, 0, 73, 0, 0],
-  [83, 0, 81, 0, 79, 0, 78, 0],
-  [82, 0, 81, 0, 79, 0, 76, 0],
-  [78, 0, 76, 0, 75, 0, 78, 0],
-  [76, 0, 0, 0, 73, 0, 69, 0],
-];
-/** Posición de una corchea con swing (la de contratiempo llega un poco tarde). */
-const corchea = (paso: number, negra: number) => Math.floor(paso / 2) * negra + (paso % 2 ? negra * 0.64 : 0);
-
-const PRADERA: Cancion = {
-  bpm: 112,
-  compases: 16,
+const ESCALA_D = [62, 64, 66, 67, 69, 71, 72];
+/** La nota de la escala de Re mixolidio que queda una tercera abajo (para la segunda voz). */
+function terceraAbajo(n: number) {
+  const oct = Math.floor((n - 62) / 12);
+  const base = n - oct * 12;
+  let i = ESCALA_D.findIndex((x) => x >= base);
+  if (i < 0) i = 0;
+  const j = i - 2;
+  return j >= 0 ? ESCALA_D[j] + oct * 12 : ESCALA_D[j + 7] + (oct - 1) * 12;
+}
+const AVENTURA: Cancion = {
+  bpm: 300,
+  tiempos: 6,
+  compases: 32,
   bucle: true,
-  compas({ o, t0, negra, c }) {
-    const seccionB = c >= 8;
-    // ---- contrabajo caminando ----
-    let beat = 0;
-    const segmentos = ARMONIA[c];
-    const siguiente = ARMONIA[(c + 1) % 16][0][0];
-    segmentos.forEach(([nombre, negras], si) => {
-      const v = VOCES[nombre];
-      const prox = si + 1 < segmentos.length ? VOCES[segmentos[si + 1][0]] : VOCES[siguiente];
-      let r = v.raiz;
-      if (r < 31) r += 12;
-      const camino = negras === 4 ? [r, r + v.tonos[1], r + v.tonos[2], 0] : [r, 0];
-      // última negra: nota de paso cromática hacia la próxima fundamental
-      let pr = prox.raiz;
-      if (pr < 31) pr += 12;
-      camino[camino.length - 1] = pr + (pr > r ? -1 : 1);
-      camino.forEach((n, k) => o.nota("contrabajo", n, t0 + (beat + k) * negra + flojo(), negra * 0.9, humano(0.62), { liberar: 0.12, rev: 0.2 }));
-      // ---- piano: «Charleston» (1 y la «y» del 2) en A; notas largas en B ----
-      const tPiano = t0 + beat * negra;
-      if (!seccionB) {
-        v.voces.forEach((n) => o.nota("piano", n, tPiano + flojo(), negra * 0.55, humano(0.26), { pan: -0.2, rev: 0.3 }));
-        if (negras === 4) v.voces.forEach((n) => o.nota("piano", n, tPiano + negra * 1.64 + flojo(), negra * 1.2, humano(0.22), { pan: -0.2, rev: 0.3 }));
-      } else {
-        v.voces.forEach((n, k) => o.nota("piano", n, tPiano + k * 0.025, negra * negras * 0.95, humano(0.2), { pan: -0.2, rev: 0.4, liberar: 0.5 }));
-        // violines de fondo
-        o.nota("violin", v.voces[3] + 12, tPiano, negra * negras, 0.12, { ataque: 0.35, liberar: 0.6, pan: 0.3, rev: 0.6 });
-        o.nota("violin", v.voces[1] + 12, tPiano, negra * negras, 0.1, { ataque: 0.35, liberar: 0.6, pan: 0.35, rev: 0.6 });
-      }
-      beat += negras;
-    });
-    // ---- melodía ----
-    const mel = MELODIA[c];
-    const inst = c < 8 ? "flauta" : c < 12 ? "clarinete" : "flauta";
-    mel.forEach((n, k) => {
-      if (!n) return;
-      let largo = 1;
-      while (k + largo < 8 && !mel[k + largo]) largo++;
-      const t = t0 + corchea(k, negra) + flojo();
-      const dur = Math.min(corchea(k + largo, negra) - corchea(k, negra), negra * 3) * 0.92;
-      o.nota(inst, n, t, dur, humano(inst === "clarinete" ? 0.5 : 0.42), { pan: 0.15, rev: 0.4, liberar: 0.2 });
-      if (c >= 12) o.nota("xilofono", n + 12, t, 0.3, humano(0.22), { pan: 0.35, rev: 0.4 });
-    });
-    // xilófono que contesta en los silencios de la sección A
-    if (!seccionB && (c === 1 || c === 5)) [86, 88, 90, 93].forEach((n, k) => o.nota("xilofono", n - 12, t0 + negra * 2 + corchea(k, negra * 0.5), 0.25, humano(0.18), { pan: 0.4 }));
-    // ---- arpa: glissando al cerrar cada frase ----
-    if (c === 7 || c === 15) {
-      const esc = [62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86];
-      esc.forEach((n, k) => o.nota("arpa", n, t0 + negra * 2 + k * (negra * 2) / esc.length, 1.2, 0.2 + k * 0.012, { pan: -0.35, rev: 0.6 }));
+  compas({ o, t0, negra: corch, c, vuelta }) {
+    const k = GIGA[c];
+    const seccion = Math.floor(c / 8); // 0 A, 1 A2, 2 B, 3 B2
+    const intermedio = vuelta % 3 === 2 && seccion === 3; // en la tercera vuelta, B2 queda suave
+    // ---- bajo, arpa y pizzicato según los acordes ----
+    let paso = 0;
+    for (const [nombre, dur] of k.ac) {
+      const [b, voces] = AC[nombre];
+      const bajo = b < 36 ? b + 12 : b;
+      o.nota("contrabajo", bajo, t0 + paso * corch, corch * 2.4, humano(intermedio ? 0.35 : 0.6), { liberar: 0.1, rev: 0.2 });
+      if (dur === 6) o.nota("contrabajo", bajo + 7, t0 + (paso + 3) * corch, corch * 2.4, humano(0.5), { liberar: 0.1, rev: 0.2 });
+      // arpa: el acorde rasgueado en el tiempo fuerte
+      voces.forEach((n, i) => o.nota("arpa", n, t0 + paso * corch + i * 0.018, corch * 3, humano(0.2), { pan: -0.3, rev: 0.4 }));
+      // pizzicato (violín muy corto) en los contratiempos
+      if (!intermedio)
+        for (let i = 0; i < dur; i++) if (i % 3) o.nota("violin", voces[(i + c) % voces.length] + 12, t0 + (paso + i) * corch, 0.06, humano(0.12), { liberar: 0.05, pan: 0.35, rev: 0.25 });
+      paso += dur;
     }
-    // ---- batería suavecita: escobillas con swing, bombo en 1 y 3 ----
-    for (let k = 0; k < 8; k++) o.escobilla(t0 + corchea(k, negra), k % 2 ? 0.04 : 0.06, k % 2 ? 0.05 : 0.09);
-    o.tambor(t0, 0.2, 95, 45, 0.3);
-    o.tambor(t0 + negra * 2, 0.15, 95, 45, 0.3);
-    o.escobilla(t0 + negra, 0.1, 0.16, 2500);
-    o.escobilla(t0 + negra * 3, 0.1, 0.16, 2500);
+    // ---- melodía: el instrumento cambia por sección y por vuelta ----
+    const turnos: Instrumento[][] = [
+      ["flauta", "flauta", "violin", "clarinete"],
+      ["clarinete", "flauta", "flauta", "violin"],
+      ["xilofono", "violin", "flauta", "clarinete"],
+    ];
+    const inst = turnos[vuelta % 3][seccion];
+    const transp = inst === "clarinete" && seccion !== 3 ? -12 : 0;
+    const vol = inst === "xilofono" ? 0.3 : inst === "violin" ? 0.3 : 0.42;
+    k.mel.forEach((n, i) => {
+      if (n <= 0) return;
+      let largo = 1;
+      while (i + largo < 6 && k.mel[i + largo] === -1) largo++;
+      const t = t0 + i * corch + flojo();
+      // acento en 1 y 4 (como se toca una giga)
+      const acento = i % 3 === 0 ? 1.15 : 0.9;
+      o.nota(inst, n + transp, t, largo * corch * 0.9, humano(vol * acento), { pan: 0.12, rev: 0.35, liberar: 0.12, ataque: inst === "violin" ? 0.03 : 0.006 });
+      // segunda voz una tercera abajo (desde la segunda vuelta, en A2 y B)
+      if (vuelta > 0 && (seccion === 1 || seccion === 2) && inst !== "xilofono") o.nota("clarinete", terceraAbajo(n) - 12, t, largo * corch * 0.9, humano(0.22), { pan: -0.2, rev: 0.35 });
+      // eco del xilófono en A2
+      if (seccion === 1 && i % 3 === 0) o.nota("xilofono", n + 12, t + corch * 0.5, 0.2, humano(0.1), { pan: 0.45, rev: 0.4 });
+    });
+    // ---- bodhrán: abajo en 1, más arriba en 4, golpecitos en el resto ----
+    if (!intermedio) {
+      o.tambor(t0, 0.32, 95, 48, 0.3);
+      o.tambor(t0 + corch * 3, 0.2, 140, 80, 0.2);
+      for (let i = 0; i < 6; i++) o.escobilla(t0 + i * corch, i % 3 === 2 ? 0.07 : 0.035, 0.06, i % 3 === 2 ? 2600 : 6000);
+    } else if (c % 2 === 0) o.tambor(t0, 0.15, 90, 50, 0.3);
+    // remate al final de cada sección
+    if (c % 8 === 7 && !intermedio) for (let i = 0; i < 3; i++) o.tambor(t0 + (3 + i) * corch, 0.18 + i * 0.05, 150, 70, 0.15);
   },
 };
 
-/* ------------------------------ Capitán Trueno ------------------------------ */
-const JEFE_RAICES = [38, 38, 34, 36, 38, 38, 31, 33]; // Rem Rem Sib Do Rem Rem Solm La
-const JEFE_ACORDES: number[][] = [
-  [62, 65, 69],
-  [62, 65, 69],
-  [62, 65, 70],
-  [64, 67, 72],
-  [62, 65, 69],
-  [62, 65, 69],
-  [62, 67, 70],
-  [61, 64, 69],
-];
-// melodía de cornos: [nota, negras]
+/* ------------------------------ Capitán Trueno (7/8) ------------------------------ */
+const JEFE_RAICES = [40, 40, 36, 36, 45, 45, 47, 47, 40, 41, 43, 41, 40, 36, 38, 47];
 const JEFE_MELODIA: [number, number][][] = [
-  [
-    [62, 2],
-    [65, 1],
-    [64, 1],
-  ],
-  [
-    [62, 3],
-    [57, 1],
-  ],
-  [
-    [58, 2],
-    [62, 2],
-  ],
-  [
-    [60, 2],
-    [64, 2],
-  ],
-  [
-    [65, 2],
-    [69, 1],
-    [67, 1],
-  ],
-  [
-    [65, 2],
-    [64, 2],
-  ],
-  [
-    [62, 2],
-    [67, 2],
-  ],
-  [[61, 4]],
+  [[64, 7]],
+  [[67, 4], [66, 3]],
+  [[64, 7]],
+  [[60, 4], [62, 3]],
+  [[64, 7]],
+  [[69, 4], [67, 3]],
+  [[66, 7]],
+  [[66, 4], [63, 3]],
+  [[76, 4], [77, 3]],
+  [[79, 7]],
+  [[79, 4], [77, 3]],
+  [[76, 7]],
+  [[76, 4], [74, 3]],
+  [[72, 7]],
+  [[74, 4], [78, 3]],
+  [[75, 7]],
 ];
 const JEFE: Cancion = {
-  bpm: 144,
-  compases: 8,
+  bpm: 360,
+  tiempos: 7,
+  compases: 16,
   bucle: true,
-  compas({ o, t0, negra, c }) {
+  compas({ o, t0, negra: corch, c, vuelta }) {
     const r = JEFE_RAICES[c];
-    // chelos insistentes en corcheas
-    const patron = [0, 0, 12, 0, 7, 0, 10, 7];
-    patron.forEach((d, k) => o.nota("chelo", r + 12 + d, t0 + k * negra * 0.5, negra * 0.32, humano(0.45), { liberar: 0.08, pan: -0.3, rev: 0.25 }));
-    // contrabajo en blancas
-    o.nota("contrabajo", r < 31 ? r + 12 : r, t0, negra * 1.9, 0.6, { rev: 0.2 });
-    o.nota("contrabajo", r < 31 ? r + 12 : r, t0 + negra * 2, negra * 1.9, 0.55, { rev: 0.2 });
-    // cornos con la melodía (y una octava abajo)
-    let b = 0;
-    for (const [n, negras] of JEFE_MELODIA[c]) {
-      o.nota("corno", n, t0 + b * negra, negras * negra * 0.95, humano(0.5), { ataque: 0.04, liberar: 0.3, rev: 0.5 });
-      o.nota("corno", n - 12, t0 + b * negra, negras * negra * 0.95, humano(0.32), { ataque: 0.04, liberar: 0.3, rev: 0.5, pan: -0.2 });
-      b += negras;
+    const fuerte = [0, 2, 4]; // 2+2+3
+    // chelos sin parar: la raíz, la octava, la quinta y la séptima
+    [0, 0, 12, 0, 7, 0, 10].forEach((d, i) => o.nota("chelo", r + 12 + d, t0 + i * corch, corch * 0.7, humano(fuerte.includes(i) ? 0.48 : 0.34), { liberar: 0.06, pan: -0.3, rev: 0.2 }));
+    for (const i of fuerte) o.nota("contrabajo", r < 31 ? r + 12 : r, t0 + i * corch, corch * (i === 4 ? 2.6 : 1.6), humano(0.55), { rev: 0.2 });
+    // melodía: cornos en la primera mitad; trompeta (y cornos abajo) en la segunda
+    const mel = JEFE_MELODIA[c];
+    if (c < 8) {
+      frase(o, "corno", mel, t0, corch, 0.5, { ataque: 0.04, liberar: 0.3, rev: 0.45 });
+      frase(o, "corno", mel, t0, corch, 0.3, { ataque: 0.04, liberar: 0.3, rev: 0.45, pan: -0.25 }, -12);
+      // golpe de trompetas al final del compás
+      [r + 24, r + 31].forEach((n) => o.nota("trompeta", n, t0 + corch * 6, corch * 0.6, humano(0.3), { pan: 0.3, rev: 0.3 }));
+    } else {
+      frase(o, "trompeta", mel, t0, corch, 0.42, { ataque: 0.02, liberar: 0.25, rev: 0.45 });
+      frase(o, "corno", mel, t0, corch, 0.34, { ataque: 0.04, liberar: 0.3, rev: 0.45, pan: -0.25 }, -12);
+      // violines en trémolo
+      for (let i = 0; i < 14; i++) o.nota("violin", r + 31, t0 + i * corch * 0.5, corch * 0.45, humano(0.07), { liberar: 0.04, pan: 0.4, rev: 0.4 });
     }
-    // trompetas: golpes en la «y» del 4
-    JEFE_ACORDES[c].forEach((n) => o.nota("trompeta", n + 12, t0 + negra * 3.5, negra * 0.35, humano(0.3), { pan: 0.3, rev: 0.35 }));
-    // violines tensos en la segunda mitad
-    if (c >= 4) o.nota("violin", JEFE_ACORDES[c][2] + 12, t0, negra * 4, 0.14, { ataque: 0.2, liberar: 0.4, pan: 0.4, rev: 0.6 });
-    // timbales
-    o.tambor(t0, 0.6, 120, 55, 0.5);
-    o.tambor(t0 + negra * 2, 0.45, 110, 52, 0.45);
-    if (c === 7) for (let k = 0; k < 8; k++) o.tambor(t0 + negra * 2 + k * negra * 0.25, 0.2 + k * 0.04, 140, 60, 0.15);
-    for (let k = 0; k < 4; k++) o.escobilla(t0 + k * negra + negra * 0.5, 0.05, 0.05, 7000);
+    // en las vueltas impares, la flauta y el xilófono brillan arriba
+    if (vuelta % 2 === 1) frase(o, c < 8 ? "flauta" : "xilofono", mel, t0, corch, c < 8 ? 0.22 : 0.16, { pan: 0.3, rev: 0.5 }, 12);
+    // timbales en los tiempos fuertes y redoble al cerrar cada mitad
+    o.tambor(t0, 0.55, 120, 55, 0.45);
+    o.tambor(t0 + corch * 2, 0.35, 110, 52, 0.35);
+    o.tambor(t0 + corch * 4, 0.42, 115, 54, 0.4);
+    if (c === 7 || c === 15) for (let i = 0; i < 8; i++) o.tambor(t0 + corch * 3 + i * corch * 0.5, 0.15 + i * 0.04, 150, 65, 0.12);
+    for (let i = 0; i < 7; i++) o.escobilla(t0 + i * corch, fuerte.includes(i) ? 0.05 : 0.03, 0.04, 7500);
   },
 };
 
@@ -437,4 +540,126 @@ const VICTORIA: Cancion = {
   },
 };
 
-export const CANCIONES: Record<Exclude<NombreCancion, "silencio">, Cancion> = { pradera: PRADERA, jefe: JEFE, victoria: VICTORIA };
+/* ------------------------------ Cinemática: la tormenta ------------------------------ */
+// Do frigio: Do, Do, Reb, Do, Do, Lab, Sol, Sol
+const TORM_RAICES = [36, 36, 37, 36, 36, 44, 43, 43];
+const TORM_CORNOS: [number, number][][] = [[[0, 4]], [[0, 4]], [[60, 2], [61, 1], [60, 1]], [[55, 4]], [[56, 2], [55, 2]], [[60, 4]], [[62, 2], [63, 2]], [[67, 4]]];
+const CINE_TORMENTA: Cancion = {
+  bpm: 92,
+  compases: 8,
+  bucle: true,
+  compas({ o, t0, negra, c, vuelta }) {
+    const r = TORM_RAICES[c];
+    const fuerte = c >= 4 || vuelta > 0;
+    // pedal grave y chelos inquietos
+    o.nota("contrabajo", r + 12, t0, negra * 3.9, humano(0.6), { ataque: 0.05, rev: 0.4, liberar: 0.4 });
+    [0, 0, 1, 0, 0, 0, 1, 3].forEach((d, i) => o.nota("chelo", r + 12 + d, t0 + i * negra * 0.5, negra * 0.35, humano(c < 2 && vuelta === 0 ? 0.22 : 0.4), { liberar: 0.06, pan: -0.25, rev: 0.3 }));
+    // cornos con el motivo (entra en el compás 3, cuando aparece el Capitán)
+    if (c >= 2 || vuelta > 0) {
+      frase(o, "corno", TORM_CORNOS[c], t0, negra, 0.5, { ataque: 0.08, liberar: 0.4, rev: 0.6 });
+      frase(o, "corno", TORM_CORNOS[c], t0, negra, 0.3, { ataque: 0.08, liberar: 0.4, rev: 0.6, pan: -0.3 }, -12);
+    }
+    // el ataque: trompetas que golpean y violines en trémolo
+    if (fuerte) {
+      [r + 24, r + 27, r + 31].forEach((n) => {
+        o.nota("trompeta", n, t0, negra * 0.4, humano(0.3), { pan: 0.3, rev: 0.4 });
+        o.nota("trompeta", n, t0 + negra * 2.5, negra * 0.4, humano(0.26), { pan: 0.3, rev: 0.4 });
+      });
+      for (let i = 0; i < 16; i++) o.nota("violin", (i % 2 ? r + 44 : r + 43) - (c % 2), t0 + i * negra * 0.25, negra * 0.22, humano(0.07), { liberar: 0.03, pan: 0.4, rev: 0.5 });
+    }
+    // timbales: 1 y 3, y un redoble que crece al final de cada mitad
+    o.tambor(t0, 0.55, 110, 45, 0.6);
+    o.tambor(t0 + negra * 2, 0.35, 100, 45, 0.5);
+    if (c === 3 || c === 7) for (let i = 0; i < 12; i++) o.tambor(t0 + negra * 2 + i * negra * 0.166, 0.1 + i * 0.03, 140, 60, 0.12);
+    // viento: ruido que sube y baja
+    o.escobilla(t0, 0.05, negra * 3, 900);
+  },
+};
+
+/* ------------------------------ Cinemática: la caída ------------------------------ */
+const CINE_CAIDA: Cancion = {
+  bpm: 60,
+  compases: 2,
+  bucle: false,
+  compas({ o, t0, negra, c }) {
+    if (c === 0) {
+      // Cinnabot salta: carrera hacia arriba de la flauta…
+      [65, 69, 72, 77, 81, 84].forEach((n, i) => o.nota("flauta", n, t0 + i * 0.12, 0.2, 0.35, { rev: 0.4 }));
+      // …y el trueno: golpe disonante de cornos, trompetas y timbal
+      const golpe = t0 + negra * 1.7;
+      [49, 55, 61, 64].forEach((n) => o.nota("corno", n, golpe, negra * 1.2, 0.36, { rev: 0.7, liberar: 0.8 }));
+      [73, 76, 79].forEach((n) => o.nota("trompeta", n, golpe, negra * 0.5, 0.4, { rev: 0.7 }));
+      o.tambor(golpe, 0.8, 90, 35, 1.4);
+      // cae: glissando de arpa hacia abajo y un violín muy agudo que se queda
+      const esc = [96, 93, 91, 88, 84, 81, 79, 76, 72, 69, 67, 64, 60, 57, 55, 52];
+      esc.forEach((n, i) => o.nota("arpa", n, golpe + negra * 0.6 + i * negra * 0.14, 1.2, 0.2, { pan: (i % 2 ? 1 : -1) * 0.3, rev: 0.8 }));
+      o.nota("violin", 88, golpe + negra * 0.5, negra * 3.5, 0.14, { ataque: 0.6, liberar: 1.2, rev: 0.8 });
+    }
+    if (c === 1) {
+      // entre las nubes: una nota larga y suave de flauta, cada vez más lejos
+      o.nota("flauta", 77, t0 + negra, negra * 2.5, 0.18, { ataque: 0.4, liberar: 1, rev: 0.9 });
+      [84, 79, 76].forEach((n, i) => o.nota("xilofono", n, t0 + negra * (1.5 + i), 0.5, 0.08, { rev: 0.9 }));
+    }
+  },
+};
+
+/* ------------------------------ Cinemática: la esperanza ------------------------------ */
+const CINE_ESPERANZA: Cancion = {
+  bpm: 72,
+  compases: 4,
+  bucle: false,
+  compas({ o, t0, negra, c }) {
+    const corch = negra / 2;
+    if (c === 0) {
+      // despierta: la caja de música recuerda el tema de Cinnaria
+      frase(o, "xilofono", [[72, 2], [69, 1], [72, 1], [77, 2], [76, 2]], t0 + negra * 0.5, corch, 0.2, { rev: 0.7 }, 12);
+      FMAJ7.forEach((n, i) => o.nota("arpa", n + 12, t0 + i * corch, negra * 3, 0.16, { rev: 0.7 }));
+      o.nota("contrabajo", 41, t0, negra * 4, 0.35, { rev: 0.5 });
+    }
+    if (c === 1) {
+      // el clarinete sigue, las cuerdas entran
+      frase(o, "clarinete", [[74, 2], [71, 2], [72, 2], [74, 2]], t0, corch, 0.4, { rev: 0.5 });
+      DM7.forEach((n) => o.nota("violin", n + 12, t0, negra * 4, 0.08, { ataque: 0.6, liberar: 0.8, rev: 0.7 }));
+      o.nota("chelo", 50, t0, negra * 4, 0.22, { ataque: 0.4, rev: 0.6 });
+      o.nota("contrabajo", 38, t0, negra * 4, 0.4, { rev: 0.5 });
+      // redoble que crece hacia el salto
+      for (let i = 0; i < 16; i++) o.tambor(t0 + negra * 2 + i * negra * 0.125, 0.05 + i * 0.022, 130, 60, 0.12);
+    }
+    if (c === 2) {
+      // ¡el salto!: el tema en los cornos, heroico, con trompetas y arpa
+      frase(o, "corno", [[65, 2], [69, 1], [72, 1], [77, 2], [76, 1], [74, 1]], t0, corch, 0.45, { ataque: 0.03, liberar: 0.4, rev: 0.5 });
+      frase(o, "trompeta", [[77, 2], [81, 1], [84, 1], [89, 2], [88, 1], [86, 1]], t0, corch, 0.36, { liberar: 0.3, rev: 0.5 });
+      BBMAJ7.forEach((n) => o.nota("violin", n + 12, t0, negra * 2, 0.12, { ataque: 0.1, rev: 0.6 }));
+      C7SUS.forEach((n) => o.nota("violin", n + 12, t0 + negra * 2, negra * 2, 0.12, { ataque: 0.1, rev: 0.6 }));
+      o.nota("contrabajo", 46, t0, negra * 2, 0.6, { rev: 0.4 });
+      o.nota("contrabajo", 48, t0 + negra * 2, negra * 2, 0.6, { rev: 0.4 });
+      o.tambor(t0, 0.7, 110, 45, 0.7);
+      o.tambor(t0 + negra * 2, 0.5, 110, 45, 0.6);
+      const esc = [65, 69, 72, 77, 81, 84, 89, 93];
+      esc.forEach((n, i) => o.nota("arpa", n, t0 + i * 0.06, 1.4, 0.22, { rev: 0.7 }));
+    }
+    if (c === 3) {
+      // acorde final de Fa mayor, todos juntos, con la trompeta arriba
+      [53, 57, 60, 65, 69, 72].forEach((n) => {
+        o.nota("violin", n + 12, t0, negra * 3.5, 0.12, { ataque: 0.05, liberar: 1.2, rev: 0.7 });
+        o.nota("corno", n, t0, negra * 3.5, 0.13, { ataque: 0.05, liberar: 1.2, rev: 0.7 });
+      });
+      o.nota("trompeta", 89, t0, negra * 3, 0.38, { liberar: 1, rev: 0.7 });
+      o.nota("contrabajo", 41, t0, negra * 3.5, 0.65, { liberar: 1, rev: 0.5 });
+      o.tambor(t0, 0.8, 100, 40, 1.2);
+      for (let i = 0; i < 10; i++) o.tambor(t0 + negra * 2 + i * negra * 0.1, 0.1 + i * 0.03, 120, 50, 0.1);
+      [77, 81, 84, 89].forEach((n, i) => o.nota("xilofono", n + 12, t0 + negra * 0.5 + i * 0.1, 0.6, 0.15, { rev: 0.7 }));
+    }
+  },
+};
+
+export const CANCIONES: Record<Exclude<NombreCancion, "silencio">, Cancion> = {
+  cinnaria: CINNARIA_VALS,
+  aventura: AVENTURA,
+  jefe: JEFE,
+  victoria: VICTORIA,
+  cinePaz: CINE_PAZ,
+  cineTormenta: CINE_TORMENTA,
+  cineCaida: CINE_CAIDA,
+  cineEsperanza: CINE_ESPERANZA,
+};

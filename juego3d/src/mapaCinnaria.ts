@@ -39,6 +39,19 @@ export interface Cinnaria {
   vista: { pos: THREE.Vector3; mira: THREE.Vector3 };
   /** 0 = tapada por las nubes, 1 = las nubes ya se abrieron. */
   revelar(p: number): void;
+  /** Para la cinemática: dónde está cada cosa (en coordenadas del mundo). */
+  lugares: {
+    /** Centro de la plaza, sobre el piso. */
+    plaza: THREE.Vector3;
+    /** El Cristal de Cinnaria (su grupo: gira y sube y baja solo). */
+    cristal: THREE.Object3D;
+    /** Un punto de la orilla de la isla grande, hacia el ángulo `a` (radianes, desde el centro). */
+    borde(a: number): THREE.Vector3;
+  };
+  /** Los animalitos que pasean (los ocho primeros dan vueltas en la plaza). */
+  bichos: THREE.Object3D[];
+  /** 0 = colores de siempre … 1 = la ciudad gris (cuando le roban el Cristal). */
+  apagar(k: number): void;
 }
 
 const PASTEL = [0xff9ec8, 0x8ec8ff, 0xc0a0ff, 0x9fe8c8, 0xffe08a];
@@ -1020,9 +1033,36 @@ export function crearCinnaria(animar: Animar): Cinnaria {
     nubes.push({ o: n, base: p, dir: dir.normalize(), mat, esc: n.scale.clone() });
   }
   let revelado = -1;
+  // para apagar la ciudad: los materiales con color (no las nubes), con su color de siempre
+  let colores: { m: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial; color: THREE.Color; brillo: number }[] | null = null;
+  const gris = new THREE.Color();
   return {
     grupo: g,
     vista,
+    lugares: {
+      plaza: P(PLAZA.x, PLAZA.z, 0.3),
+      cristal,
+      borde: (a: number) => P(Math.cos(a) * (RADIO - 5), Math.sin(a) * (RADIO - 5)),
+    },
+    bichos: bichos.map((b) => b.o),
+    apagar(k: number) {
+      if (!colores) {
+        colores = [];
+        const vistos = new Set<THREE.Material>();
+        g.traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+          if (!m || vistos.has(m) || !(m instanceof THREE.MeshStandardMaterial || m instanceof THREE.MeshBasicMaterial)) return;
+          vistos.add(m);
+          colores!.push({ m, color: m.color.clone(), brillo: m instanceof THREE.MeshStandardMaterial ? m.emissiveIntensity : 1 });
+        });
+      }
+      for (const c of colores) {
+        const l = c.color.r * 0.3 + c.color.g * 0.59 + c.color.b * 0.11;
+        gris.setRGB(l * 0.8, l * 0.8, l * 0.9);
+        c.m.color.copy(c.color).lerp(gris, k);
+        if (c.m instanceof THREE.MeshStandardMaterial) c.m.emissiveIntensity = c.brillo * (1 - k * 0.85);
+      }
+    },
     revelar(p: number) {
       if (Math.abs(p - revelado) < 0.001) return;
       revelado = p;

@@ -121,23 +121,32 @@ Detalles del mapa:
   - `?depurar` deja `window.__reino` para pruebas (en `npm run juego` está siempre).
 
 ## La historia
-Cinnabot y sus amigos vienen de **Cinnaria**, una isla-ciudad entre las nubes, muy por encima del **Reino Nublar** (desde el PR #66). Una noche llega el **Barón Granizo** con su Tormenta Gris: quiere el **poder oculto** de Cinnaria.
-- Se lleva a los amigos de Cinnabot (**Copito, Brisa, Gotita, Pompón, Lucero, Ascua, Nébula y Kumo**, cada uno a un reino distinto del Reino Nublar) y a **toda la gente de la ciudad**.
-- Roba los **Cristales Arcoíris**, que mantienen las nubes a flote.
+Cinnabot y sus amigos vienen de **Cinnaria**, una isla-ciudad entre las nubes, muy por encima del **Reino Nublar** (desde el PR #66). Su **Cristal de Cinnaria** guarda un **poder oculto** que mantiene la ciudad a flote. Una tarde llega la **Tormenta Gris**, y con ella el **Capitán Trueno**, secuaz del misterioso **Barón Granizo**:
+- encierra a los amigos de Cinnabot (**Copito, Brisa, Gotita, Pompón, Lucero, Ascua, Nébula y Kumo**, cada uno termina en un reino distinto del Reino Nublar) y se lleva a **toda la gente de la ciudad**;
+- roba el Cristal de Cinnaria para su amo, y la ciudad se queda gris.
 
-Cinnabot despierta solo… pero con un **propulsor** nuevo que lo lleva flotando a todas partes. Su camino:
+El **Barón Granizo no aparece**: solo se nombra (nadie lo ha visto jamás). Es el jefe final y se verá recién al final del juego. Los que aparecen son sus secuaces.
+
+Cinnabot intenta detener al Capitán, pero un trueno lo lanza fuera de la isla y cae hasta la pradera del Reino Nublar. Ahí despierta con su **propulsor** nuevo. Su camino:
 1. juntar cristales;
-2. derrotar al ejército del Barón;
+2. derrotar al ejército del Barón (el primero, el Capitán Trueno, cuida a Copito);
 3. liberar a sus amigos, uno por capítulo;
-4. llegar a la **Fortaleza Tormenta** (ya se ve a lo lejos, con relámpagos) y pelear con el Barón.
+4. llegar a la **Fortaleza Tormenta** (ya se ve a lo lejos, con relámpagos) y, al final, enfrentar al Barón.
 
-**La introducción es una cinemática** (`cinematica.ts`) hecha en el mismo motor, de unos 38 s. Tiene franjas de cine y subtítulos cortos, y se salta con «Saltar», Enter o Esc:
-1. Una grúa baja sobre Cinnaria: Cinnabot y sus ocho amigos bailan en ronda bajo los cinco Cristales Arcoíris.
-2. La cámara da la vuelta a la ronda. Cae la noche y Cinnabot se queda dormido (con sus «z»).
-3. El cielo se vuelve tormenta y llega volando el **Barón Granizo**: un nubarrón gigante con corona de hielo, ojos enojados y sonrisa con colmillos. Se ríe («¡JA, JA, JA!»), caen relámpagos, granizo y lluvia, y cambia la música. Los amigos se asustan (carita triste) y Cinnabot sigue durmiendo.
-4. Caen jaulas del cielo sobre cada amigo, los cristales suben en espiral hacia el Barón y todo se va con él.
-5. Amanece: Cinnabot, solo, despierta y mira a los lados.
-6. Enciende el propulsor, salta («¡Vamos!»), se da vuelta y la cámara se pone detrás de él mirando la Fortaleza Tormenta a lo lejos. Entonces empieza el capítulo.
+**La introducción es una cinemática** (`cinematica.ts`, rehecha en el PR #66) hecha en el mismo motor, de unos 63 s, con **cortes de cámara**, planos generales y primeros planos, cámara en mano en el ataque, fundidos y su propia música. Pasa en la misma Cinnaria del mapa (con todo un poco más grande que en el mapa) y termina abajo, en la pradera. Tiene franjas de cine y subtítulos cortos, y se salta con «Saltar», Enter o Esc:
+1. Entra de negro: la cámara vuela sobre el mar de nubes hacia Cinnaria al amanecer.
+2. Vuelta alrededor del Cristal de Cinnaria.
+3. En la plaza, Cinnabot y sus ocho amigos bailan en ronda.
+4. Plano general: atardece y una muralla de tormenta avanza por el mar de nubes; se hace de noche.
+5. Contrapicado: el Capitán Trueno, gigante, sale de la tormenta con su tropa de Nubarrones y se ríe («¡JA, JA, JA!»).
+6. El ataque, en tres cortes: rayos sobre los techos, jaulas que caen sobre los amigos, y los Nubarrones que se llevan a la gente de la ciudad en remolino.
+7. Un remolino arranca el Cristal, que sube en espiral hasta el Capitán; la ciudad pierde el color.
+8. Cinnabot salta hacia el Capitán, pero un trueno lo lanza fuera de la isla (se lo ve salir volando por la orilla).
+9. Cae hacia el mar de nubes y la pantalla se pone blanca.
+10. Abajo, en la pradera: aterriza, queda tirado, despierta y mira a los lados.
+11. Enciende el propulsor, salta («¡Vamos!»), se da vuelta y la cámara mira la Fortaleza Tormenta a lo lejos. Entonces empieza el capítulo.
+
+Para filmar en Cinnaria, la cinemática agranda la niebla y lo lejos que ve la cámara, hace que el cielo siga a la cámara y agranda a Cinnabot; al bajar a la pradera deja todo como estaba. `mapaCinnaria.ts` le entrega dónde está la plaza, el Cristal, la orilla y los animalitos, y una función para dejar la ciudad gris.
 
 | Capítulo | Reino | Lugar | Amigo | Guardián | Estado |
 |---|---|---|---|---|---|
@@ -420,14 +429,18 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
   - botones táctiles más chicos y transparentes.
 - **Sonido**: efectos sintetizados con Web Audio, sin archivos (aterrizajes, derrapes, bostezo, descargas, cañón, combos…). Se apagan en la pausa.
 - **Música con instrumentos de verdad** (`musica.ts`): notas grabadas de piano, flauta, clarinete, xilófono, contrabajo, arpa, violín, chelo, corno y trompeta (paquetes MIT de tonejs-instruments; ver `juego3d/publico/musica/CREDITOS.md`), afinadas por un sampler propio con reverb de sala:
-  - «Pradera Pompón»: jazz juguetón con swing en Re mayor (contrabajo caminando, piano, flauta y clarinete con la melodía, xilófono, arpa y violines, escobillas);
-  - «Capitán Trueno»: orquesta en re menor (chelos insistentes, cornos, trompetas y timbales);
-  - «¡Victoria!»: fanfarria al rescatar a Copito.
+  - las canciones son originales, de forma larga (varias secciones) y **cambian en cada vuelta**: otro instrumento toma la melodía, entran segundas voces y contracantos, y a veces hay un intermedio suave, para que no se sientan repetitivas (desde el PR #66);
+  - «Vals de Cinnaria» (título): vals en 3/4 en Fa lidio, con caja de música, arpa, flauta, clarinete y cuerdas; 32 compases (A, B, A' y una C que se va a Reb y Mib);
+  - «Rumbo al Reino Nublar» (niveles): giga en 6/8 en Re mixolidio, de aire celta: flauta, clarinete y violín con la melodía, cuerdas en pizzicato, arpa y un tambor tipo bodhrán;
+  - «Capitán Trueno» (jefes): en 7/8 (2+2+3) en mi frigio: chelos sin parar, cornos y después trompetas, violines en trémolo y timbales;
+  - «¡Victoria!»: fanfarria al rescatar a un amigo;
+  - la cinemática tiene su propia música en cuatro partes: la paz de Cinnaria (el vals, íntimo), la tormenta (Do frigio, cornos, trompetas y redobles), la caída (golpe del trueno y glissando de arpa hacia abajo) y la esperanza (el tema de Cinnaria vuelve heroico, con un acorde final de toda la orquesta).
+  - Antes sonaba siempre lo mismo (también durante la cinemática) y era muy repetitiva.
 
 ## Código (`juego3d/`)
 - `vite.config.ts`: proyecto Vite aparte (puerto 5180). **No** es parte de `build:web`.
 - `src/main.ts`: interfaz (pantallas, HUD, táctil, franjas y subtítulos de la cinemática).
-- `src/cinematica.ts`: la cinemática de la introducción (tomas, Barón Granizo, jaulas, tormenta).
+- `src/cinematica.ts`: la cinemática de la introducción (en Cinnaria y en la pradera: tomas, cortes, el Capitán Trueno y sus Nubarrones, jaulas, el robo del Cristal, la caída).
 - `src/nubes.ts`: nubes de copos, velos de neblina y anillos de neblina de las islas.
 - `src/version.ts`: la versión del juego.
 - `src/juego.ts`: motor (arma el capítulo, cuadro a cuadro, cámara, colisiones con objetos).
@@ -453,7 +466,7 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - `src/mundo.ts`: cielo, luces y fortaleza.
 - `src/post.ts`: postprocesado y niveles de calidad.
 - `src/guantes.ts`: el puño de los Guantes Resorte.
-- `src/musica.ts`: la orquesta de muestras y las canciones.
+- `src/musica.ts`: la orquesta de muestras y las canciones (vals del título, giga de los niveles, 7/8 de los jefes, victoria y las cuatro partes de la cinemática).
 - `src/pradera.ts`: pasto, flecos de la orilla, flores, arbustos, piedras, hongos y mariposas, con shader de viento.
 - `src/texturas.ts`: la textura pintada por código del agua de las cascadas.
 - `src/nivel2.ts`, `src/nivel3.ts`: los capítulos 2 y 3; `src/niveles.ts`: la lista de capítulos; `src/ayudasNivel.ts`: ayudas para escribirlos (filas y arcos de monedas, orilla de una isla para las enredaderas).
@@ -493,4 +506,4 @@ Desde el PR #64 cada capítulo tiene un guardián que **pelea distinto** (antes 
 - [[PR 63 - Juego 1.0.7 capítulos 2 y 3, trepar, minijuegos, jefe nuevo, estilo tierno y arreglo de la última bandera|PR #63]]: Ale pidió quitar las texturas y hacerlo más tierno sin perder lo lindo, arreglar la última bandera del capítulo 1 (te tiraba al vacío), una pelea con el jefe menos tosca, y más capítulos, más largos, con cosas de escalar y minijuegos.
 - [[PR 64 - Juego 1.0.8 ambientaciones por capítulo, enemigos y jefes nuevos, combo y picada, ventarrones y géiseres|PR #64]]: Ale dijo que el juego era muy fácil, con niveles cortos y enemigos y jefes repetidos, que las islas tenían mucho pasto en la orilla y casi nada al medio, y que se veía apagado, «como de Roblox». Pidió más mecánicas, niveles más largos, una ambientación por capítulo, más enemigos con habilidades distintas y que Cinnabot hiciera más cosas, con animaciones distintas por golpe.
 - [[PR 65 - Juego 1.0.9 siete reinos árboles gigantes, castillo de ladrillos, nieve, arcoíris, volcán y estrellas|PR #65]]: Ale pidió escenarios distintos, como reinos: árboles gigantes que atraviesan las nubes, un castillo gigante en el cielo con islas de ladrillo, montañas nevadas, arcoíris, un volcán con lava y uno estelar. Después pidió que estuvieran en un mapa 3D con niebla que se disipa, y que el mapa fuera una isla gigante, detallada y realista, con los biomas repartidos (sin líneas) y sombras. Después pidió el mapa más grande y con más detalle, y al final cascadas que caigan al vacío, islas flotando encima, el castillo flotando, árboles gigantes de verdad y una zona con estrellas, con la isla dos veces más grande. (Los últimos cuatro cambios del mapa quedaron fuera del merge del #65 y llegaron con el #66.)
-- [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|PR #66]]: Ale pidió arcoíris y animales pasando por el cielo y las nubes: una ballena voladora estelar, dragones como serpientes voladoras, y el mapa un poco más grande hacia un lado con un bioma de la Asia antigua (templos, bambú). Se hizo un reino completo, el octavo, con sus tres niveles, guardián y amigo. Después Ale dijo que la punta nueva se veía como un bloque pegado: la isla pasó a ser un solo óvalo grande y redondeado, y las cascadas de la orilla bajan pegadas a la pared del acantilado (antes caían por dentro de la pared y no se veían). Al final pidió empezar con un solo reino, que la historia parta en Cinnaria (la isla de donde vienen y de donde el Barón se llevó a sus amigos y a toda la ciudad por su poder oculto) y un botón en el mapa que suba la cámara hasta Cinnaria, con nubes que se abren. Al verla dijo que se veía muy simétrica y sin vida: se rehízo más majestuosa (terrazas, palacio con el Cristal de Cinnaria, islitas con puentes, dirigibles, nubes alrededor y animales volando). Luego dijo que las nubes se veían muy feas: todas pasaron a ser cúmulos de dibujo animado con luz propia (`nubesBonitas.ts`). Después pidió las de Cinnaria más densas y con formas diferentes, y al verlas dijo que se veían raras: se rediseñaron desde cero (envolvente sin estirar, pliegues en sombra, sombras del sol y un mar de nubes continuo bajo Cinnaria).
+- [[PR 66 - Juego 1.1.0 Reino de los Cerezos, ballena estelar, dragones y arcoíris en el cielo|PR #66]]: Ale pidió arcoíris y animales pasando por el cielo y las nubes: una ballena voladora estelar, dragones como serpientes voladoras, y el mapa un poco más grande hacia un lado con un bioma de la Asia antigua (templos, bambú). Se hizo un reino completo, el octavo, con sus tres niveles, guardián y amigo. Después Ale dijo que la punta nueva se veía como un bloque pegado: la isla pasó a ser un solo óvalo grande y redondeado, y las cascadas de la orilla bajan pegadas a la pared del acantilado (antes caían por dentro de la pared y no se veían). Al final pidió empezar con un solo reino, que la historia parta en Cinnaria (la isla de donde vienen y de donde el Barón se llevó a sus amigos y a toda la ciudad por su poder oculto) y un botón en el mapa que suba la cámara hasta Cinnaria, con nubes que se abren. Al verla dijo que se veía muy simétrica y sin vida: se rehízo más majestuosa (terrazas, palacio con el Cristal de Cinnaria, islitas con puentes, dirigibles, nubes alrededor y animales volando). Luego dijo que las nubes se veían muy feas: todas pasaron a ser cúmulos de dibujo animado con luz propia (`nubesBonitas.ts`). Después pidió las de Cinnaria más densas y con formas diferentes, y al verlas dijo que se veían raras: se rediseñaron desde cero (envolvente sin estirar, pliegues en sombra, sombras del sol y un mar de nubes continuo bajo Cinnaria). También pidió mover, acercar y girar la cámara del mapa. Al final pidió otra música (distinta y única, que no sonara en la cinemática) y una cinemática con cortes de cámara, atacando Cinnaria, sin mostrar al jefe final: se rehicieron las dos, y quien ataca es el Capitán Trueno, secuaz del Barón.

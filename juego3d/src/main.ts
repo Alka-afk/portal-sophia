@@ -300,6 +300,11 @@ const uiCine = {
       el.classList.add("visible");
     }, 180);
   },
+  fundido(k: number, color = "#0b0a1c") {
+    const f = $("cine-fundido");
+    f.style.opacity = String(k);
+    if (k > 0) f.style.background = color;
+  },
   destello() {
     const b = $("cine-blanco");
     b.style.opacity = "0.85";
