@@ -10,9 +10,12 @@
  *  - bosque: un sendero que serpentea entre muchos árboles, con un claro escondido;
  *  - terrazas: escalones altos que se suben saltando;
  *  - cresta: un lomo de roca angosto sobre el vacío (a veces con ventarrón);
+ *  - cuesta: una subida ancha por la que bajan rodando bolas de granizo enormes (como las rocas de Crash
+ *    Bandicoot); hay que esconderse en los recovecos de los lados;
  *  - abismos: la tierra se corta y se cruza con islitas, nubes que se caen, plataformas viajeras,
  *    ascensores, un puente colgante o con viento de lado.
- * Termina en la Puerta Estrella. Siempre sale igual (la semilla es fija), y las pruebas recorren el camino
+ * Por todo el camino hay rocas de oro para romper (DK Bananza) y montoncitos de cajas con alguna TNT al
+ * medio (Crash). Termina en la Puerta Estrella. Siempre sale igual (la semilla es fija), y las pruebas recorren el camino
  * de cada nivel (RECORRIDOS: cada tramo a pie o saltando).
  */
 import { anillo, arco, linea, M, vuelo } from "./ayudasNivel";
@@ -21,7 +24,7 @@ import { Tierra, distanciaA, ondas } from "./terreno";
 import { dentroDe, type EnemigoDef, type NivelDef, type P3, type PlataformaDef, type SueloTierra, type ZonaTierra } from "./tipos";
 
 /** Secciones de un nivel. Las de abismo cortan la tierra y se cruzan saltando. */
-export type Seccion = "pradera" | "rio" | "meseta" | "bosque" | "terrazas" | "cresta" | "islitas" | "caen" | "viajera" | "ascensor" | "bajada" | "puente" | "ventarron";
+export type Seccion = "pradera" | "rio" | "meseta" | "bosque" | "terrazas" | "cresta" | "cuesta" | "islitas" | "caen" | "viajera" | "ascensor" | "bajada" | "puente" | "ventarron";
 type Especial = "hielo" | "llamas" | "geiser" | "corriente" | "canon";
 type Enemigo = EnemigoDef["tipo"];
 
@@ -49,6 +52,8 @@ export interface Paso {
 export interface Recorrido {
   pasos: Paso[];
   secretos: { tipo: "geiser" | "corriente"; k: number; destino: number }[];
+  /** Desde la cuesta del granizo hasta cada recoveco (hay que poder esconderse caminando). */
+  refugios: Paso[];
 }
 export const RECORRIDOS = new Map<NivelDef, Recorrido>();
 
@@ -74,7 +79,7 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
   const tema = TEMAS[def.tema];
   const plats: PlataformaDef[] = [];
   const zonas: ZonaTierra[] = [];
-  const rec: Recorrido = { pasos: [], secretos: [] };
+  const rec: Recorrido = { pasos: [], secretos: [], refugios: [] };
   const n: NivelDef = {
     numero: 0,
     nombre: def.nombres[etapa - 1],
@@ -151,6 +156,22 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
     if (explicados.has(titulo)) return;
     explicados.add(titulo);
     n.letreros.push({ ...p, titulo, texto, teclas });
+  };
+
+  n.rocas = [];
+  n.rodaderos = [];
+  /** Roca de oro (chica o grande); puede guardar un corazón o un cristal. */
+  const roca = (p: P3, grande = false, guarda?: "corazon" | "cristal") => n.rocas!.push(guarda ? { ...p, grande, guarda } : { ...p, grande });
+  /**
+   * Un montoncito de cajas al costado del sendero (perpendicular a él): a veces con una TNT al medio, para
+   * reventarlas todas de una (como en Crash).
+   */
+  const montonCajas = (pts: { x: number; z: number }[], f: number, lado: number, tnt: boolean) => {
+    for (const k of [-1, 0, 1]) {
+      const p = alLado(pts, f + k * 0.03, lado);
+      n.cajas.push(tnt && k === 0 ? { ...p, tnt: true } : { ...p, monedas: 2 });
+    }
+    if (tnt) letrero(alLado(pts, f - 0.07, lado * 0.6), "Caja TNT", "Si la pisas cuenta 3, 2, 1… ¡y explota! Si la golpeas, revienta al tiro y rompe las cajas de al lado. ¡Aléjate!");
   };
 
   const llano = (x: number, z: number, w: number, d: number, y: number, o: { forma?: "elipse" | "caja"; giro?: number; suelo?: SueloTierra; hielo?: boolean; orilla?: number } = {}) => zona({ tipo: "llano", x, z, w, d, y, forma: o.forma ?? "caja", giro: o.giro, suelo: o.suelo, hielo: o.hielo, orilla: o.orilla ?? 1.3 });
@@ -311,6 +332,9 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
     monedasSenda(pts, 0.12, 0.26, 4);
     monedasSenda(pts, 0.62, 0.7, 3);
     n.cajas.push({ ...alLado(pts, 0.45, s * 3.2), monedas: 3 });
+    montonCajas(pts, 0.3, -s * 3.6, rnd() < (dificil ? 0.8 : 0.5));
+    roca(alLado(pts, 0.58, -s * 3.8));
+    if (lomas[2]) roca(T(lomas[2].x + 1.5, lomas[2].z + 1.5), true, rnd() < 0.5 ? "corazon" : undefined);
     n.arboles.push(alLado(pts, 0.2, s * 4), alLado(pts, 0.86, -s * 4.2));
     arboleda(mx - s * 13, c.z - L * 0.35, 6, 9, [pts], c.y);
     arboleda(mx + s * 11, c.z - L * 0.72, 6, 7, [pts], c.y);
@@ -428,6 +452,8 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
     n.enemigos.push(enemigo(proximoEnemigo(), alLado(despues, 0.6, lado * 2.6)));
     monedasSenda(antes, 0.2, 0.8, 3);
     monedasSenda(despues, 0.3, 0.8, 3);
+    montonCajas(despues, 0.75, -lado * 3.2, true);
+    roca(alLado(antes, 0.45, lado * 3.4));
     // a la orilla del río, cerca de la cascada, un corazón o un cristal
     const orillaP = T(c.x - lado * 13, zA - 0.2);
     if (alt(orillaP.x, orillaP.z) != null && !ponerCristal(orillaP, agua ? "Cristal de la cascada" : "Cristal de la grieta")) n.corazones.push(orillaP);
@@ -444,6 +470,7 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
     llano(px, pz, 20, 18, arriba, { orilla: 0.4 });
     llano(px, c.z - L + 2, 26, 14, c.y);
     const rx = c.x - lado * 7.5;
+    const vx0 = px + lado * 4;
     const subida = [
       { x: c.x, z: c.z, y: c.y },
       { x: c.x, z: c.z - 4, y: c.y },
@@ -466,9 +493,14 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
     ];
     senda(bajada, 3.8, "piedra");
     letrero(T(c.x + lado * 2.4, c.z - 3), "Meseta", "Sube por la rampa de piedra hasta el mirador (o trepa la enredadera del frente).");
+    letrero(T(vx0 - lado * 3, c.z - 17), "Pared", "Salta contra la pared: Cinnabot se desliza despacio. ¡Salta otra vez para impulsarte hacia afuera! Y si un borde te queda justo, se agarra solo.", ["Saltar contra la pared", "Saltar otra vez"]);
     // el mirador de arriba
     ponerBandera(T(px - lado * 3, c.z - 27));
-    if (!ponerCristal(T(px + lado * 6.5, pz - 4), "Cristal del mirador")) ponerNubotin(T(px + lado * 6.5, pz - 4));
+    // el cristal del mirador está adentro de una roca de oro grande: hay que romperla
+    if (n.cristales.length < 3) {
+      n.cristales.push({ ...T(px + lado * 6.5, pz - 4), nombre: "Cristal de la roca", oculto: "roca" });
+      roca(T(px + lado * 6.5, pz - 4), true, "cristal");
+    } else ponerNubotin(T(px + lado * 6.5, pz - 4));
     n.enemigos.push(enemigo(dificil ? "granicero" : proximoEnemigo(), T(px + lado * 2, pz + 2)));
     n.monedas.push(...anillo({ x: px - lado * 4, y: NaN, z: pz - 4 }, 1.6, 7));
     n.arboles.push(T(px + lado * 7, pz + 5), T(px - lado * 7, pz - 6));
@@ -524,6 +556,8 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
     if (!ponerNubotin(T(claro.x, claro.z - 1.5))) ponerCristal(T(claro.x, claro.z - 1.5), "Cristal del claro");
     n.monedas.push(...anillo({ x: claro.x, y: NaN, z: claro.z + 1 }, 2, 8));
     n.cajas.push({ ...T(claro.x + 2.5, claro.z - 2), monedas: 5, grande: dificil });
+    roca(T(claro.x - 2.6, claro.z - 1.5), false, "corazon");
+    montonCajas(pts, 0.86, 2.8, dificil);
     n.arboles.push(alLado(pts, 0.15, 3.2), alLado(pts, 0.4, -3.3), alLado(pts, 0.7, 3.2));
     // muchos árboles, menos en el sendero y en el claro
     for (let z = c.z - 1; z > c.z - L + 1; z -= 3.1)
@@ -602,6 +636,57 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
       n.enemigos.push({ tipo: "chispin", ...a, hasta: { x: b.x, z: b.z } });
     }
     return { x: nx, y: c.y, z: c.z - L };
+  };
+
+  /** Cuesta del granizo: una subida ancha por la que bajan rodando bolas de granizo enormes. */
+  const cuesta = (c: Cursor): Cursor => {
+    const L = dificil ? 50 : 42;
+    const sube = 6.5;
+    const s = signo();
+    const ex = Math.max(-18, Math.min(18, c.x + s * 4));
+    const z0 = c.z - 7,
+      z1 = z0 - L;
+    const arriba = c.y + sube;
+    llano(c.x, c.z - 3, 22, 10, c.y);
+    // la subida (de piedra) y los recovecos a los lados, a la altura de la subida en ese punto
+    const subida = [
+      { x: c.x, z: c.z, y: c.y },
+      { x: c.x, z: z0, y: c.y },
+      { x: ex, z: z1, y: arriba },
+      { x: ex, z: z1 - 4, y: arriba },
+    ];
+    senda(subida, 6.2, "piedra");
+    // es un cañón: barrancas de 2,5 a los dos lados, cortadas por los recovecos (alternados)
+    const recovecos: P3[] = [];
+    const ventanas: { f: number; lado: number }[] = [];
+    for (let k = 1; k * 9 < L - 4; k++) ventanas.push({ f: (k * 9) / L, lado: k % 2 ? 1 : -1 });
+    const enF = (f: number, off: number, dy = 0) => ({ x: lerp(c.x, ex, f) + off, z: lerp(z0, z1, f), y: lerp(c.y, arriba, f) + dy });
+    for (const v of ventanas) {
+      const p = enF(v.f, v.lado * 4.4);
+      llano(p.x, p.z, 3.6, 3.4, p.y, { orilla: 0.1 });
+      const q = T(p.x + v.lado * 0.4, p.z);
+      recovecos.push(q);
+      n.monedas.push({ ...q, y: NaN });
+      rec.refugios.push({ desde: T(enF(v.f, 0).x, p.z), hasta: q, modo: "pie" });
+    }
+    for (const lado of [-1, 1]) {
+      const cortes = ventanas.filter((v) => v.lado === lado).map((v) => v.f);
+      let f0 = 0;
+      for (const fc of [...cortes, 1.08]) {
+        // (los extremos del camino son redondos, de radio 3,2: el corte deja 2 m libres a cada lado)
+        const f1 = fc - 5.2 / L;
+        if (f1 > f0 + 0.02) zona({ tipo: "camino", puntos: [enF(f0, lado * 6.3, 2.5), enF(Math.min(1, f1), lado * 6.3, 2.5)], ancho: 6.4, suelo: "pasto" });
+        f0 = fc + 5.2 / L;
+      }
+    }
+    llano(ex, z1 - 9, 24, 14, arriba);
+    // las bolas: salen de arriba y bajan por el medio de la subida
+    n.rodaderos!.push({ puntos: [T(ex, z1 - 3), T(ex, z1), T(c.x, z0 + 1.5)], cada: dificil ? 3.4 : 4.2, radio: 2.2, vel: dificil ? 10.5 : 9, desfase: 2 });
+    letrero(T(c.x + 3.2, c.z - 2), "Cuesta del Granizo", "¡Bajan bolas de granizo rodando! Sube y escóndete en los recovecos de los lados cuando retumbe.");
+    ponerBandera(T(ex - 3, z1 - 8));
+    monedasSenda(subida, 0.15, 0.3, 3);
+    if (!ponerNubotin(T(ex + 6, z1 - 10))) roca(T(ex + 6, z1 - 10), true, "corazon");
+    return { x: ex, y: arriba, z: z1 - 4 };
   };
 
   /** La tierra sigue más allá del abismo: una explanada con la orilla a `hueco` de la última plataforma. */
@@ -709,6 +794,7 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
     else if (sec === "bosque") c = bosque(c);
     else if (sec === "terrazas") c = terrazas(c);
     else if (sec === "cresta") c = cresta(c, dificil || def.planes[etapa - 1].includes("ventarron"));
+    else if (sec === "cuesta") c = cuesta(c);
   }
 
   /* ------------------------------ la meta: la Puerta Estrella ------------------------------ */
@@ -727,6 +813,8 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
   while (n.cristales.length < 3) n.cristales.push({ ...T(c.x + (n.cristales.length % 2 ? 4 : -4), c.z - 11 - n.cristales.length), nombre: "Cristal de la meta" });
   while (n.nubotines.length < 3) n.nubotines.push({ ...T(c.x + 5, c.z - 8 - n.nubotines.length * 1.6), nombre: nombresNubotin[(reino + nubotin++) % nombresNubotin.length] });
   if (!n.corazones.length) n.corazones.push(T(c.x + 2.5, c.z - 6));
+  // en la plaza de la meta, una roca de oro para romper al llegar
+  roca(T(c.x + 6, c.z - 13), n.rocas!.length % 2 === 0);
 
   /* ------------------------------ alturas: todo sobre la tierra ------------------------------ */
   const final = new Tierra(zonas);
@@ -760,10 +848,12 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
   n.arboles = fijar(n.arboles, 0, false);
   n.arboleda = fijar(n.arboleda!, 0, false);
   n.casas = fijar(n.casas, 0, false);
+  n.rocas = fijar(n.rocas!, 0, false);
+  for (const r of n.rodaderos!) r.puntos = r.puntos.map((p) => ({ ...p, y: final.alturaEn(p.x, p.z) ?? 0 }));
   n.geiseres = fijar(n.geiseres!);
   n.corrientes = fijar(n.corrientes!);
   n.canones = fijar(n.canones!).map((k) => ({ ...k, hacia: fijar([k.hacia])[0] }));
-  for (const p of rec.pasos) {
+  for (const p of [...rec.pasos, ...rec.refugios]) {
     for (const q of [p.desde, p.hasta])
       if (Number.isNaN(q.y)) {
         const h = final.alturaEn(q.x, q.z);

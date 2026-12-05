@@ -37,7 +37,10 @@ export type EstadoAnim =
   | "rueda"
   | "enganche"
   | "vuela"
-  | "trepa";
+  | "trepa"
+  | "pared"
+  | "cornisa"
+  | "subeCornisa";
 
 export interface Pose {
   estado: EstadoAnim;
@@ -55,6 +58,8 @@ export interface Pose {
   alBorde?: boolean;
   /** Qué brazo pega (los golpes se alternan). */
   lado?: number;
+  /** Hacia dónde mirar con la cabeza (ángulo respecto del cuerpo): lo interesante que tiene cerca. */
+  mirar?: number | null;
 }
 
 /** Tamaño del modelo en el juego: Cinnabot queda de ~1,4 de alto. */
@@ -100,6 +105,7 @@ export class Cinnabot {
   /** Estirar/aplastar y volteretas. */
   readonly pivote = new THREE.Group();
   readonly cara = new Cara();
+  private mirada = 0;
   private modelo = new THREE.Group();
   private partes: Record<string, Parte> = {};
   private cojin!: THREE.Mesh;
@@ -120,7 +126,7 @@ export class Cinnabot {
   private sueloPrev = true;
   private expresionFija: { e: Expresion; t: number } | null = null;
   /** Avisa al juego de momentos de la animación (para partículas: «z» al dormir, polvo al derrapar). */
-  alMomento: (m: "duerme" | "derrape" | "bosteza") => void = () => {};
+  alMomento: (m: "duerme" | "derrape" | "bosteza" | "pared" | "apura") => void = () => {};
   private tMomento = 0;
 
   static async cargar(alProgreso?: (p: number) => void): Promise<Cinnabot> {
@@ -333,6 +339,14 @@ export class Cinnabot {
     } else if (estado === "herido") {
       ry = pose.t * 14;
       rx = -0.3;
+    } else if (estado === "pared") {
+      // pegado a la pared: echado un poco para atrás, temblando al resbalar
+      rx = -0.28;
+      rz = Math.sin(t * 38) * 0.035;
+    } else if (estado === "cornisa") {
+      rx = 0.12 + Math.sin(t * 3.2) * 0.06; // cuelga y se mece
+    } else if (estado === "subeCornisa") {
+      rx = Math.sin(Math.min(1, pose.t / 0.32) * Math.PI) * 0.55; // se impulsa hacia adelante
     }
 
     // ---- extremidades ----
@@ -391,6 +405,18 @@ export class Cinnabot {
           brazoR.z = 2.5 * sal;
           brazoR.x = Math.sin(t * 16) * 0.5 * sal;
           expresion = "guino";
+        }
+        // se impacienta: da saltitos y apunta hacia adelante, «¡vamos!» (11–12,6 s, como Astro Bot)
+        const apura = campana(q, 11, 12.6);
+        if (apura > 0) {
+          bob = Math.abs(Math.sin(t * 11)) * 0.16 * apura;
+          brazoR.x = -1.6 * apura;
+          brazoR.z = 0.25 * apura;
+          brazoL.z = -0.5 * apura + Math.sin(t * 11) * 0.2 * apura;
+          orejaL = -0.3 * apura + Math.sin(t * 22) * 0.2 * apura;
+          orejaR = 0.3 * apura - Math.sin(t * 22) * 0.2 * apura;
+          if (apura > 0.3) expresion = "feliz";
+          if (q > 11.2 && this.tMomento < 11.2) this.alMomento("apura");
         }
         // a dormir (desde 13 s)
         const sueno = Math.min(1, Math.max(0, (q - 13) / 0.8));
@@ -594,6 +620,41 @@ export class Cinnabot {
         expresion = "explica";
         break;
       }
+      case "pared": {
+        // una mano apoyada en la pared, la otra afuera; las orejas aletean del susto
+        brazoR.x = -1.9;
+        brazoR.z = 0.55;
+        brazoL.x = -0.2;
+        brazoL.z = -1.5 + Math.sin(t * 12) * 0.15;
+        orejaL = -0.35 + Math.sin(t * 22) * 0.2;
+        orejaR = 0.5 - Math.sin(t * 22) * 0.2;
+        cabeza.y = 0.35; // mira de reojo hacia afuera, buscando dónde saltar
+        expresion = "explica";
+        if (pose.t < dt * 1.5) this.alMomento("pared");
+        break;
+      }
+      case "cornisa": {
+        // colgado del borde con las dos manos, las orejas caídas
+        brazoL.x = brazoR.x = -2.75;
+        brazoL.z = -0.35;
+        brazoR.z = 0.35;
+        orejaL = 0.45 + Math.sin(t * 3.2) * 0.08;
+        orejaR = -0.45 - Math.sin(t * 3.2) * 0.08;
+        cabeza.x = -0.25;
+        expresion = pose.t < 0.5 ? "sorprendido" : "explica";
+        break;
+      }
+      case "subeCornisa": {
+        // empuja con las manos hacia abajo y sube
+        const k = Math.min(1, pose.t / 0.32);
+        brazoL.x = brazoR.x = lerp(-2.75, 0.5, k);
+        brazoL.z = -0.35 - k * 0.4;
+        brazoR.z = 0.35 + k * 0.4;
+        orejaL = -0.4 * k;
+        orejaR = 0.4 * k;
+        expresion = "feliz";
+        break;
+      }
       case "vuela": {
         brazoL.x = brazoR.x = -2.9;
         brazoL.z = -0.25;
@@ -634,6 +695,12 @@ export class Cinnabot {
     act("Brazo_R", brazoR.x, 0, brazoR.z);
     act("Oreja_L", orejaX, 0, orejaL + or.l);
     act("Oreja_R", orejaX, 0, orejaR - or.r);
+    // mira lo interesante que tiene cerca (una moneda, un cristal, un enemigo), como Astro Bot y Mario
+    if (pose.mirar != null && (estado === "quieto" || estado === "corre") && !pose.alBorde && !(estado === "quieto" && pose.t > 12.8)) {
+      const objetivo = THREE.MathUtils.clamp(pose.mirar, -1, 1) * (estado === "corre" ? 0.55 : 0.85);
+      this.mirada = lerp(this.mirada, objetivo, suave(dt, 6));
+    } else this.mirada = lerp(this.mirada, 0, suave(dt, 6));
+    cabeza.y += this.mirada;
     act("Cabeza", cabeza.x, cabeza.y, cabeza.z);
     // ---- propulsor y núcleo ----
     if (estado === "planeo" || estado === "enganche" || estado === "largo" || estado === "vuela") empuje = 1.6;

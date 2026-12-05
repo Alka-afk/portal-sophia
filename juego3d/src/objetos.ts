@@ -219,12 +219,53 @@ export class PlatViva implements Suelo {
 }
 
 /* ============================ cajas ============================ */
+/** Las caras de la caja TNT: «TNT» o el número de la cuenta. */
+const texTNT = new Map<string, THREE.CanvasTexture>();
+function texturaTNT(texto: string): THREE.CanvasTexture {
+  let t = texTNT.get(texto);
+  if (t) return t;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#e8433f";
+  g.fillRect(0, 0, 128, 128);
+  // borde de madera más oscuro y esquinas con remaches
+  g.strokeStyle = "#9c2420";
+  g.lineWidth = 12;
+  g.strokeRect(6, 6, 116, 116);
+  g.fillStyle = "#ffd76a";
+  for (const [x, y] of [
+    [14, 14],
+    [114, 14],
+    [14, 114],
+    [114, 114],
+  ]) {
+    g.beginPath();
+    g.arc(x, y, 6, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = texto === "TNT" ? "#fff3c2" : "#ffffff";
+  g.font = `900 ${texto === "TNT" ? 46 : 84}px system-ui, sans-serif`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(texto, 64, 68);
+  t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  texTNT.set(texto, t);
+  return t;
+}
+
 export class Caja implements Suelo {
   readonly tipo: TipoSuelo = "puente";
   readonly grupo = new THREE.Group();
   readonly grande: boolean;
   readonly monedas: number;
   readonly corazon: boolean;
+  /** Caja TNT (de Crash Bandicoot): al pisarla cuenta 3, 2, 1… y explota; golpeada explota al tiro. */
+  readonly tnt: boolean;
+  /** Segundos que le quedan a la cuenta (−1: apagada). */
+  cuenta = -1;
+  private matTNT: THREE.MeshStandardMaterial | null = null;
   activa = true;
   dx = 0;
   dy = 0;
@@ -236,13 +277,29 @@ export class Caja implements Suelo {
     readonly x: number,
     readonly y: number,
     readonly z: number,
-    o: { grande?: boolean; monedas?: number; corazon?: boolean },
+    o: { grande?: boolean; monedas?: number; corazon?: boolean; tnt?: boolean },
   ) {
-    this.grande = !!o.grande;
-    this.monedas = o.monedas ?? 0;
-    this.corazon = !!o.corazon;
+    this.tnt = !!o.tnt;
+    this.grande = !!o.grande && !this.tnt;
+    this.monedas = this.tnt ? 0 : (o.monedas ?? 0);
+    this.corazon = !!o.corazon && !this.tnt;
     this.lado = this.grande ? 1.7 : 1.1;
     const l = this.lado;
+    if (this.tnt) {
+      this.matTNT = new THREE.MeshStandardMaterial({ map: texturaTNT("TNT"), roughness: 0.6, emissive: new THREE.Color(0xff2a00), emissiveIntensity: 0 });
+      this.malla = new THREE.Mesh(new THREE.BoxGeometry(l, l, l), this.matTNT);
+      this.malla.position.y = l / 2;
+      this.malla.castShadow = true;
+      this.malla.receiveShadow = true;
+      // la mecha arriba
+      const mecha = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.3, 6), plastico(0x5a3a2a));
+      mecha.position.y = l / 2 + 0.14;
+      mecha.rotation.z = 0.3;
+      this.malla.add(mecha);
+      this.grupo.add(this.malla);
+      this.grupo.position.set(x, y, z);
+      return;
+    }
     this.malla = new THREE.Mesh(new THREE.BoxGeometry(l, l, l), plastico(this.grande ? 0xc5b5ff : 0xbfe2ff));
     this.malla.position.y = l / 2;
     this.malla.castShadow = true;
@@ -291,8 +348,30 @@ export class Caja implements Suelo {
   romper() {
     this.activa = false;
     this.grupo.visible = false;
+    this.cuenta = -1;
+  }
+  /** Pisada: la TNT empieza a contar (si no contaba ya). Devuelve true si recién se encendió. */
+  encender(): boolean {
+    if (!this.tnt || !this.activa || this.cuenta >= 0) return false;
+    this.cuenta = 3;
+    if (this.matTNT) this.matTNT.map = texturaTNT("3");
+    return true;
+  }
+  /** El número que muestra (3, 2, 1), o 0 si no cuenta. */
+  get numero() {
+    return this.cuenta > 0 ? Math.ceil(this.cuenta) : 0;
   }
   actualizar(dt: number) {
+    if (this.tnt && this.cuenta > 0 && this.matTNT) {
+      const antes = this.numero;
+      this.cuenta = Math.max(0, this.cuenta - dt);
+      const n = this.numero;
+      if (n !== antes && n > 0) this.matTNT.map = texturaTNT(String(n));
+      // late y se pone roja brillante
+      const f = this.cuenta - Math.floor(this.cuenta);
+      this.malla.scale.setScalar(1 + Math.max(0, f - 0.75) * 0.5);
+      this.matTNT.emissiveIntensity = Math.max(0, f - 0.6) * 1.6;
+    }
     if (this.sacude > 0) {
       this.sacude -= dt;
       this.malla.rotation.z = Math.sin(this.sacude * 60) * 0.08;

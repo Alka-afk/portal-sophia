@@ -828,6 +828,24 @@ for (const r of REINOS)
       assert.equal(r, "", `${n.nombre}: tramo ${i} (${p.modo}) de (${p.desde.x.toFixed(1)}, ${p.desde.z.toFixed(1)}) a (${p.hasta.x.toFixed(1)}, ${p.hasta.z.toFixed(1)}): ${r}`);
     });
     tramosGen += pasos.length;
+    // a los recovecos de la cuesta del granizo se llega caminando (para esconderse de las bolas)
+    rec.refugios.forEach((p, i) => {
+      const r = hacerPaso(n, tierra, p);
+      assert.equal(r, "", `${n.nombre}: no se llega al recoveco ${i} de la cuesta: ${r}`);
+    });
+    // rocas de oro y cajas para romper: las rocas, sobre el suelo y lejos del camino
+    assert.ok((n.rocas?.length ?? 0) >= 2, `${n.nombre}: pocas rocas de oro`);
+    for (const r of n.rocas ?? []) {
+      assert.ok(Math.abs((tierra.alturaEn(r.x, r.z) ?? -99) - r.y) < 0.01, `${n.nombre}: roca en el aire`);
+      for (const p of pasos) {
+        const vx = p.hasta.x - p.desde.x,
+          vz = p.hasta.z - p.desde.z;
+        const l2 = vx * vx + vz * vz || 1;
+        const t = Math.max(0, Math.min(1, ((r.x - p.desde.x) * vx + (r.z - p.desde.z) * vz) / l2));
+        assert.ok(Math.hypot(r.x - (p.desde.x + vx * t), r.z - (p.desde.z + vz * t)) > (r.grande ? 1.9 : 1.4), `${n.nombre}: una roca tapa el camino en (${r.x.toFixed(1)}, ${r.z.toFixed(1)})`);
+      }
+    }
+    for (const c of n.cristales.filter((c) => c.oculto === "roca")) assert.ok(n.rocas!.some((r) => r.guarda === "cristal" && Math.hypot(r.x - c.x, r.z - c.z) < 2.5), `${n.nombre}: un cristal escondido sin su roca`);
     largoGen = Math.max(largoGen, -fin.z);
     for (const s of rec.secretos) {
       const lista: Suelo[] = n.plataformas.map((p, i) => new PlatViva(p, i));
@@ -857,3 +875,72 @@ for (const r of REINOS)
     }
   }
 ok(`los ${REINOS.length * 2} niveles de camino de los reinos (tierra firme, hasta ${Math.round(largoGen)} m de largo): todo sobre el suelo, los ${tramosGen} tramos del camino se hacen y los secretos se alcanzan`);
+
+// 24. pared y cornisa (de Super Mario Odyssey): contra un acantilado alto, Cinnabot se desliza lento y salta
+//     de la pared hacia afuera; si le falta poquito para subir un borde, se agarra y sube.
+{
+  // un llano bajo y, al norte (−z), una meseta alta: el borde queda en z ≈ −6
+  const muro = (alto: number) => new Tierra([
+    { tipo: "llano", x: 0, z: 10, w: 30, d: 32, y: 0, forma: "caja", orilla: 0 },
+    { tipo: "llano", x: 0, z: -16, w: 30, d: 20, y: alto, forma: "caja", orilla: 0 },
+  ]);
+  const t = muro(9);
+  const j = new Jugador();
+  const lista: Suelo[] = [t];
+  j.colocar(0, t.alturaEn(0, -3.5)!, -3.5, Math.PI);
+  j.paso(H, nada, lista);
+  const haciaMuro: Mandos = { ...nada, z: -1 };
+  let vioPared = false,
+    caidaMax = 0;
+  for (let k = 0; k < 240; k++) {
+    const m = { ...haciaMuro, salto: k < 30 };
+    j.entrada(m);
+    j.paso(H, m, lista);
+    if (j.estado === "pared") {
+      vioPared = true;
+      if (j.tEstado > 0.05) caidaMax = Math.min(caidaMax, j.vel.y);
+    }
+    if (vioPared && j.tEstado > 0.15) break;
+  }
+  assert.ok(vioPared, "contra la pared se desliza");
+  assert.ok(caidaMax > -3.6, `se desliza despacio (${caidaMax.toFixed(1)})`);
+  // salto de pared: sale hacia afuera (+z) y hacia arriba
+  const salto = { ...haciaMuro, salto: true };
+  j.entrada(salto);
+  j.paso(H, salto, lista);
+  assert.equal(j.estado, "mortal", "salta de la pared");
+  assert.ok(j.vel.z > 6 && j.vel.y > 12, "hacia afuera y hacia arriba");
+
+  // cornisa: un borde a 2,7 (al salto normal le faltan unos 0,5): se agarra y sube
+  const t2 = muro(2.7);
+  const k2 = new Jugador();
+  const l2: Suelo[] = [t2];
+  k2.colocar(0, t2.alturaEn(0, -3)!, -3, Math.PI);
+  k2.paso(H, nada, l2);
+  let colgo = false,
+    arriba = false;
+  for (let k = 0; k < 600 && !arriba; k++) {
+    const m = { ...haciaMuro, salto: k > 2 && k < 60 };
+    k2.entrada(m);
+    k2.paso(H, m, l2);
+    if (k2.estado === "cornisa") colgo = true;
+    if (colgo && k2.enSuelo && Math.abs(k2.pos.y - (t2.alturaEn(k2.pos.x, k2.pos.z) ?? 0)) < 0.01 && k2.pos.y > 2.5) arriba = true;
+  }
+  assert.ok(colgo, "se agarra del borde");
+  assert.ok(arriba, "y sube arriba");
+  // pero un borde de 3,5 no se alcanza con el salto normal (sigue pidiendo voltereta)
+  const t3 = muro(3.5);
+  const k3 = new Jugador();
+  const l3: Suelo[] = [t3];
+  k3.colocar(0, t3.alturaEn(0, -3)!, -3, Math.PI);
+  k3.paso(H, nada, l3);
+  let subio = false;
+  for (let k = 0; k < 400; k++) {
+    const m = { ...haciaMuro, salto: k > 2 && k < 60 };
+    k3.entrada(m);
+    k3.paso(H, m, l3);
+    if (k3.estado === "cornisa" || k3.pos.y > 3.3) subio = true;
+  }
+  assert.ok(!subio, "un borde alto no se agarra con un salto normal");
+}
+ok("pared y cornisa: se desliza lento, salta de la pared hacia afuera, y se agarra de un borde que le faltó poquito");

@@ -300,23 +300,33 @@ export class Tierra implements Suelo {
   pisar() {}
 
   chocar(p: { x: number; z: number }, x0: number, z0: number, y: number, r: number): boolean {
-    const pared = (x: number, z: number) => {
+    // ¿hay pared en (x, z), mirando solo hacia donde se mueve (desde ax, az)? Así, parado al pie de un
+    // acantilado, igual se puede caminar alejándose o a lo largo de él.
+    const pared = (x: number, z: number, ax: number, az: number) => {
+      const mx = x - ax,
+        mz = z - az;
+      const k = r * 0.85;
       const muestras = [
         [0, 0],
-        [r * 0.85, 0],
-        [-r * 0.85, 0],
-        [0, r * 0.85],
-        [0, -r * 0.85],
+        [k, 0],
+        [-k, 0],
+        [0, k],
+        [0, -k],
+        [k * 0.7, k * 0.7],
+        [-k * 0.7, k * 0.7],
+        [k * 0.7, -k * 0.7],
+        [-k * 0.7, -k * 0.7],
       ];
       for (const [a, b] of muestras) {
+        if ((a || b) && a * mx + b * mz <= 1e-9) continue;
         const h = this.alturaEn(x + a, z + b);
         if (h != null && h > y + ESCALON) return true;
       }
       return false;
     };
-    if (!pared(p.x, p.z)) return false;
-    if (!pared(x0, p.z)) p.x = x0;
-    else if (!pared(p.x, z0)) p.z = z0;
+    if (!pared(p.x, p.z, x0, z0)) return false;
+    if (!pared(x0, p.z, x0, z0)) p.x = x0;
+    else if (!pared(p.x, z0, x0, z0)) p.z = z0;
     else {
       p.x = x0;
       p.z = z0;

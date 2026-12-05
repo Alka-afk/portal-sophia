@@ -23,7 +23,7 @@ const REINOS_GEN: ReinoGen[] = [
     enemigos: ["nubarron", "champi", "nubarron", "granicero"],
     planes: [
       ["pradera", "rio", "islitas", "bosque", "meseta", "viajera", "pradera"],
-      ["pradera", "caen", "meseta", "rio", "bosque", "puente", "pradera", "terrazas", "viajera"],
+      ["pradera", "caen", "meseta", "cuesta", "rio", "bosque", "puente", "terrazas", "viajera"],
     ],
     especiales: ["canon"],
   },
@@ -32,7 +32,7 @@ const REINOS_GEN: ReinoGen[] = [
     nombres: ["Raíces Doradas", "Ramas del Cielo"],
     enemigos: ["champi", "pajarin", "nubarron", "escudero"],
     planes: [
-      ["bosque", "pradera", "terrazas", "rio", "caen", "pradera"],
+      ["bosque", "pradera", "terrazas", "rio", "caen", "cuesta", "pradera"],
       ["bosque", "ventarron", "meseta", "cresta", "pradera", "caen", "rio", "puente", "bosque"],
     ],
     especiales: ["corriente", "corriente"],
@@ -44,7 +44,7 @@ const REINOS_GEN: ReinoGen[] = [
     enemigos: ["champi", "pajarin", "erizo", "champi"],
     planes: [
       ["pradera", "rio", "viajera", "bosque", "meseta", "pradera"],
-      ["pradera", "caen", "terrazas", "viajera", "rio", "cresta", "pradera", "caen", "bosque"],
+      ["pradera", "caen", "cuesta", "viajera", "rio", "cresta", "pradera", "caen", "bosque"],
     ],
     especiales: ["corriente", "geiser"],
     color: 0xff9fd8,
@@ -54,8 +54,8 @@ const REINOS_GEN: ReinoGen[] = [
     nombres: ["Pinar Nevado", "Paso de la Ventisca"],
     enemigos: ["erizo", "pajarin", "champi", "escudero"],
     planes: [
-      ["pradera", "bosque", "ventarron", "meseta", "rio", "pradera"],
-      ["bosque", "ventarron", "pradera", "meseta", "cresta", "caen", "pradera", "puente", "bosque"],
+      ["pradera", "bosque", "cuesta", "ventarron", "meseta", "rio", "pradera"],
+      ["bosque", "ventarron", "pradera", "cuesta", "meseta", "cresta", "caen", "puente", "bosque"],
     ],
     especiales: ["hielo", "canon", "hielo"],
     color: 0xcfe8ff,
@@ -66,7 +66,7 @@ const REINOS_GEN: ReinoGen[] = [
     enemigos: ["escudero", "champi", "pajarin", "granicero"],
     planes: [
       ["pradera", "islitas", "terrazas", "rio", "viajera", "pradera", "puente"],
-      ["pradera", "meseta", "caen", "terrazas", "ascensor", "bosque", "viajera", "pradera"],
+      ["pradera", "meseta", "caen", "cuesta", "ascensor", "bosque", "viajera", "pradera"],
     ],
     especiales: ["canon"],
     color: 0xff8fb8,
@@ -76,7 +76,7 @@ const REINOS_GEN: ReinoGen[] = [
     nombres: ["Campos de Ceniza", "Ríos de Lava"],
     enemigos: ["champi", "erizo", "escudero", "granicero"],
     planes: [
-      ["pradera", "rio", "caen", "meseta", "pradera"],
+      ["pradera", "rio", "caen", "cuesta", "meseta", "pradera"],
       ["caen", "pradera", "terrazas", "ascensor", "bosque", "caen", "rio", "pradera", "puente"],
     ],
     especiales: ["llamas", "corriente", "llamas"],
@@ -87,7 +87,7 @@ const REINOS_GEN: ReinoGen[] = [
     nombres: ["Polvo de Estrellas", "Cinturón de Asteroides"],
     enemigos: ["pajarin", "escudero", "erizo", "champi"],
     planes: [
-      ["pradera", "islitas", "meseta", "viajera", "rio", "pradera"],
+      ["pradera", "islitas", "cuesta", "meseta", "viajera", "rio", "pradera"],
       ["ventarron", "pradera", "caen", "terrazas", "cresta", "bajada", "bosque", "viajera", "pradera"],
     ],
     especiales: ["geiser", "geiser"],
@@ -99,7 +99,7 @@ const REINOS_GEN: ReinoGen[] = [
     enemigos: ["pajarin", "champi", "escudero", "erizo"],
     planes: [
       ["bosque", "pradera", "terrazas", "rio", "viajera", "pradera"],
-      ["bosque", "ventarron", "terrazas", "meseta", "caen", "pradera", "ascensor", "puente", "bosque"],
+      ["bosque", "ventarron", "terrazas", "cuesta", "meseta", "caen", "ascensor", "puente", "bosque"],
     ],
     especiales: ["corriente", "canon", "corriente"],
     color: 0xffb8d0,

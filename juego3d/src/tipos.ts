@@ -47,6 +47,20 @@ export type ZonaTierra =
   | { tipo: "loma"; x: number; z: number; r: number; y: number; alto: number; suelo?: SueloTierra }
   | { tipo: "hueco"; puntos: { x: number; z: number }[]; ancho: number; agua?: boolean };
 
+export interface RocaDef extends P3 {
+  grande?: boolean;
+  /** Lo que guarda adentro (el cristal se marca con `oculto: "roca"` en el mismo lugar). */
+  guarda?: "corazon" | "cristal";
+}
+/** Por dónde bajan las bolas de granizo (de arriba hacia abajo) y cada cuánto sale una. */
+export interface RodaderoDef {
+  puntos: P3[];
+  cada: number;
+  radio?: number;
+  vel?: number;
+  desfase?: number;
+}
+
 export type EnemigoDef =
   | { tipo: "nubarron"; x: number; y: number; z: number; radio?: number }
   | { tipo: "chispin"; x: number; y: number; z: number; hasta: { x: number; z: number } }
@@ -72,10 +86,15 @@ export interface NivelDef {
   /** Tierra firme (continente flotante) de los niveles de camino: ver terreno.ts. */
   tierra?: ZonaTierra[];
   monedas: P3[];
-  cristales: (P3 & { nombre: string; oculto?: "marca" | "jefe" | "boton" | "gol" | "baldosas" })[];
+  cristales: (P3 & { nombre: string; oculto?: "marca" | "jefe" | "boton" | "gol" | "baldosas" | "roca" })[];
   nubotines: (P3 & { nombre: string })[];
   corazones: P3[];
-  cajas: (P3 & { grande?: boolean; monedas?: number; corazon?: boolean })[];
+  /** Cajas (al estilo de Crash): las `tnt` cuentan 3 segundos al pisarlas y explotan al golpearlas. */
+  cajas: (P3 & { grande?: boolean; monedas?: number; corazon?: boolean; tnt?: boolean })[];
+  /** Rocas de oro (al estilo de DK Bananza): se rompen a golpes, sueltan oro y a veces guardan algo. */
+  rocas?: RocaDef[];
+  /** Bolas de granizo que bajan rodando por una cuesta (al estilo de Crash Bandicoot). */
+  rodaderos?: RodaderoDef[];
   /** Marcas «X» en el suelo: con una Bomba de nube sale el cristal indicado. */
   marcas: (P3 & { cristal: number })[];
   banderas: P3[];

@@ -24,6 +24,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { Pradera, type IslaVerde } from "./pradera";
 import { Tierra } from "./terreno";
 import { crearArboleda, crearTierra, type MallaTierra } from "./tierraMalla";
+import { Escombros, RocaOro, Rodadero } from "./destruibles";
 import { Meta } from "./objetos";
 import { Arco, Argolla, Baldosas, Bandera, Boton, Caja, Canon, Cascada, Corriente, crearArcoiris, crearEnredadera, crearLetrero, Cristal, Jaula, Pelota, PlatViva, Potenciador } from "./objetos";
 import { PunoResorte } from "./guantes";
@@ -37,7 +38,17 @@ export interface Hud {
   nubotines: boolean[];
   tiempo: number;
 }
+/** Una misión del nivel (como en Kirby y la tierra olvidada): algunas se ven recién al cumplirlas. */
+export interface MisionResumen {
+  texto: string;
+  hecha: boolean;
+  /** Se cumplió por primera vez ahora. */
+  nueva: boolean;
+  /** Secreta: se ve «???» hasta cumplirla alguna vez. */
+  secreta: boolean;
+}
 export interface Resumen {
+  misiones?: MisionResumen[];
   monedas: number;
   cristales: number;
   totalCristales: number;
@@ -150,6 +161,16 @@ export class Juego implements Mundo {
   private decorado: Decorado | null = null;
   private pradera!: Pradera;
   private plats: PlatViva[] = [];
+  /** Rocas de oro, bolas de granizo y escombros (destruibles.ts). */
+  private rocas: RocaOro[] = [];
+  private rodaderos: Rodadero[] = [];
+  private escombros!: Escombros;
+  private cajasRotas = 0;
+  private rocasRotas = 0;
+  /** ¿Lo han herido en este nivel? (para la misión «sin daño») */
+  private herido = false;
+  private misiones: { id: string; texto: string; secreta: boolean; hecha: () => boolean; avisada: boolean }[] = [];
+  private tMisiones = 0;
   /** La tierra firme de los niveles de camino (si tiene). */
   private tierra: Tierra | null = null;
   private mallaTierra: MallaTierra | null = null;
@@ -352,6 +373,19 @@ export class Juego implements Mundo {
       e.add(k.grupo);
     }
     this.suelos = [...this.plats, ...this.cajas];
+    // rocas de oro (chocan como un tronco grueso) y cuestas con bolas de granizo
+    this.escombros = new Escombros(e, (x, z, y) => this.alturaSuelo(x, z, y));
+    (n.rocas ?? []).forEach((r, i) => {
+      const k = new RocaOro(r, i * 3.1 + (n.reino ?? 0) * 7 + (n.etapa ?? 0));
+      this.rocas.push(k);
+      e.add(k.grupo);
+      this.obstaculos.push({ x: r.x, z: r.z, r: k.radio * 0.8, y0: r.y - 0.5, y1: r.y + k.radio * 1.8, activo: () => !k.rota });
+    });
+    for (const d of n.rodaderos ?? []) {
+      const k = new Rodadero(d, (x, z) => this.alturaSuelo(x, z, 1e4) ?? 0);
+      this.rodaderos.push(k);
+      e.add(k.grupo);
+    }
     // la tierra firme: un continente flotante con relieve, ríos y cascadas
     if (n.tierra?.length) {
       this.tierra = new Tierra(n.tierra);
@@ -372,6 +406,7 @@ export class Juego implements Mundo {
       ...n.arboles.map((a) => ({ x: a.x, z: a.z, r: 0.5 })),
       ...n.letreros.map((l) => ({ x: l.x, z: l.z, r: 0.45 })),
       ...n.cajas.map((c) => ({ x: c.x, z: c.z, r: c.grande ? 1.1 : 0.75 })),
+      ...(n.rocas ?? []).map((r) => ({ x: r.x, z: r.z, r: r.grande ? 1.9 : 1.3 })),
       ...n.nubotines.map((c) => ({ x: c.x, z: c.z, r: 0.8 })),
       ...n.banderas.map((c) => ({ x: c.x, z: c.z, r: 0.5 })),
       ...n.marcas.map((c) => ({ x: c.x, z: c.z, r: 0.9 })),
@@ -603,7 +638,10 @@ export class Juego implements Mundo {
         this.sonido.tocar("derrape");
       }
       if (m === "bosteza") this.sonido.tocar("bostezo");
+      if (m === "apura") this.sonido.tocar("nota", 1.5);
+      if (m === "pared") this.particulas.emitir(p.x, p.y + 0.9, p.z, { n: 3, color: 0xffffff, vel: 0.6, arriba: 0.3, tam: 0.25, vida: 0.4, gravedad: 0 });
     };
+    this.armarMisiones();
     this.checkpoint.set(n.inicio.x, n.inicio.y, n.inicio.z);
     this.jugador.colocar(n.inicio.x, n.inicio.y, n.inicio.z, 0);
     this.jugador.enSuelo = true;
@@ -754,6 +792,32 @@ export class Juego implements Mundo {
     this.soltarMonedas(x, y + 1, z, 10);
   }
 
+  /**
+   * Lo más interesante que Cinnabot tiene cerca (cristal, Nubotín, enemigo, moneda), como ángulo
+   * respecto de hacia dónde mira: la cabeza se gira a mirarlo. null si no hay nada.
+   */
+  private loInteresante(): number | null {
+    const j = this.jugador;
+    let mejor: number | null = null;
+    let puntaje = 0;
+    const ver = (x: number, z: number, peso: number, alcance: number) => {
+      const dx = x - j.pos.x,
+        dz = z - j.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > alcance || d < 0.6) return;
+      let a = Math.atan2(dx, dz) - j.dir;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(a) > 1.9) return; // lo de atrás no lo ve
+      const p = peso * (1 - d / alcance);
+      if (p > puntaje) (puntaje = p), (mejor = a);
+    };
+    this.cristales.forEach((c) => c.recogible && ver(c.x, c.z, 3, 9));
+    this.jaulas.forEach((jl) => !jl.rota && ver(jl.x, jl.z, 2.5, 8));
+    for (const e of this.enemigos) if (e.activo) ver(e.x, e.z, 2, 7);
+    for (const mo of this.monedas) if (!mo.tomada && Math.abs(mo.z - j.pos.z) < 4.5) ver(mo.x, mo.z, 1, 4.5);
+    return mejor;
+  }
+
   /* ============================ eventos del jugador ============================ */
   private alEventoJugador(ev: EventoJugador) {
     const j = this.jugador;
@@ -776,9 +840,31 @@ export class Juego implements Mundo {
         this.chorro(2);
         break;
       case "aterriza":
+        if (ev.suelo instanceof Caja && ev.suelo.tnt && ev.suelo.encender()) {
+          this.sonido.tocar("mecha");
+          this.cinnabot.expresar("sorprendido", 1.2);
+          this.textos.mostrar("¡TNT!", ev.suelo.x, ev.suelo.y + 2.4, ev.suelo.z, "#ff5a3c", 0.9);
+        }
         if (ev.fuerza > 9) this.polvo(Math.min(1.4, ev.fuerza / 14), Math.round(ev.fuerza / 2));
         if (ev.fuerza > 6) this.sonido.tocar("aterriza");
         if (ev.fuerza > 12) this.ondas.lanzar(p.x, p.y, p.z, Math.min(2.2, ev.fuerza / 10), 0xe8f4ff, 0.35);
+        break;
+      case "pared":
+        this.sonido.tocar("pared");
+        break;
+      case "saltoPared": {
+        // patada contra la pared: polvo en la pared y un anillo
+        this.sonido.tocar("salto2");
+        this.particulas.emitir(p.x, p.y + 0.7, p.z, { n: 10, color: [0xffffff, 0xe8f4ff], vel: 3, arriba: 1, tam: 0.4, vida: 0.4, gravedad: 0, radio: 0.3 });
+        this.chorro(2);
+        break;
+      }
+      case "cornisa":
+        this.sonido.tocar("cornisa");
+        this.particulas.emitir(p.x, p.y + 1.2, p.z, { n: 6, color: [0xffffff, 0xd9d2cf], vel: 1.5, arriba: 0.5, tam: 0.28, vida: 0.4, gravedad: 4 });
+        break;
+      case "subeCornisa":
+        this.sonido.tocar("salto");
         break;
       case "paso":
         // sin patas no hay pisadas: el cojín de luz deja chispitas celestes
@@ -867,6 +953,7 @@ export class Juego implements Mundo {
         this.sonido.tocar("planeo");
         break;
       case "herido":
+        this.herido = true;
         this.sonido.tocar("herido");
         this.cinnabot.expresar("preocupado", 1.4);
         this.cinnabot.destellar(0.3);
@@ -970,7 +1057,18 @@ export class Juego implements Mundo {
 
     // plataformas (y llevar a Cinnabot si está encima de una que se mueve)
     for (const p of this.plats) p.actualizar(dt, this.t);
-    for (const c of this.cajas) c.actualizar(dt);
+    for (const c of this.cajas) {
+      const antes = c.numero;
+      c.actualizar(dt);
+      if (c.tnt && c.activa) {
+        if (c.numero !== antes && c.numero > 0) this.sonido.tocar("mecha", 1 + (3 - c.numero) * 0.2);
+        if (c.cuenta === 0) this.explotar(c);
+      }
+    }
+    for (const r of this.rocas) r.actualizar(dt);
+    this.escombros.actualizar(dt);
+    this.actualizarRodaderos(dt);
+    this.revisarMisiones(dt);
     if (j.enSuelo && j.suelo) {
       j.pos.x += j.suelo.dx;
       j.pos.y += j.suelo.dy;
@@ -1032,7 +1130,9 @@ export class Juego implements Mundo {
       }
     }
 
-    this.cinnabot.animar(dt, j.pose(), j.pos, j.dir);
+    this.cinnabot.animar(dt, { ...j.pose(), mirar: this.loInteresante() }, j.pos, j.dir);
+    // al resbalar por la pared, polvito
+    if (j.estado === "pared" && Math.random() < 0.4) this.particulas.emitir(j.pos.x, j.pos.y + 0.5, j.pos.z, { n: 1, color: [0xffffff, 0xe8e0dc], vel: 0.4, arriba: 0.6, tam: 0.3, vida: 0.4, gravedad: -1 });
     if (j.estado === "vuela")
       this.particulas.emitir(j.pos.x, j.pos.y + 0.5, j.pos.z, { n: 3, color: [0xff9fd0, 0xffe27a, 0x9ef0ff, 0xb9ffb0, 0xc9b8ff], vel: 0.6, arriba: 0, tam: 0.42, vida: 0.7, gravedad: 0, radio: 0.25 });
     else if (!j.enSuelo && j.estado !== "planeo" && j.estado !== "bombaCae" && Math.random() < 0.35)
@@ -1104,6 +1204,13 @@ export class Juego implements Mundo {
         this.sonido.tocar("pisoton");
       } else this.romperCaja(c);
     }
+    for (const r of this.rocas) {
+      if (r.rota || !alcance(r.x, r.y, r.z, r.radio)) continue;
+      const clave = `roca-${a.id}`;
+      if ((r as unknown as Record<string, boolean>)[clave]) continue;
+      (r as unknown as Record<string, boolean>)[clave] = true;
+      this.golpearRoca(r, a.tipo === "bomba" ? 3 : a.fuerte || a.tipo === "giro" ? 2 : 1);
+    }
     for (const jl of [...this.jaulas, ...(this.amigo ? [this.amigo] : [])]) {
       if (jl.rota || !alcance(jl.x, jl.y, jl.z, jl.radio)) continue;
       const clave = `jaula-${a.id}`;
@@ -1130,12 +1237,158 @@ export class Juego implements Mundo {
 
   private romperCaja(c: Caja) {
     if (!c.activa) return;
+    if (c.tnt) {
+      // la TNT golpeada (o alcanzada por otra explosión) revienta enseguida
+      c.cuenta = c.cuenta > 0 ? Math.min(c.cuenta, 0.14) : 0.14;
+      return;
+    }
     c.romper();
+    this.cajaRota(c);
     this.impacto(c.x, c.y + 0.6, c.z, c.grande);
     this.sonido.tocar("caja");
     this.particulas.emitir(c.x, c.y + 0.6, c.z, { n: 22, color: c.grande ? [0xc5b5ff, 0xffffff] : [0xbfe2ff, 0xffffff, 0xffe066], vel: 6, arriba: 4, tam: 0.35, vida: 0.6, gravedad: 14 });
     if (c.monedas) this.soltarMonedas(c.x, c.y + 0.8, c.z, c.monedas);
     if (c.corazon) this.agregarCorazon(c.x, c.y, c.z);
+  }
+
+  /** Otra caja rota: si eran todas, premio (como la gema de Crash). */
+  private cajaRota(c: Caja) {
+    this.cajasRotas++;
+    if (this.cajasRotas === this.cajas.length && this.cajas.length >= 3) {
+      this.textos.mostrar("¡Todas las cajas!", c.x, c.y + 3, c.z, "#ffb13a", 1.1);
+      this.sonido.tocar("mision");
+      this.soltarMonedas(c.x, c.y + 1.5, c.z, 10);
+      this.particulas.emitir(c.x, c.y + 1.5, c.z, { n: 40, color: [0xffd54a, 0xffffff, 0xff9fd0], vel: 7, arriba: 6, tam: 0.4, vida: 0.9, gravedad: 10 });
+    }
+  }
+
+  /** ¡Pum! La caja TNT revienta: daña todo alrededor (también a Cinnabot) y hace explotar a las vecinas. */
+  private explotar(c: Caja) {
+    if (!c.activa) return;
+    c.romper();
+    this.cajaRota(c);
+    const x = c.x,
+      y = c.y + 0.55,
+      z = c.z;
+    this.sonido.tocar("explosion");
+    this.sacudir(0.9);
+    this.pausaGolpe(0.06);
+    this.particulas.emitir(x, y, z, { n: 1, color: 0xfff3c4, vel: 0, arriba: 0, tam: 5, vida: 0.15, gravedad: 0 });
+    this.particulas.emitir(x, y, z, { n: 40, color: [0xffd54a, 0xff7a2a, 0xff4a2a, 0xffffff], vel: 9, arriba: 5, tam: 0.55, vida: 0.6, gravedad: 6 });
+    this.particulas.emitir(x, y + 0.5, z, { n: 18, color: [0x8a8090, 0xb7aeb9, 0x6f6676], vel: 3, arriba: 3, tam: 1, vida: 1.2, gravedad: -1.5 });
+    this.ondas.lanzar(x, y - 0.4, z, 3.6, 0xffb13a, 0.45);
+    const j = this.jugador;
+    if (Math.hypot(j.pos.x - x, j.pos.y + 0.6 - y, j.pos.z - z) < 2.9 && j.herir({ x, z })) j.vel.y = 12.5;
+    this.aplicarAtaque({ tipo: "bomba", x, y: y - 0.3, z, radio: 3, id: -Math.floor(Math.random() * 1e9) });
+  }
+
+  /** Un golpe a una roca de oro: salta un pedazo y una moneda; al final revienta en oro. */
+  private golpearRoca(r: RocaOro, dano: number) {
+    const { pedazos, rota } = r.golpear(dano);
+    const j = this.jugador;
+    const cy = r.y + r.radio * 0.9;
+    this.sonido.tocar(rota ? "rocaRota" : "roca", 1 + r.dano * 0.7);
+    this.impacto(r.x, cy, r.z, true);
+    this.pausaGolpe(rota ? 0.09 : 0.045);
+    for (const pz of pedazos) {
+      let dx = pz.getWorldPosition(new THREE.Vector3()).x - j.pos.x,
+        dz = pz.getWorldPosition(new THREE.Vector3()).z - j.pos.z;
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+      const f = rota ? 4 + Math.random() * 3 : 3 + Math.random() * 2;
+      this.escombros.lanzar(pz, new THREE.Vector3(dx * f + (Math.random() - 0.5) * 3, 5 + Math.random() * 5, dz * f + (Math.random() - 0.5) * 3), 1.4 + Math.random() * 0.8);
+    }
+    this.particulas.emitir(r.x, cy, r.z, { n: rota ? 26 : 8, color: [0xb7aeb9, 0x9d8fa6, 0xe8e0dc], vel: rota ? 6 : 3, arriba: 3, tam: rota ? 0.7 : 0.45, vida: 0.7, gravedad: 4 });
+    this.particulas.emitir(r.x, cy, r.z, { n: rota ? 30 : 6, color: [0xffd54a, 0xffe680, 0xffffff], vel: rota ? 7 : 4, arriba: 4, tam: 0.3, vida: 0.7, gravedad: 9 });
+    if (!rota) {
+      this.soltarMonedas(r.x, r.y + r.radio * 1.6, r.z, 1);
+      return;
+    }
+    this.rocasRotas++;
+    this.sacudir(0.5);
+    this.soltarMonedas(r.x, r.y + 1, r.z, r.def.grande ? 8 : 4);
+    this.textos.mostrar("¡Oro!", r.x, r.y + r.radio * 2 + 1, r.z, "#ffc21a", 1);
+    if (r.def.guarda === "corazon") this.agregarCorazon(r.x, r.y, r.z);
+    if (r.def.guarda === "cristal") {
+      const i = this.cristales.findIndex((k, n) => this.nivel.cristales[n].oculto === "roca" && !k.visible && Math.hypot(k.x - r.x, k.z - r.z) < 2.5);
+      if (i >= 0) {
+        this.cristales[i].aparecer();
+        this.sonido.tocar("cristal");
+      }
+    }
+  }
+
+  /** Las cuestas con bolas de granizo: avisan, bajan rodando y hieren a Cinnabot si lo pillan. */
+  private actualizarRodaderos(dt: number) {
+    const j = this.jugador;
+    for (const r of this.rodaderos) {
+      r.actualizar(
+        dt,
+        (p) => {
+          // la cima retumba antes de soltar la bola
+          const d = Math.hypot(j.pos.x - p.x, j.pos.z - p.z);
+          if (d < 45) {
+            this.sonido.tocar("retumbo");
+            this.sacudir(Math.max(0.08, 0.3 - d / 200));
+          }
+          this.particulas.emitir(p.x, p.y + 0.5, p.z, { n: 14, color: [0xffffff, 0xd8ecff], vel: 3, arriba: 2, tam: 0.6, vida: 0.8, gravedad: 2, radio: 1.2 });
+        },
+        (p) => {
+          this.particulas.emitir(p.x, p.y, p.z, { n: 30, color: [0xffffff, 0xd8ecff, 0xa8d4ff], vel: 7, arriba: 5, tam: 0.5, vida: 0.8, gravedad: 14 });
+          if (Math.hypot(j.pos.x - p.x, j.pos.z - p.z) < 30) this.sonido.tocar("caja");
+        },
+      );
+      for (const b of r.bolas) {
+        const q = b.g.position;
+        if (Math.hypot(q.x - j.pos.x, q.y - (j.pos.y + 0.65), q.z - j.pos.z) < r.radio + 0.45 && j.herir({ x: q.x, z: q.z })) j.vel.y = 9;
+        // aplasta enemigos y rompe cajas a su paso
+        for (const e of this.enemigos) if (e.activo && Math.hypot(e.x - q.x, e.z - q.z) < r.radio + 0.5) e.recibir({ tipo: "bomba", x: q.x, y: q.y, z: q.z, radio: r.radio, id: -1 }, this);
+        for (const c of this.cajas) if (c.activa && Math.hypot(c.x - q.x, c.z - q.z) < r.radio + 0.5) this.romperCaja(c);
+      }
+    }
+  }
+
+  /* ============================ misiones (como en Kirby) ============================ */
+  private armarMisiones() {
+    const n = this.nivel;
+    const m = this.misiones;
+    m.push({ id: "meta", texto: n.amigo ? `Rescata a ${n.amigo.nombre}` : "Llega a la Puerta Estrella", secreta: false, hecha: () => this.terminado, avisada: true });
+    if (this.cristales.length) m.push({ id: "cristales", texto: `Junta los ${this.cristales.length} cristales`, secreta: false, hecha: () => this.cristalesTomados.every(Boolean), avisada: false });
+    if (this.jaulas.length) m.push({ id: "nubotines", texto: `Rescata a los ${this.jaulas.length} Nubotines`, secreta: false, hecha: () => this.rescatados.every(Boolean), avisada: false });
+    if (this.cajas.length >= 3) m.push({ id: "cajas", texto: `Rompe las ${this.cajas.length} cajas`, secreta: true, hecha: () => this.cajasRotas >= this.cajas.length, avisada: false });
+    if (this.rocas.length >= 2) m.push({ id: "rocas", texto: `Rompe las ${this.rocas.length} rocas de oro`, secreta: true, hecha: () => this.rocasRotas >= this.rocas.length, avisada: false });
+    const meta = Math.floor((n.monedas.length * 0.75) / 10) * 10;
+    if (meta >= 40) m.push({ id: "monedas", texto: `Junta ${meta} monedas`, secreta: false, hecha: () => this.monedasN >= meta, avisada: false });
+    m.push({ id: "sindano", texto: "Llega al final sin que te hieran", secreta: true, hecha: () => this.terminado && !this.herido, avisada: true });
+  }
+  private revisarMisiones(dt: number) {
+    this.tMisiones -= dt;
+    if (this.tMisiones > 0 || this.terminado) return;
+    this.tMisiones = 0.4;
+    for (const mi of this.misiones) {
+      if (mi.avisada || !mi.hecha()) continue;
+      mi.avisada = true;
+      this.sonido.tocar("mision");
+      this.ui.aviso("¡Misión cumplida!", mi.texto, "info");
+    }
+  }
+  /** Las misiones al terminar, y las que ya se habían cumplido antes (se guardan en el navegador). */
+  private misionesFinales(): MisionResumen[] {
+    const clave = `reino:misiones:${this.nivel.nombre}`;
+    let antes: string[] = [];
+    try {
+      antes = JSON.parse(localStorage.getItem(clave) ?? "[]");
+    } catch {
+      antes = [];
+    }
+    const hechas = this.misiones.filter((m) => m.hecha()).map((m) => m.id);
+    try {
+      localStorage.setItem(clave, JSON.stringify([...new Set([...antes, ...hechas])]));
+    } catch {
+      /* sin almacenamiento */
+    }
+    return this.misiones.map((m) => ({ texto: m.texto, hecha: m.hecha() || antes.includes(m.id), nueva: m.hecha() && !antes.includes(m.id), secreta: m.secreta && !m.hecha() && !antes.includes(m.id) }));
   }
 
   private golpearJaula(jl: Jaula) {
@@ -1224,6 +1477,7 @@ export class Juego implements Mundo {
 
   resumen(): Resumen {
     return {
+      misiones: this.terminado ? this.misionesFinales() : undefined,
       monedas: this.monedasN,
       cristales: this.cristalesTomados.filter(Boolean).length,
       totalCristales: this.cristales.length,

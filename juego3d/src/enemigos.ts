@@ -90,7 +90,7 @@ class Ojos {
     for (const p of this.parpados) p.scale.y = y;
   }
 }
-function planoOjos(ancho: number, guardar?: (o: Ojos) => void): THREE.Object3D {
+export function planoOjos(ancho: number, guardar?: (o: Ojos) => void): THREE.Object3D {
   const o = new Ojos(ancho);
   guardar?.(o);
   return o.malla;

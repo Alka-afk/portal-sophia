@@ -208,6 +208,16 @@ const ui: AvisosUI = {
     $("fin-monedas").textContent = String(r.monedas);
     const s = Math.floor(r.tiempo);
     $("fin-tiempo").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    // las misiones del nivel (las secretas se ven «???» hasta cumplirlas alguna vez)
+    const lista = $("fin-misiones");
+    lista.innerHTML = "";
+    for (const m of r.misiones ?? []) {
+      const li = document.createElement("li");
+      li.className = m.hecha ? "hecha" : "";
+      li.innerHTML = `<span class="marca">${m.hecha ? "★" : "☆"}</span><span>${m.secreta ? "???" : m.texto}</span>${m.nueva ? '<em>¡Nueva!</em>' : ""}`;
+      lista.appendChild(li);
+    }
+    lista.classList.toggle("oculto", !r.misiones?.length);
     $("fin").classList.remove("oculto");
   },
 };
@@ -220,6 +230,9 @@ function ayudaTactil(l: LetreroDef): string[] {
   if (t.includes("giro")) return ["Mantén ✊ y suelta"];
   if (t.includes("lateral")) return ["Corre, cambia de lado y ⤒"];
   if (t.includes("largo")) return ["Corre + ⤓ + ⤒"];
+  if (t.includes("pared")) return ["Contra la pared: ⤒", "Deslizando: ⤒ otra vez"];
+  if (t.includes("tnt")) return ["✊ de lejos = ¡pum!"];
+  if (t.includes("cuesta")) return ["Escóndete a los lados"];
   if (t.includes("bomba de nube")) return ["En el aire: ⤓"];
   if (t.includes("salto bomba")) return ["Bomba → ⤒ al caer"];
   if (t.includes("nubarrones")) return ["Saltar encima", "✊ = golpe"];

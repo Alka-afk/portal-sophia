@@ -39,7 +39,15 @@ export type NombreSonido =
   | "paso"
   | "aterriza"
   | "zap"
-  | "resorte";
+  | "resorte"
+  | "pared"
+  | "cornisa"
+  | "mecha"
+  | "explosion"
+  | "roca"
+  | "rocaRota"
+  | "retumbo"
+  | "mision";
 
 export class Sonido {
   private ctx: AudioContext | null = null;
@@ -221,6 +229,33 @@ export class Sonido {
       case "zap":
         this.tono(1200, 300, 0.25, "sawtooth", 0.07);
         return this.chasquido(0.2, 0.12, 5000);
+      case "pared":
+        // roce contra la pared
+        return this.chasquido(0.32, 0.08, 2400);
+      case "cornisa":
+        this.chasquido(0.05, 0.14, 1400);
+        return this.tono(420, 520, 0.1, "triangle", 0.1);
+      case "mecha":
+        // el pitido de la cuenta de la caja TNT (k sube con cada número)
+        return this.tono(880 * k, 880 * k, 0.09, "square", 0.08);
+      case "explosion":
+        this.chasquido(0.9, 0.55, 2200);
+        this.tono(120, 30, 0.7, "sine", 0.45);
+        return this.tono(300, 60, 0.35, "square", 0.12);
+      case "roca":
+        this.chasquido(0.12, 0.28, 1300);
+        return this.tono(180 * k, 90 * k, 0.12, "triangle", 0.14);
+      case "rocaRota":
+        this.chasquido(0.5, 0.4, 1600);
+        this.tono(140, 50, 0.4, "sine", 0.3);
+        [988, 1319, 1568].forEach((f, i) => this.tono(f, f, 0.14, "triangle", 0.08, 0.12 + i * 0.06));
+        return;
+      case "retumbo":
+        this.chasquido(1.1, 0.22, 380);
+        return this.tono(55, 40, 1, "sine", 0.25);
+      case "mision":
+        [784, 988, 1175, 1568].forEach((f, i) => this.tono(f, f, 0.18, "triangle", 0.13, i * 0.08));
+        return;
     }
   }
 
