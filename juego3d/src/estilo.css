@@ -251,3 +251,70 @@ kbd { font: inherit; font-weight: 800; font-size: 13px; padding: 0 7px; border-r
   #palanca { width: 100px; height: 100px; }
   .botones { transform: scale(0.88); transform-origin: right bottom; }
 }
+
+/* ---------------- Máquina de la Suerte (Cinnaria): pantalla de la garra ---------------- */
+#juego.en-garra #hud, #juego.en-garra #tactil, #juego.en-garra #letrero, #juego.en-garra #aviso, #juego.en-garra #dialogo { display: none !important; }
+#garra { position: absolute; inset: 0; pointer-events: none; font-weight: 700; }
+#garra button { pointer-events: auto; }
+.g-arriba { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.g-derecha { display: flex; align-items: center; gap: 8px; }
+.g-pildora {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px 5px 10px; border-radius: 99px; font-size: 17px; color: #fff;
+  background: linear-gradient(180deg, #8a74e8, #5a45c0); box-shadow: 0 4px 0 #3d2d8f, 0 8px 18px -8px rgba(30, 20, 90, 0.6); text-shadow: 0 1px 2px rgba(20, 10, 70, 0.5);
+}
+.g-pildora b { font-size: 20px; min-width: 1.2em; text-align: center; }
+.g-album { background: linear-gradient(180deg, #ffd65a, #f5a800); box-shadow: 0 4px 0 #b97a00, 0 8px 18px -8px rgba(90, 60, 0, 0.6); color: #5a3a00; text-shadow: none; }
+.g-reloj { position: absolute; left: 50%; transform: translateX(-50%); top: 0; background: linear-gradient(180deg, #ffffff, #eef0ff); color: var(--azul-osc); text-shadow: none; box-shadow: 0 4px 0 #c3cff5, 0 8px 18px -8px rgba(30, 20, 90, 0.5); font-size: 20px; }
+.g-reloj b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.g-reloj.apurado { color: #e0457b; animation: late 0.5s ease-in-out infinite; }
+.g-salir { width: 40px; height: 40px; border-radius: 50%; font-size: 20px; font-weight: 800; color: #fff; background: linear-gradient(180deg, #ff9ec8, #e0679f); box-shadow: 0 4px 0 #b4416f; }
+.g-salir:active, .g-pildora:active { transform: translateY(3px); box-shadow: none; }
+.g-mensaje {
+  position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); text-align: center; padding: 10px 26px 12px; border-radius: 24px; font-size: 30px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, rgba(255, 143, 195, 0.95), rgba(154, 115, 255, 0.95)); box-shadow: 0 16px 40px -16px rgba(60, 30, 140, 0.8), 0 0 0 5px rgba(255, 255, 255, 0.7);
+  text-shadow: 0 2px 4px rgba(60, 20, 100, 0.4); animation: gMensaje 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.g-mensaje small { display: block; font-size: 15px; font-weight: 700; opacity: 0.95; }
+@keyframes gMensaje { from { opacity: 0; transform: translate(-50%, -50%) scale(0.5); } }
+.g-abajo { position: absolute; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.g-palanca { position: relative; width: clamp(110px, 17vw, 150px); aspect-ratio: 1; pointer-events: auto; touch-action: none; transition: opacity 0.3s; }
+.g-palanca.apagada { opacity: 0.45; }
+.g-base { position: absolute; inset: 8%; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #4b3f86, #2c2357); box-shadow: inset 0 6px 14px rgba(0, 0, 0, 0.45), 0 0 0 6px rgba(255, 255, 255, 0.55), 0 10px 22px -10px rgba(20, 10, 60, 0.8); }
+.g-bola { position: absolute; left: 22%; top: 22%; width: 56%; height: 56%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffc2dc, #ff5f9e 55%, #c42f6d); box-shadow: 0 8px 0 #9a2453, 0 14px 20px -8px rgba(60, 10, 30, 0.7); transition: transform 0.12s; }
+.g-palanca.activa .g-bola { transition: none; }
+.g-centro { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-bottom: 6px; min-width: 0; }
+.g-ayuda { padding: 5px 14px; border-radius: 99px; background: rgba(40, 30, 100, 0.55); color: #fff; font-size: 14px; text-align: center; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.g-fila { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.g-chico { padding: 8px 16px; border-radius: 16px; font-size: 16px; font-weight: 800; color: #fff; background: linear-gradient(180deg, #6fd3a8, #2fa877); box-shadow: 0 5px 0 #1e7c56, 0 10px 18px -10px rgba(10, 60, 40, 0.7); }
+.g-chico[disabled] { filter: grayscale(0.8); opacity: 0.55; cursor: default; }
+.g-chico:not([disabled]):active { transform: translateY(4px); box-shadow: 0 1px 0 #1e7c56; }
+.g-boton {
+  width: clamp(110px, 17vw, 150px); aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+  color: #fff; font-size: clamp(19px, 2.6vw, 25px); font-weight: 800; text-shadow: 0 2px 3px rgba(90, 10, 40, 0.5);
+  background: radial-gradient(circle at 40% 32%, #ff9ec2, #ef3f7f 58%, #b9225a); box-shadow: 0 10px 0 #8a1a45, 0 0 0 6px rgba(255, 255, 255, 0.7), 0 18px 30px -12px rgba(90, 10, 40, 0.8);
+  transition: transform 0.08s, box-shadow 0.08s; touch-action: none;
+}
+.g-boton small { font-size: 0.6em; margin-top: 4px; opacity: 0.95; }
+.g-boton.listo { animation: gLate 1.2s ease-in-out infinite; }
+.g-boton.apretado { transform: translateY(8px); box-shadow: 0 2px 0 #8a1a45, 0 0 0 6px rgba(255, 255, 255, 0.7); animation: none; }
+.g-boton[disabled] { filter: grayscale(0.7); opacity: 0.6; cursor: default; animation: none; }
+@keyframes gLate { 50% { transform: scale(1.06); } }
+.g-pantalla { z-index: 5; }
+.g-premio { width: min(360px, calc(100vw - 30px)); text-align: center; animation: premioEntra 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.g-premio h2 { font-size: 28px; }
+.g-premio p { margin: 0; }
+.g-premio.legendaria { box-shadow: 0 0 0 6px #ffe38a, 0 0 60px 10px rgba(255, 214, 90, 0.7); }
+.g-premio.epica { box-shadow: 0 0 0 6px #d8ccff, 0 0 40px 4px rgba(185, 162, 255, 0.6); }
+.g-rareza { color: #fff; font-weight: 800; font-size: 13px; padding: 2px 14px; border-radius: 99px; letter-spacing: 0.04em; }
+.g-icono { font-size: 72px; line-height: 1; filter: drop-shadow(0 6px 10px rgba(80, 60, 160, 0.3)); animation: late 1.4s ease-in-out infinite; }
+.g-nuevo { font-weight: 800; color: #e0679f; }
+.g-nota { font-size: 13.5px; opacity: 0.8; margin: 0; }
+@keyframes premioEntra { from { opacity: 0; transform: scale(0.6) rotate(-6deg); } }
+.g-album-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; width: 100%; }
+.g-fig { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 4px 6px; border-radius: 16px; background: #f3f2fb; border: 3px dashed #d6d2ee; text-align: center; }
+.g-fig.si { background: #fff; border: 3px solid var(--c); }
+.g-fig-icono { font-size: 30px; line-height: 1.1; }
+.g-fig:not(.si) .g-fig-icono { color: #b9b4d8; font-weight: 800; }
+.g-fig b { font-size: 12.5px; line-height: 1.15; }
+.g-fig small { font-size: 11px; font-weight: 700; color: var(--c); }
+@media (max-width: 560px) { .g-pildora { font-size: 14px; padding: 4px 10px 4px 8px; } .g-pildora b { font-size: 16px; } .g-reloj { top: 46px; } .g-ayuda { font-size: 12.5px; } }

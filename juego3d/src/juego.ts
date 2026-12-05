@@ -24,7 +24,11 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { Pradera, type IslaVerde } from "./pradera";
 import { Tierra } from "./terreno";
 import { VisitaCinnaria } from "./visitaCinnaria";
-import { guardarNubotin } from "./nivelCinnaria";
+import { LUGARES_CINNARIA, guardarNubotin, lugar } from "./nivelCinnaria";
+import { MaquinaPlaza } from "./maquina";
+import { PantallaGarra } from "./pantallaGarra";
+import { PanelMaquina } from "./panelMaquina";
+import { Billetera, CRISTALES_POR_FICHA, guardarCristal, premioDe } from "./canje";
 import { crearArboleda, crearTierra, type MallaTierra } from "./tierraMalla";
 import { Escombros, RocaOro, Rodadero } from "./destruibles";
 import { Meta } from "./objetos";
@@ -178,6 +182,19 @@ export class Juego implements Mundo {
   /** La visita a Cinnaria (si este «nivel» es la ciudad de Cinnabot). */
   private visita: VisitaCinnaria | null = null;
   private camRecorte = 1;
+  /**
+   * La Máquina de la Suerte de Cinnaria: el aparato de la plaza (maquina.ts), la pantalla de la garra que
+   * se abre al usarla (pantallaGarra.ts), su interfaz (panelMaquina.ts) y la billetera de cristales (canje.ts).
+   */
+  private maquina: MaquinaPlaza | null = null;
+  private pantalla: PantallaGarra | null = null;
+  private panelMaq: PanelMaquina | null = null;
+  private billetera: Billetera | null = null;
+  private enMaquina = false;
+  private cartelMaq: LetreroDef | null = null;
+  private golpeAntes = false;
+  /** Teclas de la pantalla de la garra (para saber cuándo se recién aprietan). */
+  private maqAntes = { boton: false, agacha: false, pausa: false };
   private mallaTierra: MallaTierra | null = null;
   private cajas: Caja[] = [];
   private suelos: Suelo[] = [];
@@ -350,6 +367,7 @@ export class Juego implements Mundo {
     if (n.cinnaria) {
       this.visita = new VisitaCinnaria(n.cinnaria, this.liviano);
       e.add(this.visita.grupo);
+      this.armarMaquina(n.cinnaria.cristales);
       // la ciudad es grande: la niebla empieza más lejos; y es muy blanca: un poco menos de exposición
       this.escena.fog = new THREE.Fog(tema.niebla, 160, 720);
       this.renderer.toneMappingExposure = 0.9;
@@ -392,6 +410,10 @@ export class Juego implements Mundo {
     if (this.visita) {
       this.suelos.push(this.visita.suelo);
       this.obstaculos.push(...this.visita.obstaculos);
+    }
+    if (this.maquina) {
+      const p = this.maquina.grupo.position;
+      this.obstaculos.push({ x: p.x, z: p.z, r: 1.35, y0: p.y - 0.5, y1: p.y + 3.6, activo: () => true });
     }
     // rocas de oro (chocan como un tronco grueso) y cuestas con bolas de granizo
     this.escombros = new Escombros(e, (x, z, y) => this.alturaSuelo(x, z, y));
@@ -745,6 +767,7 @@ export class Juego implements Mundo {
     this.camara.aspect = w / h;
     this.camara.updateProjectionMatrix();
     this.post.redimensionar(w, h);
+    this.pantalla?.ajustar(w / h);
   }
 
   destruir() {
@@ -1074,7 +1097,8 @@ export class Juego implements Mundo {
       return;
     }
     if (this.pausado) {
-      this.post.render();
+      if (this.enMaquina && this.pantalla) this.renderer.render(this.pantalla.escena, this.pantalla.camara);
+      else this.post.render();
       return;
     }
     if (this.congelado > 0) {
@@ -1085,6 +1109,17 @@ export class Juego implements Mundo {
       return;
     }
     const m0 = this.entrada();
+    // la Máquina de la Suerte: mientras se juega, el resto espera
+    if (this.enMaquina) {
+      this.actualizarMaquina(dt, m0);
+      return;
+    }
+    if (this.maquina) {
+      this.maquina.actualizar(dt);
+      // E (o el botón de golpe) frente a la máquina: a jugar
+      if (m0.golpe && !this.golpeAntes && this.cercaDeMaquina() && this.jugador.enSuelo && !this.terminado) this.entrarMaquina();
+      this.golpeAntes = m0.golpe;
+    }
     // la cámara gira unos pocos grados: los controles giran con ella (arriba en la pantalla = adelante)
     const cy = Math.cos(this.yaw),
       sy = Math.sin(this.yaw);
@@ -1670,13 +1705,15 @@ export class Juego implements Mundo {
         c.tomado = true;
         c.grupo.visible = false;
         this.cristalesTomados[i] = true;
+        // queda guardado: cada cristal nuevo cuenta para la Máquina de la Suerte de Cinnaria
+        const paraLaMaquina = guardarCristal(this.nivel.nombre, i);
         this.celebrando = 1.7;
         this.cinnabot.expresar("celebra", 2.2);
         this.sonido.tocar("cristal");
         this.particulas.emitir(c.x, py, c.z, { n: 50, color: [0xff9fd0, 0xfff07a, 0x9ef0ff, 0xb9a2ff, 0xffffff], vel: 8, arriba: 5, tam: 0.45, vida: 1.1 });
         this.ondas.lanzar(j.pos.x, j.pos.y, j.pos.z, 3.5, 0xffe7ff, 0.7);
         const n = this.cristalesTomados.filter(Boolean).length;
-        this.ui.aviso("¡Cristal Arcoíris!", `${c.nombre} · ${n} de ${this.cristales.length}`, "cristal");
+        this.ui.aviso("¡Cristal Arcoíris!", `${c.nombre} · ${n} de ${this.cristales.length}${paraLaMaquina ? " · +1 💎 para la Máquina de la Suerte" : ""}`, "cristal");
         this.emitirHud(true);
       }
     });
@@ -1729,9 +1766,10 @@ export class Juego implements Mundo {
       l.grupo.scale.y += v * dt;
       l.grupo.scale.x = l.grupo.scale.z = 1 + (1 - l.grupo.scale.y) * 0.5 + (meta - 1) * 0.5;
     }
-    // en Cinnaria, los amigos (y los «?») también cuentan algo al acercarse
+    // en Cinnaria, los amigos (y los «?») también cuentan algo al acercarse, y la máquina dice cómo jugar
     const amigo = this.visita?.cercano(j.pos.x, j.pos.y, j.pos.z, Math.min(dMin, 2.2));
     if (amigo) cerca = amigo.def;
+    if (this.maquina && !this.enMaquina && this.cercaDeMaquina()) cerca = this.cartelMaquina();
     if (cerca !== this.letreroActual) {
       if (cerca) {
         const l = this.letreros.find((k) => k.def === cerca);
@@ -2110,6 +2148,138 @@ export class Juego implements Mundo {
   }
 
   /* ============================ ambiente y cámara ============================ */
+  /* ============================ Máquina de la Suerte (Cinnaria) ============================ */
+  private armarMaquina(juntados: number) {
+    this.billetera = new Billetera(juntados);
+    const b = this.billetera;
+    const m = new MaquinaPlaza();
+    const p = lugar(LUGARES_CINNARIA.maquina);
+    m.grupo.position.set(p.x, p.y, p.z);
+    this.escena.add(m.grupo);
+    this.maquina = m;
+    // la pantalla de la garra (su propia escena, con la vista dentro de la máquina)
+    this.pantalla = new PantallaGarra(
+      {
+        sonido: (n, k) => this.sonido.tocar(n, k),
+        aviso: (t) => this.panelMaq?.mensaje(t),
+        premio: (rareza) => {
+          const pr = premioDe(rareza, b, Math.random(), Math.random());
+          const r = b.ganar(pr.id);
+          this.panelMaq?.premio(pr, r);
+        },
+        fallo: (casi) => {
+          b.fallar();
+          this.panelMaq?.mensaje(casi ? "¡Uy, casi!" : "¡Se escapó!", b.fallos >= 2 ? "La máquina te tiene cariño: el próximo tiro agarra seguro" : "¡Inténtalo otra vez!");
+        },
+      },
+      { esferas: this.liviano ? 110 : 150, sombras: !this.liviano },
+    );
+    if (typeof document !== "undefined") {
+      const raiz = document.getElementById("juego") ?? document.body;
+      this.panelMaq = new PanelMaquina(raiz, b, {
+        canjear: () => {
+          if (!b.canjear()) return;
+          this.sonido.tocar("cristal");
+          this.panelMaq?.mensaje("¡Una ficha!", `${CRISTALES_POR_FICHA} 💎 → 1 🪙`);
+        },
+        jugar: () => this.tirarMaquina(),
+        salir: () => this.salirMaquina(),
+        cerrarPremio: () => this.pantalla?.cerrarPremio(),
+      });
+    }
+  }
+  private tirarMaquina() {
+    const m = this.pantalla,
+      b = this.billetera;
+    if (!m || !b || m.ocupada) return;
+    if (!b.usarFicha()) {
+      this.sonido.tocar("error");
+      this.panelMaq?.mensaje("Sin fichas", b.cristales >= CRISTALES_POR_FICHA ? `Canjea ${CRISTALES_POR_FICHA} cristales por una` : `Junta ${b.faltan} cristales más en los niveles`);
+      return;
+    }
+    m.fallos = b.fallos;
+    m.empezar();
+  }
+  private cercaDeMaquina() {
+    if (!this.maquina) return false;
+    const f = this.maquina.frente();
+    const j = this.jugador.pos;
+    return Math.hypot(f.x - j.x, f.z - j.z) < 1.5 && Math.abs(f.y - j.y) < 1;
+  }
+  /** El letrero de la máquina (se rehace si cambian los cristales o las fichas). */
+  private cartelMaquina(): LetreroDef {
+    const b = this.billetera!;
+    const f = this.maquina!.frente();
+    const texto = `Tienes ${b.cristales} 💎 y ${b.fichas} 🪙. Cada ${CRISTALES_POR_FICHA} cristales, una ficha; cada ficha, un tiro de la garra.`;
+    if (!this.cartelMaq || this.cartelMaq.texto !== texto) this.cartelMaq = { x: f.x, y: f.y, z: f.z, titulo: "Máquina de la Suerte", texto, teclas: ["E = jugar"] };
+    return this.cartelMaq;
+  }
+  /** Se abre la pantalla de la garra. */
+  private entrarMaquina() {
+    if (!this.maquina || !this.pantalla || this.enMaquina) return;
+    this.enMaquina = true;
+    this.maquina.activa = true;
+    const j = this.jugador;
+    const f = this.maquina.frente();
+    j.colocar(f.x, f.y, f.z, Math.PI);
+    j.quieto = true;
+    this.letreroActual = null;
+    this.ui.letrero(null);
+    this.ui.fundido();
+    document.getElementById("juego")?.classList.add("en-garra");
+    const w = this.lienzo.clientWidth || window.innerWidth,
+      h = this.lienzo.clientHeight || window.innerHeight;
+    this.pantalla.ajustar(w / h);
+    this.panelMaq?.mostrar();
+    this.maqAntes = { boton: true, agacha: true, pausa: true };
+    this.sonido.tocar("moneda", 1.4);
+  }
+  /** Atrás (Esc): si la pantalla de la garra está abierta, cierra lo de encima o sale. true si la usó. */
+  atrasMaquina(): boolean {
+    if (!this.enMaquina) return false;
+    if (this.panelMaq?.conColeccion) this.panelMaq.cerrarColeccion();
+    else if (this.panelMaq?.conPremio) this.panelMaq.cerrarPremio();
+    else this.salirMaquina();
+    return true;
+  }
+  private salirMaquina() {
+    if (!this.maquina || !this.pantalla || this.pantalla.ocupada) return;
+    this.enMaquina = false;
+    this.maquina.activa = false;
+    this.jugador.quieto = false;
+    this.panelMaq?.ocultar();
+    this.ui.fundido();
+    document.getElementById("juego")?.classList.remove("en-garra");
+  }
+  private actualizarMaquina(dt: number, m0: Mandos) {
+    const pant = this.pantalla!;
+    const panel = this.panelMaq;
+    const tapado = panel?.tapado ?? false;
+    const boton = m0.salto || m0.golpe;
+    const recien = boton && !this.maqAntes.boton;
+    if (panel?.conPremio && recien) panel.cerrarPremio();
+    else if (panel?.conColeccion && ((m0.agacha && !this.maqAntes.agacha) || recien)) panel.cerrarColeccion();
+    else if (!tapado && pant.fase === "libre") {
+      if (recien) this.tirarMaquina();
+      else if (m0.agacha && !this.maqAntes.agacha) this.salirMaquina();
+    }
+    this.maqAntes = { boton, agacha: m0.agacha, pausa: m0.pausa };
+    // la palanca de la pantalla y el teclado se suman
+    const x = THREE.MathUtils.clamp(m0.x + (panel?.palanca.x ?? 0), -1, 1),
+      z = THREE.MathUtils.clamp(m0.z + (panel?.palanca.z ?? 0), -1, 1);
+    const aprieta = (panel?.consumirBoton() ?? false) || (pant.fase === "mueve" && recien);
+    pant.actualizar(dt, tapado ? 0 : x, tapado ? 0 : z, !tapado && aprieta);
+    panel?.actualizar(pant.fase, pant.resta, this.entradaTactil());
+    if (!this.enMaquina) return;
+    this.maquina?.actualizar(dt);
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(pant.escena, pant.camara);
+  }
+  /** ¿Se está jugando con el dedo? (para las ayudas de la pantalla de la garra) */
+  private entradaTactil() {
+    return typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+  }
+
   private actualizarAmbiente(dt: number) {
     this.nubesSuaves.actualizar(dt, this.camara, this.escena);
     for (const c of this.neblinas) c.actualizar(this.t, this.modoTitulo ? this.jugador.pos : this.camFoco, this.escena);

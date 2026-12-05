@@ -1075,10 +1075,11 @@ ok("movimientos nuevos: planchazo y salto de panza, salto rodante, tobogán, emp
     const s = solidos.find((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + r);
     assert.ok(!s, `${que}: choca con una casa o un árbol en ${s?.x.toFixed(1)}, ${s?.z.toFixed(1)}`);
   };
-  const avance = { amigos: [true, true, false, false, false, false, false, false], abiertos: [true, true, true, false, false, false, false, false], reinos: REINOS.map((r) => r.nombre), nubotines: 7 };
+  const avance = { amigos: [true, true, false, false, false, false, false, false], abiertos: [true, true, true, false, false, false, false, false], reinos: REINOS.map((r) => r.nombre), nubotines: 7, cristales: 13 };
   const n = nivelCinnaria(avance);
   libre(n.inicio, 1.5, "el inicio");
   libre(n.puerta!, 1.5, "la Puerta Estrella");
+  libre(lugar(LC.maquina), 2.2, "la Máquina de la Suerte");
   for (const l of n.letreros) libre(l, 0.6, `el letrero «${l.titulo}»`);
   for (const p of n.pelotas ?? []) libre(p, 1, "una pelota");
   for (const c of n.canones ?? []) {
@@ -1158,3 +1159,89 @@ ok("movimientos nuevos: planchazo y salto de panza, salto rodante, tobogán, emp
   assert.equal(alturaCinnaria(0, -260), null);
 }
 ok("Cinnaria por dentro: se camina, lo de la visita está libre y sobre el suelo, la escalera lleva al cañón del palacio y los cañones dejan en su destino");
+
+// 27. Máquina de la Suerte: 6 cristales = 1 ficha, cada cristal cuenta una vez (y los niveles con la misión
+//     de cristales, completos), un repetido devuelve 2, y la garra baja, agarra una esfera, la lleva a la
+//     salida y la abre (con dos fallos seguidos agarra seguro; lejos de las esferas sale vacía)
+{
+  const { Billetera, guardarCristal, cristalesJuntados, agarra, premioDe, PREMIOS, CRISTALES_POR_FICHA, ALCANCE_GARRA } = await import("../juego3d/src/canje.ts");
+  const { PantallaGarra, POZO } = await import("../juego3d/src/pantallaGarra.ts");
+  const datos = new Map<string, string>();
+  const almacen = { leer: (c: string) => datos.get(c) ?? null, escribir: (c: string, v: string) => void datos.set(c, v) };
+  const niveles = [
+    { nombre: "A", cristales: [1, 2, 3, 4, 5] },
+    { nombre: "B", cristales: [1, 2, 3] },
+  ];
+  assert.equal(guardarCristal("A", 0, almacen), true);
+  assert.equal(guardarCristal("A", 0, almacen), false, "un cristal no cuenta dos veces");
+  guardarCristal("A", 3, almacen);
+  datos.set("reino:misiones:B", JSON.stringify(["meta", "cristales"]));
+  assert.equal(cristalesJuntados(niveles, almacen), 2 + 3, "los niveles con la misión de cristales cuentan completos");
+  assert.equal(guardarCristal("B", 1, almacen), false, "en un nivel que ya contaba completo, no suma");
+  let b = new Billetera(14, almacen);
+  assert.equal(b.cristales, 14);
+  assert.ok(b.canjear() && b.canjear() && !b.canjear(), "14 cristales alcanzan para 2 fichas");
+  assert.equal(b.fichas, 2);
+  assert.equal(b.cristales, 14 - 2 * CRISTALES_POR_FICHA);
+  assert.ok(b.usarFicha());
+  const r1 = b.ganar("nube");
+  const r2 = b.ganar("nube");
+  assert.ok(r1.nuevo && !r2.nuevo && r2.devuelve === 2 && Number(b.cristales) === 4, "un repetido devuelve 2 cristales");
+  b = new Billetera(14, almacen);
+  assert.ok(b.fichas === 1 && b.cuantos("nube") === 2 && b.tiros === 1, "lo canjeado y la colección quedan guardados");
+  // los premios de cada rareza existen, y casi siempre sale uno nuevo
+  for (const rz of ["comun", "rara", "epica", "legendaria"] as const) assert.equal(premioDe(rz, b, 0.99, 0.1).rareza, rz);
+  assert.notEqual(premioDe("comun", b, 0, 0.1).id, "nube", "si faltan premios de la rareza, sale uno nuevo");
+  assert.ok(new Set(PREMIOS.map((p) => p.id)).size === PREMIOS.length);
+  // la garra: lejos no agarra; centrada y con dos fallos seguidos, siempre
+  assert.equal(agarra(ALCANCE_GARRA + 0.01, "comun", 5, 0), "nada");
+  assert.equal(agarra(0.1, "legendaria", 2, 0.999), "firme");
+  assert.equal(agarra(0, "comun", 0, 0.5), "firme");
+  // el pozo se llena: las esferas quedan apiladas, sin salirse ni meterse unas en otras
+  const azar = (() => {
+    let x = 0.37;
+    return () => (x = (x * 9301 + 0.49297) % 1);
+  })();
+  const pozo = new PantallaGarra({ sonido() {}, aviso() {}, premio() {}, fallo() {} }, { esferas: 120, sombras: false, azar });
+  const md = pozo.medidas();
+  assert.ok(md.fuera < 0.01 && md.encima < 0.03, `las esferas se salen (${md.fuera.toFixed(3)}) o se meten unas en otras (${md.encima.toFixed(3)})`);
+  assert.ok(md.alto > POZO.r * 4 && md.alto < POZO.alto, `el montón no se ve lleno (${md.alto.toFixed(2)} m)`);
+  assert.ok(pozo.arriba().some((e) => e.rareza === "legendaria"), "hay una esfera legendaria a la vista");
+  // un tiro completo: la garra sobre una esfera de arriba, bajar, agarrar, llevarla a la salida y abrirla
+  const tiro = (p: InstanceType<typeof PantallaGarra>, x: number, z: number, fallos: number) => {
+    let premio: string | null = null,
+      fallo = false;
+    p.fallos = fallos;
+    p.empezar();
+    p.ponerGarra(x, z);
+    let t = 0;
+    while (t < 40 && p.fase !== "premio" && !(fallo && p.fase === "libre")) {
+      t += 1 / 60;
+      p.actualizar(1 / 60, 0, 0, t > 0.5 && t < 0.52);
+    }
+    return { premio, fallo, fase: p.fase };
+  };
+  {
+    let premio: string | null = null,
+      fallo = false;
+    const p = new PantallaGarra({ sonido() {}, aviso() {}, premio: (rz) => (premio = rz), fallo: () => (fallo = true) }, { esferas: 120, sombras: false, azar });
+    const meta = p.arriba().filter((e) => e.x > 0).sort((a, c) => c.y - a.y)[0];
+    const antes = p.enPozo();
+    const r = tiro(p, meta.x, meta.z, 2);
+    assert.ok(!fallo && r.fase === "premio", `la garra no trajo la esfera (fase ${r.fase})`);
+    assert.equal(premio, meta.rareza, "el premio es de la rareza de la esfera que se agarró");
+    p.cerrarPremio();
+    for (let k = 0; k < 240; k++) p.actualizar(1 / 60, 0, 0, false);
+    assert.equal(p.enPozo(), antes, "entra una esfera nueva por la que salió");
+    assert.ok(p.medidas().fuera < 0.01, "la esfera nueva cae adentro del pozo");
+  }
+  {
+    let fallo = false,
+      premio = false;
+    const p = new PantallaGarra({ sonido() {}, aviso() {}, premio: () => (premio = true), fallo: () => (fallo = true) }, { esferas: 120, sombras: false, azar });
+    // sobre la salida no hay esferas: la garra sale vacía
+    const r = tiro(p, (POZO.salida.x0 + POZO.salida.x1) / 2, (POZO.salida.z0 + POZO.salida.z1) / 2, 0);
+    assert.ok(fallo && !premio && r.fase === "libre", "sobre la salida (sin esferas) la garra sale vacía");
+  }
+}
+ok("Máquina de la Suerte: 6 cristales = 1 ficha, cada cristal cuenta una vez, un repetido devuelve 2, y la garra agarra, lleva y abre la esfera");

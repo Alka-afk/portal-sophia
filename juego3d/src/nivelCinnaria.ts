@@ -33,6 +33,8 @@ export interface AvanceCinnaria {
   reinos: string[];
   /** Cuántos Nubotines has liberado (en total). */
   nubotines: number;
+  /** Cuántos cristales distintos has juntado en los niveles (para la Máquina de la Suerte: canje.ts). */
+  cristales: number;
 }
 
 /* ---------------- Nubotines liberados (se guardan en el navegador) ---------------- */
@@ -76,6 +78,8 @@ export const LUGARES_CINNARIA = {
   ronda: [2, 27, 0.3],
   radioRonda: 1.75,
   puerta: [16, 20, 0.3],
+  /** La Máquina de la Suerte (maquina.ts), al norte de la plaza, de frente a la plaza. */
+  maquina: [6, 10.5, 0.3],
   bienvenida: [7.5, 31, 0.3],
   /** Al final de la escalera del palacio (le falta el último tramo): un cañón sube a la terraza. */
   canonPalacio: [-9.5, -2, 5.65],
@@ -143,6 +147,7 @@ export function nivelCinnaria(avance: AvanceCinnaria): NivelDef {
           amigos === 0
             ? "¡Bienvenido a casa! Aquí vendrán los amigos que rescates. La ciudad está gris desde que se llevaron el Cristal… cada amigo que vuelva le devolverá un poco de color."
             : `¡Bienvenido a casa! Ya volvieron ${amigos} de 8 amigos y ${avance.nubotines} Nubotines. Con cada amigo, Cinnaria recupera un poco de su color.`,
+        teclas: ["Al fondo de la plaza: la Máquina de la Suerte"],
       },
       { ...cristal, titulo: "El Cristal de Cinnaria", texto: "Aquí arriba flotaba el Cristal, el poder oculto de la ciudad. El Capitán Trueno se lo llevó al Barón Granizo… ¡algún día lo traeremos de vuelta!" },
       { ...lob, titulo: "El lago", texto: "El cañón te devuelve a la ciudad. ¡Pasa por las monedas!" },

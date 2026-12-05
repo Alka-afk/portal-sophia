@@ -10,6 +10,7 @@ import type { LetreroDef } from "./tipos";
 import type { Calidad } from "./post";
 import { VERSION } from "./version";
 import { nivelCinnaria, nubotinesLiberados, type AvanceCinnaria } from "./nivelCinnaria";
+import { cristalesJuntados } from "./canje";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const lienzo = $<HTMLCanvasElement>("lienzo");
@@ -85,6 +86,7 @@ function avanceCinnaria(): AvanceCinnaria {
     }),
     reinos: REINOS.map((r) => r.nombre),
     nubotines: nubotinesLiberados(NIVELES),
+    cristales: cristalesJuntados(NIVELES),
   };
 }
 const numNivel = Math.min(NIVELES.length, Math.max(1, Number(params.get("nivel")) || avance()));
@@ -262,6 +264,8 @@ const ui: AvisosUI = {
 
 function ayudaTactil(l: LetreroDef): string[] {
   const t = l.titulo.toLowerCase();
+  if (t.includes("máquina")) return ["✊ = jugar"];
+  if (t === "cinnaria") return l.teclas ?? [];
   if (t.includes("arriba")) return ["Palanca = moverse", "⤒ = saltar"];
   if (t.includes("orejas")) return ["Mantén ⤒ en el aire"];
   if (t.includes("voltereta")) return ["⤓ + ⤒"];
@@ -530,7 +534,9 @@ function vigilarPausa() {
   if (!juego) return;
   const m = entrada.leer();
   if (m.pausa && !pausaPrev) {
-    if (estado === "jugando") pausar(true);
+    // en la pantalla de la Máquina de la Suerte, Esc vuelve a la plaza (no pausa)
+    if (estado === "jugando" && juego.atrasMaquina()) pausaPrev = m.pausa;
+    else if (estado === "jugando") pausar(true);
     else if (estado === "pausa") pausar(false);
   }
   pausaPrev = m.pausa;
