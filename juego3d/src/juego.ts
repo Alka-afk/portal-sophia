@@ -859,6 +859,27 @@ export class Juego implements Mundo {
         this.chorro(2);
         break;
       }
+      case "panza":
+        // planchazo: polvo y un golpe sordo
+        this.sonido.tocar("aterriza");
+        this.sonido.tocar("derrape");
+        this.polvo(1, 12);
+        break;
+      case "saltoPanza":
+        this.sonido.tocar("salto2");
+        this.polvo(0.7, 8);
+        this.chorro(1);
+        break;
+      case "saltoRueda":
+        this.sonido.tocar("salto3");
+        this.polvo(0.9, 10);
+        this.chorro(2);
+        this.particulas.emitir(p.x, p.y + 0.5, p.z, { n: 12, color: [0xffffff, 0x9fe8ff, 0xffc4e1], vel: 3, arriba: 1, tam: 0.3, vida: 0.4, gravedad: 0, radio: 0.4 });
+        break;
+      case "tobogan":
+        this.sonido.tocar("derrape");
+        this.cinnabot.expresar("celebra", 1);
+        break;
       case "cornisa":
         this.sonido.tocar("cornisa");
         this.particulas.emitir(p.x, p.y + 1.2, p.z, { n: 6, color: [0xffffff, 0xd9d2cf], vel: 1.5, arriba: 0.5, tam: 0.28, vida: 0.4, gravedad: 4 });
@@ -954,6 +975,7 @@ export class Juego implements Mundo {
         break;
       case "herido":
         this.herido = true;
+        this.cinnabot.marear(1.5);
         this.sonido.tocar("herido");
         this.cinnabot.expresar("preocupado", 1.4);
         this.cinnabot.destellar(0.3);
@@ -1131,6 +1153,18 @@ export class Juego implements Mundo {
     }
 
     this.cinnabot.animar(dt, { ...j.pose(), mirar: this.loInteresante() }, j.pos, j.dir);
+    // estrellitas dando vueltas sobre la cabeza mientras está mareado
+    if (this.cinnabot.mareado && Math.random() < 0.5) {
+      const a = this.t * 7;
+      this.particulas.emitir(j.pos.x + Math.cos(a) * 0.5, j.pos.y + 1.75, j.pos.z + Math.sin(a) * 0.5, { n: 1, color: [0xffe066, 0xffffff], vel: 0.1, arriba: 0, tam: 0.22, vida: 0.25, gravedad: 0 });
+    }
+    // deslizándose (de panza o en tobogán): estela de polvo
+    if ((j.estado === "panza" || j.estado === "tobogan") && j.enSuelo && j.rapidez > 2 && Math.random() < 0.7)
+      this.particulas.emitir(j.pos.x, j.pos.y + 0.1, j.pos.z, { n: 2, color: [0xffffff, 0xeef0ff], vel: 1.2, arriba: 0.8, tam: 0.35, vida: 0.4, gravedad: 0, radio: 0.3 });
+    // a toda carrera, polvito al correr
+    if (j.estado === "corre" && j.rapidez > 7.2 && j.tEstado > 1.4 && Math.random() < 0.35) this.particulas.emitir(j.pos.x, j.pos.y + 0.08, j.pos.z, { n: 1, color: 0xffffff, vel: 0.6, arriba: 0.6, tam: 0.35, vida: 0.35, gravedad: 0, radio: 0.2 });
+    // empujando una pared: resoplidos
+    if (j.estado === "empuja" && Math.random() < 0.06) this.particulas.emitir(j.pos.x, j.pos.y + 1.3, j.pos.z, { n: 2, color: 0xffffff, vel: 0.6, arriba: 0.8, tam: 0.3, vida: 0.5, gravedad: -0.5 });
     // al resbalar por la pared, polvito
     if (j.estado === "pared" && Math.random() < 0.4) this.particulas.emitir(j.pos.x, j.pos.y + 0.5, j.pos.z, { n: 1, color: [0xffffff, 0xe8e0dc], vel: 0.4, arriba: 0.6, tam: 0.3, vida: 0.4, gravedad: -1 });
     if (j.estado === "vuela")

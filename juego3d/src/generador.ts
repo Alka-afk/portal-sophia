@@ -54,6 +54,11 @@ export interface Recorrido {
   secretos: { tipo: "geiser" | "corriente"; k: number; destino: number }[];
   /** Desde la cuesta del granizo hasta cada recoveco (hay que poder esconderse caminando). */
   refugios: Paso[];
+  /**
+   * Chimeneas: dos pilares altos frente a frente; desde el piso entre ellos (`base`), saltando de pared en
+   * pared (primero hacia +z o −z según `hacia`), se llega arriba (`cima`).
+   */
+  chimeneas: { base: P3; cima: P3; hacia: 1 | -1 }[];
 }
 export const RECORRIDOS = new Map<NivelDef, Recorrido>();
 
@@ -79,7 +84,7 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
   const tema = TEMAS[def.tema];
   const plats: PlataformaDef[] = [];
   const zonas: ZonaTierra[] = [];
-  const rec: Recorrido = { pasos: [], secretos: [], refugios: [] };
+  const rec: Recorrido = { pasos: [], secretos: [], refugios: [], chimeneas: [] };
   const n: NivelDef = {
     numero: 0,
     nombre: def.nombres[etapa - 1],
@@ -160,6 +165,8 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
 
   n.rocas = [];
   n.rodaderos = [];
+  /** Monedas a cierta altura sobre el suelo (se ubican al final, con la tierra armada). */
+  const enElAire: { x: number; z: number; sube: number }[] = [];
   /** Roca de oro (chica o grande); puede guardar un corazón o un cristal. */
   const roca = (p: P3, grande = false, guarda?: "corazon" | "cristal") => n.rocas!.push(guarda ? { ...p, grande, guarda } : { ...p, grande });
   /**
@@ -522,6 +529,22 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
       n.enredaderas!.push({ x: vx, y: pieV, z: a + 0.05, alto: top - pieV, giro: 0 });
       n.monedas.push(...linea({ x: vx, y: pieV + 1.5, z: a + 0.7 }, { x: vx, y: pieV + 4, z: a + 0.7 }, 3));
     }
+    // la chimenea: dos pilares altos frente a frente, para subir saltando de pared en pared (Mario)
+    {
+      const cx = c.x + lado * 11.5;
+      const alto = c.y + 8.5;
+      const za = c.z - 5.6,
+        zb = c.z - 12.4;
+      llano(cx, za, 6, 3.6, alto, { forma: "caja", orilla: 0.05, suelo: "piedra" });
+      llano(cx, zb, 6, 3.6, alto, { forma: "caja", orilla: 0.05, suelo: "piedra" });
+      rec.chimeneas.push({ base: T(cx, (za + zb) / 2), cima: T(cx, zb - 0.3), hacia: 1 });
+      // arriba del pilar del fondo, el premio; en el hueco, monedas subiendo
+      if (!ponerNubotin(T(cx + 1.2, zb - 0.4))) n.corazones.push(T(cx + 1.2, zb - 0.4));
+      n.monedas.push(...anillo({ x: cx - 1, y: NaN, z: zb }, 0.9, 4));
+      for (let k = 0; k < 4; k++) enElAire.push({ x: cx, z: (za + zb) / 2 + (k % 2 ? 0.6 : -0.6), sube: 1.4 + k * 1.8 });
+      letrero(T(cx - lado * 4.2, (za + zb) / 2), "Chimenea", "Salta contra un pilar, y mientras te deslizas, salta otra vez hacia el otro. ¡De pared en pared se llega arriba!", ["Saltar contra la pared", "Saltar otra vez"]);
+    }
+    letrero(T(px + lado * 6, c.z - 38), "Tobogán", "En una bajada, agáchate: Cinnabot se sienta y baja deslizándose (y arrolla lo que encuentra).", ["Agacharse en la bajada"]);
     // abajo, al pie de la meseta, una loma y árboles
     zona({ tipo: "loma", x: c.x - lado * 12, z: c.z - 40, r: 6.5, y: c.y, alto: 2 });
     arboleda(c.x - lado * 13, c.z - 34, 6, 7, [subida, bajada], c.y);
@@ -838,6 +861,10 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
   n.inicio = fijar([n.inicio])[0];
   n.puerta = fijar([n.puerta])[0];
   n.monedas = fijar(n.monedas, M, false);
+  for (const a of enElAire) {
+    const h = final.alturaEn(a.x, a.z);
+    if (h != null) n.monedas.push({ x: a.x, y: h + a.sube, z: a.z });
+  }
   n.cristales = fijar(n.cristales);
   n.nubotines = fijar(n.nubotines);
   n.corazones = fijar(n.corazones);
@@ -853,6 +880,7 @@ export function armarNivel(reino: number, etapa: 1 | 2, def: ReinoGen): NivelDef
   n.geiseres = fijar(n.geiseres!);
   n.corrientes = fijar(n.corrientes!);
   n.canones = fijar(n.canones!).map((k) => ({ ...k, hacia: fijar([k.hacia])[0] }));
+  for (const ch of rec.chimeneas) for (const q of [ch.base, ch.cima]) q.y = final.alturaEn(q.x, q.z) ?? 0;
   for (const p of [...rec.pasos, ...rec.refugios]) {
     for (const q of [p.desde, p.hasta])
       if (Number.isNaN(q.y)) {

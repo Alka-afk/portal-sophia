@@ -7,6 +7,7 @@
 import type { NivelDef } from "./tipos";
 import { armarNivel, type ReinoGen } from "./generador";
 import { NIVEL_1 } from "./nivel1";
+import { dentroDe } from "./tipos";
 import { NIVEL_2 } from "./nivel2";
 import { NIVEL_3 } from "./nivel3";
 import { NIVEL_4 } from "./nivel4";
@@ -106,6 +107,84 @@ const REINOS_GEN: ReinoGen[] = [
   },
 ];
 const JEFES = [NIVEL_1, NIVEL_2, NIVEL_3, NIVEL_4, NIVEL_5, NIVEL_6, NIVEL_7, NIVEL_8];
+
+/**
+ * Los capítulos hechos a mano también reciben lo nuevo: rocas de oro en los costados de las islas grandes
+ * de pasto (lejos de todo lo demás y del camino) y una caja TNT junto a alguna caja. Así tienen las mismas
+ * misiones que los niveles de camino.
+ */
+function mejorarCapitulo(n: NivelDef, semilla: number) {
+  let s = (semilla * 7919 + 17) % 233280;
+  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  const ocupados: { x: number; y: number; z: number; r: number }[] = [
+    ...n.cajas.map((c) => ({ ...c, r: 1.6 })),
+    ...n.enemigos.map((e) => ({ ...e, r: 2.4 })),
+    ...n.arboles.map((a) => ({ ...a, r: 1.8 })),
+    ...n.casas.map((c) => ({ ...c, r: 2.6 })),
+    ...n.nubotines.map((c) => ({ ...c, r: 1.8 })),
+    ...n.cristales.map((c) => ({ ...c, r: 1.8 })),
+    ...n.letreros.map((c) => ({ ...c, r: 1.6 })),
+    ...n.banderas.map((c) => ({ ...c, r: 1.6 })),
+    ...n.marcas.map((c) => ({ ...c, r: 1.8 })),
+    ...n.corazones.map((c) => ({ ...c, r: 1.4 })),
+    ...(n.geiseres ?? []).map((c) => ({ ...c, r: 2 })),
+    ...(n.corrientes ?? []).map((c) => ({ ...c, r: 2.2 })),
+    ...(n.canones ?? []).map((c) => ({ ...c, r: 2 })),
+    ...(n.enredaderas ?? []).map((c) => ({ ...c, r: 2.2 })),
+    ...(n.botones ?? []).map((c) => ({ ...c, r: 1.8 })),
+    ...(n.pelotas ?? []).map((c) => ({ ...c, r: 1.8 })),
+    ...(n.potenciadores ?? []).map((c) => ({ ...c, r: 1.6 })),
+    ...(n.argollas ?? []).map((c) => ({ ...c, r: 1.6 })),
+    { ...n.inicio, r: 2.5 },
+    ...(n.amigo ? [{ ...n.amigo, r: 3 }] : []),
+    ...(n.puerta ? [{ ...n.puerta, r: 3 }] : []),
+  ];
+  const libre = (x: number, y: number, z: number, r: number) => ocupados.every((o) => Math.abs(o.y - y) > 2 || Math.hypot(o.x - x, o.z - z) > o.r * 0.8 + r);
+  n.rocas ??= [];
+  const islas = n.plataformas.filter((p) => !p.mueve && (p.tipo ?? "nube") === "pasto" && p.w >= 9 && p.d >= 7);
+  for (const p of islas) {
+    if (n.rocas.length >= 4) break;
+    if (n.arena && Math.hypot(p.x - n.arena.x, p.z - n.arena.z) < n.arena.radio + 6) continue;
+    // a un costado de la isla (el camino va por el medio): prueba varios lugares
+    const lado = rnd() < 0.5 ? -1 : 1;
+    const grande = p.w >= 13 && p.d >= 10 && n.rocas.length % 2 === 1;
+    const r = grande ? 1.6 : 1.1;
+    let puesta = false;
+    for (const fx of [0.34, 0.26, 0.4])
+      for (const k of [lado, -lado])
+        for (const fz of [0, -0.25, 0.25, -0.4, 0.4]) {
+          if (puesta) continue;
+          const x = p.x + k * p.w * fx,
+            z = p.z + fz * p.d * 0.5;
+          if (!dentroDe(p, x, z, -(r + 0.5)) || !libre(x, p.y, z, r)) continue;
+          n.rocas.push(grande ? { x, y: p.y, z, grande, guarda: "corazon" } : { x, y: p.y, z });
+          ocupados.push({ x, y: p.y, z, r: r + 0.5 });
+          puesta = true;
+        }
+  }
+  // una TNT junto a alguna caja chica (donde haya lugar en la misma isla)
+  let tnt = 0;
+  for (const c of [...n.cajas]) {
+    if (tnt >= 2 || c.grande || c.tnt) continue;
+    const isla = n.plataformas.find((p) => !p.mueve && Math.abs(p.y - c.y) < 0.01 && dentroDe(p, c.x, c.z));
+    if (!isla) continue;
+    for (const [dx, dz] of [
+      [1.4, 0],
+      [-1.4, 0],
+      [0, 1.4],
+      [0, -1.4],
+    ]) {
+      const x = c.x + dx,
+        z = c.z + dz;
+      if (!dentroDe(isla, x, z, -0.9) || !ocupados.every((o) => (o.x === c.x && o.z === c.z) || Math.abs(o.y - c.y) > 2 || Math.hypot(o.x - x, o.z - z) > 1.2)) continue;
+      n.cajas.push({ x, y: c.y, z, tnt: true });
+      ocupados.push({ x, y: c.y, z, r: 1.4 });
+      tnt++;
+      break;
+    }
+  }
+}
+JEFES.forEach((n, i) => mejorarCapitulo(n, i + 1));
 
 export interface Reino {
   nombre: string;

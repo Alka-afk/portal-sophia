@@ -364,7 +364,7 @@ function revisarCapitulo(n: NivelDef, camino: [number, number, Plan?, { dx?: num
       const top = s.alturaEn ? s.alturaEn(p.x, p.z) : s.top;
       return top != null && Math.abs(top - p.y) < 0.01 && s.contiene(p.x, p.z, -0.2);
     });
-  for (const c of [...n.nubotines, ...n.cajas, ...n.banderas, ...n.letreros, ...n.arboles, ...n.casas, ...n.corazones, ...(n.pelotas ?? []), ...(n.canones ?? []), ...(n.canones ?? []).map((c) => c.hacia), ...(n.arcos ?? []), ...(n.baldosas ?? []), ...(n.botones ?? []), ...(n.corrientes ?? [])])
+  for (const c of [...n.nubotines, ...n.cajas, ...n.banderas, ...n.letreros, ...n.arboles, ...n.casas, ...n.corazones, ...(n.pelotas ?? []), ...(n.canones ?? []), ...(n.canones ?? []).map((c) => c.hacia), ...(n.arcos ?? []), ...(n.baldosas ?? []), ...(n.botones ?? []), ...(n.corrientes ?? []), ...(n.rocas ?? [])])
     assert.ok(sobre(c), `capítulo ${n.numero}: fuera de su isla: ${JSON.stringify(c)}`);
   for (const e of n.enemigos) assert.ok(sobre(e), `capítulo ${n.numero}: enemigo fuera: ${JSON.stringify(e)}`);
   assert.ok((!n.amigo || sobre(n.amigo)) && (!n.puerta || sobre(n.puerta)) && sobre(n.inicio), `capítulo ${n.numero}: amigo, puerta o inicio fuera`);
@@ -845,6 +845,27 @@ for (const r of REINOS)
         assert.ok(Math.hypot(r.x - (p.desde.x + vx * t), r.z - (p.desde.z + vz * t)) > (r.grande ? 1.9 : 1.4), `${n.nombre}: una roca tapa el camino en (${r.x.toFixed(1)}, ${r.z.toFixed(1)})`);
       }
     }
+    // las chimeneas se suben saltando de pared en pared
+    for (const ch of rec.chimeneas) {
+      const j = new Jugador();
+      const l: Suelo[] = [tierra];
+      j.colocar(ch.base.x, ch.base.y, ch.base.z, 0);
+      j.paso(H, nada, l);
+      let hacia: number = ch.hacia,
+        prev = false,
+        llego = false;
+      for (let k = 0; k < 120 * 8 && !llego; k++) {
+        let salto = k > 2 && k < 8;
+        if (j.estado === "pared" && j.tEstado > 0.03 && !prev) (salto = true), (hacia = -hacia);
+        const m = { ...nada, z: hacia, salto };
+        prev = salto;
+        j.entrada(m);
+        j.paso(H, m, l);
+        if (j.enSuelo && Math.abs(j.pos.y - ch.cima.y) < 0.3) llego = true;
+      }
+      assert.ok(llego, `${n.nombre}: la chimenea no se sube saltando de pared en pared`);
+      assert.ok(ch.cima.y - ch.base.y > 5, `${n.nombre}: la chimenea es tan baja que se sube sin saltar de pared`);
+    }
     for (const c of n.cristales.filter((c) => c.oculto === "roca")) assert.ok(n.rocas!.some((r) => r.guarda === "cristal" && Math.hypot(r.x - c.x, r.z - c.z) < 2.5), `${n.nombre}: un cristal escondido sin su roca`);
     largoGen = Math.max(largoGen, -fin.z);
     for (const s of rec.secretos) {
@@ -944,3 +965,86 @@ ok(`los ${REINOS.length * 2} niveles de camino de los reinos (tierra firme, hast
   assert.ok(!subio, "un borde alto no se agarra con un salto normal");
 }
 ok("pared y cornisa: se desliza lento, salta de la pared hacia afuera, y se agarra de un borde que le faltó poquito");
+
+// 25. los movimientos nuevos: planchazo (la picada termina deslizándose de panza) y salto de panza, salto
+//     rodante, tobogán en las bajadas, empujar paredes y moverse colgado de una cornisa.
+{
+  const llano = new Tierra([{ tipo: "llano", x: 0, z: 0, w: 80, d: 80, y: 0, forma: "caja", orilla: 0 }]);
+  const jugar = (t: Tierra, x: number, z: number, pasos: number, mandos: (k: number, j: Jugador) => Mandos) => {
+    const j = new Jugador();
+    const l: Suelo[] = [t];
+    j.colocar(x, t.alturaEn(x, z)!, z, Math.PI);
+    j.paso(H, nada, l);
+    const vistos = new Set<string>();
+    for (let k = 0; k < pasos; k++) {
+      const m = mandos(k, j);
+      j.entrada(m);
+      j.paso(H, m, l);
+      vistos.add(j.estado);
+    }
+    return { j, vistos };
+  };
+  // planchazo: correr, saltar, golpe en el aire (picada) → cae de panza y se desliza; saltar ahí = voltereta
+  {
+    let salto2 = false;
+    const r = jugar(llano, 0, 0, 400, (k, j) => {
+      const m = { ...nada, z: -1, salto: k > 60 && k < 70, golpe: k === 93 };
+      if (j.estado === "panza" && j.tEstado > 0.1 && !salto2) (m.salto = true), (salto2 = true);
+      return m;
+    });
+    assert.ok(r.vistos.has("panza"), "la picada termina de panza");
+    assert.ok(r.vistos.has("mortal"), "saltar de panza da un saltito con voltereta");
+  }
+  // salto rodante: rodar y saltar va más lejos que un salto normal corriendo (distancia en el aire)
+  {
+    const enElAire = (mandos: (k: number) => Mandos) => {
+      let z0 = NaN,
+        d = 0;
+      jugar(llano, 0, 30, 200, (k, j) => {
+        if (!j.enSuelo && Number.isNaN(z0) && k > 30) z0 = j.pos.z;
+        if (j.enSuelo && !Number.isNaN(z0) && !d) d = z0 - j.pos.z;
+        return mandos(k);
+      });
+      return d;
+    };
+    const normal = enElAire((k) => ({ ...nada, z: -1, salto: k > 40 && k < 46 }));
+    const rodante = enElAire((k) => ({ ...nada, z: -1, agacha: k > 30 && k < 41, golpe: k === 36, salto: k > 40 && k < 46 }));
+    assert.ok(rodante > normal + 2 && rodante > 6, `el salto rodante va más lejos (${rodante.toFixed(1)} contra ${normal.toFixed(1)})`);
+  }
+  // tobogán: agachado en una rampa baja deslizándose y toma velocidad
+  {
+    const rampa = new Tierra([{ tipo: "camino", puntos: [{ x: 0, z: 0, y: 6 }, { x: 0, z: -30, y: 0 }, { x: 0, z: -40, y: 0 }], ancho: 6 }]);
+    let vmax = 0;
+    const r = jugar(rampa, 0, -2, 420, (_k, j) => {
+      vmax = Math.max(vmax, j.rapidez);
+      return { ...nada, agacha: true };
+    });
+    assert.ok(r.vistos.has("tobogan"), "agachado en la bajada se desliza");
+    assert.ok(vmax > 8 && r.j.pos.z < -15, `toma velocidad cuesta abajo (${vmax.toFixed(1)})`);
+  }
+  // empujar: caminando contra una pared alta pone la pose de empujar
+  {
+    const muro = new Tierra([
+      { tipo: "llano", x: 0, z: 10, w: 30, d: 32, y: 0, forma: "caja", orilla: 0 },
+      { tipo: "llano", x: 0, z: -16, w: 30, d: 20, y: 5, forma: "caja", orilla: 0 },
+    ]);
+    const r = jugar(muro, 0, -3, 200, () => ({ ...nada, z: -1 }));
+    assert.ok(r.vistos.has("empuja"), "contra la pared empuja");
+  }
+  // cornisa: colgado, se mueve de lado a lo largo del borde
+  {
+    const muro = new Tierra([
+      { tipo: "llano", x: 0, z: 10, w: 30, d: 32, y: 0, forma: "caja", orilla: 0 },
+      { tipo: "llano", x: 0, z: -16, w: 30, d: 20, y: 2.7, forma: "caja", orilla: 0 },
+    ]);
+    let x0 = NaN,
+      colgadoX = NaN;
+    jugar(muro, 0, -3, 500, (k, j) => {
+      if (j.estado === "cornisa" && Number.isNaN(x0)) x0 = j.pos.x;
+      if (j.estado === "cornisa") colgadoX = j.pos.x;
+      return Number.isNaN(x0) ? { ...nada, z: -1, salto: k > 2 && k < 60 } : { ...nada, x: 1 };
+    });
+    assert.ok(!Number.isNaN(x0) && colgadoX - x0 > 1, "colgado se mueve a lo largo del borde");
+  }
+}
+ok("movimientos nuevos: planchazo y salto de panza, salto rodante, tobogán, empujar y moverse colgado");

@@ -40,7 +40,11 @@ export type EstadoAnim =
   | "trepa"
   | "pared"
   | "cornisa"
-  | "subeCornisa";
+  | "subeCornisa"
+  | "panza"
+  | "saltoRueda"
+  | "tobogan"
+  | "empuja";
 
 export interface Pose {
   estado: EstadoAnim;
@@ -60,6 +64,10 @@ export interface Pose {
   lado?: number;
   /** Hacia dónde mirar con la cabeza (ángulo respecto del cuerpo): lo interesante que tiene cerca. */
   mirar?: number | null;
+  /** Qué salto del triple salto fue el último (1, 2 o 3): cada uno tiene su pose. */
+  salto?: number;
+  /** Le queda un corazón: respira cansado. */
+  cansado?: boolean;
 }
 
 /** Tamaño del modelo en el juego: Cinnabot queda de ~1,4 de alto. */
@@ -106,6 +114,12 @@ export class Cinnabot {
   readonly pivote = new THREE.Group();
   readonly cara = new Cara();
   private mirada = 0;
+  /** Mareado después de un golpe (s): la cabeza da vueltas. */
+  private mareo = 0;
+  /** Cuántas veces se quedó esperando (para variar lo que hace) y qué celebración toca. */
+  private esperas = 0;
+  private celebracion = 0;
+  private pasoSigno = 1;
   private modelo = new THREE.Group();
   private partes: Record<string, Parte> = {};
   private cojin!: THREE.Mesh;
@@ -252,6 +266,13 @@ export class Cinnabot {
     this.expresionFija = { e, t: segundos };
   }
   /** Destello blanco (golpe recibido) o celeste (carga). */
+  /** Queda mareado unos segundos (después de un golpe). */
+  marear(s = 1.4) {
+    this.mareo = s;
+  }
+  get mareado() {
+    return this.mareo > 0;
+  }
   destellar(s = 0.25) {
     this.destello = s;
   }
@@ -331,8 +352,19 @@ export class Cinnabot {
       rx = lerp(0, 1.15, Math.min(1, pose.t / 0.12));
       instante = true;
     } else if (estado === "corre") {
-      rx = Math.min(0.36, pose.rapidez * 0.045);
+      // a toda carrera se inclina mucho más (como Sonic… o un Nubotín apurado)
+      rx = pose.rapidez > 7.2 && pose.t > 1.4 ? 0.52 : Math.min(0.36, pose.rapidez * 0.045);
       rz = THREE.MathUtils.clamp(-aLado * 0.006, -0.3, 0.3); // se inclina en las curvas
+    } else if (estado === "empuja") {
+      rx = 0.4 + Math.sin(t * 7) * 0.03; // inclinado contra la pared, haciendo fuerza
+    } else if (estado === "panza") {
+      rx = 1.42; // de panza, como un pingüino
+    } else if (estado === "saltoRueda") {
+      rx = pose.t * 24;
+      instante = true;
+    } else if (estado === "tobogan") {
+      rx = -0.42; // sentado, echado para atrás
+      rz = THREE.MathUtils.clamp(-aLado * 0.01, -0.35, 0.35);
     } else if (estado === "derrape") {
       rx = -0.35;
       rz = 0.15;
@@ -358,6 +390,8 @@ export class Cinnabot {
       orejaR = 0,
       orejaX = 0;
     const cabeza = { x: 0, y: 0, z: 0 };
+    // el torso gira un poco con los brazos (al correr) y se balancea (al caminar)
+    const torso = { x: 0, y: 0, z: 0 };
     let bob = 0;
     let expresion: Expresion | null = null;
     const rapidez = pose.rapidez;
@@ -418,8 +452,45 @@ export class Cinnabot {
           if (apura > 0.3) expresion = "feliz";
           if (q > 11.2 && this.tMomento < 11.2) this.alMomento("apura");
         }
-        // a dormir (desde 13 s)
-        const sueno = Math.min(1, Math.max(0, (q - 13) / 0.8));
+        if (q < dt * 1.5) this.esperas++;
+        // después: bailar o mirar el cielo (13–16 s), según la vez; jugar con las orejas (16,5–18,5 s)
+        const extra = campana(q, 13, 16);
+        if (extra > 0 && this.esperas % 2 === 0) {
+          // baila: se mece, sube y baja los brazos, mueve la cabeza
+          bob = Math.abs(Math.sin(t * 8)) * 0.1 * extra;
+          rz = Math.sin(t * 4) * 0.2 * extra;
+          brazoL.z = (-1.3 - Math.sin(t * 8) * 0.9) * extra;
+          brazoR.z = (1.3 - Math.sin(t * 8) * 0.9) * extra;
+          cabeza.z = Math.sin(t * 4) * 0.18 * extra;
+          orejaL = Math.sin(t * 8) * 0.4 * extra;
+          orejaR = Math.sin(t * 8) * 0.4 * extra;
+          if (extra > 0.3) expresion = "celebra";
+        } else if (extra > 0) {
+          // mira el cielo haciendo visera con la mano
+          cabeza.x = -0.45 * extra;
+          brazoR.x = -2.3 * extra;
+          brazoR.z = 0.95 * extra;
+          rx = -0.12 * extra;
+          if (extra > 0.3) expresion = "piensa";
+        }
+        const orejitas = campana(q, 16.5, 18.5);
+        if (orejitas > 0) {
+          // juega con las orejas: las hace girar como hélice, despacito
+          orejaL = Math.sin(t * 14) * 1.1 * orejitas;
+          orejaR = -Math.sin(t * 14 + 0.5) * 1.1 * orejitas;
+          cabeza.x = -0.15 * orejitas;
+          if (orejitas > 0.3) expresion = "feliz";
+        }
+        // con un solo corazón respira cansado
+        if (pose.cansado && q < 13) {
+          metaEstira = 1 + Math.sin(t * 4.5) * 0.04;
+          cabeza.x += 0.14;
+          brazoL.z *= 0.4;
+          brazoR.z *= 0.4;
+          if (q < 2.5) expresion = "preocupado";
+        }
+        // a dormir (desde 19 s)
+        const sueno = Math.min(1, Math.max(0, (q - 19) / 0.8));
         if (sueno > 0) {
           bajar = 0.12 * sueno;
           cabeza.x = 0.3 * sueno + Math.sin(t * 1.4) * 0.03;
@@ -436,18 +507,53 @@ export class Cinnabot {
         break;
       }
       case "corre": {
-        this.fasePaso += dt * (6 + rapidez * 1.6);
+        this.fasePaso += dt * (5 + rapidez * 1.7);
         const f = this.fasePaso;
-        const amp = Math.min(1.1, 0.45 + rapidez * 0.1);
-        brazoL.x = -Math.sin(f) * amp * 0.9;
-        brazoR.x = Math.sin(f) * amp * 0.9;
-        brazoL.z = -0.2;
-        brazoR.z = 0.2;
-        bob = 0;
-        cabeza.x = Math.sin(f) * 0.03;
-        orejaX = -0.25 - rapidez * 0.05; // las orejas se van para atrás con el viento
-        orejaL = 0.12 + Math.sin(f * 2) * 0.12;
-        orejaR = -0.12 - Math.sin(f * 2) * 0.12;
+        const sf = Math.sin(f);
+        // un saltito de resorte en cada «paso» (aunque no tenga patas, rebota al ritmo)
+        if (Math.sign(sf) !== this.pasoSigno) {
+          this.pasoSigno = Math.sign(sf) || 1;
+          if (rapidez > 3.2) this.vEstira -= 1.2 + rapidez * 0.12;
+        }
+        if (rapidez < 3.2) {
+          // caminar: se bambolea de lado a lado, como pato
+          const amp = 0.3 + rapidez * 0.09;
+          brazoL.x = -sf * amp;
+          brazoR.x = sf * amp;
+          brazoL.z = -0.15;
+          brazoR.z = 0.15;
+          rz += sf * 0.09;
+          torso.y = sf * 0.1;
+          bob = Math.abs(sf) * 0.045;
+          cabeza.z = -sf * 0.07;
+          orejaL = 0.1 + Math.sin(f * 2) * 0.1;
+          orejaR = -0.1 - Math.sin(f * 2) * 0.1;
+        } else if (rapidez < 7.2 || pose.t < 1.4) {
+          // correr: brazos que bombean, el torso gira con ellos, las orejas se van para atrás
+          const amp = Math.min(1.25, 0.55 + rapidez * 0.1);
+          brazoL.x = -sf * amp;
+          brazoR.x = sf * amp;
+          brazoL.z = -0.22 - Math.abs(sf) * 0.12;
+          brazoR.z = 0.22 + Math.abs(sf) * 0.12;
+          torso.y = -sf * 0.2;
+          bob = Math.abs(sf) * 0.06;
+          cabeza.x = Math.sin(f * 2) * 0.04;
+          cabeza.y = sf * 0.1; // la cabeza compensa el giro del torso
+          orejaX = -0.25 - rapidez * 0.05;
+          orejaL = 0.12 + Math.sin(f * 2) * 0.14;
+          orejaR = -0.12 - Math.sin(f * 2) * 0.14;
+        } else {
+          // a toda carrera (después de correr un rato): brazos estirados hacia atrás, orejas pegadas, cara decidida
+          brazoL.x = brazoR.x = 1.3 + Math.sin(f * 2) * 0.08;
+          brazoL.z = -0.38;
+          brazoR.z = 0.38;
+          bob = Math.abs(sf) * 0.05;
+          orejaX = -0.9;
+          orejaL = 0.15 + Math.sin(f * 4) * 0.06;
+          orejaR = -0.15 - Math.sin(f * 4) * 0.06;
+          cabeza.x = -0.15;
+          expresion = "explica";
+        }
         break;
       }
       case "derrape": {
@@ -472,10 +578,55 @@ export class Cinnabot {
           expresion = "sorprendido";
           break;
         }
-        brazoL.z = sube ? -2 : -1.3;
-        brazoR.z = sube ? 2 : 1.3;
-        orejaL = sube ? 0.35 : -0.3;
-        orejaR = sube ? -0.35 : 0.3;
+        if (estado !== "aire") {
+          // en la voltereta se hace bolita: brazos adelante, orejas atrás
+          brazoL.x = brazoR.x = -1.4;
+          brazoL.z = -0.55;
+          brazoR.z = 0.55;
+          orejaX = -0.5;
+          expresion = "feliz";
+          break;
+        }
+        if (Math.abs(pose.vy) < 2.2) {
+          // en lo más alto, un instante flotando: brazos abiertos y orejas extendidas
+          brazoL.z = -1.75;
+          brazoR.z = 1.75;
+          brazoL.x = brazoR.x = -0.25;
+          orejaL = -0.55;
+          orejaR = 0.55;
+          cabeza.x = 0.08;
+          expresion = "feliz";
+          break;
+        }
+        if (sube) {
+          const n = pose.salto ?? 1;
+          if (n === 2) {
+            // segundo salto: los dos brazos arriba, en V
+            brazoL.z = -2.45;
+            brazoR.z = 2.45;
+            brazoL.x = brazoR.x = -0.2;
+            orejaL = 0.5;
+            orejaR = -0.5;
+            expresion = "feliz";
+          } else {
+            // primer salto: un brazo arriba («¡yuju!»), el otro abajo
+            brazoR.z = 2.6;
+            brazoR.x = -0.35;
+            brazoL.z = -0.55;
+            brazoL.x = 0.45;
+            orejaL = 0.4;
+            orejaR = -0.3;
+            cabeza.x = -0.12;
+          }
+          break;
+        }
+        // cayendo: los brazos se van arriba y mira hacia abajo, buscando dónde caer
+        brazoL.z = -1.5;
+        brazoR.z = 1.5;
+        brazoL.x = brazoR.x = -0.45;
+        orejaL = -0.45;
+        orejaR = 0.45;
+        cabeza.x = 0.28;
         break;
       }
       case "planeo": {
@@ -554,11 +705,62 @@ export class Cinnabot {
         break;
       }
       case "aterriza": {
-        brazoL.z = -0.9;
-        brazoR.z = 0.9;
-        orejaL = -0.35;
-        orejaR = 0.35;
-        bajar = 0.05;
+        // cae agachado con los brazos que bajan como amortiguando, y se endereza
+        const k = Math.min(1, pose.t / 0.16);
+        brazoL.z = -1.6 + k * 0.8;
+        brazoR.z = 1.6 - k * 0.8;
+        brazoL.x = brazoR.x = 0.4 * (1 - k);
+        orejaL = -0.5 + k * 0.2;
+        orejaR = 0.5 - k * 0.2;
+        cabeza.x = 0.2 * (1 - k);
+        bajar = 0.09 * (1 - k);
+        break;
+      }
+      case "empuja": {
+        // empuja la pared con las dos manos, haciendo fuerza
+        brazoL.x = -1.55 + Math.sin(t * 7) * 0.12;
+        brazoR.x = -1.55 - Math.sin(t * 7) * 0.12;
+        brazoL.z = -0.3;
+        brazoR.z = 0.3;
+        orejaX = -0.45;
+        orejaL = 0.3 + Math.sin(t * 14) * 0.06;
+        orejaR = -0.3 - Math.sin(t * 14) * 0.06;
+        cabeza.x = 0.18;
+        bob = Math.abs(Math.sin(t * 7)) * 0.02;
+        expresion = "preocupado";
+        break;
+      }
+      case "panza": {
+        // planchazo: de panza, brazos estirados adelante, deslizándose
+        bajar = 0.38;
+        brazoL.x = brazoR.x = -2.85;
+        brazoL.z = -0.3 + Math.sin(t * 20) * 0.05;
+        brazoR.z = 0.3 - Math.sin(t * 20) * 0.05;
+        orejaX = -0.8;
+        cabeza.x = -0.5; // mira hacia adelante
+        expresion = "feliz";
+        break;
+      }
+      case "saltoRueda": {
+        bajar = 0.08;
+        brazoL.x = brazoR.x = -1.3;
+        brazoL.z = -0.3;
+        brazoR.z = 0.3;
+        orejaL = 0.65;
+        orejaR = -0.65;
+        expresion = "feliz";
+        break;
+      }
+      case "tobogan": {
+        // sentado, deslizándose cuesta abajo con los brazos arriba: ¡wiii!
+        bajar = 0.2;
+        brazoL.z = -2.2 + Math.sin(t * 9) * 0.25;
+        brazoR.z = 2.2 + Math.sin(t * 9 + 1) * 0.25;
+        brazoL.x = brazoR.x = -0.3;
+        orejaX = -0.7;
+        orejaL = -0.3 + Math.sin(t * 26) * 0.18;
+        orejaR = 0.3 - Math.sin(t * 26) * 0.18;
+        expresion = "celebra";
         break;
       }
       case "largo": {
@@ -666,13 +868,51 @@ export class Cinnabot {
         break;
       }
       case "celebra": {
-        brazoL.z = -2.5 + Math.sin(t * 14) * 0.25;
-        brazoR.z = 2.5 - Math.sin(t * 14) * 0.25;
-        orejaL = -0.5 - Math.sin(t * 20) * 0.3;
-        orejaR = 0.5 + Math.sin(t * 20) * 0.3;
-        bob = Math.abs(Math.sin(t * 7)) * 0.18;
-        ry = t * 6;
+        if (pose.t < dt * 1.5) this.celebracion++;
+        const v = this.celebracion % 3;
+        if (v === 0) {
+          // salta girando con los brazos arriba
+          brazoL.z = -2.5 + Math.sin(t * 14) * 0.25;
+          brazoR.z = 2.5 - Math.sin(t * 14) * 0.25;
+          orejaL = -0.5 - Math.sin(t * 20) * 0.3;
+          orejaR = 0.5 + Math.sin(t * 20) * 0.3;
+          bob = Math.abs(Math.sin(t * 7)) * 0.18;
+          ry = t * 6;
+        } else if (v === 1) {
+          // una vuelta rápida con los brazos abiertos y después saluda a la cámara con los dos brazos
+          const k = Math.min(1, pose.t / 0.7);
+          ry = k * Math.PI * 4 - dir;
+          brazoL.z = -1.6 - (k >= 1 ? Math.sin(t * 16) * 0.5 + 0.6 : 0);
+          brazoR.z = 1.6 + (k >= 1 ? Math.sin(t * 16 + 1) * 0.5 + 0.6 : 0);
+          orejaL = -0.6;
+          orejaR = 0.6;
+          bob = k < 1 ? Math.sin(k * Math.PI) * 0.3 : Math.abs(Math.sin(t * 6)) * 0.06;
+        } else {
+          // baile de victoria, de lado a lado, mirando a la cámara
+          ry = -dir + Math.sin(t * 5) * 0.35;
+          rz = Math.sin(t * 5) * 0.22;
+          bob = Math.abs(Math.sin(t * 10)) * 0.14;
+          brazoL.z = -2.2 + Math.sin(t * 10) * 0.6;
+          brazoR.z = 2.2 + Math.sin(t * 10) * 0.6;
+          brazoL.x = brazoR.x = Math.sin(t * 5) * 0.4;
+          orejaL = Math.sin(t * 10) * 0.5;
+          orejaR = Math.sin(t * 10) * 0.5;
+          cabeza.z = Math.sin(t * 5) * 0.2;
+        }
+        expresion = "celebra";
         break;
+      }
+    }
+
+    // mareado después de un golpe: la cabeza da vueltitas
+    if (this.mareo > 0) {
+      this.mareo -= dt;
+      if (estado === "quieto" || estado === "corre" || estado === "aterriza") {
+        const m = Math.min(1, this.mareo);
+        cabeza.z += Math.sin(t * 9) * 0.2 * m;
+        cabeza.x += Math.cos(t * 9) * 0.12 * m;
+        rz += Math.sin(t * 4.5) * 0.08 * m;
+        expresion = "confundido";
       }
     }
 
@@ -702,10 +942,12 @@ export class Cinnabot {
     } else this.mirada = lerp(this.mirada, 0, suave(dt, 6));
     cabeza.y += this.mirada;
     act("Cabeza", cabeza.x, cabeza.y, cabeza.z);
+    act("Cuerpo", torso.x, torso.y, torso.z);
     // ---- propulsor y núcleo ----
     if (estado === "planeo" || estado === "enganche" || estado === "largo" || estado === "vuela") empuje = 1.6;
     if (estado === "corre") empuje = 0.75 + Math.min(0.5, rapidez * 0.06);
-    if (estado === "quieto" && pose.t > 13) empuje = 0.25; // dormido: casi apagado
+    if (estado === "quieto" && pose.t > 19) empuje = 0.25; // dormido: casi apagado
+    if (estado === "panza" || estado === "tobogan") empuje = 0.3;
     if (estado === "rueda" || estado === "bombaCae") empuje = 0;
     const parpadeo = 0.9 + Math.sin(t * 37) * 0.05 + Math.sin(t * 23) * 0.05;
     const e0 = lerp(this.cojin.scale.x, empuje, suave(dt, 10));

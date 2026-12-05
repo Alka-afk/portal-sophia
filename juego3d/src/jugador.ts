@@ -53,6 +53,18 @@ const PARED_SALTO_Y = 13.6;
  * los pies), se agarra con las manos en vez de rebotar. Es una ayuda, no un atajo: lo que pide voltereta o
  * salto bomba sigue pidiéndolo.
  */
+/** Planchazo: la picada termina deslizándose de panza (Mario Odyssey); saltar ahí da un saltito con voltereta. */
+const PANZA_MIN = 6.5;
+const PANZA_FRENO = 9;
+const SALTO_PANZA_H = 9;
+const SALTO_PANZA_Y = 9.5;
+/** Salto rodante: saltar mientras rueda (rápido, largo y bajito; Odyssey y el salto deslizante de Crash). */
+const SALTO_RUEDA_H = 12.5;
+const SALTO_RUEDA_Y = 10.8;
+/** Tobogán: agachado en una bajada de la tierra firme, se sienta y se desliza cuesta abajo. */
+const TOBOGAN_PEND = 0.12;
+const TOBOGAN_ACEL = 24;
+const TOBOGAN_MAX = 14;
 const CORNISA_MIN = 0.35;
 const CORNISA_MAX = 0.62;
 const CORNISA_SUBE = 0.32;
@@ -79,7 +91,11 @@ export type EventoJugador =
   | { tipo: "pared" }
   | { tipo: "saltoPared" }
   | { tipo: "cornisa" }
-  | { tipo: "subeCornisa" };
+  | { tipo: "subeCornisa" }
+  | { tipo: "panza" }
+  | { tipo: "saltoPanza" }
+  | { tipo: "saltoRueda" }
+  | { tipo: "tobogan" };
 
 /** Una enredadera para trepar: plano vertical en (x, z) que mira hacia afuera (nx, nz), de y0 a y1. */
 export interface Trepable {
@@ -134,6 +150,8 @@ export class Jugador {
   private idGiro = 0;
   private idBomba = 0;
   private pasoT = 0;
+  /** El último salto del triple salto (1, 2 o 3): cada uno tiene su pose. */
+  private ultimoSalto = 1;
   /** Cuántos golpes lleva (se alternan los brazos). */
   golpes = 0;
   /** Paso del combo de golpes en el suelo: 1 y 2 son puñetazos, 3 es el remate (vuelta y golpe fuerte). */
@@ -203,7 +221,7 @@ export class Jugador {
   }
 
   pose(): Pose {
-    return { estado: this.estado, t: this.tEstado, rapidez: this.rapidez, vy: this.vel.y, enSuelo: this.enSuelo, carga: this.cargaGiro, invulnerable: this.invulnerable > 0, alBorde: this.alBorde, lado: this.golpes };
+    return { estado: this.estado, t: this.tEstado, rapidez: this.rapidez, vy: this.vel.y, enSuelo: this.enSuelo, carga: this.cargaGiro, invulnerable: this.invulnerable > 0, alBorde: this.alBorde, lado: this.golpes, salto: this.ultimoSalto, cansado: this.vidas === 1 && this.vidasMax > 1 };
   }
 
   /** El Guante Resorte se agarró de una argolla: Cinnabot sale tirado hacia ella. */
@@ -393,6 +411,25 @@ export class Jugador {
         return;
       }
       const hacia = m.x * -c.nx + m.z * -c.nz;
+      // moverse colgado, a lo largo del borde (si el borde sigue)
+      const tx = -c.nz,
+        tz = c.nx;
+      const lat = m.x * tx + m.z * tz;
+      this.vel.set(0, 0, 0);
+      if (Math.abs(lat) > 0.35 && Math.abs(hacia) < 0.6 && this.tEstado > 0.15) {
+        const d = lat * 1.9 * h;
+        const top = this.alturaDe(c.suelo, c.x + tx * d, c.z + tz * d);
+        const abajo = this.alturaDe(c.suelo, this.pos.x + tx * d, this.pos.z + tz * d);
+        if (top != null && Math.abs(top - c.top) < 0.2 && (abajo == null || abajo < top - 0.6)) {
+          c.x += tx * d;
+          c.z += tz * d;
+          this.pos.x += tx * d;
+          this.pos.z += tz * d;
+          c.top = top;
+          this.pos.y = top - 1.15;
+          this.vel.set(tx * lat * 1.9, 0, tz * lat * 1.9);
+        }
+      }
       if (this.agachaPendiente || (hacia < -0.5 && this.tEstado > 0.15) || !c.suelo.activa) {
         // se suelta
         this.agachaPendiente = false;
@@ -479,6 +516,21 @@ export class Jugador {
       this.ataques.push({ tipo: "golpe", x: this.pos.x, y: this.pos.y + 0.4, z: this.pos.z, radio: 0.75, id: this.idRueda });
       if (this.tEstado > 0.5) this.cambiar(this.enSuelo ? (m.agacha ? "agachado" : "corre") : "aire");
     }
+    if (this.estado === "saltoRueda") this.ataques.push({ tipo: "golpe", x: this.pos.x, y: this.pos.y + 0.45, z: this.pos.z, radio: 0.8, id: this.idRueda });
+    if (this.estado === "panza") {
+      // deslizándose de panza: arrolla lo que encuentra y se va frenando
+      this.ataques.push({ tipo: "golpe", x: this.pos.x + this.frente.x * 0.4, y: this.pos.y + 0.3, z: this.pos.z + this.frente.z * 0.4, radio: 0.75, id: this.idGolpe });
+      if (this.enSuelo) {
+        const r = this.rapidez;
+        const nueva = Math.max(0, r - PANZA_FRENO * h);
+        if (r > 0) {
+          this.vel.x *= nueva / r;
+          this.vel.z *= nueva / r;
+        }
+        if (nueva < 1.6 || this.tEstado > 0.95) this.cambiar("aterriza");
+      } else if (this.tEstado > 0.12) this.cambiar("aire");
+    }
+    if (this.estado === "tobogan") this.ataques.push({ tipo: "golpe", x: this.pos.x, y: this.pos.y + 0.35, z: this.pos.z, radio: 0.75, id: this.idRueda });
 
     /* ---------------- enganche: el guante lo tira hacia la argolla ---------------- */
     if (this.estado === "enganche" && this.enganche) {
@@ -624,7 +676,19 @@ export class Jugador {
         this.vel.z = -this.ultimaPared.nz * 1.2;
         this.dir = Math.atan2(-this.ultimaPared.nx, -this.ultimaPared.nz);
       }
-    } else if (est === "rueda") {
+    } else if (est === "tobogan") {
+      // cuesta abajo: lo empuja la pendiente; la palanca lo dobla un poco
+      const p = this.pendiente();
+      this.vel.x += p.x * TOBOGAN_ACEL * h + mx * 9 * h;
+      this.vel.z += p.z * TOBOGAN_ACEL * h + mz * 9 * h;
+      const r = this.rapidez;
+      const tope = Math.min(TOBOGAN_MAX, Math.max(0, r - 1.2 * h));
+      if (r > 0) {
+        this.vel.x *= tope / r;
+        this.vel.z *= tope / r;
+      }
+      if (r > 0.5) this.dir = Math.atan2(this.vel.x, this.vel.z);
+    } else if (est === "rueda" || est === "panza" || est === "saltoRueda") {
       // rodando: se dobla un poco hacia donde apunta la palanca, sin frenar
       const r = this.rapidez || 1;
       const giro = mx * Math.cos(this.dir) - mz * Math.sin(this.dir);
@@ -676,13 +740,39 @@ export class Jugador {
     if (this.enSuelo && !bloqueado) {
       if (m.agacha && (est === "quieto" || est === "corre" || est === "aterriza") && this.rapidez < 4.2) this.cambiar("agachado");
       if (!m.agacha && est === "agachado") this.cambiar("quieto");
+      // tobogán: agachado en una bajada (de la tierra firme)
+      if (this.suelo?.alturaEn) {
+        const p = this.pendiente();
+        const pend = Math.hypot(p.x, p.z);
+        if (m.agacha && pend > TOBOGAN_PEND && (this.estado === "agachado" || this.estado === "corre") && this.tEstado > 0.08) {
+          this.cambiar("tobogan");
+          this.idRueda = this.idAtaque++;
+          this.alEvento({ tipo: "tobogan" });
+        } else if (this.estado === "tobogan" && (!m.agacha || (pend < 0.05 && this.rapidez < 2.5))) this.cambiar(this.rapidez > 0.4 ? "corre" : "quieto");
+      }
     }
+    if (this.estado === "tobogan" && !this.enSuelo && this.tEstado > 0.15) this.cambiar("aire");
 
     /* ---------------- saltos ---------------- */
     if (this.buffer > 0 && !bloqueado && !this.quieto) {
       const puedeSaltar = this.enSuelo || this.coyote > 0;
       const paredCerca = !this.enSuelo && this.ultimaPared && (this.estado === "pared" || (this.tSinPared < 0.12 && (this.estado === "aire" || this.estado === "mortal")));
-      if (paredCerca && this.ultimaPared) {
+      if (this.enSuelo && est === "panza") {
+        // salto de panza: un saltito hacia adelante con voltereta
+        this.vel.x = f.x * SALTO_PANZA_H;
+        this.vel.z = f.z * SALTO_PANZA_H;
+        this.vel.y = SALTO_PANZA_Y;
+        this.saltar("mortal");
+        this.alEvento({ tipo: "saltoPanza" });
+      } else if (puedeSaltar && est === "rueda") {
+        // salto rodante: sale hecho bolita, rápido y lejos
+        const r = Math.max(this.rapidez, SALTO_RUEDA_H);
+        this.vel.x = f.x * r;
+        this.vel.z = f.z * r;
+        this.vel.y = SALTO_RUEDA_Y;
+        this.saltar("saltoRueda");
+        this.alEvento({ tipo: "saltoRueda" });
+      } else if (paredCerca && this.ultimaPared) {
         // salto de pared: se impulsa hacia afuera y arriba, mirando al otro lado
         const p = this.ultimaPared;
         this.vel.set(p.nx * PARED_SALTO_H, PARED_SALTO_Y, p.nz * PARED_SALTO_H);
@@ -724,6 +814,7 @@ export class Jugador {
         if (this.tDesdeAterrizaje < VENTANA_COMBO && this.rapidez > 3.5 && this.combo < 3 && this.combo > 0) this.combo++;
         else this.combo = 1;
         this.vel.y = SALTOS[this.combo - 1];
+        this.ultimoSalto = this.combo;
         this.saltar(this.combo === 3 ? "mortal" : "aire");
         this.alEvento({ tipo: "salto", n: this.combo as 1 | 2 | 3 });
         if (this.combo === 3) this.combo = 0;
@@ -738,7 +829,7 @@ export class Jugador {
 
     /* ---------------- planeo (mantener saltar en el aire) ---------------- */
     const puedePlanear = !this.enSuelo && m.salto && this.planeoResta > 0 && this.vel.y < 1.5 && !bloqueado && !this.quieto;
-    const estadosPlaneo: EstadoAnim[] = ["aire", "mortal", "voltereta", "largo", "planeo", "golpe"];
+    const estadosPlaneo: EstadoAnim[] = ["aire", "mortal", "voltereta", "largo", "planeo", "golpe", "saltoRueda"];
     if (puedePlanear && estadosPlaneo.includes(this.estado) && this.tGiro <= 0) {
       if (this.estado !== "planeo") {
         this.tPlaneo = 0;
@@ -848,12 +939,12 @@ export class Jugador {
       if (estabaEnSuelo && this.vel.y <= 0) this.vel.y = Math.min(this.vel.y, 0);
       this.enSuelo = false;
       this.suelo = null;
-      if (estabaEnSuelo && (this.estado === "quieto" || this.estado === "corre" || this.estado === "agachado" || this.estado === "aterriza" || this.estado === "derrape" || this.estado === "rueda")) this.cambiar("aire");
+      if (estabaEnSuelo && (this.estado === "quieto" || this.estado === "corre" || this.estado === "agachado" || this.estado === "aterriza" || this.estado === "derrape" || this.estado === "rueda" || this.estado === "empuja")) this.cambiar("aire");
     }
 
     /* ---------------- pared y cornisa (en el aire, contra una pared) ---------------- */
     this.contacto = null;
-    if (choco && !this.enSuelo) {
+    if (choco) {
       let nx = this.pos.x - ax,
         nz = this.pos.z - az;
       let l = Math.hypot(nx, nz);
@@ -865,7 +956,19 @@ export class Jugador {
       if (l > 1e-6) this.contacto = { nx: nx / l, nz: nz / l };
     }
     const enAire: EstadoAnim[] = ["aire", "mortal", "voltereta", "planeo", "picada", "pared"];
-    if (this.contacto && this.enfriaPared <= 0 && enAire.includes(this.estado) && !this.quieto) {
+    // empujar una pared caminando contra ella (la pose de empujar, como Mario)
+    if (this.enSuelo && this.contacto && (this.estado === "quieto" || this.estado === "corre" || this.estado === "empuja")) {
+      const hacia = mx * -this.contacto.nx + mz * -this.contacto.nz;
+      if (hacia > 0.6) {
+        if (this.estado !== "empuja") this.cambiar("empuja");
+        this.dir = Math.atan2(-this.contacto.nx, -this.contacto.nz);
+      }
+    }
+    if (this.estado === "empuja") {
+      const c = this.contacto;
+      if (!this.enSuelo || !c || mx * -c.nx + mz * -c.nz < 0.4) this.cambiar(this.rapidez > 0.4 ? "corre" : "quieto");
+    }
+    if (!this.enSuelo && this.contacto && this.enfriaPared <= 0 && enAire.includes(this.estado) && !this.quieto) {
       const c = this.contacto;
       const hacia = mx * -c.nx + mz * -c.nz;
       // ¿hay un borde arriba, a la altura de las manos? se agarra
@@ -907,7 +1010,7 @@ export class Jugador {
       const st = this.estado;
       if (st === "aterriza" && this.tEstado > 0.16) this.cambiar("quieto");
       if (st === "derrape" && this.tEstado > 0.24) this.cambiar(r > 0.4 ? "corre" : "quieto");
-      if (st === "aire" || st === "planeo" || st === "mortal" || st === "voltereta" || st === "largo" || st === "enganche" || st === "picada") this.cambiar(r > 0.4 ? "corre" : "quieto");
+      if (st === "aire" || st === "planeo" || st === "mortal" || st === "voltereta" || st === "largo" || st === "enganche" || st === "picada" || st === "saltoRueda") this.cambiar(r > 0.4 ? "corre" : "quieto");
       if (this.estado === "quieto" && r > 0.4) this.cambiar("corre");
       if (this.estado === "corre" && r <= 0.4) this.cambiar("quieto");
       if (this.estado === "corre") {
@@ -918,6 +1021,28 @@ export class Jugador {
         }
       }
     }
+  }
+
+  /** La altura de un suelo en (x, z), o null. */
+  private alturaDe(s: Suelo, x: number, z: number): number | null {
+    return s.alturaEn ? s.alturaEn(x, z) : s.contiene(x, z, -0.15) ? s.top : null;
+  }
+  /** Hacia dónde baja la tierra firme bajo los pies (vector cuesta abajo, de largo = la pendiente). */
+  private pendiente(): { x: number; z: number } {
+    const s = this.suelo;
+    if (!s?.alturaEn) return { x: 0, z: 0 };
+    const e = 0.45;
+    const { x, z } = this.pos;
+    const a = s.alturaEn(x + e, z),
+      b = s.alturaEn(x - e, z),
+      c = s.alturaEn(x, z + e),
+      d = s.alturaEn(x, z - e);
+    if (a == null || b == null || c == null || d == null) return { x: 0, z: 0 };
+    // (las paredes no son bajadas)
+    const gx = (b - a) / (2 * e),
+      gz = (d - c) / (2 * e);
+    if (Math.abs(gx) > 1.2 || Math.abs(gz) > 1.2) return { x: 0, z: 0 };
+    return { x: gx, z: gz };
   }
 
   /** El suelo más alto en (x, z) cuya altura quede entre `min` y `max` (para agarrarse de las cornisas). */
@@ -957,6 +1082,18 @@ export class Jugador {
       this.ventanaBomba = 0.26;
       this.cambiar("aterriza");
       this.alEvento({ tipo: "bomba", x: this.pos.x, y: this.pos.y, z: this.pos.z });
+    } else if (this.estado === "picada") {
+      // la picada termina en planchazo: se desliza de panza
+      this.combo = 0;
+      const r = this.rapidez;
+      const f = this.frente;
+      if (r < PANZA_MIN) {
+        this.vel.x = f.x * PANZA_MIN;
+        this.vel.z = f.z * PANZA_MIN;
+      }
+      this.tPicada = 0;
+      this.cambiar("panza");
+      this.alEvento({ tipo: "panza" });
     } else {
       // el triple salto solo sigue si se venía de un salto normal
       if (this.estado !== "aire") this.combo = 0;
