@@ -30,6 +30,7 @@ import type { Particulas, Textos } from "./efectos";
 import { CapitanTrueno, Nubarron } from "./enemigos";
 import { plastico, texturaCaritaBot } from "./geometrias";
 import { CINNARIA, crearCinnaria, type Cinnaria } from "./mapaCinnaria";
+import { AMIGOS } from "./nivelCinnaria";
 import type { Luces } from "./mundo";
 import type { NubesSuaves } from "./nubes";
 import { nube } from "./nubesBonitas";
@@ -79,16 +80,6 @@ const SUBTITULOS: [number, number, string][] = [
   [40.8, 44.8, "Cinnabot intentó detenerlo… ¡pero un trueno lo lanzó fuera de la isla!"],
   [50.6, 54.8, "Despertó muy, muy abajo, en el Reino Nublar."],
   [55.4, 60.6, "Con su propulsor nuevo va a recorrerlo entero… ¡y traerlos a todos de vuelta!"],
-];
-const AMIGOS = [
-  { nombre: "Copito", color: 0xffffff },
-  { nombre: "Brisa", color: 0xb8f0d8 },
-  { nombre: "Gotita", color: 0x9fd3ff },
-  { nombre: "Pompón", color: 0xffb8d9 },
-  { nombre: "Lucero", color: 0xfff09a },
-  { nombre: "Ascua", color: 0xffb08a },
-  { nombre: "Nébula", color: 0xc8b8ff },
-  { nombre: "Kumo", color: 0xffc8dc },
 ];
 /** Cuánto más grande se ve todo en Cinnaria (la ciudad está hecha a la escala del mapa). */
 const ESC = 2.4;

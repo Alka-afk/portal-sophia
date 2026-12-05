@@ -1048,3 +1048,113 @@ ok("pared y cornisa: se desliza lento, salta de la pared hacia afuera, y se agar
   }
 }
 ok("movimientos nuevos: planchazo y salto de panza, salto rodante, tobogán, empujar y moverse colgado");
+
+// 26. Cinnaria por dentro: la ciudad del mapa agrandada se camina, lo de la visita está libre de casas y
+//     sobre el suelo, la escalera del palacio se sube a pie hasta su cañón, los dos cañones dejan en su
+//     destino, y al jardín se llega saltando desde su escalera
+{
+  // crearCinnaria dibuja texturas en un lienzo: en las pruebas, un lienzo de mentira
+  const lienzo2d = new Proxy({}, { get: (_t, k) => (k === "createRadialGradient" || k === "createLinearGradient" ? () => ({ addColorStop() {} }) : k === "getImageData" ? () => ({ data: new Uint8ClampedArray(4) }) : () => {}), set: () => true });
+  const g = globalThis as unknown as { document?: unknown };
+  const habia = g.document;
+  g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => lienzo2d, style: {} }) };
+  const { crearCinnaria } = await import("../juego3d/src/mapaCinnaria.ts");
+  const { SueloCinnaria, ESCALERAS_CINNARIA, ESC_CINNARIA: S, aJuego, alturaCinnaria } = await import("../juego3d/src/sueloCinnaria.ts");
+  const { nivelCinnaria, LUGARES_CINNARIA: LC, AMIGOS, lugar } = await import("../juego3d/src/nivelCinnaria.ts");
+  const L = crearCinnaria([]).lugares;
+  g.document = habia;
+  // las escaleras del suelo son las mismas que se dibujan
+  assert.deepEqual(
+    L.escaleras.map((e) => [e.desde.x, e.desde.y, e.hacia.x, e.hacia.y, e.sube, e.ancho]),
+    ESCALERAS_CINNARIA.map((e) => [e.desde[0], e.desde[1], e.hacia[0], e.hacia[1], e.sube, e.ancho]),
+  );
+  const solidos = L.solidos.map((s) => ({ ...aJuego(s.x, s.z, s.y), r: s.r * S }));
+  const libre = (p: P3, r: number, que: string) => {
+    const h = alturaCinnaria(p.x, p.z);
+    assert.ok(h != null && Math.abs(h - p.y) < 0.05, `${que}: no está sobre el suelo (${h} contra ${p.y})`);
+    const s = solidos.find((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + r);
+    assert.ok(!s, `${que}: choca con una casa o un árbol en ${s?.x.toFixed(1)}, ${s?.z.toFixed(1)}`);
+  };
+  const avance = { amigos: [true, true, false, false, false, false, false, false], abiertos: [true, true, true, false, false, false, false, false], reinos: REINOS.map((r) => r.nombre), nubotines: 7 };
+  const n = nivelCinnaria(avance);
+  libre(n.inicio, 1.5, "el inicio");
+  libre(n.puerta!, 1.5, "la Puerta Estrella");
+  for (const l of n.letreros) libre(l, 0.6, `el letrero «${l.titulo}»`);
+  for (const p of n.pelotas ?? []) libre(p, 1, "una pelota");
+  for (const c of n.canones ?? []) {
+    libre(c, 1, "un cañón");
+    libre(c.hacia, 1.5, "el destino de un cañón");
+  }
+  // la ronda de los amigos: en la plaza y libre
+  const ronda = lugar(LC.ronda);
+  AMIGOS.forEach((_, i) => {
+    const a = Math.PI / 2 + (i / AMIGOS.length) * Math.PI * 2;
+    libre({ x: ronda.x + Math.cos(a) * LC.radioRonda * S, y: ronda.y, z: ronda.z + Math.sin(a) * LC.radioRonda * S }, 0.6, `el lugar de ${AMIGOS[i].nombre}`);
+  });
+  const suelo = new SueloCinnaria();
+  const lista: Suelo[] = [suelo];
+  const caminar = (x: number, z: number, pasos: number, mandos: (k: number, j: Jugador) => Mandos) => {
+    const j = new Jugador();
+    j.colocar(x, alturaCinnaria(x, z)!, z, Math.PI);
+    j.paso(H, nada, lista);
+    for (let k = 0; k < pasos; k++) {
+      const m = mandos(k, j);
+      j.entrada(m);
+      j.paso(H, m, lista);
+    }
+    return j;
+  };
+  // la escalera del palacio se sube caminando hasta su cañón
+  {
+    const e = ESCALERAS_CINNARIA[0];
+    const a = aJuego(e.desde[0] - (e.hacia[0] - e.desde[0]) * 0.15, e.desde[1] - (e.hacia[1] - e.desde[1]) * 0.15);
+    const c = n.canones![0];
+    const d = Math.hypot(c.x - a.x, c.z - a.z);
+    const j = caminar(a.x, a.z, 900, (_k, j) => {
+      const dx = c.x - j.pos.x,
+        dz = c.z - j.pos.z;
+      const l = Math.hypot(dx, dz);
+      return l < 0.4 ? nada : { ...nada, x: dx / l, z: dz / l };
+    });
+    assert.ok(Math.hypot(c.x - j.pos.x, c.z - j.pos.z) < 0.85 && Math.abs(j.pos.y - c.y) < 0.3, `la escalera no llega al cañón (${d.toFixed(1)} m; quedó en ${j.pos.toArray().map((v) => v.toFixed(1))})`);
+  }
+  // los cañones dejan en su destino
+  for (const c of n.canones ?? []) {
+    const j = new Jugador();
+    j.colocar(c.x, c.y, c.z);
+    j.paso(H, nada, lista);
+    let llego = false;
+    j.alEvento = (ev) => {
+      if (ev.tipo === "llega") llego = true;
+    };
+    j.lanzar({ x: c.x, y: c.y + ALTURA_BOCA, z: c.z }, { x: c.hacia.x, y: c.hacia.y + 0.5, z: c.hacia.z }, c.alto, c.dur ?? 1.7);
+    let t = 0;
+    while (t < 6 && !(llego && j.enSuelo)) {
+      t += H;
+      j.entrada(nada);
+      j.paso(H, nada, lista);
+    }
+    assert.ok(llego && j.enSuelo && Math.abs(j.pos.y - c.hacia.y) < 0.1 && Math.hypot(j.pos.x - c.hacia.x, j.pos.z - c.hacia.z) < 1.5, `el cañón de ${c.x.toFixed(0)}, ${c.z.toFixed(0)} no deja en su destino (${j.pos.toArray().map((v) => v.toFixed(1))})`);
+  }
+  // al jardín: desde lo alto de su escalera, saltando (dos saltitos: el último tramo es la pared)
+  {
+    const e = ESCALERAS_CINNARIA[1];
+    const a = aJuego(e.desde[0] + (e.hacia[0] - e.desde[0]) * 0.6, e.desde[1] + (e.hacia[1] - e.desde[1]) * 0.6);
+    const dx = e.hacia[0] - e.desde[0],
+      dz = e.hacia[1] - e.desde[1];
+    const l = Math.hypot(dx, dz);
+    const alto = 5 * S;
+    // corre hacia la pared del jardín y salta justo antes de llegar
+    let kSalto = -1;
+    const j = caminar(a.x, a.z, 500, (k, j) => {
+      if (j.enSuelo && j.pos.y > alto - 0.2) return nada;
+      const adelante = alturaCinnaria(j.pos.x + (dx / l) * 1.3, j.pos.z + (dz / l) * 1.3);
+      if (kSalto < 0 && j.enSuelo && adelante != null && adelante > j.pos.y + 1) kSalto = k;
+      return { ...nada, x: dx / l, z: dz / l, salto: kSalto >= 0 && (k - kSalto) % 90 < 50 };
+    });
+    assert.ok(j.enSuelo && j.pos.y > alto - 0.1, `al jardín no se llega desde su escalera (quedó a ${j.pos.y.toFixed(1)})`);
+  }
+  // caerse por la orilla: no hay suelo más allá de la isla
+  assert.equal(alturaCinnaria(0, -260), null);
+}
+ok("Cinnaria por dentro: se camina, lo de la visita está libre y sobre el suelo, la escalera lleva al cañón del palacio y los cañones dejan en su destino");

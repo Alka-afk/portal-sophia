@@ -44,7 +44,7 @@ portal-sophia/
 │  └─ src/ main · escena · cara · clase · companero · lector · documentos · pizarra · voz · escucha · cerebro · ajustes · archivos
 ├─ juego3d/                       ← juego «Cinnabot y el Reino Nublar» (Vite + Three.js, aparte, no se publica)
 │  ├─ index.html · vite.config.ts · README.md · publico/musica/ (muestras de instrumentos)
-│  └─ src/ main · juego · cinematica · jugador · cinnabot · cara · enemigos · bichos · jefes · mecanicas · tema · reinos · estilosIsla · generador · terreno · tierraMalla · destruibles · mapa · mapaIsla · mapaDecor · mapaCielo · mapaCinnaria · mapaGuarida · nubesBonitas · objetos · guantes · mundo · nubes · pradera · post · musica · efectos · audio · entrada · geometrias · texturas · nivel1 … nivel8 · niveles · ayudasNivel · tipos · version
+│  └─ src/ main · juego · cinematica · jugador · cinnabot · cara · enemigos · bichos · jefes · mecanicas · tema · reinos · estilosIsla · generador · terreno · tierraMalla · destruibles · mapa · mapaIsla · mapaDecor · mapaCielo · mapaCinnaria · sueloCinnaria · nivelCinnaria · visitaCinnaria · mapaGuarida · nubesBonitas · objetos · guantes · mundo · nubes · pradera · post · musica · efectos · audio · entrada · geometrias · texturas · nivel1 … nivel8 · niveles · ayudasNivel · tipos · version
 ├─ voz-pc/                        ← Cinnabot en las llamadas (PC de Ale)
 │  ├─ bot/ cinnabot-voz.mjs · audio · frases · lector · prueba.test.mjs
 │  ├─ servicio/ servicio.py · chatterbox_srv.py · requirements*.txt

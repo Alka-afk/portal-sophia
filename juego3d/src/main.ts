@@ -9,6 +9,7 @@ import { dibujarMapa, prepararMapa, type Mapa } from "./mapa";
 import type { LetreroDef } from "./tipos";
 import type { Calidad } from "./post";
 import { VERSION } from "./version";
+import { nivelCinnaria, nubotinesLiberados, type AvanceCinnaria } from "./nivelCinnaria";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const lienzo = $<HTMLCanvasElement>("lienzo");
@@ -60,13 +61,45 @@ function vistos(): number {
     return 1;
   }
 }
+/** ¿Se está visitando Cinnaria? (?nivel=cinnaria: la ciudad de Cinnabot, con los amigos rescatados) */
+const EN_CINNARIA = params.get("nivel") === "cinnaria";
+/** Misiones cumplidas de un nivel (se guardan al terminarlo). */
+function misionesDe(nombre: string): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(`reino:misiones:${nombre}`) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+/** Quién volvió a Cinnaria: los amigos de los jefes ya vencidos y los Nubotines liberados. */
+function avanceCinnaria(): AvanceCinnaria {
+  const a = avance();
+  return {
+    amigos: REINOS.map((_, k) => {
+      const jefe = NIVELES.find((n) => n.reino === k && n.amigo);
+      return !!jefe && (a > jefe.numero || misionesDe(jefe.nombre).includes("meta"));
+    }),
+    abiertos: REINOS.map((_, k) => {
+      const primero = NIVELES.find((n) => n.reino === k);
+      return !!primero && a >= primero.numero;
+    }),
+    reinos: REINOS.map((r) => r.nombre),
+    nubotines: nubotinesLiberados(NIVELES),
+  };
+}
 const numNivel = Math.min(NIVELES.length, Math.max(1, Number(params.get("nivel")) || avance()));
-const NIVEL = NIVELES[numNivel - 1];
+const NIVEL = EN_CINNARIA ? nivelCinnaria(avanceCinnaria()) : NIVELES[numNivel - 1];
 const REINO = REINOS[NIVEL.reino ?? 0];
 const ETAPA = NIVEL.etapa ?? 1;
 function irANivel(n: number) {
   const q = new URLSearchParams(location.search);
   q.set("nivel", String(n));
+  q.set("jugar", "");
+  location.search = q.toString();
+}
+function irACinnaria() {
+  const q = new URLSearchParams(location.search);
+  q.set("nivel", "cinnaria");
   q.set("jugar", "");
   location.search = q.toString();
 }
@@ -188,6 +221,11 @@ const ui: AvisosUI = {
     el.innerHTML = `<b>${Math.max(0, seg)}</b><span>${juntadas}/${total}</span>`;
   },
   fin(r: Resumen) {
+    // en Cinnaria, la Puerta Estrella devuelve al último nivel al que se llegó
+    if (EN_CINNARIA) {
+      irANivel(avance());
+      return;
+    }
     $("hud").classList.add("oculto");
     $("tactil").classList.add("oculto");
     const jefe = ETAPA === 3;
@@ -301,7 +339,7 @@ prepararTactil();
 
 /* ---------------- cinemática ---------------- */
 for (const el of document.querySelectorAll(".version")) el.textContent = VERSION;
-$("pie-capitulo").textContent = `${REINO.nombre} · Nivel ${ETAPA}: ${NIVEL.nombre}`;
+$("pie-capitulo").textContent = EN_CINNARIA ? "De visita en Cinnaria" : `${REINO.nombre} · Nivel ${ETAPA}: ${NIVEL.nombre}`;
 let vueloMapa: Mapa | null = null;
 const uiCine = {
   subtitulo(texto: string | null) {
@@ -375,9 +413,10 @@ function empezarCapitulo() {
   ir("jugando");
   juego!.comenzar();
   const c = $("capitulo");
-  $("cap-numero").textContent = `${ETAPA} de 3`;
+  $("cap-numero").textContent = EN_CINNARIA ? "De visita" : `${ETAPA} de 3`;
   $("cap-nombre").textContent = NIVEL.nombre;
-  $("cap-meta").textContent = `${REINO.nombre} · ${NIVEL.meta}`;
+  const enCasa = NIVEL.cinnaria?.amigos.filter(Boolean).length ?? 0;
+  $("cap-meta").textContent = EN_CINNARIA ? `La ciudad de Cinnabot · ${enCasa} de 8 amigos en casa` : `${REINO.nombre} · ${NIVEL.meta}`;
   c.classList.remove("oculto");
   tarjetaHasta = Date.now() + 3300;
   setTimeout(() => c.classList.add("oculto"), 3700);
@@ -397,7 +436,7 @@ function pausar(p: boolean) {
 $("btn-comenzar").onclick = () => {
   juego?.sonido.activar();
   // la cinemática cuenta la historia: solo antes del capítulo 1
-  if (numNivel === 1) verCinematica();
+  if (numNivel === 1 && !EN_CINNARIA) verCinematica();
   else empezarCapitulo();
 };
 // el mapa del mundo: se puede jugar cualquier nivel ya abierto
@@ -421,12 +460,13 @@ function abrirMapa(desde: "titulo" | "fin") {
     actual: desde === "fin" ? Math.min(NIVELES.length, numNivel + 1) : numNivel,
     vistos: vistos(),
     alJugar: (n) => {
-      if (n === numNivel && volverDelMapa === "titulo") {
+      if (n === numNivel && volverDelMapa === "titulo" && !EN_CINNARIA) {
         cerrarMapa();
         ir("titulo");
         $("btn-comenzar").click();
       } else irANivel(n);
     },
+    alEntrarCinnaria: irACinnaria,
     alVer: (k) => {
       try {
         localStorage.setItem(CLAVE_VISTOS, String(Math.max(vistos(), k)));
@@ -438,6 +478,8 @@ function abrirMapa(desde: "titulo" | "fin") {
   $("mapa-lienzo").focus();
 }
 $("btn-capitulos").onclick = () => abrirMapa("titulo");
+$("btn-cinnaria").onclick = irACinnaria;
+$("btn-cinnaria").classList.toggle("oculto", EN_CINNARIA);
 $("btn-fin-mapa").onclick = () => abrirMapa("fin");
 $("btn-cerrar-mapa").onclick = () => {
   cerrarMapa();

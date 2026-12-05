@@ -47,6 +47,13 @@ export interface Cinnaria {
     cristal: THREE.Object3D;
     /** Un punto de la orilla de la isla grande, hacia el ángulo `a` (radianes, desde el centro). */
     borde(a: number): THREE.Vector3;
+    /**
+     * Para entrar caminando (visitaCinnaria.ts), en coordenadas relativas al centro (x, z) y a la tapa de la
+     * isla grande (y): lo que tiene volumen (casas, torres, árboles, estatua, fuente), las calles y las escaleras.
+     */
+    solidos: { x: number; z: number; r: number; y: number; alto: number; /** Si es un árbol: su tamaño (la copa). */ copa?: number }[];
+    calles: { pts: THREE.Vector2[]; ancho: number }[];
+    escaleras: { desde: THREE.Vector2; hacia: THREE.Vector2; sube: number; ancho: number }[];
   };
   /** Los animalitos que pasean (los ocho primeros dan vueltas en la plaza). */
   bichos: THREE.Object3D[];
@@ -64,6 +71,16 @@ const TERRAZAS = [
   { x: 30, z: -36, r: 15, alto: 5 }, // la del jardín
 ];
 const PLAZA = { x: 6, z: 20, r: 12 };
+/** La forma de Cinnaria (para entrar caminando: visitaCinnaria.ts). */
+export const FORMA_CINNARIA = {
+  radio: RADIO,
+  lobulo: LOBULO,
+  terrazas: TERRAZAS,
+  plaza: PLAZA,
+  /** Semillas del borde ondulado de la isla grande y del lóbulo (ver `islita`). */
+  semillaIsla: 99,
+  semillaLobulo: 41,
+};
 /** Borde ondulado (igual para el lado y la tapa de cada terraza). */
 const ondaBorde = (a: number, semilla: number) => 1 + (fbm(Math.cos(a) * 1.3 + semilla, Math.sin(a) * 1.3 + semilla * 0.7, 3) - 0.5) * 0.22;
 function enTerraza(x: number, z: number) {
@@ -82,6 +99,8 @@ function suelo(x: number, z: number): number | null {
   return null;
 }
 
+export { ondaBorde, enTerraza };
+
 export function crearCinnaria(animar: Animar): Cinnaria {
   const g = new THREE.Group();
   let s = 777;
@@ -96,6 +115,10 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   const ocupado: [number, number, number][] = [];
   const libre = (x: number, z: number, r: number) => suelo(x, z) !== null && !ocupado.some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < r + or);
   const reservar = (x: number, z: number, r: number) => ocupado.push([x, z, r]);
+  // lo que tiene volumen, las calles y las escaleras (para entrar caminando; no cambia lo que se dibuja)
+  const solidos: { x: number; z: number; r: number; y: number; alto: number; copa?: number }[] = [];
+  const solido = (x: number, z: number, r: number, alto: number, y = suelo(x, z) ?? 0) => solidos.push({ x, z, r, y, alto });
+  const escaleras: { desde: THREE.Vector2; hacia: THREE.Vector2; sube: number; ancho: number }[] = [];
 
   /* ---- la isla grande y el lóbulo ---- */
   const base = islita(RADIO, PASTO, 99, RADIO * 1.25);
@@ -141,6 +164,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   // escaleras: de la plaza a la terraza del palacio, a la del jardín y bajando al lóbulo
   const piedra = mat(0xf4eef8, { rugosidad: 0.8 });
   const escalera = (desde: THREE.Vector2, hacia: THREE.Vector2, sube: number, ancho: number) => {
+    escaleras.push({ desde, hacia, sube, ancho });
     const n = Math.max(4, Math.round(Math.abs(sube) * 1.4));
     const dir = hacia.clone().sub(desde);
     const ang = Math.atan2(dir.x, dir.y);
@@ -162,10 +186,12 @@ export function crearCinnaria(animar: Animar): Cinnaria {
 
   /* ---- calles que serpentean ---- */
   const calles: THREE.Vector2[][] = [];
+  const anchos: number[] = [];
   const calle = (pts: [number, number][], ancho: number, dy = 0) => {
     const curva = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)));
     const muestras = curva.getSpacedPoints(Math.max(20, Math.round(curva.getLength() / 1.5)));
     calles.push(muestras.map((p) => new THREE.Vector2(p.x, p.z)));
+    anchos.push(ancho);
     const pos: number[] = [],
       ind: number[] = [];
     muestras.forEach((p, k) => {
@@ -254,6 +280,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3, 2.4, 24), mat(0xe8e0f4));
   pedestal.position.copy(P(PLAZA.x - 3, PLAZA.z - 2, 1.3));
   g.add(pedestal);
+  solido(PLAZA.x - 3, PLAZA.z - 2, 3, 2.5 + 7, 0.3);
   const estatua = crearBot(0xffffff, 7);
   estatua.visor.map = caritaFeliz();
   estatua.grupo.position.copy(P(PLAZA.x - 3, PLAZA.z - 2, 2.5));
@@ -268,6 +295,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
   fuente.add(taza, agua, chorro);
   fuente.position.copy(P(PLAZA.x + 5, PLAZA.z + 4, 0.5));
   g.add(fuente);
+  solido(PLAZA.x + 5, PLAZA.z + 4, 3.3, 1.3, 0.3);
 
   /* ---- el palacio en la terraza alta ---- */
   const T0 = TERRAZAS[0];
@@ -306,6 +334,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
     sombra(torre);
     g.add(torre);
     reservar(T0.x - 4, T0.z - 4, 9);
+    solido(T0.x - 4, T0.z - 4, 7, y);
     // agujas de alturas distintas alrededor, y una cúpula grande
     const agujas: [number, number, number, number, number][] = [
       [T0.x + 9, T0.z - 10, 3, 26, 0],
@@ -338,6 +367,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
       sombra(a);
       g.add(a);
       reservar(x, z, r + 1.5);
+      solido(x, z, r, h);
     }
     const cupula = new THREE.Group();
     const sala = new THREE.Mesh(new THREE.CylinderGeometry(8, 8.5, 6, 40), blanco);
@@ -355,6 +385,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
     sombra(cupula);
     g.add(cupula);
     reservar(T0.x + 6, T0.z + 8, 10);
+    solido(T0.x + 6, T0.z + 8, 8.7, 14);
     // el Cristal de Cinnaria flota encima de la torre: gira, brilla y tiene cristalitos en órbita
     const cuerpoCristal = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0).scale(5, 10, 5), new THREE.MeshStandardMaterial({ color: 0xffd8f4, emissive: 0xff8ad8, emissiveIntensity: 0.9, roughness: 0.15, metalness: 0.2, flatShading: true }));
     const halo = new THREE.Mesh(new THREE.TorusGeometry(11, 0.35, 8, 80), brilla(0xffe0ff, 1.4));
@@ -460,6 +491,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
     const r = rnd();
     casas.push({ x, z, y, ang, s: sz, alto: sz * (0.8 + rnd() * 0.9), tipo: r < 0.22 ? 1 : r < 0.36 ? 2 : 0, techo: PASTEL[Math.floor(rnd() * PASTEL.length)] });
   }
+  for (const c of casas) solido(c.x, c.z, c.s * (c.tipo === 2 ? 0.45 : 0.56), c.tipo === 2 ? c.alto * 1.8 + c.s : c.alto + c.s * 0.5, c.y);
   const normales = casas.filter((c) => c.tipo === 0);
   const ARRIBA = new THREE.Vector3(0, 1, 0);
   const m4 = new THREE.Matrix4(),
@@ -535,6 +567,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
     reservar(x, z, 1.3);
     arboles.push({ x, z, y: suelo(x, z)!, s: 0.9 + rnd() * 1.1 });
   }
+  for (const a of arboles) solidos.push({ x: a.x, z: a.z, r: 0.16 * a.s, y: a.y, alto: 1.6 * a.s, copa: a.s });
   const troncos = new THREE.InstancedMesh(geoTronco, mat(0xd8b89a), arboles.length);
   const copas = new THREE.InstancedMesh(geoCopa, mat(0xffffff, { rugosidad: 0.8 }), arboles.length * 2);
   arboles.forEach((a, k) => {
@@ -1043,6 +1076,9 @@ export function crearCinnaria(animar: Animar): Cinnaria {
       plaza: P(PLAZA.x, PLAZA.z, 0.3),
       cristal,
       borde: (a: number) => P(Math.cos(a) * (RADIO - 5), Math.sin(a) * (RADIO - 5)),
+      solidos,
+      calles: calles.map((pts, k) => ({ pts, ancho: anchos[k] })),
+      escaleras,
     },
     bichos: bichos.map((b) => b.o),
     apagar(k: number) {

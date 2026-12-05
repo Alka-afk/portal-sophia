@@ -143,6 +143,8 @@ export interface NivelDef {
   /** Pelotas para patear. */
   pelotas?: (P3 & { color?: number })[];
   amigo?: P3 & { nombre: string };
+  /** La visita a Cinnaria (nivelCinnaria.ts): lo que se ha rescatado. */
+  cinnaria?: import("./nivelCinnaria").AvanceCinnaria;
 }
 
 /** Altura de la boca de los cañones de nube (desde donde sale volando Cinnabot). */

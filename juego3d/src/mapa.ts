@@ -27,6 +27,8 @@ export interface OpcionesMapa {
   /** Cuántos reinos ya se vieron descubiertos (para animar los nuevos). */
   vistos: number;
   alJugar(n: number): void;
+  /** Entrar caminando a Cinnaria (la ciudad de Cinnabot, con los amigos rescatados). */
+  alEntrarCinnaria?(): void;
   alVer(reinosAbiertos: number): void;
   /**
    * Para el final de la cinemática: un vuelo sin botones desde la guarida del Barón, que cruza todos los
@@ -360,7 +362,13 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
         fijada = false;
         irCinnaria(false);
       };
-      panel.append(info, volver);
+      if (o.alEntrarCinnaria) {
+        const entrar = document.createElement("button");
+        entrar.className = "boton chico";
+        entrar.textContent = "🏠 Entrar a Cinnaria";
+        entrar.onclick = () => o.alEntrarCinnaria?.();
+        panel.append(info, entrar, volver);
+      } else panel.append(info, volver);
     } else if (biomaAbierto >= 0) elegir(elegido, false);
     else verMundo();
   }

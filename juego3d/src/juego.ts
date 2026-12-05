@@ -23,6 +23,8 @@ import { Cinematica, type UICine } from "./cinematica";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Pradera, type IslaVerde } from "./pradera";
 import { Tierra } from "./terreno";
+import { VisitaCinnaria } from "./visitaCinnaria";
+import { guardarNubotin } from "./nivelCinnaria";
 import { crearArboleda, crearTierra, type MallaTierra } from "./tierraMalla";
 import { Escombros, RocaOro, Rodadero } from "./destruibles";
 import { Meta } from "./objetos";
@@ -173,6 +175,9 @@ export class Juego implements Mundo {
   private tMisiones = 0;
   /** La tierra firme de los niveles de camino (si tiene). */
   private tierra: Tierra | null = null;
+  /** La visita a Cinnaria (si este «nivel» es la ciudad de Cinnabot). */
+  private visita: VisitaCinnaria | null = null;
+  private camRecorte = 1;
   private mallaTierra: MallaTierra | null = null;
   private cajas: Caja[] = [];
   private suelos: Suelo[] = [];
@@ -332,14 +337,25 @@ export class Juego implements Mundo {
     const largo = Math.max(300, -fondoZ + 80);
     const mas = largo / 300;
     this.nubesSuaves = new NubesSuaves({ zDesde: 60, zHasta: -largo, mar: Math.round((this.liviano ? 90 : 160) * mas), costados: Math.round((this.liviano ? 24 : 56) * mas) });
-    e.add(this.nubesSuaves.malla);
-    this.neblinas = [new CapaNeblina(-6.5, 0.22, 0.03), new CapaNeblina(-12, 0.3, 0.022)];
+    // (Cinnaria tiene sus propias nubes: el mar de nubes, los cúmulos y las islitas de alrededor)
+    if (!n.cinnaria) e.add(this.nubesSuaves.malla);
+    this.neblinas = n.cinnaria ? [] : [new CapaNeblina(-6.5, 0.22, 0.03), new CapaNeblina(-12, 0.3, 0.022)];
     for (const c of this.neblinas) e.add(c.malla);
     this.fortaleza = new Fortaleza(0, -16, Math.min(-270, fondoZ - 120));
     // la Fortaleza Tormenta se ve desde el Reino de las Nubes; los otros reinos tienen su propio decorado
-    if (tema.fondo === "nubes") e.add(this.fortaleza.grupo);
-    this.decorado = crearDecorado(tema.fondo, n.arena?.z ?? n.puerta?.z ?? -150);
+    if (tema.fondo === "nubes" && !n.cinnaria) e.add(this.fortaleza.grupo);
+    this.decorado = n.cinnaria ? null : crearDecorado(tema.fondo, n.arena?.z ?? n.puerta?.z ?? -150);
     if (this.decorado) e.add(this.decorado.grupo);
+    // Cinnaria por dentro: la ciudad agrandada, su suelo, lo que choca, los amigos y los Nubotines
+    if (n.cinnaria) {
+      this.visita = new VisitaCinnaria(n.cinnaria, this.liviano);
+      e.add(this.visita.grupo);
+      // la ciudad es grande: la niebla empieza más lejos; y es muy blanca: un poco menos de exposición
+      this.escena.fog = new THREE.Fog(tema.niebla, 160, 720);
+      this.renderer.toneMappingExposure = 0.9;
+      // y los rayos de sol la lavaban: más suaves
+      this.post.rayos(0.4);
+    }
     e.add(this.particulas.puntos, this.ondas.grupo);
 
 
@@ -373,6 +389,10 @@ export class Juego implements Mundo {
       e.add(k.grupo);
     }
     this.suelos = [...this.plats, ...this.cajas];
+    if (this.visita) {
+      this.suelos.push(this.visita.suelo);
+      this.obstaculos.push(...this.visita.obstaculos);
+    }
     // rocas de oro (chocan como un tronco grueso) y cuestas con bolas de granizo
     this.escombros = new Escombros(e, (x, z, y) => this.alturaSuelo(x, z, y));
     (n.rocas ?? []).forEach((r, i) => {
@@ -413,7 +433,15 @@ export class Juego implements Mundo {
       ...(n.amigo ? [{ x: n.amigo.x, z: n.amigo.z, r: 1.4 }] : []),
       ...(n.puerta ? [{ x: n.puerta.x, z: n.puerta.z, r: 2.2 }] : []),
     ];
+    if (this.visita) libres.push(...this.visita.libres);
     const islas: IslaVerde[] = [];
+    // Cinnaria: pasto y flores en lo plano, menos en calles, plaza y escaleras (cerca de la plaza)
+    if (this.visita) {
+      const v = this.visita;
+      const L = 24;
+      for (let x = -96; x < 96; x += L)
+        for (let z = -120; z < 96; z += L) if (Math.hypot(x + L / 2, z + L / 2) < 110) islas.push({ x: x + L / 2, y: 0, z: z + L / 2, w: L, d: L, forma: "caja", densidad: 1, manchas: false, altura: (px, pz) => v.alturaPasto(px, pz), pasto: 0.26, decor: 0.35 });
+    }
     n.plataformas.forEach((p) => {
       const tipo = p.tipo ?? "nube";
       const densidad = p.flores ?? (tipo === "pasto" ? 1 : 0);
@@ -698,7 +726,8 @@ export class Juego implements Mundo {
     this.empezado = true;
     this.pausado = false;
     this.sonido.activar();
-    this.sonido.cancion("aventura");
+    // en Cinnaria suena su vals (el del título)
+    this.sonido.cancion(this.visita ? "cinnaria" : "aventura");
   }
   pausar(p: boolean) {
     if (!this.empezado || this.terminado) return;
@@ -1387,6 +1416,8 @@ export class Juego implements Mundo {
   private armarMisiones() {
     const n = this.nivel;
     const m = this.misiones;
+    // la visita a Cinnaria no tiene misiones
+    if (n.cinnaria) return;
     m.push({ id: "meta", texto: n.amigo ? `Rescata a ${n.amigo.nombre}` : "Llega a la Puerta Estrella", secreta: false, hecha: () => this.terminado, avisada: true });
     if (this.cristales.length) m.push({ id: "cristales", texto: `Junta los ${this.cristales.length} cristales`, secreta: false, hecha: () => this.cristalesTomados.every(Boolean), avisada: false });
     if (this.jaulas.length) m.push({ id: "nubotines", texto: `Rescata a los ${this.jaulas.length} Nubotines`, secreta: false, hecha: () => this.rescatados.every(Boolean), avisada: false });
@@ -1445,6 +1476,8 @@ export class Juego implements Mundo {
     }
     const i = this.jaulas.indexOf(jl);
     this.rescatados[i] = true;
+    // queda guardado: en Cinnaria se ve pasear
+    guardarNubotin(this.nivel.nombre, jl.nombre);
     const n = this.rescatados.filter(Boolean).length;
     this.ui.aviso(`¡${jl.nombre} rescatado!`, `Nubotines: ${n} de ${this.jaulas.length}`, "nubotin");
     this.emitirHud(true);
@@ -1454,6 +1487,16 @@ export class Juego implements Mundo {
   private llegarMeta() {
     if (this.terminado) return;
     this.terminado = true;
+    // en Cinnaria, la Puerta Estrella devuelve a la aventura (sin resumen)
+    if (this.visita) {
+      this.jugador.quieto = true;
+      this.meta?.cruzar();
+      this.sonido.tocar("rescate");
+      this.ui.fundido();
+      this.pendienteFin = true;
+      setTimeout(() => this.ui.fin(this.resumen()), 600);
+      return;
+    }
     this.sonido.cancion("victoria");
     this.sonido.tocar("rescate");
     this.escenaFinal = 0;
@@ -1686,6 +1729,9 @@ export class Juego implements Mundo {
       l.grupo.scale.y += v * dt;
       l.grupo.scale.x = l.grupo.scale.z = 1 + (1 - l.grupo.scale.y) * 0.5 + (meta - 1) * 0.5;
     }
+    // en Cinnaria, los amigos (y los «?») también cuentan algo al acercarse
+    const amigo = this.visita?.cercano(j.pos.x, j.pos.y, j.pos.z, Math.min(dMin, 2.2));
+    if (amigo) cerca = amigo.def;
     if (cerca !== this.letreroActual) {
       if (cerca) {
         const l = this.letreros.find((k) => k.def === cerca);
@@ -2008,7 +2054,8 @@ export class Juego implements Mundo {
     for (const c of this.canones) {
       const o = c.obj;
       if (o.enfria > 0) continue;
-      if (Math.hypot(j.pos.x - o.x, j.pos.z - o.z) > 0.85 || j.pos.y < o.y - 0.3 || j.pos.y > o.y + 2 || j.vel.y > 1) continue;
+      // (en Cinnaria el cañón del palacio está en una escalera: se llega desde más abajo)
+      if (Math.hypot(j.pos.x - o.x, j.pos.z - o.z) > 0.85 || j.pos.y < o.y - (this.visita ? 1.3 : 0.3) || j.pos.y > o.y + 2 || j.vel.y > 1) continue;
       this.enCanon = { c, t: 0 };
       o.cargar();
       j.quieto = true;
@@ -2024,6 +2071,11 @@ export class Juego implements Mundo {
     const j = this.jugador;
     this.sonido.tocar("caida");
     this.ui.fundido();
+    // en Cinnaria no se pierden vidas: vuelve a la plaza
+    if (this.visita) {
+      this.reaparecer();
+      return;
+    }
     j.vidas = Math.max(0, j.vidas - 1);
     if (j.vidas <= 0) {
       this.perder();
@@ -2091,6 +2143,16 @@ export class Juego implements Mundo {
     }
     if (tema.fondo === "nubes" && this.fortaleza.actualizar(dt) && !this.modoTitulo && this.jugador.pos.z < -120) this.sonido.tocar("trueno");
     this.decorado?.actualizar(dt, this.t);
+    this.visita?.actualizar(
+      dt,
+      this.t,
+      this.jugador.pos,
+      (a) => {
+        this.textos.mostrar(`¡Hola, Cinnabot!`, a.x, a.y + 2.4, a.z, "#ff7fb0", 0.75);
+        this.sonido.tocar("nota", 1.2);
+      },
+      (x, y, z) => this.particulas.emitir(x, y, z, { n: 5, color: [0xff9fd0, 0xffffff, 0xfff07a], vel: 1.5, arriba: 2.5, tam: 0.22, vida: 0.6, gravedad: 3 }),
+    );
     (this.cielo.material as THREE.ShaderMaterial).uniforms.tiempo.value = this.t;
     this.pradera.actualizar(this.t, this.jugador.pos);
     for (const c of this.corrientes) c.actualizar(dt, this.modoTitulo ? this.jugador.pos : this.camFoco);
@@ -2225,6 +2287,12 @@ export class Juego implements Mundo {
     this.zoomLento += ((this.lento > 0 ? 1 : 0) - this.zoomLento) * (1 - Math.exp(-dt * (this.lento > 0 ? 10 : 2)));
     off.multiplyScalar(1 - this.zoomLento * 0.45);
     const foco = this.camFoco.clone().lerp(this.focoLento, this.zoomLento * 0.5);
+    // en Cinnaria la cámara se acerca si una casa o un árbol la taparía (rápido al entrar, lento al salir)
+    if (this.visita) {
+      const libre = this.visita.libreHastaCamara(new THREE.Vector3(foco.x, foco.y + 0.8, foco.z), foco.clone().add(off));
+      this.camRecorte += (libre - this.camRecorte) * (1 - Math.exp(-dt * (libre < this.camRecorte ? 9 : 1.8)));
+      off.multiplyScalar(this.camRecorte);
+    }
     this.camara.position.copy(foco).add(off);
     if (this.sacudida > 0) {
       const s = this.sacudida * 0.35;
