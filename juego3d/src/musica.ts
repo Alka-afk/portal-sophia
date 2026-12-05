@@ -663,11 +663,15 @@ const GUARIDA_ACORDES: [number, number[]][] = [
   [34, [58, 62, 65]],
   [36, [60, 64, 67]],
   [33, [57, 61, 64]],
+  [38, [62, 65, 69]],
+  [31, [55, 59, 62]],
+  [34, [58, 62, 65]],
+  [33, [57, 61, 64]],
   [38, [62, 66, 69]],
 ];
 const CINE_GUARIDA: Cancion = {
   bpm: 84,
-  compases: 7,
+  compases: 11,
   bucle: false,
   compas({ o, t0, negra, c }) {
     const [raiz, voces] = GUARIDA_ACORDES[c];
@@ -685,16 +689,21 @@ const CINE_GUARIDA: Cancion = {
       return;
     }
     // el viaje: el comienzo de la giga en los cornos y la trompeta, ancho; cuerdas en corcheas y timbales
+    // (once compases, ~31 s: dos de guarida, ocho de viaje por los reinos y la llegada)
     const motivos: [number, number][][] = [
-      [[62, 1], [66, 1], [69, 2]],
+      [[62, 1], [65, 1], [69, 2]],
       [[70, 1], [69, 1], [65, 2]],
       [[67, 1], [72, 1], [76, 2]],
+      [[73, 1], [72, 1], [69, 2]],
+      [[69, 1], [72, 1], [74, 1], [77, 1]],
+      [[74, 1], [71, 1], [67, 2]],
+      [[70, 1], [74, 1], [77, 2]],
       [[73, 1], [76, 1], [79, 1], [81, 1]],
       [[74, 4]],
     ];
     const mot = motivos[c - 2];
     frase(o, "corno", mot, t0, negra, 0.5, { ataque: 0.04, liberar: 0.4, rev: 0.55 });
-    frase(o, "trompeta", mot, t0, negra, c >= 4 ? 0.36 : 0.26, { liberar: 0.3, rev: 0.55 }, 12);
+    frase(o, "trompeta", mot, t0, negra, c >= 6 ? 0.36 : 0.26, { liberar: 0.3, rev: 0.55 }, 12);
     for (let i = 0; i < 8; i++) o.nota("violin", voces[i % 3] + 12, t0 + i * corch, corch * 0.6, humano(0.13), { liberar: 0.05, pan: 0.35, rev: 0.4 });
     o.nota("contrabajo", raiz < 36 ? raiz + 12 : raiz, t0, negra * 1.9, 0.55, { rev: 0.3 });
     o.nota("contrabajo", (raiz < 36 ? raiz + 12 : raiz) + 7, t0 + negra * 2, negra * 1.9, 0.45, { rev: 0.3 });
@@ -702,8 +711,8 @@ const CINE_GUARIDA: Cancion = {
     o.tambor(t0, 0.5, 110, 45, 0.5);
     o.tambor(t0 + negra * 2, 0.35, 110, 45, 0.4);
     for (let i = 0; i < 8; i++) o.escobilla(t0 + i * corch, i % 2 ? 0.03 : 0.05, 0.05, 6500);
-    if (c === 5) for (let i = 0; i < 14; i++) o.tambor(t0 + negra * 2 + i * negra * 0.14, 0.1 + i * 0.03, 140, 60, 0.12);
-    if (c === 6) {
+    if (c === 9) for (let i = 0; i < 14; i++) o.tambor(t0 + negra * 2 + i * negra * 0.14, 0.1 + i * 0.03, 140, 60, 0.12);
+    if (c === 10) {
       // llegada: Re mayor con todos, arpa que sube y la caja de música con el tema de Cinnaria
       voces.forEach((n) => o.nota("violin", n + 12, t0, negra * 3.5, 0.12, { ataque: 0.05, liberar: 1, rev: 0.7 }));
       [62, 66, 69, 74, 78, 81, 86].forEach((n, i) => o.nota("arpa", n, t0 + i * 0.06, 1.6, 0.22, { rev: 0.7 }));

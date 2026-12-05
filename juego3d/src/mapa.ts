@@ -614,64 +614,106 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
   }
 
   /* ---- el vuelo del final de la cinemática ----
-   * 0–3,5 s: la guarida del Barón de cerca; después la cámara se aleja hacia el sur, alto, mirando hacia atrás
-   * (la guarida queda al fondo) y cada reino que deja atrás se cubre de nubes; al final baja hasta Cinnabot,
-   * en el Reino de las Nubes, que es el único que queda despejado. */
-  const DUR_VUELO = 18.5;
+   * 0–3,6 s: la guarida del Barón de cerca. Después (con un corte a negro) la cámara está en el suelo, en
+   * el último nivel del camino, y lo recorre al revés, nivel por nivel, bajita como la cámara del juego y mirando hacia atrás
+   * (hacia la guarida): pasa por todos los reinos y cada uno, cuando ya lo dejó atrás, se cubre de nubes.
+   * Al final queda detrás de Cinnabot, en el Reino de las Nubes (el único despejado), mirando hacia el norte. */
+  const DUR_VUELO = 30;
   const L = GUARIDA;
   const nodo1 = puntos[0];
-  const camino = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(L.x + 62, L.y + 92, L.z + 78),
-    new THREE.Vector3(L.x + 45, L.y + 175, L.z + 250),
-    new THREE.Vector3(-70, 230, -170),
-    new THREE.Vector3(35, 220, -80),
-    new THREE.Vector3(-30, 200, 0),
-    new THREE.Vector3(-20, 160, 80),
-    new THREE.Vector3(nodo1.x + 10, nodo1.y + 60, nodo1.z + 120),
-    new THREE.Vector3(nodo1.x + 6, nodo1.y + 8, nodo1.z + 26),
-  ]);
-  const tiempos = [0, 3.5, 6.2, 8.4, 10.4, 12.4, 15, DUR_VUELO];
-  const enCamino = (t: number) => {
-    // pasa por cada punto del camino en su segundo (con arranque y llegada suaves)
-    let k = 0;
-    while (k < tiempos.length - 2 && t > tiempos[k + 1]) k++;
-    const f = THREE.MathUtils.clamp((t - tiempos[k]) / (tiempos[k + 1] - tiempos[k]), 0, 1);
-    const suav = k === 0 || k === tiempos.length - 2 ? f * f * (3 - 2 * f) : f;
-    return (k + suav) / (tiempos.length - 1);
+  const T_GUARIDA = 3.6,
+    T_BAJA = 3.6,
+    T_LLEGA = 27;
+  // el camino de los niveles al revés (del último al primero), y un poco más allá de Cinnabot, al sur
+  const ruta = [...puntos].reverse().map((p) => new THREE.Vector3(p.x, 0, p.z));
+  const FIN = new THREE.Vector3(nodo1.x + 2.5, 0, nodo1.z + 12);
+  ruta.push(FIN.clone());
+  const curva = new THREE.CatmullRomCurve3(ruta, false, "centripetal");
+  const largo = curva.getLength();
+  // dónde queda (en metros del camino) el primer nivel de cada reino: pasado eso (y un poco), el reino quedó atrás
+  const muestras = curva.getSpacedPoints(1200);
+  const metroDe = (q: THREE.Vector3) => {
+    let mejor = 0,
+      d = Infinity;
+    muestras.forEach((m, i) => {
+      const e = Math.hypot(m.x - q.x, m.z - q.z);
+      if (e < d) (d = e), (mejor = i);
+    });
+    return (mejor / 1200) * largo;
+  };
+  const dejaAtras = BIOMAS.map((_, i) => metroDe(puntos[i * 3]) + 28);
+  const pisoV = (x: number, z: number) => Math.max(0.5, isla.altura(x, z));
+  /** El suelo más alto alrededor (para no meterse en cerros ni en el volcán). */
+  const sueloAlto = (x: number, z: number) => {
+    let h = pisoV(x, z);
+    for (let k = 0; k < 8; k++) h = Math.max(h, pisoV(x + Math.cos(k * 0.785) * 9, z + Math.sin(k * 0.785) * 9));
+    return h;
+  };
+  /** Un punto del camino a `metros` del comienzo; antes del comienzo, sigue derecho hacia la guarida. */
+  const inicioRuta = curva.getPointAt(0);
+  const haciaGuarida = new THREE.Vector3(L.x - inicioRuta.x, 0, L.z - inicioRuta.z).normalize();
+  const enRuta = (metros: number, out: THREE.Vector3) => {
+    if (metros <= 0) return out.copy(inicioRuta).addScaledVector(haciaGuarida, -metros);
+    return out.copy(curva.getPointAt(Math.min(1, metros / largo)));
   };
   const SUBS_VUELO: [number, number, string][] = [
-    [0.6, 5, "Lejos, más allá de las nubes, el Barón Granizo espera en su guarida…"],
-    [5.6, 10.4, "Su Tormenta Gris ya cubrió todos los reinos del Reino Nublar."],
-    [11, 15.2, "Para llegar hasta él, Cinnabot tendrá que despejarlos, uno por uno…"],
-    [15.6, 18.3, "…¡y su aventura empieza aquí!"],
+    [0.6, 3.5, "Lejos, más allá de las nubes, el Barón Granizo espera en su guarida…"],
+    [7.5, 14.5, "Su Tormenta Gris va cubriendo, uno por uno, todos los reinos del Reino Nublar."],
+    [16, 23.5, "Para llegar hasta él, Cinnabot tendrá que despejarlos de nuevo…"],
+    [26, 29.8, "…¡y su aventura empieza aquí!"],
   ];
   let subVuelo = "";
   let terminado = false;
   const miraVuelo = new THREE.Vector3();
+  const posVuelo = new THREE.Vector3();
+  let altoCam = -1;
+  const pr = new THREE.Vector3(),
+    pm = new THREE.Vector3();
+  /** La cámara del recorrido (a `metros` del comienzo del camino), bajita y mirando hacia atrás. */
+  function enElCamino(metros: number, dt: number, pos: THREE.Vector3, mira: THREE.Vector3) {
+    enRuta(metros, pr);
+    const llegada = THREE.MathUtils.smoothstep(metros / largo, 0.9, 1);
+    // altura: unos 10 sobre el suelo (suave, para que no salte con cada lomita); al llegar baja a la de Cinnabot
+    const objetivo = sueloAlto(pr.x, pr.z) + THREE.MathUtils.lerp(10, 5.4, llegada);
+    altoCam = altoCam < 0 ? objetivo : altoCam + (objetivo - altoCam) * (1 - Math.exp(-dt * 2.2));
+    pos.set(pr.x, Math.max(altoCam, pisoV(pr.x, pr.z) + 3.5), pr.z);
+    // mira hacia atrás por el camino (y la guarida al fondo); al llegar, por encima de Cinnabot hacia el norte
+    enRuta(metros - 42, pm);
+    mira.set(pm.x, pisoV(pm.x, pm.z) + 3, pm.z);
+    mira.lerp(nodo1.clone().add(new THREE.Vector3(0, 2.2, -40)), llegada);
+  }
   function volar(t: number, dt: number) {
     const tv = Math.min(t, DUR_VUELO);
-    const p = camino.getPointAt(enCamino(tv));
-    // mira hacia atrás (a la guarida y a la isla que deja), y al final a Cinnabot
-    const atras = new THREE.Vector3(p.x * 0.7 + L.x * 0.3, -10, p.z - 110);
-    const final = THREE.MathUtils.smoothstep(tv, 14.5, 17.5);
-    if (tv < 3.5) miraVuelo.set(L.x, L.y + 55, L.z);
-    else miraVuelo.copy(new THREE.Vector3(L.x, L.y + 55, L.z).lerp(atras, THREE.MathUtils.smoothstep(tv, 3.5, 6.5)));
-    // al final: Cinnabot abajo y, detrás, los reinos cubiertos y la guarida a lo lejos
-    miraVuelo.lerp(nodo1.clone().add(new THREE.Vector3(0, 2, -30)), final);
-    camara.position.copy(p);
-    camara.lookAt(miraVuelo);
-    ponerSombra(final > 0.5 ? 80 : 270);
-    sol.target.position.copy(final > 0.5 ? nodo1 : p.clone().setY(0));
+    // el avance por el camino (casi parejo, con arranque y llegada suaves)
+    const f = THREE.MathUtils.clamp((tv - T_BAJA) / (T_LLEGA - T_BAJA), 0, 1);
+    const u = 0.75 * f + 0.25 * f * f * (3 - 2 * f);
+    const metros = u * largo;
+    if (tv < T_GUARIDA) {
+      // la guarida de cerca, girando despacio
+      const g = tv / T_GUARIDA;
+      camara.position.set(L.x + 70 * Math.cos(0.75 + g * 0.3), L.y + 85 - g * 12, L.z + 70 * Math.sin(0.75 + g * 0.3));
+      camara.lookAt(L.x, L.y + 50, L.z);
+      altoCam = -1;
+    } else {
+      enElCamino(metros, dt, posVuelo, miraVuelo);
+      camara.position.copy(posVuelo);
+      // se mece un poquito, como cámara en mano
+      camara.position.y += Math.sin(t * 1.3) * 0.25;
+      camara.lookAt(miraVuelo);
+    }
+    const final = THREE.MathUtils.smoothstep(tv, T_LLEGA - 2, T_LLEGA);
+    ponerSombra(80);
+    sol.target.position.copy(final > 0.5 ? nodo1 : camara.position.clone().setY(0));
     sol.position.copy(sol.target.position).addScaledVector(desdeSol, spanSombra + 120);
-    // los reinos que deja atrás se cubren de nubes (menos el de las Nubes, donde empieza Cinnabot)
-    BIOMAS.forEach((B, i) => {
+    // los reinos que ya dejó atrás se cubren de nubes (menos el de las Nubes, donde empieza Cinnabot)
+    BIOMAS.forEach((_, i) => {
       const n = nieblas[i];
-      if (i === 0 || n.g.visible || p.z < B.z - 30) return;
+      if (i === 0 || n.g.visible || tv < T_BAJA || metros < dejaAtras[i]) return;
       n.g.visible = true;
       n.cubriendo = 0;
       nombres[i].style.display = "none";
     });
-    // Cinnabot salta en su lugar
+    // Cinnabot salta en su lugar, mirando hacia el norte (hacia la guarida)
     bot.grupo.position.copy(nodo1).add(new THREE.Vector3(0, 0.7 + Math.abs(Math.sin(t * 4)) * 0.3, 0));
     bot.grupo.rotation.y = Math.PI + Math.sin(t * 1.5) * 0.3;
     // subtítulos y fundidos (entra de negro y termina en negro)
@@ -680,12 +722,13 @@ function armarMapa(contenedor: HTMLElement, panel: HTMLElement, o: OpcionesMapa,
       subVuelo = sub;
       vuelo!.subtitulo(sub || null);
     }
-    vuelo!.fundido(t < 0.9 ? 1 - t / 0.9 : THREE.MathUtils.smoothstep(t, DUR_VUELO - 0.5, DUR_VUELO + 0.2));
+    // entra de negro, corta a negro entre la guarida y el camino, y termina en negro
+    const corte = tv < T_GUARIDA ? THREE.MathUtils.smoothstep(tv, T_GUARIDA - 0.45, T_GUARIDA) : 1 - THREE.MathUtils.smoothstep(tv, T_GUARIDA + 0.1, T_GUARIDA + 0.7);
+    vuelo!.fundido(Math.max(t < 0.9 ? 1 - t / 0.9 : 0, corte, THREE.MathUtils.smoothstep(t, DUR_VUELO - 0.5, DUR_VUELO + 0.2)));
     if (t >= DUR_VUELO + 0.25 && !terminado) {
       terminado = true;
       setTimeout(() => vuelo!.alTerminar(), 0);
     }
-    void dt;
   }
 
   // cuadro a cuadro
