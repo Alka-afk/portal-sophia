@@ -1054,7 +1054,7 @@ ok("movimientos nuevos: planchazo y salto de panza, salto rodante, tobogán, emp
 //     destino, y al jardín se llega saltando desde su escalera
 {
   // crearCinnaria dibuja texturas en un lienzo: en las pruebas, un lienzo de mentira
-  const lienzo2d = new Proxy({}, { get: (_t, k) => (k === "createRadialGradient" || k === "createLinearGradient" ? () => ({ addColorStop() {} }) : k === "getImageData" ? () => ({ data: new Uint8ClampedArray(4) }) : () => {}), set: () => true });
+  const lienzo2d = new Proxy({}, { get: (_t, k) => (k === "createRadialGradient" || k === "createLinearGradient" ? () => ({ addColorStop() {} }) : k === "getImageData" ? () => ({ data: new Uint8ClampedArray(4) }) : k === "measureText" ? () => ({ width: 100 }) : () => {}), set: () => true });
   const g = globalThis as unknown as { document?: unknown };
   const habia = g.document;
   g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => lienzo2d, style: {} }) };
@@ -1062,6 +1062,8 @@ ok("movimientos nuevos: planchazo y salto de panza, salto rodante, tobogán, emp
   const { SueloCinnaria, ESCALERAS_CINNARIA, ESC_CINNARIA: S, aJuego, alturaCinnaria } = await import("../juego3d/src/sueloCinnaria.ts");
   const { nivelCinnaria, LUGARES_CINNARIA: LC, AMIGOS, lugar } = await import("../juego3d/src/nivelCinnaria.ts");
   const L = crearCinnaria([]).lugares;
+  const { VisitaCinnaria } = await import("../juego3d/src/visitaCinnaria.ts");
+  const visita = new VisitaCinnaria({ amigos: [true, true, false, false, false, false, false, false], abiertos: [true, true, true, false, false, false, false, false], reinos: REINOS.map((r) => r.nombre), nubotines: 7, cristales: 0 }, true);
   g.document = habia;
   // las escaleras del suelo son las mismas que se dibujan
   assert.deepEqual(
@@ -1085,6 +1087,17 @@ ok("movimientos nuevos: planchazo y salto de panza, salto rodante, tobogán, emp
   for (const c of n.canones ?? []) {
     libre(c, 1, "un cañón");
     libre(c.hacia, 1.5, "el destino de un cañón");
+  }
+  // los adornos (calesita, puestos, jardineras, bancas) no tapan el inicio, la puerta, la máquina ni los letreros
+  for (const [p, r, que] of [
+    [n.inicio, 1.5, "el inicio"],
+    [n.puerta!, 1.5, "la Puerta Estrella"],
+    [lugar(LC.maquina), 2.5, "la máquina"],
+    [lugar([LC.maquina[0], LC.maquina[1] + 1.6, LC.maquina[2]]), 1, "el frente de la máquina"],
+    ...n.letreros.map((l) => [l, 0.6, `el letrero «${l.titulo}»`] as const),
+  ] as const) {
+    const o = visita.obstaculos.slice(solidos.length).find((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + r);
+    assert.ok(!o || Math.hypot(o.x - lugar(LC.maquina).x, o.z - lugar(LC.maquina).z) < 0.01, `un adorno tapa ${que}`);
   }
   // la ronda de los amigos: en la plaza y libre
   const ronda = lugar(LC.ronda);

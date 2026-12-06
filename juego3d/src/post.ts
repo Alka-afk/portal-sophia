@@ -201,6 +201,10 @@ export class Post {
   }
 
   /** Cuánto se ven el sol y sus rayos (0 = nada, en la tormenta de la cinemática). */
+  /** Saturación de los colores (1,12 por defecto; Cinnaria la sube). */
+  saturacion(s: number) {
+    if (this.color) this.color.uniforms.saturacion.value = s;
+  }
   rayos(k: number) {
     if (this.color) this.color.uniforms.rayos.value = k;
     if (this.rayosPass) this.rayosPass.uniforms.fuerza.value = 0.32 * k;

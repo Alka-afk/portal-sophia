@@ -27,6 +27,7 @@ import { VisitaCinnaria } from "./visitaCinnaria";
 import { LUGARES_CINNARIA, guardarNubotin, lugar } from "./nivelCinnaria";
 import { MaquinaPlaza } from "./maquina";
 import { PantallaGarra } from "./pantallaGarra";
+import { CamaraLibre } from "./camaraLibre";
 import { PanelMaquina } from "./panelMaquina";
 import { Billetera, CRISTALES_POR_FICHA, guardarCristal, premioDe } from "./canje";
 import { crearArboleda, crearTierra, type MallaTierra } from "./tierraMalla";
@@ -182,6 +183,8 @@ export class Juego implements Mundo {
   /** La visita a Cinnaria (si este «nivel» es la ciudad de Cinnabot). */
   private visita: VisitaCinnaria | null = null;
   private camRecorte = 1;
+  /** En Cinnaria la cámara se gira, se inclina y se acerca libremente (camaraLibre.ts). */
+  private camLibre: CamaraLibre | null = null;
   /**
    * La Máquina de la Suerte de Cinnaria: el aparato de la plaza (maquina.ts), la pantalla de la garra que
    * se abre al usarla (pantallaGarra.ts), su interfaz (panelMaquina.ts) y la billetera de cristales (canje.ts).
@@ -370,9 +373,11 @@ export class Juego implements Mundo {
       this.armarMaquina(n.cinnaria.cristales);
       // la ciudad es grande: la niebla empieza más lejos; y es muy blanca: un poco menos de exposición
       this.escena.fog = new THREE.Fog(tema.niebla, 160, 720);
-      this.renderer.toneMappingExposure = 0.9;
-      // y los rayos de sol la lavaban: más suaves
-      this.post.rayos(0.4);
+      this.renderer.toneMappingExposure = 0.86;
+      // y los rayos de sol la lavaban: más suaves, y los colores más vivos
+      this.post.rayos(0.35);
+      this.post.saturacion(1.32);
+      if (typeof document !== "undefined") this.camLibre = new CamaraLibre(this.lienzo);
     }
     e.add(this.particulas.puntos, this.ondas.grupo);
 
@@ -2427,7 +2432,7 @@ export class Juego implements Mundo {
     this.camY += (metaY - this.camY) * (1 - Math.exp(-dt * 3.2));
     // mira un poco hacia donde va
     this.mirarAdelante.lerp(new THREE.Vector3(j.vel.x * 0.3, 0, j.vel.z * 0.22), 1 - Math.exp(-dt * 2.5));
-    const meta = new THREE.Vector3(j.pos.x + this.mirarAdelante.x, this.camY, j.pos.z + this.mirarAdelante.z - 1);
+    const meta = new THREE.Vector3(j.pos.x + this.mirarAdelante.x, this.camY, j.pos.z + this.mirarAdelante.z - (this.camLibre ? 0 : 1));
     // en la pelea, la cámara encuadra a los dos (un poco corrida hacia el jefe)
     if (this.jefe && this.jefe.despierto && this.jefe.vivo) {
       meta.x += (this.jefe.x - meta.x) * 0.3;
@@ -2436,22 +2441,41 @@ export class Juego implements Mundo {
     this.camFoco.lerp(meta, 1 - Math.exp(-dt * 6));
     const angosto = this.camara.aspect < 0.8;
     const off = (angosto ? OFFSET_ANGOSTO : OFFSET).clone();
+    // Cinnaria: cámara libre (girar, inclinar, acercar); si no se toca un rato, se acomoda detrás de Cinnabot
+    const libre = this.camLibre;
+    if (libre) {
+      libre.actualizar(dt);
+      if (libre.quieta > 2.2 && j.enSuelo && j.rapidez > 2.5) {
+        let d = j.dir + Math.PI - libre.yaw;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        libre.yaw += d * Math.min(1, dt * 0.6);
+      }
+      this.yaw = libre.yaw;
+      const fovL = angosto ? 62 : 52;
+      if (Math.abs(this.camara.fov - fovL) > 0.01) {
+        this.camara.fov = fovL;
+        this.camara.updateProjectionMatrix();
+      }
+      off.set(0, Math.sin(libre.pitch) * libre.dist, Math.cos(libre.pitch) * libre.dist).applyAxisAngle(new THREE.Vector3(0, 1, 0), libre.yaw);
+    }
     // giros suaves: la cámara se asoma hacia donde mira Cinnabot (hasta ±12°) y un poco más si corre
     const corre = Math.min(1, j.rapidez / 7);
     const metaYaw = j.enSuelo || j.estado === "planeo" || j.estado === "vuela" ? -Math.sin(j.dir) * (0.14 + 0.07 * corre) : this.yaw;
-    this.yaw += (metaYaw - this.yaw) * (1 - Math.exp(-dt * 1.6));
+    if (!libre) this.yaw += (metaYaw - this.yaw) * (1 - Math.exp(-dt * 1.6));
     // un leve balanceo (como cámara en mano) y apertura del lente con la velocidad
     const vel = j.estado === "largo" || j.estado === "vuela" || j.estado === "rueda" ? 1 : j.estado === "corre" ? corre * 0.35 : 0;
     this.fovExtra += (vel * 7 - this.fovExtra) * (1 - Math.exp(-dt * 3));
     const fov = 40 + this.fovExtra;
-    if (Math.abs(this.camara.fov - fov) > 0.01) {
+    if (!libre && Math.abs(this.camara.fov - fov) > 0.01) {
       this.camara.fov = fov;
       this.camara.updateProjectionMatrix();
     }
-    off.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
-    // y una leve inclinación: mirando al fondo, la cámara baja un pelo para ver más adelante
-    this.inclina += (Math.max(0, -Math.cos(j.dir)) * 0.9 - this.inclina) * (1 - Math.exp(-dt * 1.3));
-    off.y -= this.inclina;
+    if (!libre) {
+      off.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
+      // y una leve inclinación: mirando al fondo, la cámara baja un pelo para ver más adelante
+      this.inclina += (Math.max(0, -Math.cos(j.dir)) * 0.9 - this.inclina) * (1 - Math.exp(-dt * 1.3));
+      off.y -= this.inclina;
+    }
     if (this.jefe && this.jefe.despierto && this.jefe.vivo) off.multiplyScalar(1.15);
     // acercamiento en la cámara lenta del golpe final
     this.zoomLento += ((this.lento > 0 ? 1 : 0) - this.zoomLento) * (1 - Math.exp(-dt * (this.lento > 0 ? 10 : 2)));
@@ -2470,8 +2494,8 @@ export class Juego implements Mundo {
       this.camara.position.y += (Math.random() - 0.5) * s;
       this.sacudida = Math.max(0, this.sacudida - dt * 2.2);
     }
-    this.camara.lookAt(foco.x, foco.y + 0.8, foco.z);
-    this.camara.rotateZ(Math.sin(this.t * 0.5) * 0.006 + this.yaw * 0.04);
+    this.camara.lookAt(foco.x, foco.y + (libre ? 1.1 : 0.8), foco.z);
+    this.camara.rotateZ(Math.sin(this.t * 0.5) * 0.006 + (libre ? 0 : this.yaw * 0.04));
     // el sol (y su sombra) siguen a Cinnabot
     // el sol viene de arriba a la izquierda y un poco desde atrás (como en la ilustración): sombras largas
     // hacia la derecha y los bordes de las cosas encendidos

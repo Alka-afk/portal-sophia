@@ -57,6 +57,8 @@ export interface Cinnaria {
   };
   /** Los animalitos que pasean (los ocho primeros dan vueltas en la plaza). */
   bichos: THREE.Object3D[];
+  /** Las mariposas (para entrar caminando se esconden: a esa escala serían enormes). */
+  mariposas: THREE.Object3D[];
   /** 0 = colores de siempre … 1 = la ciudad gris (cuando le roban el Cristal). */
   apagar(k: number): void;
 }
@@ -1081,6 +1083,7 @@ export function crearCinnaria(animar: Animar): Cinnaria {
       escaleras,
     },
     bichos: bichos.map((b) => b.o),
+    mariposas: mariposas.map((m) => m.o),
     apagar(k: number) {
       if (!colores) {
         colores = [];
@@ -1139,7 +1142,7 @@ function manchita() {
 }
 
 /** Un animalito robot como Cinnabot: cuerpo redondo, cabeza con pantalla y carita, orejas según el animal. */
-function animalito(tipo: "gato" | "conejo" | "perro", color: number) {
+export function animalito(tipo: "gato" | "conejo" | "perro", color: number) {
   const g = new THREE.Group();
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
   const acento = new THREE.MeshStandardMaterial({ color, roughness: 0.45 });
@@ -1189,7 +1192,7 @@ function animalito(tipo: "gato" | "conejo" | "perro", color: number) {
 }
 
 /** Pajarito robot: bolita con pantalla, alitas de color y colita. */
-function pajarito(color: number) {
+export function pajarito(color: number) {
   const g = new THREE.Group();
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
   const acento = new THREE.MeshStandardMaterial({ color, roughness: 0.45, side: THREE.DoubleSide });
